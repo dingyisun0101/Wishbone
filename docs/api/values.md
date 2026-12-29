@@ -25,7 +25,14 @@ The proposed literal `scalar!(F64, 0.5)` declares a `Single` scalar directly in 
 
 ### Conversion and arithmetic
 
-Start with [`result_in`](README.md#where-a-result-goes). For wrapped operands `x` and `y`, `(&x).result_in(NEW).add(&y)` leaves `x` unchanged. With exclusive access, `(&mut x).result_in(SELF).add(&y)` updates `x`. Both `x.add(&y)` and `(&x).result_in(NEW).add(2.0)` are invalid. A conversion always starts or continues a New chain.
+For wrapped scalars `x`, `y` and `z`, both [destinations](README.md#where-a-result-goes) use the same sequence to calculate $(x+y)z$.
+
+| Caller expression | Effect on success |
+| --- | --- |
+| `(&x).result_in(NEW).add(&y)?.multiply(&z)?.finish()` | Return a new `Scalar` and preserve `x`. |
+| `(&mut x).result_in(SELF).add(&y)?.multiply(&z)?.finish()` | Update `x` and return `()`. |
+
+The same rule applies to a single step. `x.add(&y)` omits the destination. `(&x).result_in(NEW).add(2.0)?.finish()` supplies a raw number. Both are invalid. A conversion always starts or continues a New chain.
 
 The proposed conversion rules are `Exact` and `Round`. Exact conversion fails on a loss of precision or range. Round requires a named direction, chosen from nearest with ties to even, toward zero, toward positive infinity or toward negative infinity. Reject an out-of-range result. Changing the number or meaning of components requires a separate interpretation.
 

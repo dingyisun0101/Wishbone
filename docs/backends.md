@@ -2,6 +2,8 @@
 
 Wishbone decides what an operation means, which layouts satisfy its requirements and where the result belongs. A numerical backend executes the operation on compatible data. Backend choices must preserve [index identities](indexing.md), [arithmetic semantics](tensor-arithmetic.md), declared constraints, ownership and the requested numerical precision.
 
+The [public API](api/README.md#where-a-result-goes) gives New and Self the same sequence of calls. Backend interfaces and execution paths can differ freely within the observable contract. Choose kernels, buffer reuse and execution strategy by correctness, resource limits and measured performance. Public symmetry alone never requires matching routines, an extra copy or a backend call at `finish()`.
+
 ## Candidates
 
 | Candidate | Scope of the comparison |

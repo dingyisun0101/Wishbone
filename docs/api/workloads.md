@@ -4,7 +4,7 @@
 
 These examples trace the proposed calls and expected values for the [seven release workloads](../backends.md#representative-workloads). They describe behavior for review. No examples have been executed.
 
-Numerals and tuples below describe mathematical values. Every numerical input and output uses [wrapped scalars](values.md#value-types), including the elements of `Values` and `Exceptions`. Each calculation selects its [destination](README.md#where-a-result-goes) once.
+Numerals and tuples below describe mathematical values. Every numerical input and output uses [wrapped scalars](values.md#value-types), including the elements of `Values` and `Exceptions`. Every calculation selects its [destination](README.md#where-a-result-goes) once and ends with `finish()` on success. The particle example spells out both calls. Later descriptions use the same convention.
 
 ## Particle dynamics
 
@@ -17,9 +17,9 @@ Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same pa
 | Create positions | Use `Tensor.new` with the position axes and `Values` in order $(1,2,3,4,5,6)$. | Positions $A=(1,2,3)$ and $B=(4,5,6)$ |
 | Create velocities | Use `Tensor.new` with the reversed particle axis and `Values` in order $(0,-2,4,2,0,-2)$. | Velocities $B=(0,-2,4)$ and $A=(2,0,-2)$ |
 | Interpret | Use `Family.new` on each tensor, selecting the particle axis for membership and the component axis for each vector. | Two owned families of vectors |
-| Compute displacement | Use `result_in(NEW)` on velocities, then `scale` by the step size. | A new displacement family. Velocities are unchanged. |
-| Advance positions | Use `result_in(SELF)` on positions, then `add` the displacements using `Aligned`. | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
-| Inspect | Read each `member` by identity. Use `result_in(NEW)` and `reduce` with `Sum` on the particle axis. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
+| Compute displacement | `(&velocities).result_in(NEW).scale(&step)?.finish()` | A new displacement family. Velocities are unchanged. |
+| Advance positions | `(&mut positions).result_in(SELF).add(&displacements, Aligned)?.finish()` | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
+| Inspect | Read each `member` by identity. Use `result_in(NEW)`, `reduce` with `Sum` on the particle axis and `finish()`. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
 
 Replacing the velocity particle set with an independently created set containing the same labels must fail at alignment. The position family must retain its original entries.
 
@@ -37,7 +37,7 @@ Use `Tensor.new` for a $3\times3$ array with `Exceptions` over a background of z
 
 Use `Tensor.new` with positional indices for $(0,0,4,0,0)$. Borrow the left and right neighbors using `select` with read access and inclusive ranges $1$ through $3$ and $3$ through $5$. These two unlabelled views pair by local position.
 
-Start with `result_in(NEW)`, `add` the views using `Aligned` and `scale` the result by the wrapped step factor $1/2$ in the same chain. Release the read views. Use `assign` with `Reject` on the interior range $2$ through $4$. The endpoints stay zero. The first two steps yield $(0,2,0,2,0)$ and $(0,0,2,0,0)$.
+With `half` holding the wrapped factor $1/2$, compute the interior with `(&left).result_in(NEW).add(&right, Aligned)?.scale(&half)?.finish()`. Release the read views. Use `assign` with `Reject` on the interior range $2$ through $4$. The endpoints stay zero. The first two steps yield $(0,2,0,2,0)$ and $(0,0,2,0,0)$.
 
 ## Tensor contraction
 

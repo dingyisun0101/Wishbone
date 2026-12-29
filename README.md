@@ -19,7 +19,7 @@ The [native data contract](docs/serialization.md#data-contract-during-developmen
 
 The mathematical domain and the machine dtype are independent choices. NSwan or another caller defines the mathematical meaning of a value. Wishbone handles its concrete representation. A machine dtype specifies how a component is represented.
 
-Every numerical value in the public API uses a [Wishbone scalar](docs/api/values.md#value-types). The dtype names below identify encodings. They never authorize passing raw Rust numbers. Each calculation starts with [`result_in`](docs/api/README.md#where-a-result-goes) to choose a new result or an update to the receiver.
+Every numerical value in the public API uses a [Wishbone scalar](docs/api/values.md#value-types). The dtype names below identify encodings. They never authorize passing raw Rust numbers. Each calculation starts with [`result_in`](docs/api/README.md#where-a-result-goes) to choose a new result or an update to the receiver. Both forms end with `finish()` on success.
 
 ## Component dtypes
 

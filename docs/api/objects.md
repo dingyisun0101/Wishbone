@@ -26,7 +26,7 @@ An edit on a symmetric matrix maintains the reflected entry. A Hermitian edit ma
 
 ## Products and reductions
 
-Start each calculation with [`result_in`](README.md#where-a-result-goes). For vectors and matrices, `add`, `subtract`, `componentwise_multiply` and `scale` use the [tensor arguments](tensors.md#arithmetic) and require either destination. A new result retains only the constraints established by the operation. An update with `SELF` must preserve every existing guarantee.
+Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors and matrices, `add`, `subtract`, `componentwise_multiply` and `scale` use the [tensor arguments](tensors.md#arithmetic) and require either destination. A new result retains only the constraints established by the operation. An update with `SELF` must preserve every existing guarantee.
 
 The operations in this table require `NEW`. A scalar result is always a wrapped `Scalar`.
 

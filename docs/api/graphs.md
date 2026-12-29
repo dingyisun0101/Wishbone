@@ -27,7 +27,7 @@ Keep entity identities stable through edits. A vertex removal must account for s
 
 ## Conversion in either direction
 
-Start a conversion with [`result_in(NEW)`](README.md#where-a-result-goes) and use `represent`. Use the same representation description for reconstruction with `Graph.new`. A `Representation` exposes the named matrix or tensor values, axis roles, associated sets, auxiliary records and any loss report. Weights and other scalar attributes use `Scalar`. A caller supplying a bare matrix or tensor must provide the missing interpretation.
+Start a conversion with [`result_in(NEW)`](README.md#where-a-result-goes), call `represent` and take the representation with `finish()`. Use the same representation description for reconstruction with `Graph.new`. A `Representation` exposes the named matrix or tensor values, axis roles, associated sets, auxiliary records and any loss report. Weights and other scalar attributes use `Scalar`. A caller supplying a bare matrix or tensor must provide the missing interpretation.
 
 | Requested form | Required choices |
 | --- | --- |

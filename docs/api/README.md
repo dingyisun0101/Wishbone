@@ -1,6 +1,8 @@
 # Wishbone 0.0.1 public API
 
-**Review draft.** Two rules are settled across the API. Numerical values always use Wishbone wrappers. Every calculation starts with `result_in` and selects New or Self. The remaining names and call shapes are proposals. The linked mathematical contracts supply the rules each operation must follow. Rust declarations, kernel selection and execution strategy are separate work.
+**Review draft.** Numerical values always use Wishbone wrappers. Every calculation starts with `result_in` and selects New or Self. Both forms require `finish()` on success. Other names and call shapes remain proposals. The linked mathematical contracts supply the rules each operation must follow. Rust declarations, kernel selection and execution strategy are separate work.
+
+**Public API design principle.** Give symmetry and visual clarity priority when choosing how callers express equivalent operations. Keep names, argument order and the sequence of calls consistent across objects and destinations, even when one form could be shorter. Keep ownership and mathematical meaning explicit. This priority applies only to the public interface. [Backend design](../backends.md) follows correctness and measured performance.
 
 ## Find an operation
 
@@ -32,18 +34,20 @@ When an operation's result depends on the axes selected at run time, its result 
 
 ## Where a result goes
 
-Call `result_in` **once at the start of each calculation chain**. Arithmetic, reductions, numerical conversions and other transformations that produce an independent numerical object all require it. This includes a single operation with only one valid destination. There is no default and no direct arithmetic method on an ordinary object. Additional operands are read-only.
+Call `result_in` **once at the start** and `finish()` **once at the successful end** of every calculation chain. This applies to arithmetic, reductions, numerical conversions and other transformations that produce an independent numerical object, including a single operation with only one valid destination. There is no default and no direct arithmetic method on an ordinary object. Additional operands are read-only.
 
-| Destination | Proposed Rust spelling | Effect |
-| --- | --- | --- |
-| New | `result_in(NEW)` | Borrow the source for reading. Produce an independent owned result. Further steps act on that result. The source stays unchanged. |
-| Self | `result_in(SELF)` | Borrow the receiver exclusively. Update that same object at each successful step. No assignment or final write is required. |
+| Destination | Proposed Rust spelling | During the calculation | `finish()` |
+| --- | --- | --- | --- |
+| New | `result_in(NEW)` | Borrow the source for reading. Further steps act on the independent result. The source stays unchanged. | Return the owned result. |
+| Self | `result_in(SELF)` | Borrow the receiver exclusively. Update that same object at each successful step. | End the chain's exclusive access and return `()`. No assignment is needed. |
 
 The proposed spellings follow [Rust constant naming](https://rust-lang.github.io/api-guidelines/naming.html#casing-conforms-to-rfc-430-c-case). Rust reserves [`Self`](https://doc.rust-lang.org/reference/keywords.html#strict-keywords) and disallows [`r#Self`](https://doc.rust-lang.org/reference/identifiers.html#raw-identifiers).
 
 **Either destination** means the caller must choose one. **New only** requires `result_in(NEW)`. For example, a vector inner product produces a scalar, so `SELF` is invalid. A Self chain cannot change destination, drop a guarantee or replace the receiver with an object of a different type or axes. Reject an incompatible step before mutation. Never substitute New or accept an unrelated destination object.
 
-Each successful step takes effect immediately. A later failure leaves earlier successful updates in place. Ending the borrow performs no implicit write. A separate calculation on the finished object requires a fresh destination selection.
+Each successful step takes effect immediately and lets the caller continue the chain. `finish()` consumes the chain and is infallible. It performs no arithmetic or additional write. A separate calculation on the finished object requires a fresh destination selection.
+
+If a step fails, it returns the error and ends the chain. The caller skips `finish()` on that path. New leaves the source unchanged and returns no partial result. Self preserves all previous successful updates. For example, if addition succeeds and division by zero then fails on a signed integer, Self retains the sum. Dropping a chain neither finishes it nor reverses completed steps.
 
 Constructing an object from inputs, reading an entry, borrowing a view, editing specified entries, transferring ownership and publishing a snapshot are direct actions. They do not start a calculation. For example, `write` stores an already wrapped value while `add` computes a result and requires a destination.
 
