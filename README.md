@@ -123,6 +123,8 @@ Each layer can be used independently of the layers above it.
 | 2 · Tensor | Standalone indices, reusable indexers, logical shape, views and operations over multidimensional data |
 | 3 · Tensor-based concepts | Vectors, matrices, graphs, indexed families and their mathematical guarantees |
 
-## Implementation choice
+## Numerical backends
 
-The implementation remains open. Compare custom storage and kernels, ndarray, and a hybrid using borrowed views where compatible. Verify the same numerical behavior first. Measure preparation costs separately from sustained throughput, memory use and recurring conversions.
+Wishbone owns tensor identity, storage policy and execution planning. Numerical kernels may pack [bounded working blocks](docs/storage.md#working-blocks) while preserving the selected layout. Repeated full-tensor repacking is forbidden.
+
+The [backend comparison](docs/backends.md) covers custom Rust kernels, ndarray and a hybrid using borrowed views. The implementation choice remains open until measurements establish correctness and performance under sustained workloads.

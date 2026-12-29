@@ -21,11 +21,19 @@ An empty index set and a nonempty tensor with no stored exceptions have differen
 1. For a prepared run, consider the known operations together. For standalone calls, retain the requirements discovered as requests arrive.
 2. When the current layout cannot serve a request, choose a layout and compatible kernels for the entire known workload. Perform the required change automatically as part of that request. Account for the memory needed during conversion.
 3. When the current layout remains compatible, reuse it by default. The [per-tensor operation profile](runtime.md#choosing-a-layout-for-one-tensor) can justify an optimization during preparation, when a recurring pattern first becomes clear or when the workload changes materially.
-4. Keep the selected layout for the stable workload. Repeating a known sequence must never cause a cycle of conversions, including temporary repacking hidden inside an operation.
+4. Keep the selected layout for the stable workload. Repeating a known sequence must never cause a cycle of conversions or rebuild a complete alternative representation on each call. Kernels may use [bounded working blocks](#working-blocks).
 
 The final representation is relative to the workload. It may remain sparse throughout. There is no required sequence of intermediate layouts. Optimize for projected sustained performance within the memory budget and numerical contract. Reuse the prepared choice in the repeated calculation.
 
 Preserve values, dtype, shape, [index identities and mappings](indexing.md#what-remains-stable) through each storage change. Refresh affected internal bindings without invalidating live borrows. If no compatible representation fits, requirements conflict or conversion fails, report the failure and leave the tensor and its previously supported operations intact.
+
+## Working blocks
+
+A numerical kernel may pack a block of entries into temporary memory, use it immediately and reuse the space for the next block. The working memory is bounded by the kernel's block sizes and the number of active workers. Include all simultaneously live workspaces in the memory budget. The tensor keeps its original storage, index mappings and identity.
+
+For example, matrix multiplication may visit every entry in blocks. With fixed block sizes and worker count, increasing the matrix dimensions increases the number of blocks processed while the workspace bound stays fixed. A small matrix can fit in a single block.
+
+Rebuilding an entire matrix in a different order before every multiplication violates the stable layout guarantee, even if the kernel splits the copy across several allocations and releases them on return. Charge all [packing and workspace costs](runtime.md#kernel-workspace) to the operation.
 
 ## Example of a changing workload
 

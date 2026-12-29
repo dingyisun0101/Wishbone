@@ -85,7 +85,13 @@ Repeat this check from both interleaved and separate-column storage. For a prepa
 | Layout changes | 0 |
 | Bytes moved for layout conversion | 0 |
 
-Check that both starting layouts produce results consistent with the same numerical contract. Record any initial conversion separately. If either operation repeatedly repacks the tensor, even into a temporary buffer, that is a layout selection defect. Use Trace to identify the operation that triggered it.
+Check that both starting layouts produce results consistent with the same numerical contract. Record any initial conversion separately. Repeated full-tensor repacking is a layout selection defect even if the backend discards the copy after every call. Use Trace to identify the operation that triggered it.
+
+## Kernel workspace
+
+Measure [working blocks](storage.md#working-blocks) separately from layout changes. A kernel can pack blocks while recording zero layout conversions. Include allocation, packing and unpacking in the elapsed time of the operation and its recurring cost estimate. Do not add the breakdown to that total a second time.
+
+Report cumulative bytes packed, peak live workspace across workers and packing time where observable. Reusing one buffer can keep peak memory low even when cumulative traffic is large. Mark unavailable measurements explicitly. A borrowed input view alone cannot establish that a backend used zero workspace.
 
 ## Serialization costs
 
