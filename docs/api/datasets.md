@@ -30,7 +30,7 @@ The receipt contains the snapshot identity, location of the manifest, contract l
 | Dataset | `get` | Root name, expected object type and any applicable value type | Checked borrow of the named object. A type mismatch never requests conversion. |
 | Dataset | `take` | Root name, expected object type and any applicable value type | Transfer an owned object out of a working collection. Failure retains the entry. |
 
-For a saved tensor, `describe` reports its [order and shape](tensors.md#tensors). Both `get` and `take` check the requested order against the saved axes. For example, requesting an order-one tensor for a saved $2\times3$ tensor fails even if the caller expects six entries. Restoration never flattens the data implicitly.
+For a saved tensor, `describe` reports its [order and shape](tensors.md#tensors). Both `get` and `take` check the requested order and any declared extents against the saved axes. The saved shape supplies any extents established at construction. For example, a saved $2\times3$ tensor matches a request for $N\times3$ with $N$ determined on restore. A request for $3\times2$ or a single axis of length six fails. Restoration preserves the original axes.
 
 `Read` restoration grants read-only access. Compatible regions can be borrowed directly and remain valid for the lifetime of the returned collection. `Working` restoration gives independent editable objects. Affected bytes must be private before mutation. Either form validates the required regions before exposure. Explicit `verify` is useful for an audit and is never a prerequisite the caller must remember.
 

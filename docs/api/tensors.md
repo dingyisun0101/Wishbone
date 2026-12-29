@@ -33,7 +33,9 @@ When an operation names an axis, identify it by its one-based logical position o
 
 ## Tensors
 
-**Tensor order is fixed and appears in the public type.** In the proposed notation `Tensor<F64, 3>`, `F64` names the component encoding and `3` counts the free indices. A tensor of shape $2\times3\times4$ has this order. The [axis extents](../indexing.md#mathematical-conventions) give its shape. Construction fixes the axes and their extents for the lifetime of the object.
+**Tensor order is fixed and appears in the public type.** In the proposed notation `Tensor<F64, 3>`, `F64` names the component encoding and `3` counts the free indices. A tensor of shape $2\times3\times4$ has this order. The [axis extents](../indexing.md#mathematical-conventions) give its shape.
+
+Each extent can be specified at compile time or established at construction. A single tensor can use both. For example, a stress tensor can specify both extents of $3\times3$ at compile time. Particle positions can specify three components at compile time and obtain the particle count $N$ at construction. Validate the supplied axes against all declared extents. Every extent stays fixed for the lifetime of that tensor.
 
 An object whose number of axes can change would need a separate mathematical definition and type. Wishbone offers no variable-order form of `Tensor`. The storage layer can still adapt its representation freely within the logical contract.
 
