@@ -75,11 +75,11 @@ See [Graph representations and conversion](docs/graphs.md) for the distinction b
 
 ## Automatic layout changes
 
-**Wishbone chooses storage from a tensor's initial state and adapts it as the workload becomes known.** The goal is one layout that supports all the operations on that tensor. Once it supports A and B together, alternating A and B must cause zero further layout changes, regardless of the initial layout.
+**Wishbone chooses storage from a tensor's initial state and adapts it as the workload becomes known.** The goal is one layout that supports all the operations on that tensor. Once Wishbone has selected a layout for the recurring combination of A and B, alternating them must cause zero further layout changes, regardless of the initial layout.
 
 An empty tensor can start with its shape, index sets and dtype alone. A tensor filled with a constant can store one value. Sparse edits can introduce exceptions to that value. If a new request requires different storage, Wishbone makes the change as part of the request while preserving support for previous operations. The caller does not have to convert storage, repeat preparation or retry the request.
 
-Choose the layout and compatible kernels with the best projected sustained performance across the workload, subject to the memory budget and numerical contract. A kernel's preferred traversal order is a performance consideration. For example, a particle update can access rows and a coordinate reduction can access columns of the same buffer using strides. Neither operation needs a separate full copy.
+The [runtime tracks operation frequency for each tensor](docs/runtime.md#choosing-a-layout-for-one-tensor). Among layouts that meet all access requirements, the numerical contract and the memory budget, give priority to the most frequent operation. Check the projected benefit across the workload before moving data. For example, two position tensors can have identical shapes but favor different layouts if one is usually updated by particle and the other is usually reduced by coordinate.
 
 An explicit request for a particular physical memory order is stronger. In a matrix with at least two rows and two columns, giving both axes a stride of one element would place entries $A_{12}$ and $A_{21}$ at the same address. If callers require incompatible physical layouts simultaneously, report the conflict and preserve the tensor.
 
@@ -89,7 +89,7 @@ See [Storage over a tensor's lifetime](docs/storage.md) for the selection rules,
 
 Wishbone will include a small runtime across all four layers. Its default **Summary** mode lets downstream applications identify which operations trigger layout changes, how often they occur and how much time they take. Applications can query statistics for a run or compare snapshots over a specific interval.
 
-See [Runtime statistics and layout diagnostics](docs/runtime.md) for collection modes, timing rules and a check for repeated conversions.
+See [Runtime statistics and layout selection](docs/runtime.md) for collection modes, timing rules and checks for repeated conversions.
 
 ## Planned layers
 

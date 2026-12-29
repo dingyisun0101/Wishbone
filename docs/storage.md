@@ -19,9 +19,9 @@ An empty index set and a nonempty tensor with no stored exceptions have differen
 ## Adapting to requests
 
 1. For a prepared run, consider the known operations together. For standalone calls, retain the requirements discovered as requests arrive.
-2. If the current layout can represent the result and serve the combined requirements, reuse it. A preferred traversal order alone does not require a conversion.
-3. When a request needs different storage, choose a layout and compatible kernels for the entire known workload. Perform the change automatically as part of that request. Account for the memory needed during conversion.
-4. Keep the resulting layout while the requirements stay stable. A later request can extend them. Repeating a known sequence must never cause a cycle of conversions, including temporary repacking hidden inside an operation.
+2. When the current layout cannot serve a request, choose a layout and compatible kernels for the entire known workload. Perform the required change automatically as part of that request. Account for the memory needed during conversion.
+3. When the current layout remains compatible, reuse it by default. The [per-tensor operation profile](runtime.md#choosing-a-layout-for-one-tensor) can justify an optimization during preparation, when a recurring pattern first becomes clear or when the workload changes materially.
+4. Keep the selected layout for the stable workload. Repeating a known sequence must never cause a cycle of conversions, including temporary repacking hidden inside an operation.
 
 The final representation is relative to the workload. It may remain sparse throughout. There is no required sequence of intermediate layouts. Optimize for projected sustained performance within the memory budget and numerical contract. Reuse the prepared choice in the repeated calculation.
 
