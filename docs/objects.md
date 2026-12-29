@@ -1,0 +1,59 @@
+# Mathematical objects and indexed families
+
+The caller declares the mathematical interpretation of the data. Shape alone cannot establish the roles of the indices. Wishbone validates the interpretation and uses [tensor operations](tensor-arithmetic.md), [indexers](indexing.md) and [automatic storage](storage.md) to carry out the requested calculation. Each lower layer remains usable independently.
+
+| Object | What the caller specifies | Example operations |
+| --- | --- | --- |
+| Scalar | A single numerical value with a concrete representation | Scalar arithmetic |
+| Tensor | An indexed family of numerical values | Selection, permutation, contraction, reduction |
+| Vector | One component index | Inner and outer products |
+| Matrix | A row index and a column index | Matrix multiplication, determinant for square matrices |
+| Graph | Vertex, edge and incidence identities, with connectivity rules | Incidence queries and conversion between representations |
+| Family | Indices that select members and a common interpretation for each member | Selection by identity and application of a member operation across the family |
+
+Scalars belong to the scalar layer. The tensor layer supplies the indexed data. Vector, matrix, graph and family interpretations add mathematical guarantees. A [graph](graphs.md) can combine several tensors to represent connectivity and attributes.
+
+## Indexed families
+
+A vector list is a family of vectors indexed by position. A family can also use identities such as particle labels, and its members can be scalars, matrices or tensors. For particles indexed by $a$, the following families share their particle identities.
+
+| Family | Member selected by $a$ | Indices within the member |
+| --- | --- | --- |
+| Mass $m(a)$ | One scalar | None |
+| Velocity $\mathbf v(a)$ | One vector | $i$ |
+| Stress components $\sigma_{ij}(a)$ | One matrix of components | $i,j$ |
+
+Fixing $a$ returns the member. [Restricting its range](indexing.md#fixing-an-index-and-restricting-its-range) preserves the family, even when only one member remains. Operations between families match members by [index identity](tensor-arithmetic.md#pairing-entries). A member operation leaves the family indices free unless the caller explicitly combines members.
+
+Store a family of equally shaped numerical members with the same representation in one tensor. A million velocity vectors share one [operation profile and layout plan](runtime.md#choosing-a-layout-for-one-tensor). A bulk operation counts once. Selecting a borrowed member preserves its connection to the underlying tensor across the lifetime of the view.
+
+### One shape, two calculations
+
+Consider particles $A$ and $B$ with Cartesian velocities $(3,4,0)$ and $(0,1,0)$. Taking the Euclidean inner product of each velocity with itself gives one squared speed per particle.
+
+$$
+s(a)=\sum_{i=1}^{3} v_i(a)^2,\qquad s(A)=25,\quad s(B)=1.
+$$
+
+The caller can also interpret the same entries as a matrix $V$ with particles on rows and components on columns. The matrix product compares every pair of particles.
+
+$$
+V V^{\mathsf T}=\begin{pmatrix}25&4\\4&1\end{pmatrix}.
+$$
+
+The diagonal agrees with the two squared speeds. Computing the family result directly requires no matrix of pairwise products. NSwan or another caller supplies the physical meaning and any metric required for the inner product.
+
+## Ownership and validation
+
+- **Owned interpretation.** Validate the requested interpretation and transfer ownership of the compatible tensor data. The object retains the underlying tensor's identity and storage.
+- **Borrowed interpretation.** Validate a view of existing tensor data without copying the values. The interpretation lasts for the borrow. A mutable view must preserve the guarantees of its owner and of the view itself.
+
+An interpretation never silently changes dtype, reshapes data or assigns missing index roles. A failed validation leaves the source data intact. Reuse established guarantees for later operations while they remain valid.
+
+## Structural constraints
+
+Matrix constraints include square, diagonal, triangular, symmetric, skew-symmetric, Hermitian, unitary, orthogonal and positive definite. Validate a declared constraint when establishing the interpretation. An operation can rely on the guarantee and choose a specialized algorithm. [Structure observed by storage](storage.md#observed-structure-and-declared-constraints) alone grants no mathematical guarantee.
+
+Every mutation, including through a borrowed view, must preserve the declared constraints. Reject an incompatible edit before changing the object. Unrestricted mutable access to the underlying tensor cannot coexist with a guarantee it could invalidate.
+
+For a new result, retain only guarantees justified by the operation and its operands. For example, if $A$ and $B$ are symmetric matrices of the same size, then $(AB)^{\mathsf T}=BA$. The product is symmetric exactly when $AB=BA$. Without a guarantee that they commute, the product carries only the square matrix guarantee.

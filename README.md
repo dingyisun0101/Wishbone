@@ -67,6 +67,12 @@ Canonical coordinates, flat positions and custom indices can coexist on one tens
 
 [Tensor operations](docs/tensor-arithmetic.md) align entries by index identity. The caller specifies which indices to contract or broadcast. This lets a mass tensor and a velocity tensor refer to the same particles in different orders without changing the physical meaning of the calculation.
 
+## Mathematical objects
+
+The caller declares how to interpret tensor data. For example, an $N\times 3$ tensor can represent a matrix or a family of $N$ three-component vectors. In the family, one index selects a member and the other selects a component. A single tensor stores all the vectors and shares one layout plan across them.
+
+See [Mathematical objects and indexed families](docs/objects.md) for the operations each interpretation supports, how it borrows or owns data and how it preserves declared constraints.
+
 ## Graphs
 
 Graphs are a planned tensor-based concept alongside vectors and matrices. The scope includes **bidirectional conversion between vertex and edge records and matrix or tensor representations**. An incidence representation can preserve individual edges, even when several edges join the same vertices. A caller can also request an aggregate such as a weighted adjacency matrix.
@@ -100,7 +106,7 @@ Each layer can be used independently of the layers above it.
 | 0 · Scalar | Concrete machine dtypes, scalar operations and explicit conversions |
 | 1 · Storage | Allocation, automatic layout selection, lossless compression and validated serialization |
 | 2 · Tensor | Standalone indices, reusable indexers, logical shape, views and operations over multidimensional data |
-| 3 · Tensor-based concepts | Vectors, matrices, graphs and conversion between graph representations using indexed tensors |
+| 3 · Tensor-based concepts | Vectors, matrices, graphs, indexed families and their mathematical guarantees |
 
 ## Implementation choice
 
