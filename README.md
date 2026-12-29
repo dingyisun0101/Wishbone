@@ -55,6 +55,12 @@ The caller chooses how components form a logical value.
 
 An array of 100 complex values still has 100 logical elements. Storage can interleave the components or group them by component. A layout change must preserve the logical shape, component dtype and values.
 
+## Indexing
+
+An **Index** identifies a member of a mathematical index set. It can exist before any tensor does. An **Indexer** maps that identity to a logical position in a tensor. For example, the same particle can occupy different rows in position and velocity tensors.
+
+Canonical coordinates, flat positions and custom indices can coexist on one tensor. See [Indices and indexers](docs/indexing.md) for how each convention selects an element and what stays stable when storage changes.
+
 ## Automatic layout changes
 
 **Wishbone chooses one layout for all operations on a tensor in a workload.** Once it has selected a layout for A and B together, alternating A and B must cause zero further layout changes, regardless of the tensor's initial layout.
@@ -91,7 +97,7 @@ Each layer can be used independently of the layers above it.
 | --- | --- |
 | 0 · Scalar | Concrete machine dtypes, scalar operations and explicit conversions |
 | 1 · Storage | Allocation, automatic layout selection, lossless compression and validated serialization |
-| 2 · Tensor | Logical shape, indexing, views and operations over multidimensional data |
+| 2 · Tensor | Standalone indices, reusable indexers, logical shape, views and operations over multidimensional data |
 | 3 · Tensor-based concepts | Vectors, matrices and other wrappers that share tensor storage |
 
 ## Implementation choice
