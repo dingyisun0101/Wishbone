@@ -4,6 +4,8 @@ Wishbone is a Rust project for storing and operating on typed numerical data, in
 
 **Status** — The initial design review is complete. Implementation and benchmarking have not started.
 
+The proposed [0.0.1 implementation plan](docs/implementation-plan.md) defines the first working calculation, development order and evidence needed for release.
+
 > [!IMPORTANT]
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check the execution plan before a long run.
 

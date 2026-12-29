@@ -1,0 +1,61 @@
+# Wishbone 0.0.1 implementation plan
+
+**Status** — Proposed scope and development order. No Rust implementation, backend selection or performance results exist yet.
+
+The first release should let a scientific application construct typed, indexed objects, update them repeatedly, inspect execution costs, save a verified checkpoint and resume from it. Start with CPU execution in one Rust library. Keep the four [layers](../README.md#planned-layers) independently usable from the bottom up. A standalone caller should be able to exercise the entire release without NSwan.
+
+## First working calculation
+
+Begin with an update of two particles using a dense tensor of 64-bit floating-point values. This small calculation exercises identity, ownership, arithmetic and reduction before introducing automatic optimization.
+
+For each particle $a$, compute $\mathbf r'(a)=\mathbf r(a)+\Delta t\,\mathbf v(a)$ with $\Delta t=1/2$. Supply positions in the order $A,B$ and velocities in the order $B,A$.
+
+| Particle | Initial position | Velocity for this identity | Expected position after one step |
+| --- | --- | --- | --- |
+| A | (1, 2, 3) | (2, 0, −2) | (2, 2, 2) |
+| B | (4, 5, 6) | (0, −2, 4) | (4, 4, 8) |
+
+Check each particle by identity and then check the component sums $(6,6,10)$. Pairing the rows by position would produce the same sums with incorrect individual positions. Repeat with both tensors in the same order, and reject pairing with an unrelated index set carrying the same labels.
+
+Keep this example as a regression check. As each capability arrives, repeat it with indexed vector families, different physical layouts and a checkpoint between steps. After restoring the first step, the second step must yield $(3,2,1)$ for A and $(4,3,10)$ for B, matching uninterrupted execution.
+
+## Development order
+
+Start each correctness check with the capability it exercises. Keep the calculation separate from storage selection from the first dense operation so the same inputs can later exercise different backends.
+
+| Deliverable | Work | Evidence of completion |
+| --- | --- | --- |
+| Scalar and index foundations | Define component encodings, explicit conversions and operation support. Define index sets, identities and mappings independently of storage. | Exact component round trips. Distinct sets stay distinct. Native, emulated and unsupported operations are distinguishable. |
+| Dense tensor calculation | Introduce owned buffers, borrowed views, shape validation, index alignment, scalar multiplication, addition and reduction. Add bulk operation counting here. | The particle calculation above passes. Invalid shapes and index pairings leave the original data intact. |
+| Storage and runtime | Add uniform storage, background values with sparse exceptions, sparse operators and alternative dense layouts. Add prepared execution, per-tensor profiles and cost-based selection. | Exercise a required conversion, a rejected conversion and a stable alternating workload. Check the [runtime examples](runtime.md#investigating-layout-changes) from different starting layouts. |
+| Tensor operations and mathematical objects | Complete structural operations, broadcasting and contraction. Add owned and borrowed vectors, matrices and families, including constraint-preserving edits. | Reordered axes, singleton selections and reshapes preserve the specified identities. The same entries produce the correct [family and matrix results](objects.md#one-shape-two-calculations). |
+| Graph representations | Build vertex, edge and incidence identities on the same indexed storage. Support reversible conversions and explicitly requested projections. | Pass the [graph round trips](graphs.md#round-trip-checks) without requiring a dense adjacency tensor. Preserve the difference between zero weight and absence. |
+| Native archives and checkpoints | Connect object descriptions to reusable buffers, immutable revisions, authenticated manifests and verified reads. Include a destination that enforces the no-edit rule. | Resume the particle calculation, reuse unchanged parts and pass the [integrity cases](integrity.md#verification-cases). Demonstrate zero intermediate payload copies on [compatible paths](serialization.md#performance-checks). |
+| Backend comparison and release evaluation | Compare direct Rust and eligible ndarray routines with fixed and automatic Wishbone plans. Evaluate the hybrid only with kernels that satisfy the same contracts. | Record correctness, overhead, memory and sustained time for every designated case. Apply the [release criteria](release.md) individually. |
+
+## Minimum coverage for 0.0.1
+
+- **Numerical coverage.** Start the dense calculation with `f64`, then cover `f32`, signed and unsigned arithmetic and paired components for complex values. Cover storage and bitwise round trips for the [full component table](../README.md#component-dtypes). Publish support by operation and dtype, including [automatic emulation](../README.md#automatic-software-emulation) where a compatible implementation exists. Never widen silently to fill a gap.
+- **Access and computation.** Cover canonical, flat and custom indexing, [structural operations](indexing.md#selection-and-reshaping), [tensor arithmetic](tensor-arithmetic.md#operations), object constraints and graph conversion. Share the same numerical kernels across equivalent operations. Implement physical layouts as needed to satisfy the workload and memory requirements.
+- **Execution.** Exercise standalone and prepared requests, all three statistics modes, safe replacement of storage and [bounded working blocks](storage.md#working-blocks). Keep operation timing outside per-element loops.
+- **Persistence.** Support both purposes in the [native data contract](serialization.md#purposes) at `v0.1`. Establish one complete protected write and restore path. Keep third-party format tools separate. Apply the [pre-1.0 policy](../README.md#pre-10-policy) throughout.
+
+## Small correctness cases
+
+These cases give each workload a result that can be checked by hand. Keep the small inputs for regression checks as the benchmark sizes increase.
+
+| Workload | Input and expected result |
+| --- | --- |
+| Dense linear algebra | Use the [two velocity vectors](objects.md#one-shape-two-calculations) as rows of $V$. Compute $VV^{\mathsf T}$ with contiguous and strided inputs. Both results must have diagonal entries 25 and 1 and off-diagonal entries 4. |
+| Sparse linear algebra | Let $M$ be a $3\times 3$ matrix with only $M_{12}=2$ and $M_{31}=3$ nonzero. For $x=(1,2,3)^{\mathsf T}$, check $Mx=(4,0,3)^{\mathsf T}$ and $M^{\mathsf T}x=(9,2,0)^{\mathsf T}$. |
+| Particle dynamics | Run the [first working calculation](#first-working-calculation) with reversed velocity rows. Check the two positions before checking the sums. |
+| Field evolution | Start with $(0,0,4,0,0)$, fix the endpoints at zero and update each interior site to the mean of its two previous neighbors. Expect $(0,2,0,2,0)$ after one step and $(0,0,2,0,0)$ after two. |
+| Graph computation | Use the [three-edge example](graphs.md#round-trip-checks). Recover the two parallel edges, the loop, all six incidences and the isolated vertex even though the summed weight matrix vanishes. |
+| Tensor contraction | Contract a $2\times2$ array with rows $(1,2)$ and $(3,4)$ against a second copy over both indices. Reverse the logical row order of the second copy while preserving labels. The sum of paired products must remain 30. |
+| Simulation checkpointing | Save the first particle step with shared indices and separate position and velocity buffers. Verify the second step after restore and reject a copy with a changed data chunk. |
+
+## Release evidence
+
+Before measuring performance, fix the inputs, reference results, numerical tolerances and configurations. Exercise small, medium and large sizes and designate the representative sustained cases in advance. Use the [backend comparison plan](backends.md#comparison-plan) for the measurements.
+
+For each case, report setup and conversion separately from recurring costs. Record the [three timing ratios](release.md#sustained-performance), peak live memory, layout changes and copied bytes. A missing measurement stays unverified. Release readiness requires evidence for every applicable criterion.
