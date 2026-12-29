@@ -91,6 +91,12 @@ An explicit request for a particular physical memory order is stronger. In a mat
 
 See [Storage over a tensor's lifetime](docs/storage.md) for the selection rules, sparse and structured layouts, and a worked example.
 
+## Native serialization
+
+Wishbone aims to save and restore objects **without intermediate copies of their numerical data**. A writer can borrow several existing buffers directly. A reader can validate compatible buffers and use them in place. When conversion is necessary, process only the affected data and keep temporary memory bounded.
+
+Wishbone defines its own [lossless serialization contract](docs/serialization.md). The complete dataset can span several files. An archive or checkpoint can share immutable data with other snapshots while retaining everything needed to reconstruct its objects and their relationships. The schema evolves independently of the Rust API. Separate tools can later translate restored objects into external formats.
+
 ## Runtime statistics
 
 Wishbone will include a small runtime across all four layers. Its default **Summary** mode lets downstream applications identify which operations trigger layout changes, how often they occur and how much time they take. Applications can query statistics for a run or compare snapshots over a specific interval.

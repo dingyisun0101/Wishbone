@@ -87,6 +87,12 @@ Repeat this check from both interleaved and separate-column storage. For a prepa
 
 Check that both starting layouts produce results consistent with the same numerical contract. Record any initial conversion separately. If either operation repeatedly repacks the tensor, even into a temporary buffer, that is a layout selection defect. Use Trace to identify the operation that triggered it.
 
+## Serialization costs
+
+For [native serialization](serialization.md), report the logical payload size, bytes reused from earlier snapshots, bytes transferred, payload bytes copied inside Wishbone and peak temporary memory. Identify the reason for each fallback from direct access. Track metadata preparation, validation, conversion, compression and transfer time separately where measurable. Include work performed by a deferred copy in the operation that actually incurs it.
+
+For repeated checkpoints, distinguish one-time setup, the pause seen by the simulation and the time until the write completes. On restore, distinguish time to obtain a view from time through the first representative computation. A memory mapping can defer much of the input cost until that computation.
+
 ## Timing rules
 
 - Include conversion time in the triggering operation's elapsed time. Report it separately as a breakdown. Adding the two counts the same time twice.
