@@ -17,7 +17,7 @@
 | `neighbors` | Vertex index, traversal direction | Adjacent vertices with the connecting edge and incidence identities. Preserve parallel connections and loops. |
 | `attribute` | Entity set, attribute name | Read view of the indexed values, including any layer or time axes |
 | `edit` | Set of record insertions, replacements and removals | Exclusive checked update. Apply the edits together only if the resulting graph is valid. |
-| `represent` | Representation description, fidelity | Owned `Representation` with numerical data, interpretation and any information loss report |
+| `represent` | Representation description, fidelity | New only. Owned `Representation` with numerical data, interpretation and any information loss report. |
 
 `GraphRecords` and `Representation` are public data descriptions. A caller can supply them directly to `Graph.new` or read their named fields after export. Edits to a graph use `edit`. For attribute changes, supply the entity set, name and replacement values in the same change set as any corresponding topology edits.
 
@@ -27,7 +27,7 @@ Keep entity identities stable through edits. A vertex removal must account for s
 
 ## Conversion in either direction
 
-Use the same representation description for `Graph.represent` and `Graph.new`. A `Representation` exposes the named matrix or tensor values, axis roles, associated sets, auxiliary records and any loss report. A caller supplying a bare matrix or tensor must provide the missing interpretation.
+Start a conversion with [`result_in(NEW)`](README.md#where-a-result-goes) and use `represent`. Use the same representation description for reconstruction with `Graph.new`. A `Representation` exposes the named matrix or tensor values, axis roles, associated sets, auxiliary records and any loss report. Weights and other scalar attributes use `Scalar`. A caller supplying a bare matrix or tensor must provide the missing interpretation.
 
 | Requested form | Required choices |
 | --- | --- |

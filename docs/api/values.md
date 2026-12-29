@@ -4,6 +4,8 @@
 
 ## Value types
 
+**Every numerical value uses a Wishbone wrapper.** Callers supply and receive `Scalar` values, including individual components, collection elements and the results of reads. A raw primitive, a slice of primitives or an implicit conversion from either is never a valid substitute. This rule holds even for the simplest single-component native arithmetic.
+
 `DType` identifies the representation of one component. Choose a named encoding from the [component table](../../README.md#component-dtypes). A width alone cannot distinguish the two 16-bit floating-point formats or the 8-bit formats. A pointer-sized integer retains its original width on export.
 
 `ValueType` describes one logical entry. It combines a `DType` with a component interpretation. The initial choices are `Single`, `CartesianComplex` and `Components` with a positive count. A Cartesian complex value carries real and imaginary components in that order. An arbitrary pair of components acquires complex arithmetic only through an explicit interpretation.
@@ -13,19 +15,21 @@
 | DType | `describe` | — | Component family, width, signedness where applicable and exact encoding |
 | ValueType | `new` | Component dtype, interpretation | Validated value type with a fixed component count |
 | ValueType | `describe` | — | Component dtype, count and interpretation |
-| Scalar | `new` | Value type, components | One owned value. Components must already match the specified encoding and count. |
+| Scalar | `new` | Value type, ordered single-component `Scalar` values | One owned value. Components must already match the specified encoding and count. |
 | Scalar | `value_type` | — | Exact value type |
-| Scalar | `components` | — | Ordered component values in their original encoding, including their bit patterns |
-| Scalar | `convert` | Target component dtype, conversion rule | New scalar with the original component interpretation |
-| Scalar | `add`, `subtract`, `multiply`, `divide` | Other scalar | Either destination. Both operands must have the same value type and a defined arithmetic interpretation. |
+| Scalar | `components` | — | Ordered single-component `Scalar` values preserving every component bit |
+| Scalar | `convert` | Target component dtype, conversion rule | New only. Return a `Scalar` with the original component interpretation. |
+| Scalar | `add`, `subtract`, `multiply`, `divide` | Other `Scalar` | Either destination. Both operands must have the same value type and a defined arithmetic interpretation. |
 
-`Components` accepts typed component data without assigning a mathematical domain. To supply an exact non-native encoding, provide its bit pattern together with the encoding tag. Reject malformed component lengths. Computation support is observable through [`Runtime.support`](runtime.md#capabilities-and-execution).
+The proposed literal `scalar!(F64, 0.5)` declares a `Single` scalar directly in the Wishbone binary64 encoding. The numeral belongs to the literal syntax. No arithmetic call accepts a bare numeral. An exact bit-pattern literal must also identify its encoding and match its width. For a Cartesian complex value, use `Scalar.new` with the declared interpretation and two wrapped components. A pair alone carries no such interpretation.
 
 ### Conversion and arithmetic
 
+Start with [`result_in`](README.md#where-a-result-goes). For wrapped operands `x` and `y`, `(&x).result_in(NEW).add(&y)` leaves `x` unchanged. With exclusive access, `(&mut x).result_in(SELF).add(&y)` updates `x`. Both `x.add(&y)` and `(&x).result_in(NEW).add(2.0)` are invalid. A conversion always starts or continues a New chain.
+
 The proposed conversion rules are `Exact` and `Round`. Exact conversion fails on a loss of precision or range. Round requires a named direction, chosen from nearest with ties to even, toward zero, toward positive infinity or toward negative infinity. Reject an out-of-range result. Changing the number or meaning of components requires a separate interpretation.
 
-For integer arithmetic, report overflow, division by zero and a nonintegral quotient. For floating-point operations, follow the declared format's numerical rules. Arithmetic on an unsupported format or interpretation returns `Unsupported`. Compatible software emulation is automatic and preserves the requested computation type.
+For integer arithmetic, report overflow, division by zero and a nonintegral quotient. For floating-point operations, follow the declared format's numerical rules. Arithmetic on an unsupported format or interpretation returns `Unsupported`. Compatible software emulation is automatic and preserves the requested computation type. Check computation support through [`Runtime.support`](runtime.md#capabilities-and-execution).
 
 ## Standalone storage
 
@@ -39,10 +43,10 @@ For integer arithmetic, report overflow, division by zero and a nonintegral quot
 | `write` | Position, scalar | Replace one entry with exclusive access. Preserve the value type. |
 | `fill` | Scalar | Replace all logical values with exclusive access. Preserve the length. |
 | `access` | Access request | A temporary guard permitting the requested direct access while it lives |
-| `copy` | — | Independent owned storage with a new identity |
+| `copy` | — | New only. Independent owned storage with a new identity. |
 
-`Values` transfers compatible owned data. Its count must match the length. `Exceptions` requires unique, valid positions. All supplied values, including a background, must match the declared type. Empty contents are valid for length zero. No constructor makes uninitialized values readable.
+`Values` transfers a compatible collection of `Scalar` values. Its count must match the length. `Exceptions` requires unique, valid positions. All supplied values, including a background, must match the declared type. Empty contents are valid for length zero. No constructor makes uninitialized values readable.
 
-An access request specifies `Read` or `Write` and the needed arrangement. `Values` requests contiguous logical values. `Component` requests one specified component contiguously. For tensors, include the required logical axis order. Write access requires an exclusive borrow. The returned `Access` guard exposes the length, encoding, order and borrowed slice with the requested permissions. Release it to end the borrow. A mathematical wrapper can restrict this request to preserve its guarantees.
+An access request specifies `Read` or `Write` and the needed arrangement. `Values` requests contiguous logical values. `Component` requests one specified component contiguously. For tensors, include the required logical axis order. Write access requires an exclusive borrow. The returned `Access` guard exposes the length, encoding, order and a borrowed slice of wrapped logical values or single-component scalars with the requested permissions. Release it to end the borrow. A mathematical wrapper can restrict this request to preserve its guarantees.
 
 The caller specifies the required access. [Automatic storage selection](../storage.md) chooses the representation and can change it during the request. If the request conflicts with a live borrow or cannot be satisfied within the available memory, report the conflict or resource failure without invalidating existing access.

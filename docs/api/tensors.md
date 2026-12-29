@@ -43,8 +43,8 @@ When an operation names an axis, identify it by its one-based logical position o
 | `write` | Address, scalar | Replace one entry through an exclusive receiver |
 | `assign` | Selection, source, conflict rule | Write an equal-type scalar fill or matching tensor values to the selected entries |
 | `indexer` | Source axis roles or positions | Reusable mapping from the specified indices to logical coordinates. Return the composed mapping on a view. |
-| `copy` | — | Independent owned tensor of the visible values, preserving index sets |
-| `convert` | Target component dtype, conversion rule | New owned tensor, preserving axes and component interpretation |
+| `copy` | — | New only. Independent owned tensor of the visible values, preserving index sets. |
+| `convert` | Target component dtype, conversion rule | New only. Owned tensor preserving axes and component interpretation. |
 | `access` | Access request | Borrow the selected data in the requested order under the [storage access rules](values.md#standalone-storage) |
 | `into_storage` | — | Consume an owned tensor and return its storage and ordered axis descriptions |
 
@@ -68,17 +68,17 @@ A writable view must map distinct addressed entries to distinct source entries. 
 
 ## Arithmetic
 
+Begin every calculation with [`result_in`](README.md#where-a-result-goes), including `copy` and `convert` above. A read view requires `NEW`. To choose `SELF` the caller needs exclusive access and each step must support updating the receiver while preserving its type, axes and declared constraints.
+
 The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-entries). `Aligned` pairs corresponding axes and matches their members by identity. `Correspondence` supplies the axis pairs and any explicit member maps. Partial overlaps require selection first. No operation introduces an implicit broadcast or dtype conversion.
 
 | Operation | Arguments | Result |
 | --- | --- | --- |
 | `add`, `subtract`, `componentwise_multiply` | Other tensor, pairing | Either destination. Preserve the receiver's axes and order. |
-| `scale` | Scalar of the same logical value type | Either destination. Apply scalar multiplication to each entry. |
-| `tensor_product` | Other tensor | New tensor with the left axes followed by the right axes |
-| `contract` | Other tensor, ordered pairs of axes and any needed correspondence | Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
-| `trace` | Pair of axes, correspondence | Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
-| `reduce` | Reduction, selected axes | Apply `Sum`, `Product`, `Minimum` or `Maximum` over those axes. Keep the remaining axes in order. |
+| `scale` | `Scalar` of the same logical value type | Either destination. Apply scalar multiplication to each entry. |
+| `tensor_product` | Other tensor | New only. Tensor with the left axes followed by the right axes. |
+| `contract` | Other tensor, ordered pairs of axes and any needed correspondence | New only. Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
+| `trace` | Pair of axes, correspondence | New only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
+| `reduce` | Reduction, selected axes | New only. Apply `Sum`, `Product`, `Minimum` or `Maximum` over those axes. Keep the remaining axes in order. |
 
 Contraction, trace and reduction return a scalar if no free indices remain and a new tensor otherwise. Each contracted axis participates in one pair at most. Contraction never introduces complex conjugation. Sum and product use their additive and multiplicative identities for empty ranges where defined. Extrema require an ordered value type and a nonempty range.
-
-Read views support `NewObj`. `ThisObj` requires an exclusive receiver and a result that preserves its type, axes and declared constraints. See [result destinations and failures](README.md#where-a-result-goes).

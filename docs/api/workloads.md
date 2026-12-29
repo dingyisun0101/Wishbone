@@ -4,48 +4,50 @@
 
 These examples trace the proposed calls and expected values for the [seven release workloads](../backends.md#representative-workloads). They describe behavior for review. No examples have been executed.
 
+Numerals and tuples below describe mathematical values. Every numerical input and output uses [wrapped scalars](values.md#value-types), including the elements of `Values` and `Exceptions`. Each calculation selects its [destination](README.md#where-a-result-goes) once.
+
 ## Particle dynamics
 
 Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same particle identities. The caller receives velocities in the reverse order.
 
 | Step | Caller request | Expected effect |
 | --- | --- | --- |
-| Declare values | Choose `f64` and `Single` with `ValueType.new`. Construct the step size with `Scalar.new`. | A scalar equal to 0.5, with exactly the same value type as the coordinates |
+| Declare values | Choose Wishbone binary64 and `Single` with `ValueType.new`. Declare the step size with the proposed literal `scalar!(F64, 0.5)`. | A scalar equal to 0.5, with exactly the same value type as the coordinates |
 | Declare axes | Use `IndexSet.new` once for particles $A,B$ and once for components $x,y,z$. Use `Axis.new` to request particle orders $A,B$ and $B,A$ over the same set. | Two valid particle orders with one shared component axis |
 | Create positions | Use `Tensor.new` with the position axes and `Values` in order $(1,2,3,4,5,6)$. | Positions $A=(1,2,3)$ and $B=(4,5,6)$ |
 | Create velocities | Use `Tensor.new` with the reversed particle axis and `Values` in order $(0,-2,4,2,0,-2)$. | Velocities $B=(0,-2,4)$ and $A=(2,0,-2)$ |
 | Interpret | Use `Family.new` on each tensor, selecting the particle axis for membership and the component axis for each vector. | Two owned families of vectors |
-| Compute displacement | Select `NewObj` with `result_in` on velocities, then `scale` by the step size. | A new displacement family. Velocities are unchanged. |
-| Advance positions | Select `ThisObj` with `result_in` on positions, then `add` the displacements using `Aligned`. | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
-| Inspect | Read each `member` by identity. Apply `reduce` with `Sum` on the particle axis. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
+| Compute displacement | Use `result_in(NEW)` on velocities, then `scale` by the step size. | A new displacement family. Velocities are unchanged. |
+| Advance positions | Use `result_in(SELF)` on positions, then `add` the displacements using `Aligned`. | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
+| Inspect | Read each `member` by identity. Use `result_in(NEW)` and `reduce` with `Sum` on the particle axis. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
 
 Replacing the velocity particle set with an independently created set containing the same labels must fail at alignment. The position family must retain its original entries.
 
 ## Dense linear algebra
 
-Use `Matrix.new` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Take a `Plain` transpose and multiply the matrix by that transpose using `multiply`. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix.borrow` over a strided selection containing the same values.
+Use `Matrix.new` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix.borrow` over a strided selection containing the same values.
 
-Using `Family.borrow` on the same input and taking the `Euclidean` inner product of each vector with itself returns only the two values $25,1$. The caller's interpretation determines which calculation is available.
+Use `Family.borrow` on the same input. Choose `result_in(NEW)` and take the `Euclidean` inner product of each vector with itself. The result contains only the two values $25,1$. The caller's interpretation determines which calculation is available.
 
 ## Sparse linear algebra
 
-Use `Tensor.new` for a $3\times3$ array with `Exceptions` over a background of zero. Set $(1,2)$ to 2 and $(3,1)$ to 3. Use `Matrix.new` and `Vector.new` to declare $M$ and $x=(1,2,3)^{\mathsf T}$. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. A `Plain` transpose followed by `multiply` gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
+Use `Tensor.new` for a $3\times3$ array with `Exceptions` over a background of zero. Set $(1,2)$ to 2 and $(3,1)$ to 3. Use `Matrix.new` and `Vector.new` to declare $M$ and $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW)`. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. Applying `multiply` to a borrowed transposed view gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
 
 ## Field evolution
 
 Use `Tensor.new` with positional indices for $(0,0,4,0,0)$. Borrow the left and right neighbors using `select` with read access and inclusive ranges $1$ through $3$ and $3$ through $5$. These two unlabelled views pair by local position.
 
-Select `NewObj`, `add` the views using `Aligned` and `scale` the result by $1/2$. Release the read views. Use `assign` with `Reject` on the interior range $2$ through $4$. The endpoints stay zero. The first two steps yield $(0,2,0,2,0)$ and $(0,0,2,0,0)$.
+Start with `result_in(NEW)`, `add` the views using `Aligned` and `scale` the result by the wrapped step factor $1/2$ in the same chain. Release the read views. Use `assign` with `Reject` on the interior range $2$ through $4$. The endpoints stay zero. The first two steps yield $(0,2,0,2,0)$ and $(0,0,2,0,0)$.
 
 ## Tensor contraction
 
-Create the array with rows $(1,2)$ and $(3,4)$ and labelled axes. Use `select` with `Members` to read the rows in reverse order, keeping both columns. Use `contract` with the original tensor and this view, pairing rows with rows and columns with columns by identity. The result is the scalar $1^2+2^2+3^2+4^2=30$.
+Create the array with rows $(1,2)$ and $(3,4)$ and labelled axes. Use `select` with `Members` to read the rows in reverse order, keeping both columns. Use `result_in(NEW)` on the original tensor and `contract` with this view, pairing rows with rows and columns with columns by identity. The result is the `Scalar` $1^2+2^2+3^2+4^2=30$.
 
 ## Graph computation
 
 Supply the [three-edge example](../graphs.md#round-trip-checks) as `GraphRecords` to `Graph.new`. Query `incidences` with `All` on vertex $B$. Expect four occurrences, including the two ends of the loop. Vertex $C$ has none.
 
-Request `Occurrences` with `Lossless` through `represent`. Pass the representation with its recorded interpretation to `Graph.new`. Check all six incidence identities, the three weights and the isolated vertex. Requesting only a matrix of summed weights requires an explicit `Projection` that permits the lost information.
+Use `result_in(NEW)` and request `Occurrences` with `Lossless` through `represent`. Pass the representation with its recorded interpretation to `Graph.new`. Check all six incidence identities, the three weights and the isolated vertex. Requesting only a matrix of summed weights requires an explicit `Projection` that permits the lost information.
 
 ## Simulation checkpointing
 

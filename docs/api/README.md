@@ -1,6 +1,6 @@
 # Wishbone 0.0.1 public API
 
-**Review draft.** This reference proposes what callers can request, what they receive and what happens to their data. The operation names and argument choices are proposals. The linked mathematical contracts supply the rules each operation must follow. Rust declarations, kernel selection and execution strategy are separate work.
+**Review draft.** Two rules are settled across the API. Numerical values always use Wishbone wrappers. Every calculation starts with `result_in` and selects New or Self. The remaining names and call shapes are proposals. The linked mathematical contracts supply the rules each operation must follow. Rust declarations, kernel selection and execution strategy are separate work.
 
 ## Find an operation
 
@@ -16,14 +16,14 @@
 | [Save, verify and restore objects](datasets.md) | `Store`, `Dataset`, `Snapshot`, `Receipt` |
 | [Follow a complete calculation](workloads.md) | Caller walkthroughs for the seven release workloads |
 
-The proposed import path is the crate root, `wishbone`. Each section names the type that owns an operation. A name such as `Tensor.new` identifies the owner and method in this reference. Argument columns give the order of inputs. A named choice such as `NewObj` is an explicit argument. A dash means the operation takes no additional input.
+The proposed import path is the crate root, `wishbone`. Each section names the type that owns an operation. A name such as `Tensor.new` identifies the owner and method in this reference. Argument columns give the order of inputs after any required destination selection. A dash means the operation takes no additional input.
 
 Type names in the tables omit the component parameter for readability. A typed object has a statically known component dtype. A descriptor returned by inspection or snapshot discovery lets the caller check the stored type before requesting a typed object. The public API exposes no kernel handles or backend-specific array types.
 
 ## Rules shared by the API
 
 - Use methods for mathematical operations. Name the product, reduction, conversion or contraction. No arithmetic operator chooses an interpretation for the caller.
-- The type of a scalar or tensor determines its component encoding. Values of different types require an explicit conversion. A shape never selects a mathematical interpretation.
+- Every scalar input and result is a [`Scalar`](values.md#value-types), including factors, tolerances, weights, individual entries and reductions. Raw Rust numeric types cannot substitute for Wishbone types, even when their bit patterns match. Values of different types require an explicit conversion. A shape never selects a mathematical interpretation.
 - Observations and mathematical inputs borrow their arguments unless an entry explicitly transfers ownership. An owned result is independent of the input. A view retains the identity of its source, and a writable view requires exclusive access to the affected data.
 - A fallible operation returns its stated result or a structured `Error`. A command with no output reports success alone. A failed consuming interpretation returns the original input with the error. A failed update leaves the receiver at the last successful step.
 - Ordinary calls execute immediately. A caller can use the lower layers independently and can perform a calculation without first constructing a plan, selecting a backend or naming a physical layout.
@@ -32,16 +32,20 @@ When an operation's result depends on the axes selected at run time, its result 
 
 ## Where a result goes
 
-For a calculation that can either create a value or update its receiver, use `result_in` once before the arithmetic. It selects the destination for consecutive operations on that result. Additional operands are read-only.
+Call `result_in` **once at the start of each calculation chain**. Arithmetic, reductions, numerical conversions and other transformations that produce an independent numerical object all require it. This includes a single operation with only one valid destination. There is no default and no direct arithmetic method on an ordinary object. Additional operands are read-only.
 
-| Choice | Access required | Result of a successful operation |
+| Destination | Proposed Rust spelling | Effect |
 | --- | --- | --- |
-| `NewObj` | Read access to the source | A new owned result. Further steps can continue on that result. The source is unchanged. |
-| `ThisObj` | Exclusive access to the receiver | Update the receiver and return access to the same object for chaining. No assignment or final write is required. |
+| New | `result_in(NEW)` | Borrow the source for reading. Produce an independent owned result. Further steps act on that result. The source stays unchanged. |
+| Self | `result_in(SELF)` | Borrow the receiver exclusively. Update that same object at each successful step. No assignment or final write is required. |
 
-The destination is always the receiver or a new object. An unrelated existing object cannot be supplied. Each successful step takes effect immediately. A later failure leaves earlier successful steps in place. There is no implicit commit on release of a borrow.
+The proposed spellings follow [Rust constant naming](https://rust-lang.github.io/api-guidelines/naming.html#casing-conforms-to-rfc-430-c-case). Rust reserves [`Self`](https://doc.rust-lang.org/reference/keywords.html#strict-keywords) and disallows [`r#Self`](https://doc.rust-lang.org/reference/identifiers.html#raw-identifiers).
 
-Only methods marked **either destination** accept this choice. Results that change the value type, axes or mathematical interpretation have an explicit return type. Reading an entry, assigning a value, borrowing a view or publishing a snapshot already determines the ownership effect and takes no destination argument.
+**Either destination** means the caller must choose one. **New only** requires `result_in(NEW)`. For example, a vector inner product produces a scalar, so `SELF` is invalid. A Self chain cannot change destination, drop a guarantee or replace the receiver with an object of a different type or axes. Reject an incompatible step before mutation. Never substitute New or accept an unrelated destination object.
+
+Each successful step takes effect immediately. A later failure leaves earlier successful updates in place. Ending the borrow performs no implicit write. A separate calculation on the finished object requires a fresh destination selection.
+
+Constructing an object from inputs, reading an entry, borrowing a view, editing specified entries, transferring ownership and publishing a snapshot are direct actions. They do not start a calculation. For example, `write` stores an already wrapped value while `add` computes a result and requires a destination.
 
 ## Failure information
 
