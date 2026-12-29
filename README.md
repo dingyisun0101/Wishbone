@@ -75,25 +75,15 @@ See [Graph representations and conversion](docs/graphs.md) for the distinction b
 
 ## Automatic layout changes
 
-**Wishbone chooses one layout for all operations on a tensor in a workload.** Once it has selected a layout for A and B together, alternating A and B must cause zero further layout changes, regardless of the tensor's initial layout.
+**Wishbone chooses storage from a tensor's initial state and adapts it as the workload becomes known.** The goal is one layout that supports all the operations on that tensor. Once it supports A and B together, alternating A and B must cause zero further layout changes, regardless of the initial layout.
 
-For a prepared run, consider all known operations during preparation. For a standalone tensor, retain the access requirements discovered so far. When a new request requires a different layout, satisfy it automatically as part of that request while preserving support for previous operations. The caller does not have to convert storage, repeat preparation or retry the request.
+An empty tensor can start with its shape, index sets and dtype alone. A tensor filled with a constant can store one value. Sparse edits can introduce exceptions to that value. If a new request requires different storage, Wishbone makes the change as part of the request while preserving support for previous operations. The caller does not have to convert storage, repeat preparation or retry the request.
 
 Choose the layout and compatible kernels with the best projected sustained performance across the workload, subject to the memory budget and numerical contract. A kernel's preferred traversal order is a performance consideration. For example, a particle update can access rows and a coordinate reduction can access columns of the same buffer using strides. Neither operation needs a separate full copy.
 
 An explicit request for a particular physical memory order is stronger. In a matrix with at least two rows and two columns, giving both axes a stride of one element would place entries $A_{12}$ and $A_{21}$ at the same address. If callers require incompatible physical layouts simultaneously, report the conflict and preserve the tensor.
 
-For example, a tensor of one million identical masses can start by storing a single value. As the workload becomes known, consider these requests in order.
-
-| Request | Storage behavior |
-| --- | --- |
-| Read a mass or fill the entire tensor with a new constant | Keep uniform storage. |
-| Change one mass to a different value | Choose storage that supports the edit and all other known requests, then apply the edit. |
-| Request a contiguous, writable slice of all masses | Materialize a contiguous buffer before returning the slice if the current layout cannot provide one. |
-
-Wishbone refreshes any affected internal bindings without invalidating live borrows. A layout change must be lossless and must never introduce an implicit dtype conversion. If conversion fails, including when no compatible layout fits the available resources, Wishbone reports the failure and leaves the original tensor intact.
-
-The request that triggers a layout change may pay for allocation and data movement. Include these costs in execution measurements whenever they occur, and report steady-state throughput separately.
+See [Storage over a tensor's lifetime](docs/storage.md) for the selection rules, sparse and structured layouts, and a worked example.
 
 ## Runtime statistics
 
