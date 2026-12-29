@@ -71,6 +71,12 @@ Wishbone reuses the resulting layout while it meets subsequent requests. It refr
 
 The request that triggers a layout change may pay for allocation and data movement. Include these costs in execution measurements whenever they occur, and report steady-state throughput separately.
 
+## Runtime statistics
+
+Wishbone will include a small runtime across all four layers. Its default **Summary** mode lets downstream applications identify which operations trigger layout changes, how often they occur and how much time they take. Applications can query statistics for a run or compare snapshots over a specific interval.
+
+See [Runtime statistics and layout diagnostics](docs/runtime.md) for collection modes, timing rules and an example of diagnosing repeated conversions.
+
 ## Planned layers
 
 Each layer can be used independently of the layers above it.
