@@ -1,0 +1,47 @@
+# Release criteria
+
+These are acceptance targets for Wishbone. No performance measurements have been made.
+
+| Milestone | Objective |
+| --- | --- |
+| 0.0.1 | Provide a usable foundation for downstream scientific workloads and demonstrate the criteria below. |
+| Later 0.x releases | Expand numerical coverage and improve measured performance. Follow the [pre-1.0 policy](../README.md#pre-10-policy) and keep the native data contract at `v0.1`. |
+| 1.0.0 | Establish stable public interfaces and persistent data compatibility guarantees. |
+
+## Correctness comes first
+
+For each case, specify the reference result, numerical precision, error bounds and required reproducibility before comparing speed. A candidate is ineligible if it fails any applicable requirement.
+
+- Preserve component bits through storage changes and [native serialization](serialization.md), including signed zeros and NaN payloads.
+- Preserve index identities, object relationships and declared mathematical constraints.
+- Reject unsupported operations and implicit dtype conversions. Never silently discard numerical information.
+- Verify the [export integrity cases](integrity.md#verification-cases), including rejection of unauthorized changes.
+- Demonstrate reproducibility under the conditions defined by each numerical contract, including bitwise agreement where required.
+
+## Sustained performance
+
+Apply all three limits independently to each representative sustained case in the [seven workload families](backends.md#representative-workloads). Compare elapsed times for the same amount of completed work. The overall limit includes runtime management and Summary statistics. The two overhead limits give no additional allowance.
+
+| Measure | Timed configuration | Comparison | Maximum time ratio |
+| --- | --- | --- | ---: |
+| Overall execution | Automatic Wishbone with Summary enabled | Fastest eligible manually configured reference for the complete workload | 1.10 |
+| Runtime dispatch and management | Wishbone executing a fixed plan with collection Disabled | Direct execution of the same kernels on the same layout | 1.05 |
+| Summary statistics | Fixed plan with Summary enabled | Identical fixed plan with collection Disabled | 1.02 |
+
+Compare direct custom Rust, direct ndarray where applicable, fixed-plan Wishbone and automatic Wishbone. Select the fastest eligible fixed reference that runs the **entire** workload under the same numerical, hardware, worker and memory constraints. A sum of the best times from separately tuned operations is ineligible. For checkpoints, match the integrity protections and completion conditions.
+
+Hold the kernels, layout and operation sequence fixed when isolating overhead. This prevents a different plan chosen with collection Disabled from distorting the cost attributed to statistics. Measure Trace separately for diagnostics.
+
+For example, if the best eligible reference takes 100 ms, automatic Wishbone with Summary must take at most 110 ms. A result of 111 ms fails that case regardless of the average across the suite.
+
+## Storage and memory
+
+- Once the workload has stabilized, require zero recurring layout conversions and zero repeated full-tensor repacking. Count all [bounded working blocks](storage.md#working-blocks) in time and peak memory.
+- Require zero intermediate payload copies on [compatible direct serialization paths](serialization.md#direct-buffer-access). Report conversion and copying separately for incompatible buffers.
+- For fixed inputs and a fixed working set, require bounded memory use as the step count increases. Record peak live memory and investigate growth after warm-up.
+
+## Evidence for a release
+
+Record the inputs, workload sizes, configurations and repeated timings described in the [comparison plan](backends.md#comparison-plan). For each ratio, divide the median elapsed time of the timed configuration by the median elapsed time of its comparison. Report the timings, variation, throughput, memory and all three ratios for each case. Missing required comparisons or results too uncertain to establish a pass remain unverified. An average cannot compensate for a failed or unverified case.
+
+Measure initialization, preparation and first conversion separately. Include every recurring cost in sustained time. Report the number of repetitions needed to recover any extra setup cost. If the recurring calculation saves no time, report that the extra setup cost is never recovered.

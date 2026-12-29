@@ -2,7 +2,7 @@
 
 Wishbone is a Rust project for storing and operating on typed numerical data, including tensors and graphs. It is designed for independent use and as the numerical backend for NSwan.
 
-**Status** — Design and contract review. Implementation has not started.
+**Status** — The initial design review is complete. Implementation and benchmarking have not started.
 
 > [!IMPORTANT]
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check the execution plan before a long run.
@@ -128,3 +128,9 @@ Each layer can be used independently of the layers above it.
 Wishbone owns tensor identity, storage policy and execution planning. Numerical kernels may pack [bounded working blocks](docs/storage.md#working-blocks) while preserving the selected layout. Repeated full-tensor repacking is forbidden.
 
 The [backend comparison](docs/backends.md) covers custom Rust kernels, ndarray and a hybrid using borrowed views. The implementation choice remains open until measurements establish correctness and performance under sustained workloads.
+
+## Release criteria
+
+For 0.0.1, each representative sustained workload must finish in **at most 110% of the time of its fastest eligible fixed reference**. Measure automatic layout selection with Summary statistics enabled. Apply the limit separately to each workload. Faster results elsewhere cannot offset a failure.
+
+See [release criteria](docs/release.md) for the correctness requirements, overhead limits and evidence needed to evaluate a release.

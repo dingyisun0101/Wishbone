@@ -24,12 +24,16 @@ Apply the same [working block rules](storage.md#working-blocks) to every backend
 
 ## Representative workloads
 
-| Workload | What to check |
+Exercise all seven families at small, medium and large sizes. Designate the representative sustained cases before collecting results. Report each case separately under the [release criteria](release.md).
+
+| Family | What to check |
 | --- | --- |
-| Particle position updates alternating with coordinate reductions | One stable layout from different starting layouts, with the same particle identities |
-| Stencil updates on a field | Repeated neighbor access, boundary handling and temporary storage |
-| Matrix multiplication and tensor contraction | Contiguous and strided inputs, workspace scaling and total packing traffic |
-| Sparse operator applications | Repeated products in both orientations without dense expansion or recurring transposes of the entire operator |
-| Repeated checkpoints between simulation steps | Simulation pause, integrity verification, bytes copied and restart time under the [serialization contract](serialization.md) |
+| Dense linear algebra | Matrix multiplication on contiguous and strided inputs, throughput, workspace scaling and packing traffic |
+| Sparse linear algebra | Repeated products in both orientations without dense expansion or recurring transposes of the entire operator |
+| Particle dynamics | Position updates alternating with coordinate reductions, stable storage from different initial layouts and correct particle identities |
+| Field evolution | Stencil updates, boundary handling, repeated neighbor access and temporary storage |
+| Graph computation | Traversal and incidence operations preserving isolated vertices, parallel edges and zero-weight edges |
+| Tensor contraction | Contractions over multiple indices, index alignment across different orders and execution cost |
+| Simulation checkpointing | Simulation pause, integrity verification, bytes copied and restart time under the [serialization contract](serialization.md) |
 
 For the working block check, hold block sizes and worker count fixed and increase operand sizes beyond a single block. Compare the measured peak packing workspace with the declared bound. Count the caller's result separately. Check that repeated calls neither replace the source storage nor stage a complete alternate copy.
