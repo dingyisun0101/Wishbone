@@ -22,16 +22,20 @@ The Summary API groups layout changes by triggering operation, access requiremen
 
 Sort by count to find frequent conversions, by total time to find the largest cumulative costs and by maximum duration to investigate individual stalls. Use Trace to follow one tensor by its logical identity across storage replacements.
 
-### Example
+### Checking that alternating operations reuse one layout
 
-Suppose two routines use the same particle positions. One requires contiguous coordinate columns. The other requires each particle's coordinates to be contiguous. The following illustrative numbers cover 100 sequential steps after preparation.
+Consider an N × 3 position tensor. The particle update works across each row and the displacement measurement reduces each coordinate column. Wishbone selects a shared layout and kernels that can operate directly on it.
 
-| Trigger | Required layout change | Count | Total time | Mean time |
-| --- | --- | ---: | ---: | ---: |
-| Measure displacement | Interleaved to separate columns | 100 | 120 ms | 1.2 ms |
-| Advance particles | Separate columns to interleaved | 100 | 80 ms | 0.8 ms |
+Repeat this check from both interleaved and separate-column storage. For a prepared run, take the first snapshot after preparation. For standalone calls, take it once both access patterns are known. Alternate the two operations for 100 more steps, then take the second snapshot.
 
-The tensor changes layout twice per step. If those steps took 2 seconds, the conversions occupied 200 ms, or 10% of elapsed time. Check whether either routine can accept a strided view. If measurements are independent and use the same state, group those that require the same layout. Repeat the measurement with identical inputs and verify numerical agreement before attributing a speedup to the change.
+| Statistic for the position tensor | Expected difference between snapshots |
+| --- | ---: |
+| Particle updates | 100 |
+| Displacement measurements | 100 |
+| Layout changes | 0 |
+| Bytes moved for layout conversion | 0 |
+
+Check that both starting layouts produce results consistent with the same numerical contract. Record any initial conversion separately. If either operation repeatedly repacks the tensor, even into a temporary buffer, that is a layout selection defect. Use Trace to identify the operation that triggered it.
 
 ## Timing rules
 
