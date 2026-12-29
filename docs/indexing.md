@@ -4,18 +4,26 @@ An **Index** identifies a member of a mathematical index set. A caller can defin
 
 An **Indexer** maps an index to a logical coordinate on an axis or across several axes. The caller can reuse an indexer wherever the same mapping applies. Storage determines how to access the value at the resulting coordinate.
 
+## Mathematical conventions
+
+Use the index set of the problem. For example, a spacetime index can run over $\mu=0,1,2,3$ and a magnetic quantum number over $m=-\ell,\ldots,\ell$ for a given orbital angular momentum quantum number $\ell$. Both zero and negative indices have their declared meanings. A negative index never implicitly counts backwards from the end of an axis.
+
+For an axis of length $n$ with no declared labels, use $1,\ldots,n$. Number flat positions from 1 in lexicographic order, with the last index varying fastest. For an $m\times n$ matrix the flat position of $A_{ij}$ is $k=(i-1)n+j$. This rule fixes the order for reshaping independently of the physical layout.
+
+The **shape** lists the sizes of the free index sets in order. **Matrix rank** is the dimension of the image of a matrix. A family of particle positions has a particle label and a spatial component index. Each position is still a vector, even when the family is stored as a rectangular array.
+
 ## One identity across tensors
 
 Consider particles `A` and `B` and spatial components `x`, `y` and `z`. The particle index `B` identifies a particle. The pair `(B, x)` belongs to the product of the particle and component sets and selects one element in each tensor.
 
-Both tensors have shape (2, 3) and column order `x, y, z`. They share the component indexer and use different particle indexers.
+Both tensors have shape $2\times 3$ and column order $x,y,z$. They share the component indexer and use different particle indexers.
 
 | Tensor | Logical row order | Index | Canonical coordinate | Flat position |
 | --- | --- | --- | --- | ---: |
-| Position | A, B | (B, x) | (1, 0) | 3 |
-| Velocity | B, A | (B, x) | (0, 0) | 0 |
+| Position | A, B | (B, x) | (2, 1) | 4 |
+| Velocity | B, A | (B, x) | (1, 1) | 1 |
 
-Using row 1 in both tensors would pair the position of B with the velocity of A. Using the shared particle index selects B in both.
+Using the second row in both tensors would pair the position of B with the velocity of A. Using the shared particle index selects B in both.
 
 ## Addressing an element
 
@@ -23,11 +31,53 @@ The caller can specify an index directly for one operation or supply a reusable 
 
 | Convention | Meaning | Example for the position tensor |
 | --- | --- | --- |
-| Canonical | One zero-based coordinate per axis, in logical axis order | (1, 0) |
-| Flat | Zero-based enumeration of the logical shape, with the last axis varying fastest | 3 |
-| Custom | An explicit mapping from the caller's index set to logical coordinates | (B, x), or (2, 1) with one-based coordinates |
+| Canonical | One position per axis, numbered from 1 in logical axis order | (2, 1) |
+| Flat | Position in the lexicographic enumeration of all entries | 4 |
+| Custom | An explicit mapping from the caller's index set to logical coordinates | (B, x), or (1, 0) with explicitly zero-based indices |
 
 Custom indexers can use arithmetic, lookup tables or caller-defined functions. They can compose, for example by mapping particle labels to rows and reversing the component order. Canonical and flat access must work without constructing or consulting a custom mapping.
+
+## Selection and reshaping
+
+Each structural operation specifies a map $\phi$ from result indices to source indices. For a source $T$ and result $S$, the defining rule is
+
+$$
+S(q) = T\bigl(\phi(q)\bigr).
+$$
+
+| Operation | How to find the source entry |
+| --- | --- |
+| Selection | Fix an index or restrict its range to a specified collection in the requested order. |
+| Slicing | Select an arithmetic progression of indices, such as $i=2,4,6$. |
+| Permutation | Undo the specified reordering of members or axes. |
+| Reshaping | Find the source entry with the same flat position. Both shapes must have the same number of entries. |
+| Flattening | Reshape to a single free index. |
+| Broadcasting | Map several result indices to one source entry by repeating it along the specified axes. |
+
+### Fixing an index and restricting its range
+
+Let $r_{p i}$ denote component $i$ of the position of particle $p$. Take particles in the order $A,B,C$ and components in the order $x,y,z$. Fixing an index removes it from the free indices. Restricting its range preserves it, even for a single member.
+
+| Selection | Free indices | Result |
+| --- | --- | --- |
+| Fix $p=B$ | $i$ | Three components of one vector |
+| Restrict $p$ to the singleton set $\lbrace B\rbrace$ | $p,i$ | A $1\times 3$ family |
+| Select particles in the order $C,A$ | $p,i$ | A $2\times 3$ family |
+| Fix $p=B$ and $i=y$ | None | The scalar $r_{By}$ |
+
+### Following an identity through a reshape
+
+Select $C,A$ in that order and then reshape the six entries to $3\times 2$.
+
+| Stage | Coordinate of $(A,y)$ | Flat position |
+| --- | --- | ---: |
+| Original $3\times 3$ family | (1, 2) | 2 |
+| Selection $C,A$ | (2, 2) | 5 |
+| Reshaped $3\times 2$ array | (3, 1) | 5 |
+
+The compound index $(A,y)$ still selects the same entry through the composed indexer. The new axes acquire no particle or spatial meaning unless the caller declares it. Reshaping alone performs no change of basis.
+
+Compose successive maps in the order needed to recover the source entry. Wishbone should simplify the composition during preparation wherever possible. [Storage](../README.md#automatic-layout-changes) decides whether the requested access requires materialization. The same index rules apply either way.
 
 ## What remains stable
 

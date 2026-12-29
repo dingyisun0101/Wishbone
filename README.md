@@ -57,9 +57,11 @@ An array of 100 complex values still has 100 logical elements. Storage can inter
 
 ## Indexing
 
+Wishbone follows mathematical and physical conventions in its public notation and operations. Where conventions differ, state the choice explicitly. A declared index set takes precedence. Ordinary matrix entries use $A_{ij}$ with $1 \le i \le m$ and $1 \le j \le n$. A spacetime index can range over $0,1,2,3$. Storage offsets are internal to the backend.
+
 An **Index** identifies a member of a mathematical index set. It can exist before any tensor does. An **Indexer** maps that identity to a logical position in a tensor. For example, the same particle can occupy different rows in position and velocity tensors.
 
-Canonical coordinates, flat positions and custom indices can coexist on one tensor. See [Indices and indexers](docs/indexing.md) for how each convention selects an element and what stays stable when storage changes.
+Canonical coordinates, flat positions and custom indices can coexist on one tensor. See [Indices and indexers](docs/indexing.md) for the addressing conventions and [Selection and reshaping](docs/indexing.md#selection-and-reshaping) for how indices carry through structural operations.
 
 ## Automatic layout changes
 
@@ -69,7 +71,7 @@ For a prepared run, consider all known operations during preparation. For a stan
 
 Choose the layout and compatible kernels with the best projected sustained performance across the workload, subject to the memory budget and numerical contract. A kernel's preferred traversal order is a performance consideration. For example, a particle update can access rows and a coordinate reduction can access columns of the same buffer using strides. Neither operation needs a separate full copy.
 
-An explicit request for a particular physical memory order is stronger. In a matrix with at least two rows and two columns, giving both axes a stride of one element would place entries (0, 1) and (1, 0) at the same address. If callers require incompatible physical layouts simultaneously, report the conflict and preserve the tensor.
+An explicit request for a particular physical memory order is stronger. In a matrix with at least two rows and two columns, giving both axes a stride of one element would place entries $A_{12}$ and $A_{21}$ at the same address. If callers require incompatible physical layouts simultaneously, report the conflict and preserve the tensor.
 
 For example, a tensor of one million identical masses can start by storing a single value. As the workload becomes known, consider these requests in order.
 
