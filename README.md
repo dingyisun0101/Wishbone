@@ -55,6 +55,22 @@ The caller chooses how components form a logical value.
 
 An array of 100 complex values still has 100 logical elements. Storage can interleave the components or group them by component. A layout change must preserve the logical shape, component dtype and values.
 
+## Automatic layout changes
+
+**When the current layout cannot support a valid request, Wishbone automatically changes storage as part of that same request.** This applies to standalone tensors and prepared runs. A layout mismatch alone never requires the caller to convert storage, repeat preparation or retry the request.
+
+For example, a tensor of one million identical masses can store a single value.
+
+| Request | Storage behavior |
+| --- | --- |
+| Read a mass or fill the entire tensor with a new constant | Keep uniform storage. |
+| Change one mass to a different value | Switch to a representation that can hold distinct values and apply the edit. |
+| Request a contiguous, writable slice of all masses | Materialize a contiguous buffer before returning the slice if the current layout cannot provide one. |
+
+Wishbone reuses the resulting layout while it meets subsequent requests. It refreshes any affected internal bindings without invalidating live borrows. A layout change must be lossless and must never introduce an implicit dtype conversion. If conversion fails, including when no compatible layout fits the available resources, Wishbone reports the failure and leaves the original tensor intact.
+
+The request that triggers a layout change may pay for allocation and data movement. Include these costs in execution measurements whenever they occur, and report steady-state throughput separately.
+
 ## Planned layers
 
 Each layer can be used independently of the layers above it.
