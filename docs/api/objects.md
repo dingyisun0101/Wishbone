@@ -1,0 +1,52 @@
+# Mathematical objects
+
+[Public API](README.md) · Review draft
+
+Use a mathematical interpretation when the axes have specific roles. An $N\times3$ tensor can describe a matrix or an indexed family of three-component vectors. Only the caller can choose. The [object contract](../objects.md) gives the mathematical guarantees.
+
+## Construction and access
+
+`Vector`, `Matrix` and `Family` share these method names. The receiving type declares the interpretation.
+
+| Operation | Arguments | Result and effect |
+| --- | --- | --- |
+| `new` | Owned tensor, roles, constraints | Validate and transfer the tensor into the requested object. Return the input with the error on failure. |
+| `borrow` | Read or writable tensor view, roles, constraints | A validated interpretation with the lifetime and access of the view |
+| `describe` | — | Underlying tensor identity, value type, roles, shape and established constraints |
+| `as_tensor` | — | A read view of the same data |
+| `into_tensor` | — | Consume the owned wrapper and return its tensor. The caller explicitly gives up the wrapper's guarantees. |
+| `read`, `write`, `assign` | Same arguments as the [tensor methods](tensors.md#tensors) | Read entries or apply checked edits in the object's logical coordinates |
+| `copy` | — | An independent owned object preserving the declared interpretation |
+
+A vector has one component axis. A matrix designates a row and a column axis. A family lists its member-selecting axes and gives the interpretation of the remaining axes. Every axis must have exactly one role. A family of scalars has no internal component axis.
+
+The constraint description can be empty. Matrix declarations can require square, diagonal, upper or lower triangular, symmetric, skew-symmetric, Hermitian, unitary, orthogonal or positive definite structure. An approximate check requires an explicit tolerance and must be identified as approximate. It cannot establish an exact guarantee. Reject incompatible declarations.
+
+An edit on a symmetric matrix maintains the reflected entry. A Hermitian edit maintains its complex conjugate and requires a real diagonal. If supplied edits disagree or an edit would violate a guarantee, reject the edit. Releasing an owned interpretation is the explicit way to resume unrestricted tensor editing.
+
+## Products and reductions
+
+For vectors and matrices, `add`, `subtract`, `componentwise_multiply` and `scale` use the [tensor arguments](tensors.md#arithmetic) and either destination. A new result retains only the constraints established by the operation. An update to `ThisObj` must preserve every existing guarantee.
+
+| Owner | Operation | Arguments | Result |
+| --- | --- | --- | --- |
+| Vector | `inner_product` | Other vector, pairing, inner product convention | Scalar. Use `Euclidean` for real components or specify the conjugated operand for complex components. |
+| Vector | `outer_product` | Other vector, conjugation choice | New matrix. The left component axis supplies rows and the right supplies columns. |
+| Matrix | `multiply` | Vector or matrix, correspondence of inner axes | New vector or matrix, respectively. Pair the left columns with the right component or row axis. |
+| Matrix | `transpose` | `Plain` or `Conjugate` | Matrix with exchanged axis roles. Plain transpose can be borrowed. A conjugating result owns its values. |
+| Matrix | `trace` | Row-to-column correspondence | Scalar obtained by summing paired diagonal entries |
+| Matrix | `determinant` | — | Scalar in the specified row and column orders. Require a square matrix and supported arithmetic. |
+
+Conjugation choices for an outer product are `Neither`, `Left` and `Right`. A metric or a change of basis supplied by a scientific application must appear explicitly in the calculation.
+
+## Indexed families
+
+| Operation | Arguments | Result |
+| --- | --- | --- |
+| `member` | One address on the family axes, access | One scalar or a borrowed member with its declared interpretation. Write access is checked. |
+| `select` | Selection on family axes, access | A borrowed family over the remaining family axes, or one member when all are fixed |
+| `reduce` | Reduction, selected family axes | Combine matching member components across those axes. Return a family if family axes remain or a single result otherwise. |
+
+Use a member's mathematical methods on the family to apply them to all members. Pair family indices by identity before pairing component indices. Scalar multiplication through `scale` already specifies a common factor. Sharing another operand across the family requires an explicit broadcast. Family operations retain all family axes unless the caller selects or reduces them.
+
+For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `multiply` on corresponding families of matrices and vectors returns a family of vectors. A member method that supports `ThisObj` can update a family only when it preserves the member interpretation and constraints. A reduction that loses a matrix guarantee must not retain that guarantee.

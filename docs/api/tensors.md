@@ -1,0 +1,84 @@
+# Indices and tensors
+
+[Public API](README.md) · Review draft
+
+## Indices and axes
+
+An `IndexSet` gives keys a shared mathematical identity. A key can be an integer, a label or an ordered tuple. A set may be described by a finite ordered list of distinct keys or an integer range with explicit bounds and step. A standalone `Index` can outlive every tensor that uses it.
+
+| Owner | Operation | Arguments | Result |
+| --- | --- | --- | --- |
+| IndexSet | `new` | Key description | A new set with independent identity, even when another set uses the same keys |
+| IndexSet | `members` | — | Its indices in declared order |
+| IndexSet | `index` | Key | The corresponding index or a missing-key error |
+| Index | `describe` | — | Set identity and key. Equality requires both. |
+| Indexer | `new` | Source sets, target extents, mapping | A reusable checked mapping from indices to logical coordinates |
+| Indexer | `resolve` | Ordered indices | Canonical coordinate after checking sets and bounds |
+| Indexer | `inverse` | Canonical coordinate | The unique preimage, or an error if missing, ambiguous or unavailable |
+| Indexer | `compose` | Next mapping | A new mapping applying the first rule and then the next, with a checked intermediate domain |
+| Axis | `new` | Extent, index description, optional role | A positional axis or a labelled axis with a declared set and logical member order |
+
+An indexer can use an arithmetic rule, lookup table or caller-supplied function. Arithmetic rules include translation, reversal, permutation and explicit periodicity. A functional mapping must provide a reconstructible rule or a complete mapping for a lossless save. Identity, domain, extents and available inverse information are visible through `describe` on an axis or indexer.
+
+An `Address` is one of the following explicit forms. Several forms can be used on the same tensor.
+
+| Form | Required information |
+| --- | --- |
+| `Canonical` | One position from $1$ to the extent of each logical axis |
+| `Flat` | One position starting at 1 in last-index-fastest order |
+| `ByIndex` | One member per declared axis in axis order |
+| `Mapped` | An indexer and the indices it accepts |
+
+When an operation names an axis, identify it by its one-based logical position or by a unique role. If the same set occurs twice, its identity alone cannot select an axis. The [indexing contract](../indexing.md) gives the exact position and identity rules.
+
+## Tensors
+
+`Tensor` owns its data. A `View` borrows it for reading. A `ViewMut` permits checked edits under an exclusive borrow. All three expose the same logical addressing. A caller can inspect, select and calculate from any of them.
+
+| Operation | Arguments | Result and effect |
+| --- | --- | --- |
+| `new` | Value type, ordered axes, initial contents | Owned tensor. Accept the [storage initializers](values.md#standalone-storage) or take ownership of compatible storage. |
+| `describe` | — | Tensor identity, value type, axes, shape, element count, available mappings and storage description |
+| `read` | Address | A scalar by value |
+| `write` | Address, scalar | Replace one entry through an exclusive receiver |
+| `assign` | Selection, source, conflict rule | Write an equal-type scalar fill or matching tensor values to the selected entries |
+| `indexer` | Source axis roles or positions | Reusable mapping from the specified indices to logical coordinates. Return the composed mapping on a view. |
+| `copy` | — | Independent owned tensor of the visible values, preserving index sets |
+| `convert` | Target component dtype, conversion rule | New owned tensor, preserving axes and component interpretation |
+| `access` | Access request | Borrow the selected data in the requested order under the [storage access rules](values.md#standalone-storage) |
+| `into_storage` | — | Consume an owned tensor and return its storage and ordered axis descriptions |
+
+Initial values use canonical flat order. For exceptions, the position can be any valid tensor address. The number of values equals the product of the extents. An axis of length zero gives an empty tensor. Reject unrepresentable sizes and incompatible source lengths.
+
+### Structural operations
+
+A `Selection` lists one choice per axis. `All` keeps the axis, `Fix` selects a single position or identity and removes the axis, `Members` retains a specified ordered collection and `Range` takes first position, inclusive bound and nonzero step. A singleton collection keeps its axis. A descending range requires a negative step.
+
+| Operation | Arguments | Result and effect |
+| --- | --- | --- |
+| `select` | Selection, `Read` or `Write` | A read view or an exclusive writable view. With every axis fixed, read returns a scalar and write gives checked access to that entry. |
+| `permute` | Ordered axis permutation, access | View with each original axis present exactly once |
+| `reshape` | New axes, access | View with the same entry count and flat order. New labels must be supplied explicitly. |
+| `flatten` | Access | The one-axis case of reshape in canonical order |
+| `broadcast` | Result axes, placement of each source axis | Read view that repeats values along the specified additional axes |
+
+Selections carry surviving identities. For an unlabelled axis, positions within the selection start at 1. To address the [reshaped particle example](../indexing.md#following-an-identity-through-a-reshape), request `indexer` on the resulting view with the original particle and component roles. Use that indexer with `Mapped` to read $(A,y)$ at its new coordinate $(3,1)$. No role is assigned to the new axes by this lookup.
+
+A writable view must map distinct addressed entries to distinct source entries. For a bulk `assign` with duplicate destinations, `Reject` fails before mutation. Explicit `Sum` combines the incoming values for each repeated destination in selection order and writes the combined result once. A conflicting source borrow must be resolved before mutation.
+
+## Arithmetic
+
+The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-entries). `Aligned` pairs corresponding axes and matches their members by identity. `Correspondence` supplies the axis pairs and any explicit member maps. Partial overlaps require selection first. No operation introduces an implicit broadcast or dtype conversion.
+
+| Operation | Arguments | Result |
+| --- | --- | --- |
+| `add`, `subtract`, `componentwise_multiply` | Other tensor, pairing | Either destination. Preserve the receiver's axes and order. |
+| `scale` | Scalar of the same logical value type | Either destination. Apply scalar multiplication to each entry. |
+| `tensor_product` | Other tensor | New tensor with the left axes followed by the right axes |
+| `contract` | Other tensor, ordered pairs of axes and any needed correspondence | Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
+| `trace` | Pair of axes, correspondence | Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
+| `reduce` | Reduction, selected axes | Apply `Sum`, `Product`, `Minimum` or `Maximum` over those axes. Keep the remaining axes in order. |
+
+Contraction, trace and reduction return a scalar if no free indices remain and a new tensor otherwise. Each contracted axis participates in one pair at most. Contraction never introduces complex conjugation. Sum and product use their additive and multiplicative identities for empty ranges where defined. Extrema require an ordered value type and a nonempty range.
+
+Read views support `NewObj`. `ThisObj` requires an exclusive receiver and a result that preserves its type, axes and declared constraints. See [result destinations and failures](README.md#where-a-result-goes).

@@ -2,9 +2,9 @@
 
 Wishbone is a Rust project for storing and operating on typed numerical data, including tensors and graphs. It is designed for independent use and as the numerical backend for NSwan.
 
-**Status** — The initial design review is complete. Implementation and benchmarking have not started.
+**Status** — The architectural review is complete. The [0.0.1 public API](docs/api/README.md) is the current review draft. Implementation and benchmarking have not started.
 
-The proposed [0.0.1 implementation plan](docs/implementation-plan.md) defines the first working calculation, development order and evidence needed for release.
+Start with the [caller walkthroughs](docs/api/workloads.md) to see how the proposed operations fit together. The separate [implementation plan](docs/implementation-plan.md) will follow the API review.
 
 > [!IMPORTANT]
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check the execution plan before a long run.
