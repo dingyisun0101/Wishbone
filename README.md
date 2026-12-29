@@ -79,7 +79,7 @@ See [Graph representations and conversion](docs/graphs.md) for the distinction b
 
 An empty tensor can start with its shape, index sets and dtype alone. A tensor filled with a constant can store one value. Sparse edits can introduce exceptions to that value. If a new request requires different storage, Wishbone makes the change as part of the request while preserving support for previous operations. The caller does not have to convert storage, repeat preparation or retry the request.
 
-The [runtime tracks operation frequency for each tensor](docs/runtime.md#choosing-a-layout-for-one-tensor). Among layouts that meet all access requirements, the numerical contract and the memory budget, give priority to the most frequent operation. Check the projected benefit across the workload before moving data. For example, two position tensors can have identical shapes but favor different layouts if one is usually updated by particle and the other is usually reduced by coordinate.
+The [runtime estimates the cost of each layout for each tensor](docs/runtime.md#choosing-a-layout-for-one-tensor). Among layouts that meet all access requirements, the numerical contract and the memory budget, choose the one with the lowest projected total time for the recurring workload. Weight each operation's cost by how often it runs. An optional change must also save enough time to cover the cost of moving the data and preparing the new layout.
 
 An explicit request for a particular physical memory order is stronger. In a matrix with at least two rows and two columns, giving both axes a stride of one element would place entries $A_{12}$ and $A_{21}$ at the same address. If callers require incompatible physical layouts simultaneously, report the conflict and preserve the tensor.
 
