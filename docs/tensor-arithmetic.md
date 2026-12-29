@@ -19,6 +19,8 @@ Use an alignment map for as long as the index correspondence stays valid. An aut
 
 ## Operations
 
+Each operand keeps its [fixed order and shape](indexing.md#mathematical-conventions). Count the free indices in the result to determine its order. For operands of orders $p$ and $q$, the tensor product has order $p+q$. Contracting $k$ disjoint pairs between them leaves $p+q-2k$ free indices. A trace removes two indices from one operand. Reducing over $k$ distinct axes removes $k$ indices. With no free indices left, return a scalar.
+
 | Operation | Effect on entries |
 | --- | --- |
 | Addition or subtraction | Combine corresponding entries and retain their indices. |

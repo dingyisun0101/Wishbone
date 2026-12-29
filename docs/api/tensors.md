@@ -33,12 +33,16 @@ When an operation names an axis, identify it by its one-based logical position o
 
 ## Tensors
 
-`Tensor` owns its data. A `View` borrows it for reading. A `ViewMut` permits checked edits under an exclusive borrow. All three expose the same logical addressing. A caller can inspect, select and calculate from any of them.
+**Tensor order is fixed and appears in the public type.** In the proposed notation `Tensor<F64, 3>`, `F64` names the component encoding and `3` counts the free indices. A tensor of shape $2\times3\times4$ has this order. The [axis extents](../indexing.md#mathematical-conventions) give its shape. Construction fixes the axes and their extents for the lifetime of the object.
+
+An object whose number of axes can change would need a separate mathematical definition and type. Wishbone offers no variable-order form of `Tensor`. The storage layer can still adapt its representation freely within the logical contract.
+
+`Tensor` owns its data. A `View` borrows it for reading. A `ViewMut` permits checked edits under an exclusive borrow. Each carries its own fixed order in its type. All three expose the same logical addressing. A caller can inspect, select and calculate from any of them.
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
-| `new` | Value type, ordered axes, initial contents | Owned tensor. Accept the [storage initializers](values.md#standalone-storage) or take ownership of compatible storage. |
-| `describe` | — | Tensor identity, value type, axes, shape, element count, available mappings and storage description |
+| `new` | Value type, ordered axes, initial contents | Owned tensor. The axis count must match its order. Accept the [storage initializers](values.md#standalone-storage) or take ownership of compatible storage. |
+| `describe` | — | Tensor identity, value type, order, axes, shape, element count, available mappings and storage description |
 | `read` | Address | A scalar by value |
 | `write` | Address, scalar | Replace one entry through an exclusive receiver |
 | `assign` | Selection, source, conflict rule | Write an equal-type scalar fill or matching tensor values to the selected entries |
@@ -52,7 +56,9 @@ Initial values use canonical flat order. For exceptions, the position can be any
 
 ### Structural operations
 
-A `Selection` lists one choice per axis. `All` keeps the axis, `Fix` selects a single position or identity and removes the axis, `Members` retains a specified ordered collection and `Range` takes first position, inclusive bound and nonzero step. A singleton collection keeps its axis. A descending range requires a negative step.
+A `Selection` lists one choice per axis. `All` keeps the axis, `Fix` selects a single position or identity and removes the axis from the result, `Members` retains a specified ordered collection and `Range` takes first position, inclusive bound and nonzero step. A singleton collection keeps its axis. A descending range requires a negative step.
+
+For example, fixing $i$ in $T_{ijk}$ gives a view of order two indexed by $j,k$. Restricting $i$ to a singleton gives a view of order three. Flattening gives a view of order one. The source keeps all three axes in every case. Even a writable view permits changes only to the selected entries.
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
@@ -81,4 +87,6 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 | `trace` | Pair of axes, correspondence | New only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
 | `reduce` | Reduction, selected axes | New only. Apply `Sum`, `Product`, `Minimum` or `Maximum` over those axes. Keep the remaining axes in order. |
 
-Contraction, trace and reduction return a scalar if no free indices remain and a new tensor otherwise. Each contracted axis participates in one pair at most. Contraction never introduces complex conjugation. Sum and product use their additive and multiplicative identities for empty ranges where defined. Extrema require an ordered value type and a nonempty range.
+The [free indices](../tensor-arithmetic.md#operations) determine the result order. With none left, the caller receives a `Scalar`. A calculation that changes order requires `NEW`, even if the total entry count happens to stay the same. A `SELF` chain must preserve the original axes at every step.
+
+Each contracted axis participates in one pair at most. Contraction never introduces complex conjugation. Sum and product use their additive and multiplicative identities for empty ranges where defined. Extrema require an ordered value type and a nonempty range.

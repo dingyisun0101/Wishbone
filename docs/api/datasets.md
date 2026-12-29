@@ -30,6 +30,8 @@ The receipt contains the snapshot identity, location of the manifest, contract l
 | Dataset | `get` | Root name, expected object type and any applicable value type | Checked borrow of the named object. A type mismatch never requests conversion. |
 | Dataset | `take` | Root name, expected object type and any applicable value type | Transfer an owned object out of a working collection. Failure retains the entry. |
 
+For a saved tensor, `describe` reports its [order and shape](tensors.md#tensors). Both `get` and `take` check the requested order against the saved axes. For example, requesting an order-one tensor for a saved $2\times3$ tensor fails even if the caller expects six entries. Restoration never flattens the data implicitly.
+
 `Read` restoration grants read-only access. Compatible regions can be borrowed directly and remain valid for the lifetime of the returned collection. `Working` restoration gives independent editable objects. Affected bytes must be private before mutation. Either form validates the required regions before exposure. Explicit `verify` is useful for an audit and is never a prerequisite the caller must remember.
 
 Opening a manifest authenticates its description. Verifying a subset establishes integrity only for that subset and its dependencies. Failure identifies the affected snapshot and part where known. There is no partial success for a requested group, no unchecked read, no in-place edit of a published file and no manual checksum replacement.

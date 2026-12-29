@@ -75,6 +75,8 @@ Canonical coordinates, flat positions and custom indices can coexist on one tens
 
 ## Tensor arithmetic
 
+A [Wishbone tensor](docs/api/tensors.md#tensors) has a fixed number of axes, called its **order**. The public type carries that order. The index sets determine the shape. A calculation with a different number of free indices produces a separate result. The original tensor keeps its axes even when its storage layout changes.
+
 [Tensor operations](docs/tensor-arithmetic.md) align entries by index identity. The caller specifies which indices to contract or broadcast. This lets a mass tensor and a velocity tensor refer to the same particles in different orders without changing the physical meaning of the calculation.
 
 ## Mathematical objects

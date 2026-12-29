@@ -2,7 +2,9 @@
 
 **Review draft.** Numerical values always use Wishbone wrappers. Every calculation starts with `result_in` and selects New or Self. Both forms require `finish()` on success. Other names and call shapes remain proposals. The linked mathematical contracts supply the rules each operation must follow. Rust declarations, kernel selection and execution strategy are separate work.
 
-**Public API design principle.** Give symmetry and visual clarity priority when choosing how callers express equivalent operations. Keep names, argument order and the sequence of calls consistent across objects and destinations, even when one form could be shorter. Keep ownership and mathematical meaning explicit. This priority applies only to the public interface. [Backend design](../backends.md) follows correctness and measured performance.
+**Public API design principle.** Define each public object by its mathematical meaning and preserve its defining properties. If an operation changes those properties, give the result its own appropriate type. Storage convenience cannot relax the definition of an object.
+
+Give symmetry and visual clarity priority when choosing how callers express equivalent operations. Keep names, argument order and the sequence of calls consistent across objects and destinations, even when one form could be shorter. Keep ownership explicit. This stylistic priority applies only to the public interface. [Backend design](../backends.md) follows correctness and measured performance.
 
 ## Find an operation
 
@@ -20,7 +22,7 @@
 
 The proposed import path is the crate root, `wishbone`. Each section names the type that owns an operation. A name such as `Tensor.new` identifies the owner and method in this reference. Argument columns give the order of inputs after any required destination selection. A dash means the operation takes no additional input.
 
-Type names in the tables omit the component parameter for readability. A typed object has a statically known component dtype. A descriptor returned by inspection or snapshot discovery lets the caller check the stored type before requesting a typed object. The public API exposes no kernel handles or backend-specific array types.
+Type names in the tables omit their parameters for readability. A typed numerical object has a statically known component dtype. [Tensors and tensor views](tensors.md#tensors) also carry their fixed order in the public type. A descriptor returned by inspection or snapshot discovery lets the caller check the stored type before requesting a typed object. The public API exposes no kernel handles or backend-specific array types.
 
 ## Rules shared by the API
 
@@ -30,7 +32,7 @@ Type names in the tables omit the component parameter for readability. A typed o
 - A fallible operation returns its stated result or a structured `Error`. A command with no output reports success alone. A failed consuming interpretation returns the original input with the error. A failed update leaves the receiver at the last successful step.
 - Ordinary calls execute immediately. A caller can use the lower layers independently and can perform a calculation without first constructing a plan, selecting a backend or naming a physical layout.
 
-When an operation's result depends on the axes selected at run time, its result distinguishes a scalar, a borrowed view and an owned object explicitly. A caller can inspect which case was returned without a cast. When the method and its inputs already determine the result, the caller receives that type directly.
+Infer the result type when the operands and operation determine it locally. If the number of free indices depends on a choice made at run time, the caller specifies the expected result type and Wishbone checks it. Reject a mismatch. No operation returns a tensor whose order can vary.
 
 ## Where a result goes
 

@@ -5,7 +5,7 @@ The caller declares the mathematical interpretation of the data. Shape alone can
 | Object | What the caller specifies | Example operations |
 | --- | --- | --- |
 | Scalar | A single numerical value with a concrete representation | Scalar arithmetic |
-| Tensor | An indexed family of numerical values | Selection, permutation, contraction, reduction |
+| Tensor | A numerical value for each tuple of indices on a fixed set of ordered axes | Selection, permutation, contraction, reduction |
 | Vector | One component index | Inner and outer products |
 | Matrix | A row index and a column index | Matrix multiplication, determinant for square matrices |
 | Graph | Vertex, edge and incidence identities, with connectivity rules | Incidence queries and conversion between representations |

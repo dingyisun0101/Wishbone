@@ -10,7 +10,9 @@ Use the index set of the problem. For example, a spacetime index can run over $\
 
 For an axis of length $n$ with no declared labels, use $1,\ldots,n$. Number flat positions from 1 in lexicographic order, with the last index varying fastest. For an $m\times n$ matrix the flat position of $A_{ij}$ is $k=(i-1)n+j$. This rule fixes the order for reshaping independently of the physical layout.
 
-The **shape** lists the sizes of the free index sets in order. **Matrix rank** is the dimension of the image of a matrix. A family of particle positions has a particle label and a spatial component index. Each position is still a vector, even when the family is stored as a rectangular array.
+The **order** of a Wishbone tensor counts its free indices. Its **shape** lists the sizes of their index sets in sequence. Both stay fixed for that tensor. For example, $T_{ijk}$ with shape $2\times 3\times 4$ has order three. A singleton axis still counts. An axis of extent zero also counts, even though the tensor has no entries. **Matrix rank** is the dimension of the image of a matrix.
+
+An indexed family of particle positions has a particle label and a spatial component index. Its underlying tensor has order two. Each member is a vector with one component index, however many particles the family contains.
 
 ## One identity across tensors
 
@@ -39,7 +41,7 @@ Custom indexers can use arithmetic, lookup tables or caller-defined functions. T
 
 ## Selection and reshaping
 
-Each structural operation specifies a map $\phi$ from result indices to source indices. For a source $T$ and result $S$, the defining rule is
+Each structural operation defines a separate view or selects an entry. A view has its own fixed order and shape. It can share data with the source while leaving the source axes intact. Each operation specifies a map $\phi$ from result indices to source indices. For a source $T$ and result $S$, the defining rule is
 
 $$
 S(q) = T\bigl(\phi(q)\bigr).
