@@ -19,8 +19,8 @@ A manifest describes a saved snapshot. It identifies the root objects and the ex
 
 1. Give each shared object or index set a persistent identity. Distinguish that identity from the revision of its contents and from the location of its bytes.
 2. Reuse immutable parts across snapshots. When values change, write a new revision for the affected parts and retain every revision still referenced by a saved snapshot.
-3. Publish a snapshot as complete only after its manifest and all referenced parts are available consistently. An interrupted save must leave the previous completed snapshot usable.
-4. Restore the requested objects and follow their references. Check identities, revisions and consistency before exposing an object. Report a missing or mismatched dependency with the affected object and reference. Never substitute a newer revision, invent missing values or silently ignore an unknown required field.
+3. Apply the [export integrity policy](integrity.md) to the manifest and every referenced part before publishing the snapshot as complete. An interrupted save must leave the previous completed snapshot usable.
+4. Authenticate the manifest and verify the exact data required by the requested objects. Check identities, revisions and consistency before exposing an object. Report a missing or mismatched dependency with the affected object and reference. Never substitute a newer revision, invent missing values or silently ignore an unknown required field.
 
 For example, a simulation stores a mesh, particle identities and masses once. Each checkpoint adds the positions and velocities for its time step and references the exact shared data it uses. If the mesh changes at step 101, step 100 must still resolve to the previous mesh. Restoring step 100 requires its manifest and all data reachable from it. No other time step needs to be replayed. An export of the complete native snapshot must include all those dependencies.
 
@@ -48,9 +48,9 @@ For repeated checkpoints, reuse the transfer plan while its assumptions hold. Re
 
 ### Restoring
 
-Validate the schema, object relationships, dimensions, byte ranges, alignment, encoding and structural constraints before granting the corresponding access. Reject truncated or inconsistent data. A compatible immutable buffer or stable read-only file mapping can back a borrowed tensor directly. Keep the backing storage alive and stable for the entire borrow.
+Validate the schema, object relationships, dimensions, byte ranges, alignment, encoding and structural constraints before granting the corresponding access. Reject truncated or inconsistent data. A verified, compatible immutable buffer or stable read-only file mapping can back a borrowed tensor directly. Keep the verified bytes alive and protected from changes for the entire borrow.
 
-When a caller needs writable access, reuse storage only if exclusive writable ownership is available. Otherwise obtain independent writable storage before the first mutation. Report deferred copies where they occur.
+Published bytes are always read-only. For mutation, obtain independent writable storage for the affected data before the first edit. Unchanged regions may continue sharing verified immutable storage. Report deferred copies where they occur.
 
 ### When conversion is necessary
 
@@ -73,4 +73,4 @@ Use [runtime statistics](runtime.md#serialization-costs) to compare compatible d
 
 ## External tools
 
-Wishbone's core saves and restores its own objects. Conversion to third-party formats belongs in optional tools built on the native reader. Those tools can translate the information their destination supports and must disclose any loss before conversion. Native reconstruction remains independent of external format libraries.
+Wishbone's core saves and restores its own objects. Conversion to third-party formats belongs in optional tools built on the native reader. Those tools can translate the information their destination supports and must disclose any loss before conversion. Publish each derived export separately under the same no-edit rule. A derived file cannot replace a part of the original snapshot. Native reconstruction remains independent of external format libraries.

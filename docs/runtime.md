@@ -91,6 +91,8 @@ Check that both starting layouts produce results consistent with the same numeri
 
 For [native serialization](serialization.md), report the logical payload size, bytes reused from earlier snapshots, bytes transferred, payload bytes copied inside Wishbone and peak temporary memory. Identify the reason for each fallback from direct access. Track metadata preparation, validation, conversion, compression and transfer time separately where measurable. Include work performed by a deferred copy in the operation that actually incurs it.
 
+Track [integrity verification](integrity.md) separately within serialization costs. Report bytes hashed, bytes whose prior verification was reused, time spent hashing and authenticating manifests, and failed checks. Reading bytes to compute a checksum incurs work even on a zero-copy path. Disabling statistics never disables integrity checks.
+
 For repeated checkpoints, distinguish one-time setup, the pause seen by the simulation and the time until the write completes. On restore, distinguish time to obtain a view from time through the first representative computation. A memory mapping can defer much of the input cost until that computation.
 
 ## Timing rules

@@ -97,6 +97,9 @@ Wishbone aims to save and restore objects **without intermediate copies of their
 
 Wishbone defines its own [lossless serialization contract](docs/serialization.md). The complete dataset can span several files. An archive or checkpoint can share immutable data with other snapshots while retaining everything needed to reconstruct its objects and their relationships. The schema evolves independently of the Rust API. Separate tools can later translate restored objects into external formats.
 
+> [!IMPORTANT]
+> **No manual edits to published exports.** This includes manifests, metadata and shared data. Wishbone requires [immutable storage and built-in integrity verification](docs/integrity.md) for native snapshots. To correct a value, restore the verified object, change it through Wishbone and publish a new revision.
+
 ## Runtime statistics
 
 Wishbone will include a small runtime across all four layers. Its default **Summary** mode lets downstream applications identify which operations trigger layout changes, how often they occur and how much time they take. Applications can query statistics for a run or compare snapshots over a specific interval.
