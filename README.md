@@ -4,6 +4,9 @@ Wishbone is a Rust project for storing and operating on typed numerical data. It
 
 **Status** — Design and contract review. Implementation has not started.
 
+> [!IMPORTANT]
+> **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check the execution plan before a long run.
+
 ## Mathematical domains and machine types
 
 The mathematical domain and the machine dtype are independent choices. NSwan or another caller defines the mathematical meaning of a value. Wishbone handles its concrete representation. A machine dtype specifies how a component is represented.
@@ -24,6 +27,20 @@ Wishbone's planned scalar layer covers unsigned integers (`u`), signed integers 
 The table defines the design scope. [Rust's native numeric types](https://doc.rust-lang.org/reference/types/numeric.html) cover only part of it. Each backend must report which operations it supports for each dtype. Conversions require explicit selection.
 
 Serialization records the component family, actual bit width and exact encoding. This distinguishes [8-bit floating-point formats](https://onnx.ai/onnx/technical/float8.html) and preserves the original width of pointer-sized integers across machines.
+
+## Automatic software emulation
+
+Wishbone selects an implementation for each operation at the requested computation dtype. The caller does not need to enable emulation. Storage support alone does not guarantee arithmetic support.
+
+| Available implementation | Wishbone behavior |
+| --- | --- |
+| Native arithmetic meets the requested numerical contract | Use native arithmetic. |
+| Only software emulation meets the contract | Use software emulation automatically. |
+| Neither meets the contract | Report the unsupported operation and dtype. Never silently change precision. |
+
+For example, a machine may store `f128` values but lack native `f128` multiplication. Wishbone uses a compatible software multiplier if available. Substituting `f64` multiplication and widening the result would violate this contract.
+
+For prepared workloads, the execution plan must identify each emulated operation and its computation dtype before the run starts. When comparing backends, measure one-time preparation separately from sustained throughput with emulation active.
 
 ## Logical values and layout
 
