@@ -1,0 +1,85 @@
+# Graph representations and conversion
+
+Wishbone's scope includes arbitrary graph structures and conversion in both directions between vertex and edge records, matrices and tensors. Graphs belong to the tensor-based concept layer. The tensor layer remains independently usable.
+
+**A reversible conversion must recover the original graph, including its identities.** If a requested representation discards information, Wishbone must identify what would be lost and require an explicit projection. A change in physical storage may never perform such a projection.
+
+## Vertices, edges and incidences
+
+A vertex (node) has an identity in $V$. An edge has an independent identity in $E$. Keep both sets explicitly, including vertices that occur in no edge. Each occurrence of a vertex on an edge is an **incidence**. An incidence $i\in I$ identifies one vertex $v(i)$ and one edge $e(i)$.
+
+| Graph structure | Information to preserve |
+| --- | --- |
+| Undirected edge | Two endpoint occurrences with no preferred direction |
+| Directed edge | A tail and a head, distinguished by their incidence roles |
+| Mixed graph | The kind of each edge and the roles of its endpoints |
+| Loop | Two endpoint occurrences at the same vertex |
+| Parallel edges | Distinct edge identities even when endpoints and weights agree |
+| Hypergraph | As many incidences as each edge requires, with roles, repetitions and endpoint order when defined |
+| Weighted, labelled, temporal or multilayer graph | Attributes indexed by the relevant vertices, edges or incidences, with additional index sets such as time or layer when needed |
+
+Use [standalone indices](indexing.md) for identities. Store numerical attributes in typed tensors. Keep labels, declared index sets, ordering and other information needed to interpret the values with the representation. The order in which records happen to be stored has no effect on connectivity.
+
+## Reversible matrix and tensor representations
+
+One general construction uses two incidence matrices with a shared incidence index. Define $P_{vi}=1$ exactly when $v=v(i)$ and $Q_{ei}=1$ exactly when $e=e(i)$. All other entries are zero. Each column of each matrix contains exactly one unit entry.
+
+An equivalent tensor uses the same incidence index. For each fixed $i$,
+
+$$
+T_{vei}=P_{vi}Q_{ei}.
+$$
+
+There is no sum over $i$. The unique unit entry in each slice identifies the vertex and edge of that occurrence. Carry the declared sets $V,E,I$, edge kinds, endpoint roles, any endpoint ordering and associated attributes with either representation. This also preserves an empty incidence set and isolated vertices.
+
+To recover the records, read each incidence, group by edge identity and restore the declared roles and order. Validate the incidence columns or slices, index correspondences and edge constraints before accepting the graph. Reject missing endpoints, inconsistent roles or ambiguous assignments under the declared interpretation.
+
+These equations define entries, leaving the [storage layer](../README.md#automatic-layout-changes) free to use compact endpoint records or sparse representations. A graph with $\lvert I\rvert$ incidences has just $\lvert I\rvert$ unit entries in $T$. Constructing the graph must not require allocating the full product of axis sizes.
+
+An explicit [contraction](tensor-arithmetic.md#operations) over the occurrence index gives the vertex–edge incidence counts
+
+$$
+H_{ve}=\sum_{i\in I} P_{vi}Q_{ei}.
+$$
+
+This counts both endpoints of a loop at the same vertex. If a caller instead requests a signed incidence matrix with a negative tail and a positive head, the contributions of a loop cancel. Retain separate tail and head information to reconstruct where the loop occurs.
+
+## Choosing a numerical representation
+
+The caller chooses what an entry means. An index set can appear on several axes, so the conversion must identify each axis by its role.
+
+| Representation | Meaning | What can be recovered |
+| --- | --- | --- |
+| Adjacency matrix | Presence, multiplicity or an explicitly chosen aggregate for each vertex pair | The specified relation or counts. Individual edge data require additional information. |
+| Vertex–edge incidence matrix | Membership or occurrence count of each vertex on each edge | Edge identities and incidences to the extent recorded. Counts alone omit endpoint order and direction. |
+| Tail and head incidence matrices | Separate occurrences for each direction on each edge | Directed endpoints, including the vertex of a directed loop |
+| Adjacency tensor | Entries indexed by endpoints and additional axes such as relation, layer or time | The relations distinguished by the chosen axes and entry values |
+| Incidence tensor with an occurrence index | Each individual attachment of a vertex to an edge | The full graph when accompanied by its index sets, roles, ordering and attributes |
+
+For adjacency, declare the source and destination axes for directed edges, how undirected pairs and loops are counted, and how parallel edges are combined. A hyperedge may have more than two endpoints. Converting it to pairwise links requires an explicit rule. Preserve the hyperedge identity whenever reconstruction is required.
+
+For matrix or tensor input, use its declared interpretation or require the caller to supply one. Shape alone cannot establish direction, multiplicity, edge presence or the meaning of a weight. Preserve zero-weight edges with an independent presence or incidence representation when zero is also a possible value for an absent edge. If the input supplies no edge identities, constructing a new graph requires an explicit identity assignment rule.
+
+For example, to import a directed multiplicity matrix, retain every vertex on its declared axes. For each entry $M_{uv}$ create exactly $M_{uv}$ edges from the declared source $u$ to the declared destination $v$. Reject negative or fractional counts. For symmetric undirected adjacency, validate symmetry after aligning identities and read each unordered pair once. Apply the declared loop convention on the diagonal. For a relation or time axis, keep its index attached to the corresponding records unless the caller explicitly combines slices.
+
+## Round-trip checks
+
+Consider vertices $A,B,C$ and three directed edges.
+
+| Edge | Tail | Head | Weight |
+| --- | --- | --- | ---: |
+| $e_1$ | A | B | 2 |
+| $e_2$ | A | B | −2 |
+| $e_3$ | B | B | 0 |
+
+With sources on rows, destinations on columns and each directed loop counted once, the multiplicity matrix in order $A,B,C$ is
+
+$$
+M=\begin{pmatrix}0&2&0\\0&1&0\\0&0&0\end{pmatrix}.
+$$
+
+Summing weights instead gives the zero matrix. Reading $M$ as counts recovers two edges from $A$ to $B$, one loop at $B$ and the isolated vertex $C$. Neither matrix supplies the individual weights and edge identities.
+
+For a reversible check, convert the records to the two incidence matrices, then to the incidence tensor, and back to records. Verify the three vertices, three distinct edges, six incidences, tail and head roles and all three weights by identity. Repeat with the axes reordered consistently.
+
+For a separate hypergraph check, use one directed hyperedge with tails $A,B$ and head $C$. A round trip must retain a single edge with those roles. Two separate edges ending at $C$ would describe a different graph.

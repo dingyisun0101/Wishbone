@@ -1,6 +1,6 @@
 # Wishbone
 
-Wishbone is a Rust project for storing and operating on typed numerical data. It is designed for independent use and as the numerical backend for NSwan.
+Wishbone is a Rust project for storing and operating on typed numerical data, including tensors and graphs. It is designed for independent use and as the numerical backend for NSwan.
 
 **Status** — Design and contract review. Implementation has not started.
 
@@ -63,6 +63,16 @@ An **Index** identifies a member of a mathematical index set. It can exist befor
 
 Canonical coordinates, flat positions and custom indices can coexist on one tensor. See [Indices and indexers](docs/indexing.md) for the addressing conventions and [Selection and reshaping](docs/indexing.md#selection-and-reshaping) for how indices carry through structural operations.
 
+## Tensor arithmetic
+
+[Tensor operations](docs/tensor-arithmetic.md) align entries by index identity. The caller specifies which indices to contract or broadcast. This lets a mass tensor and a velocity tensor refer to the same particles in different orders without changing the physical meaning of the calculation.
+
+## Graphs
+
+Graphs are a planned tensor-based concept alongside vectors and matrices. The scope includes **bidirectional conversion between vertex and edge records and matrix or tensor representations**. An incidence representation can preserve individual edges, even when several edges join the same vertices. A caller can also request an aggregate such as a weighted adjacency matrix.
+
+See [Graph representations and conversion](docs/graphs.md) for the distinction between reversible conversions and projections, including how to represent hyperedges, loops and isolated vertices.
+
 ## Automatic layout changes
 
 **Wishbone chooses one layout for all operations on a tensor in a workload.** Once it has selected a layout for A and B together, alternating A and B must cause zero further layout changes, regardless of the tensor's initial layout.
@@ -100,7 +110,7 @@ Each layer can be used independently of the layers above it.
 | 0 · Scalar | Concrete machine dtypes, scalar operations and explicit conversions |
 | 1 · Storage | Allocation, automatic layout selection, lossless compression and validated serialization |
 | 2 · Tensor | Standalone indices, reusable indexers, logical shape, views and operations over multidimensional data |
-| 3 · Tensor-based concepts | Vectors, matrices and other wrappers that share tensor storage |
+| 3 · Tensor-based concepts | Vectors, matrices, graphs and conversion between graph representations using indexed tensors |
 
 ## Implementation choice
 
