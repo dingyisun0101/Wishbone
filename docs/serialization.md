@@ -4,6 +4,12 @@
 
 Optimize the time to save an object and the time to resume useful work after loading it. Prefer direct access to existing data on both paths. The storage layer transfers buffers and describes their encoding. Each mathematical object supplies the information needed to restore its interpretation and validate its guarantees.
 
+## Data contract during development
+
+Until Wishbone 1.0, every native archive and checkpoint carries the data contract label `v0.1`. Revise the contract in place even for breaking changes. Only the current definition is supported. Snapshot identities and object revisions distinguish saved data independently of this label.
+
+Lossless round trips apply to the current contract. Readers must validate the actual structure, meanings of declared fields and required encodings before exposing an object. Reject incompatible input without trying older interpretations or migrating the data. A valid integrity check and a matching `v0.1` label do not establish compatibility across releases. Published snapshots remain immutable.
+
 ## Purposes
 
 | Purpose | Contract |
@@ -11,7 +17,7 @@ Optimize the time to save an object and the time to resume useful work after loa
 | Archive (default) | Preserve the complete mathematical object in a portable, lossless representation. The destination may choose a different working layout. |
 | Checkpoint | Preserve the same information and allow reuse of a compatible layout and performance profile for fast restart. Retain any recorded hints as data even if the destination needs a new execution plan. |
 
-Support individual objects and collections. Version the logical schema independently of the software release. Identify the schema and required encodings before exposing any object. Report unsupported versions or encodings explicitly.
+Support individual objects and collections. Report unsupported contracts or encodings explicitly.
 
 ## Reconstructing a dataset
 

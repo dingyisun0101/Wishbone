@@ -7,6 +7,12 @@ Wishbone is a Rust project for storing and operating on typed numerical data, in
 > [!IMPORTANT]
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check the execution plan before a long run.
 
+## Pre-1.0 policy
+
+**Treat every change before Wishbone 1.0 as breaking.** Design and maintain only the current API, behavior and data representation. Do not retain compatibility wrappers, deprecated interfaces, legacy readers or migration paths.
+
+The [native data contract](docs/serialization.md#data-contract-during-development) stays at `v0.1` throughout this period, including when its contents change incompatibly. A matching label gives no guarantee that a later release can read an earlier export.
+
 ## Mathematical domains and machine types
 
 The mathematical domain and the machine dtype are independent choices. NSwan or another caller defines the mathematical meaning of a value. Wishbone handles its concrete representation. A machine dtype specifies how a component is represented.
@@ -95,7 +101,7 @@ See [Storage over a tensor's lifetime](docs/storage.md) for the selection rules,
 
 Wishbone aims to save and restore objects **without intermediate copies of their numerical data**. A writer can borrow several existing buffers directly. A reader can validate compatible buffers and use them in place. When conversion is necessary, process only the affected data and keep temporary memory bounded.
 
-Wishbone defines its own [lossless serialization contract](docs/serialization.md). The complete dataset can span several files. An archive or checkpoint can share immutable data with other snapshots while retaining everything needed to reconstruct its objects and their relationships. The schema evolves independently of the Rust API. Separate tools can later translate restored objects into external formats.
+Wishbone defines its own [lossless serialization contract](docs/serialization.md). The complete dataset can span several files. An archive or checkpoint can share immutable data with other snapshots while retaining everything needed to reconstruct its objects and their relationships. Separate tools can later translate restored objects into external formats.
 
 > [!IMPORTANT]
 > **No manual edits to published exports.** This includes manifests, metadata and shared data. Wishbone requires [immutable storage and built-in integrity verification](docs/integrity.md) for native snapshots. To correct a value, restore the verified object, change it through Wishbone and publish a new revision.
