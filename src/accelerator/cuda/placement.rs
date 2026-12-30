@@ -160,8 +160,9 @@ fn scalar_estimate(
     hit: bool,
 ) -> bool {
     let (cpu_rate, saturation, gpu_rate) = match op {
-        Op::Sum => (70., 8, 1100.),
+        Op::Sum | Op::ReduceProduct => (70., 8, 1100.),
         Op::Norm => (50., 5, 340.),
+        Op::Min | Op::Max => (42., 10, 310.),
         _ => return false,
     };
     let bytes = bytes as f64;
@@ -262,7 +263,13 @@ mod tests {
     #[test]
     fn reductions_pay_for_transfers_and_distinguish_operations() {
         let size = 8 << 20;
-        for op in [Op::Sum, Op::Norm] {
+        for op in [Op::Min, Op::Max] {
+            assert!(!scalar_estimate(op, size, 1, 50, 1., 1, false));
+            assert!(scalar_estimate(op, size, 1, 50, 16., 2, false));
+            assert!(scalar_estimate(op, size, 4, 50, 64., 5, false));
+            assert!(!scalar_estimate(op, size, 12, 50, 1024., 256, true));
+        }
+        for op in [Op::Sum, Op::ReduceProduct, Op::Norm] {
             assert!(!scalar_estimate(op, size, 1, 50, 1., 1, false));
             assert!(scalar_estimate(op, size, 1, 50, 16., 2, false));
             assert!(scalar_estimate(op, size, 4, 50, 1., 1, true));

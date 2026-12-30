@@ -333,6 +333,16 @@ pub(crate) fn cached<D: Domain, T: DType, O: Domain>(
     Ok(out)
 }
 
+pub(crate) fn reduction_op(reduction: crate::Reduction) -> Op {
+    use crate::Reduction;
+    match reduction {
+        Reduction::SUM => Op::Sum,
+        Reduction::PRODUCT => Op::ReduceProduct,
+        Reduction::MINIMUM => Op::Min,
+        Reduction::MAXIMUM => Op::Max,
+    }
+}
+
 /// Reduce the original tensor in canonical order. The regular kernels
 /// handle the common layouts without per-term index arithmetic.
 pub(crate) fn reduce<D: Domain, T: DType, const N: usize>(
@@ -345,15 +355,15 @@ pub(crate) fn reduce<D: Domain, T: DType, const N: usize>(
     let input = values(view)?;
     let count = selected.iter().filter(|&&s| s).count();
     let columns = reduction == Reduction::SUM && selected[..count].iter().all(|&s| s);
-    let op = match reduction {
-        Reduction::SUM if columns => Op::ColumnSum,
-        Reduction::SUM => Op::Sum,
-        Reduction::PRODUCT => Op::ReduceProduct,
-        Reduction::MINIMUM => Op::Min,
-        Reduction::MAXIMUM => Op::Max,
+    let op = if columns {
+        Op::ColumnSum
+    } else {
+        reduction_op(reduction)
     };
     let dims = [groups, input.len() / groups, 1, 1];
-    if columns || selected[N - count..].iter().all(|&s| s) {
+    // With one output every free axis is a singleton. Even interleaved
+    // reductions then consume the entire input in canonical flat order.
+    if groups == 1 || columns || selected[N - count..].iter().all(|&s| s) {
         return cached(op, dims, &input, &[], groups, [key(view), None]);
     }
     let axes: [_; N] = std::array::from_fn(|i| (view.plan.axes[i].len, selected[i]));

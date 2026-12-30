@@ -716,9 +716,8 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
         && values.len() > 0
         && (crate::accelerator::required()
             || (n == 1
-                && reduction == Reduction::SUM
                 && crate::accelerator::prefer_reduction(
-                    crate::accelerator::Op::Sum,
+                    crate::accelerator::reduction_op(reduction),
                     view,
                     values.len(),
                 )))

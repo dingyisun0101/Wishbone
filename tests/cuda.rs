@@ -758,6 +758,44 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
 }
 
 fn check_reduction_locations(rt: &Runtime) -> Result<()> {
+    let n = 65_539;
+    let mut long = vec![scalar!(Real, F32, 1.0)?; 2 * n];
+    long[16] = scalar!(Real, F32, 2.0)?;
+    long[n] = scalar!(Real, F32, -0.5)?;
+    let mut singleton = Tensor::new(
+        [
+            Axis::new(2, None, None)?,
+            Axis::new(1, None, None)?,
+            Axis::new(n, None, None)?,
+        ],
+        Values(long),
+    )?;
+    for target in [Execution::from(CPU), Execution::from(GPU)] {
+        for (op, expected) in [
+            (Reduction::MINIMUM, scalar!(Real, F32, -0.5)?),
+            (Reduction::MAXIMUM, scalar!(Real, F32, 2.0)?),
+            (Reduction::PRODUCT, scalar!(Real, F32, -1.0)?),
+        ] {
+            let out: Tensor<Real, F32, 1> = (&singleton)
+                .result_in(NEW_OBJ)
+                .execute_on(target)
+                .reduce(op, [3, 1])?
+                .finish();
+            assert_eq!(out.read(Address::flat(1))?, expected);
+        }
+    }
+    singleton.write(
+        Address::canonical([2, 1, 153]),
+        scalar!(Real,F32,bits 0x7fc00001)?,
+    )?;
+    for target in [Execution::from(CPU), Execution::from(GPU)] {
+        let error = (&singleton)
+            .result_in(NEW_OBJ)
+            .execute_on(target)
+            .reduce::<Tensor<Real, F32, 1>>(Reduction::MINIMUM, [1, 3])
+            .unwrap_err();
+        assert_eq!(error.coordinate, [2, 1, 153]);
+    }
     let a = Axis::new(2, None, None)?;
     let b = Axis::new(3, None, None)?;
     let big = scalar!(Real, I8, 120)?;
