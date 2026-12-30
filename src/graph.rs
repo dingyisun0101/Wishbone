@@ -377,7 +377,7 @@ impl<D: Direction, A: Arity> GraphInput<D, A> for Representation<D, A> {
 /// Graph with declared directionality and endpoint arity.
 #[derive(Debug)]
 pub struct Graph<D: Direction, A: Arity> {
-    id: ObjectId,
+    pub(crate) id: ObjectId,
     records: GraphRecords,
     kind: PhantomData<(D, A)>,
 }
@@ -541,10 +541,26 @@ impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize>
         })
     }
 }
+/// The graph type and fidelity request determine the possible representations.
+pub trait GraphForm<D: Direction, A: Arity, P> {
+    /// Typed representation, including any required report.
+    type Value;
+    /// Produce an independent representation with the specified fidelity.
+    fn encode(self, source: &Graph<D, A>, policy: P) -> Result<Output<Self::Value>>;
+}
 impl<D: Direction, A: Arity, S: Independent<Graph<D, A>>> Calculation<Graph<D, A>, S> {
-    /// Convert each occurrence into one sparse unit entry, retaining the information needed to invert it.
-    pub fn represent(self, _: Occurrences, _: Fidelity) -> Result<Output<Representation<D, A>>> {
-        let g = self.slot.get();
+    /// Convert to a reversible representation or an explicitly authorized projection.
+    pub fn represent<P, F: GraphForm<D, A, P>>(
+        self,
+        form: F,
+        policy: P,
+    ) -> Result<Output<F::Value>> {
+        form.encode(self.slot.get(), policy)
+    }
+}
+impl<D: Direction, A: Arity> GraphForm<D, A, Fidelity> for Occurrences {
+    type Value = Representation<D, A>;
+    fn encode(self, g: &Graph<D, A>, _: Fidelity) -> Result<Output<Self::Value>> {
         let r = &g.records;
         run(
             "represent",

@@ -34,6 +34,8 @@ pub use snapshot::{
     Capture, Dataset, ImmutableRegion, ManifestDigest, Metadata, Parts, Purpose, Restore, Restored,
     Roots, Snapshot, Verification,
 };
+mod adjacency;
+pub use adjacency::{Adjacency, AdjacencyAxes, LoopCount, Loss, ProjectedMatrix, Projection};
 mod graph;
 pub use graph::{
     AttributeAccess, AttributeKey, Binary, Directed, Edge, Endpoint, Entity, Fidelity, Graph,

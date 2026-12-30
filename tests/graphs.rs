@@ -32,6 +32,54 @@ fn graph_round_trips() -> Result<()> {
         ]),
     )?;
     graph.edit(|r| r.set_attribute(Entity::Edges, key, weights))?;
+    let spec =
+        |allowed: Vec<Loss>| Projection::new(AdjacencyAxes::SOURCE_ROWS, LoopCount::ONCE, allowed);
+    let multiplicity = (&graph)
+        .result_in(NEW_OBJ)
+        .represent(
+            Adjacency::MULTIPLICITY,
+            spec(vec![Loss::Identities, Loss::Attributes]),
+        )?
+        .finish();
+    assert_eq!(
+        multiplicity
+            .matrix
+            .read(Address::by_index([a.clone(), b.clone()]))?,
+        scalar!(Real, U64, 2)?
+    );
+    assert_eq!(
+        multiplicity
+            .matrix
+            .read(Address::by_index([b.clone(), b.clone()]))?,
+        scalar!(Real, U64, 1)?
+    );
+    assert_eq!(
+        multiplicity
+            .matrix
+            .read(Address::by_index([c.clone(), c.clone()]))?,
+        scalar!(Real, U64, 0)?
+    );
+    let weights = || Adjacency::weight(key, Reduction::SUM);
+    let mut allowed = vec![Loss::Identities, Loss::Multiplicity, Loss::Weights];
+    let err = (&graph)
+        .result_in(NEW_OBJ)
+        .represent(weights(), spec(allowed.clone()))
+        .unwrap_err();
+    assert_eq!(err.category, Category::Constraint);
+    assert!(err.detail.contains("Connectivity"));
+    allowed.push(Loss::Connectivity);
+    let projection = (&graph)
+        .result_in(NEW_OBJ)
+        .represent(weights(), spec(allowed.clone()))?
+        .finish();
+    assert_eq!(projection.losses, allowed.into_iter().collect());
+    for pos in 1..=9 {
+        assert_eq!(
+            projection.matrix.read(Address::flat(pos))?,
+            scalar!(Real, I8, 0)?
+        );
+    }
+    assert_eq!(graph.records().incidences.len(), 6);
     let bad_key = AttributeKey::<Complex, I8, 1>::new("weight")?;
     assert_eq!(
         graph
@@ -79,6 +127,95 @@ fn graph_round_trips() -> Result<()> {
         .finish();
     rep.tensor.write(Address::flat(1), scalar!(Real, U8, 0)?)?;
     assert!(Graph::<Directed, Binary>::new(rep, Interpretation::OCCURRENCES).is_err());
+    // The weight order differs from the graph's edge order.
+    let reversed = e.members().iter().rev().cloned().collect();
+    let data = Tensor::new(
+        [Axis::new(3, Some((&e, reversed)), None)?],
+        Values([
+            scalar!(Real, I8, 3)?,
+            scalar!(Real, I8, 2)?,
+            scalar!(Real, I8, 7)?,
+        ]),
+    )?;
+    graph.edit(|r| r.set_attribute(Entity::Edges, key, data))?;
+    let projected = (&graph)
+        .result_in(NEW_OBJ)
+        .represent(
+            weights(),
+            Projection::new(
+                AdjacencyAxes::DESTINATION_ROWS,
+                LoopCount::ONCE,
+                [Loss::Identities, Loss::Multiplicity, Loss::Weights],
+            ),
+        )?
+        .finish();
+    assert_eq!(
+        projected.matrix.read(Address::canonical([2, 1]))?,
+        scalar!(Real, I8, 9)?
+    );
+    assert_eq!(
+        projected.matrix.read(Address::canonical([2, 2]))?,
+        scalar!(Real, I8, 3)?
+    );
+    assert_eq!(
+        projected.matrix.read(Address::canonical([1, 2]))?,
+        scalar!(Real, I8, 0)?
+    );
+    let undirected = Graph::<Undirected, Binary>::from_edges(
+        v.clone(),
+        [
+            Edge {
+                index: e.index(1)?,
+                endpoints: vec![
+                    (a.clone(), Endpoint::Undirected),
+                    (b.clone(), Endpoint::Undirected),
+                ],
+            },
+            Edge {
+                index: e.index(2)?,
+                endpoints: vec![
+                    (b.clone(), Endpoint::Undirected),
+                    (b.clone(), Endpoint::Undirected),
+                ],
+            },
+        ],
+    )?;
+    let counts = (&undirected)
+        .result_in(NEW_OBJ)
+        .represent(
+            Adjacency::MULTIPLICITY,
+            Projection::new(
+                AdjacencyAxes::SOURCE_ROWS,
+                LoopCount::TWICE,
+                [Loss::Identities],
+            ),
+        )?
+        .finish();
+    for coords in [[1, 2], [2, 1]] {
+        assert_eq!(
+            counts.matrix.read(Address::canonical(coords))?,
+            scalar!(Real, U64, 1)?
+        );
+    }
+    assert_eq!(
+        counts.matrix.read(Address::canonical([2, 2]))?,
+        scalar!(Real, U64, 2)?
+    );
+    let presence = (&undirected)
+        .result_in(NEW_OBJ)
+        .represent(
+            Adjacency::PRESENCE,
+            Projection::new(
+                AdjacencyAxes::SOURCE_ROWS,
+                LoopCount::TWICE,
+                [Loss::Identities],
+            ),
+        )?
+        .finish();
+    assert_eq!(
+        presence.matrix.read(Address::canonical([2, 2]))?,
+        scalar!(Real, U8, 1)?
+    );
     let hyper = Edge {
         index: e.index(1)?,
         endpoints: vec![

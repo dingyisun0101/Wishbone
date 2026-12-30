@@ -80,7 +80,7 @@ Call `attribute` directly on the graph to borrow existing vertex, edge or incide
 | Call | Permitted operations |
 | --- | --- |
 | `graph.attribute(edges, weight, Access::READ)?` | Read through a `View` or calculate an independent result with `NEW_OBJ`. |
-| `graph.attribute(edges, weight, Access::WRITE)?` | Borrow a `ViewMut` exclusively. Read, write or assign entries, calculate an independent result, or update the attribute with `SAME_OBJ`. |
+| `(&mut graph).attribute(edges, weight, Access::WRITE)?` | Borrow a `ViewMut` exclusively. Read, write or assign entries, calculate an independent result, or update the attribute with `SAME_OBJ`. |
 
 For a graph with signed 8-bit weights, read the weight at `edge_address` before using the same key to triple all edge weights.
 
@@ -111,6 +111,24 @@ Start a conversion with [`result_in(NEW_OBJ)`](README.md#where-a-result-goes), c
 | `Occurrences` | One tensor or two matrices indexed by individual incidences, with roles and ordering |
 
 Choose `Fidelity::LOSSLESS` to preserve both graph type parameters, all identities, metadata, attributes and connectivity. Retain auxiliary records where necessary and reject a representation that cannot carry them. Choose `Projection` with a specified aggregation and an explicit list of permitted losses to request a reduced result. Report actual losses. Reject any unapproved loss before returning data.
+
+### Projecting binary edges
+
+For a directed or undirected binary graph, choose the axis order and how a loop contributes to its diagonal entry. An undirected edge between distinct vertices contributes once to each symmetric entry. Presence uses a real `U8` indicator, multiplicity uses a real `U64` count and a weight reduction keeps the attribute's domain and dtype. Parallel weights combine in graph edge order after matching the attribute by edge identity.
+
+```rust
+let policy = Projection::new(
+    AdjacencyAxes::SOURCE_ROWS,
+    LoopCount::ONCE,
+    [Loss::Identities, Loss::Multiplicity, Loss::Weights, Loss::Connectivity],
+);
+let summed = (&graph)
+    .result_in(NEW_OBJ)
+    .represent(Adjacency::weight(weight, Reduction::SUM), policy)?
+    .finish();
+```
+
+Read the values from `summed.matrix` and the actual losses from `summed.losses`. The policy permits discarding edge and incidence identities, collapsing parallel edges and losing individual weights and connectivity. Other numerical attributes require separate permission with `Loss::Attributes`. If any loss lacks permission, `represent` returns a `Constraint` error and the graph remains intact.
 
 For an adjacency import, declare how to distinguish an absent edge from a zero weight. Multiplicity entries must be nonnegative integers. Supply an explicit identity assignment rule when the input has no edge identities. Reconstructing a graph from projected counts creates new edges under that rule.
 
