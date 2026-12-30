@@ -14,6 +14,8 @@ fn execute(trial: &Trial) -> Result<()> {
         Case::Add => algebra::add(trial),
         Case::Dot => algebra::dot(trial),
         Case::Dense | Case::Strided | Case::Family => algebra::multiply(trial),
+        Case::MemberDot => algebra::member_products::<1>(trial),
+        Case::Cross => algebra::member_products::<3>(trial),
         Case::Sparse => algebra::sparse(trial),
         Case::Contract => algebra::contract(trial),
         Case::Particles => models::particles(trial),

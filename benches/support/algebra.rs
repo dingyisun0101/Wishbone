@@ -96,6 +96,124 @@ pub fn add(t: &Trial) -> Result<()> {
     }
 }
 
+/// A paired vector product per member. Reversing the second input
+/// avoids making every cross product zero. All outputs are checked.
+pub fn member_products<const W: usize>(t: &Trial) -> Result<()> {
+    let n = t.extent([5, 16_387, 262_147]);
+    let shape = [n, 3];
+    let expected: Vec<f64> = (0..n * W)
+        .map(|i| {
+            let k = i / W * 3;
+            let term = |j: usize, l: usize| value(k + j) * value(n * 3 - 1 - k - l);
+            if W == 1 {
+                (0..3).map(|j| term(j, j)).sum()
+            } else {
+                let (j, l) = ((i + 1) % 3, (i + 2) % 3);
+                term(j, l) - term(l, j)
+            }
+        })
+        .collect();
+    let data = || {
+        (
+            native(n * 3),
+            native(n * 3).into_iter().rev().collect::<Vec<_>>(),
+        )
+    };
+    let cross = |a: &[f64], b: &[f64]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    match t.backend {
+        Backend::Rust => t.run(
+            &shape,
+            || Ok(data()),
+            |(x, y)| {
+                let pairs = x.as_chunks::<3>().0.iter().zip(y.as_chunks::<3>().0);
+                if W == 1 {
+                    Ok(pairs
+                        .map(|(a, b)| a[0] * b[0] + a[1] * b[1] + a[2] * b[2])
+                        .collect::<Vec<_>>())
+                } else {
+                    Ok(pairs
+                        .map(|(a, b)| cross(a, b))
+                        .collect::<Vec<_>>()
+                        .into_flattened())
+                }
+            },
+            |_, out, _| {
+                assert_eq!(out, expected);
+                Ok(())
+            },
+        ),
+        Backend::Ndarray => t.run(
+            &shape,
+            || {
+                let (x, y) = data();
+                let matrix = |v| Array2::from_shape_vec((n, 3), v).unwrap();
+                Ok((matrix(x), matrix(y)))
+            },
+            |(x, y)| {
+                let rows = ndarray::Zip::from(x.rows()).and(y.rows());
+                if W == 1 {
+                    Ok(rows
+                        .map_collect(|a, b| a.dot(&b))
+                        .into_raw_vec_and_offset()
+                        .0)
+                } else {
+                    Ok(rows
+                        .map_collect(|a, b| cross(a.as_slice().unwrap(), b.as_slice().unwrap()))
+                        .into_raw_vec_and_offset()
+                        .0
+                        .into_flattened())
+                }
+            },
+            |_, out, _| {
+                assert_eq!(out, expected);
+                Ok(())
+            },
+        ),
+        Backend::Wishbone => {
+            let init = || {
+                let make = |data: Vec<Number>| {
+                    Family::<Vector<Real, F64>>::new(axis(n)?, axis(3)?, Values(data))
+                };
+                let mut y = numbers(n * 3)?;
+                y.reverse();
+                Ok((make(numbers(n * 3)?)?, make(y)?))
+            };
+            if W == 1 {
+                t.run(
+                    &shape,
+                    init,
+                    |(x, y)| {
+                        Ok((&*x)
+                            .result_in(NEW_OBJ)
+                            .inner_product::<_, 1>(y, ALIGNED, InnerProduct::EUCLIDEAN)?
+                            .finish())
+                    },
+                    |_, out, _| {
+                        verify(out.into_tensor(), &expected);
+                        Ok(())
+                    },
+                )
+            } else {
+                t.run(
+                    &shape,
+                    init,
+                    |(x, y)| Ok((&*x).result_in(NEW_OBJ).cross_product(y, ALIGNED)?.finish()),
+                    |_, out, _| {
+                        verify(out.into_tensor(), &expected);
+                        Ok(())
+                    },
+                )
+            }
+        }
+    }
+}
+
 /// Real dot product including a non-vector-width tail.
 pub fn dot(t: &Trial) -> Result<()> {
     let n = t.extent([19, 65_539, 1_048_579]);
