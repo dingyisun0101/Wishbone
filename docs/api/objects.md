@@ -2,7 +2,7 @@
 
 [Public API](README.md) · Review draft
 
-Use a mathematical interpretation when the axes have specific roles. An $N\times3$ tensor can describe a matrix or an indexed family of three-component vectors. Only the caller can choose. The [object contract](../objects.md) gives the mathematical guarantees.
+Use a mathematical interpretation when the axes have specific roles. An $N\times3$ tensor can describe a matrix or an indexed family of three-component vectors. Only the caller can choose. The [object contract](../objects.md) defines how these roles affect operations.
 
 ## Construction and access
 
@@ -10,36 +10,25 @@ Use a mathematical interpretation when the axes have specific roles. An $N\times
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
-| `new` | Owned tensor, roles, `guarantee: Guarantee` | Validate the roles and guarantee before transferring ownership. Return the original input with the error on failure. |
-| `borrow` | Read or writable tensor view, roles, `guarantee: Guarantee` | Validate the same declaration for the lifetime and access of the view. |
-| `describe` | — | Underlying tensor identity, scalar type, roles, shape and active mathematical guarantee |
+| `new` | Owned tensor, roles | Validate the roles before transferring ownership. Return the original input with the error on failure. |
+| `borrow` | Read or writable tensor view, roles | Validate the roles and retain the lifetime and permissions of the view. |
+| `describe` | — | Underlying tensor identity, scalar type, roles and shape |
 | `as_tensor` | — | A read view of the same data |
-| `into_tensor` | — | Consume the owned wrapper and return its tensor. The caller explicitly gives up the wrapper's guarantees. |
+| `into_tensor` | — | Consume the owned wrapper and return its tensor. |
 | `read`, `write`, `assign` | Same arguments as the [tensor methods](tensors.md#tensors) | Read entries or apply checked edits in the object's logical coordinates |
-| `copy` | — | New only. An independent owned object preserving the declared interpretation and guarantee. |
+| `copy` | — | New only. An independent owned object preserving the declared interpretation. |
 
 A vector has one component axis. A matrix designates a row and a column axis. A family lists its member-selecting axes and gives the interpretation of the remaining axes. Every axis must have exactly one role. A family of scalars has no internal component axis.
 
-### Explicit guarantees
+### Editing a matrix
 
-Pass `Guarantee` once as the final argument of `new` or `borrow`. The object type and axis roles define its mathematical form. The guarantee states which additional properties every valid edit must preserve. Choose `Guarantee::Unrestricted` explicitly when there are no additional properties. The object's defining rules still apply. For example, a vector keeps its dimension even when the family it belongs to grows.
+`Matrix::new(data, roles)` and `Matrix::borrow(view, roles)` take just the data and axis roles. A matrix can become symmetric or lose symmetry as its values change. Its type stays the same.
 
-| Example declaration | Required behavior |
-| --- | --- |
-| `Matrix::new(data, roles, Guarantee::Unrestricted)` | Each entry can change independently, even if the initial values happen to be symmetric. |
-| `Matrix::new(data, roles, Guarantee::Symmetric)` | Validate symmetry and maintain reflected entries together. |
-| `Matrix::borrow(view, roles, Guarantee::Hermitian)` | Validate conjugate symmetry and a real diagonal. Enforce both on every permitted edit. |
-| `Family::new(data, matrix_roles, Guarantee::Symmetric)` | Apply symmetry to each member matrix. Check every insertion, including the first insertion into an empty family. |
-
-The supported matrix properties are square, diagonal, upper or lower triangular, symmetric, skew-symmetric, Hermitian, unitary, orthogonal and positive definite. A single guarantee can require several compatible properties. A family declares the guarantee for its member form. A family of vectors can use `Guarantee::Unrestricted`. Graphs retain their own explicit [direction and arity parameters](graphs.md#graph-types).
-
-Validate the declaration against the domain, axes and values. Check reflected entries using the [row and column correspondence](../objects.md#structural-constraints). A violation returns [`Err` with category `Constraint`](README.md#failure-information) directly. Never repair values to make the declaration true. An approximate check requires an explicit tolerance and cannot establish an exact guarantee.
-
-An edit on a symmetric matrix maintains the reflected entry. A Hermitian edit maintains its complex conjugate and requires a real diagonal. If supplied edits disagree or an edit would violate a guarantee, reject the entire edit. A borrow cannot weaken its owner's rules. To release an owned interpretation, consume it with `into_tensor`. The [storage layout](../storage.md#observed-structure-and-declared-constraints) can change independently throughout.
+A `write` to $A_{12}$ leaves $A_{21}$ unchanged. To change both, write each one explicitly or use `assign` on a block containing both. The same rule applies to a writable view and to a matrix selected from a family. Wishbone [expands storage automatically](../storage.md#expanding-structured-storage) when needed. See the [matrix edit examples](../objects.md#checking-a-matrix-edit).
 
 ## Products and reductions
 
-Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors and matrices, `add`, `subtract`, `componentwise_multiply` and `scale` use the [tensor arguments](tensors.md#arithmetic) and require either destination. `SELF` must preserve the entire guarantee or return an error without applying the failing step. `NEW` carries only properties established by the operation and its operands, as in the [matrix product example](../objects.md#structural-constraints). Callers do not repeat the declaration on each operation.
+Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors and matrices, `add`, `subtract`, `componentwise_multiply` and `scale` use the [tensor arguments](tensors.md#arithmetic) and require either destination. `SELF` preserves the receiver's type and axes. Either destination can produce a result with different [matrix properties](../objects.md#matrix-properties) from its inputs.
 
 The operations in this table require `NEW`. A scalar result is always a wrapped `Scalar`.
 
@@ -52,13 +41,13 @@ The operations in this table require `NEW`. A scalar result is always a wrapped 
 | Matrix | `trace` | Row-to-column correspondence | Scalar obtained by summing paired diagonal entries |
 | Matrix | `determinant` | — | Scalar in the specified row and column orders. Require a square matrix and supported arithmetic. |
 
-To borrow a plain transpose without computing a new matrix, take a read view with `as_tensor`, exchange the axes with [`permute`](tensors.md#structural-operations) and use `Matrix.borrow` with the exchanged roles and an explicit guarantee.
+To borrow a plain transpose without computing a new matrix, take a read view with `as_tensor`, exchange the axes with [`permute`](tensors.md#structural-operations) and use `Matrix::borrow` with the exchanged roles.
 
 Conjugation choices for an outer product are `Neither`, `Left` and `Right`. A metric or a change of basis supplied by a scientific application must appear explicitly in the calculation.
 
 ## Indexed families
 
-**Agreed behavior.** An owned `Family` has [variable membership and a fixed member type](../objects.md#changing-membership). A borrowed family has fixed membership. Callers may edit one family independently or [group several edits](../objects.md#coordinated-membership-changes) with an all-or-nothing guarantee.
+**Agreed behavior.** An owned `Family` has [variable membership and a fixed member type](../objects.md#changing-membership). A borrowed family has fixed membership. Callers may edit one family independently or [group several edits](../objects.md#coordinated-membership-changes) so they succeed or fail together.
 
 | Operation | Arguments | Result |
 | --- | --- | --- |
@@ -79,4 +68,4 @@ Reject duplicate insertions, unknown removal targets, incompatible values and co
 
 Use a member's mathematical methods on the family to apply them to all members. Pair family indices by identity before pairing component indices. Scalar multiplication through `scale` already specifies a common factor. Sharing another operand across the family requires an explicit broadcast. Family arithmetic retains all family axes unless the caller reduces them.
 
-For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `multiply` on corresponding families of matrices and vectors returns a family of vectors. The caller selects the destination once for the whole family. A member method that supports `SELF` can update a family only when it preserves the member interpretation and constraints. A reduction that loses a matrix guarantee must not retain that guarantee.
+For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `multiply` on corresponding families of matrices and vectors returns a family of vectors. The caller selects the destination once for the whole family. A member method that supports `SELF` can update a family only when it preserves the member type and axes. Individual members can gain or lose symmetry independently.

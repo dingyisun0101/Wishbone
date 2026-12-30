@@ -11,16 +11,16 @@
 | Action | Identity and axes | Effect on the source |
 | --- | --- | --- |
 | Borrow a read view | Retain the source identity. The view has its own fixed axes and a map to the source. | Read the mapped entries while the borrow is live. |
-| Borrow a writable view | Retain the source identity. Distinct writable entries must select distinct source entries. | Permit exclusive updates within the selection, subject to the owner's guarantees. |
+| Borrow a writable view | Retain the source identity. Distinct writable entries must select distinct source entries. | Permit exclusive updates within the selection. [Expand storage](storage.md#expanding-structured-storage) when an edit requires it. |
 | Calculate with `NEW` | An owned tensor result has independent identity and the axes determined by the operation. Surviving indices retain their identities. | Preserve all source values. |
-| Calculate with `SELF` | Preserve the receiver's identity, scalar type, axes and constraints. | Apply each successful step to the receiver. Through a writable view, update only its mapped entries. |
+| Calculate with `SELF` | Preserve the receiver's identity, scalar type and axes. | Apply each successful step to the receiver. Through a writable view, update only its mapped entries. |
 
 Compose [view mappings](indexing.md#selection-and-reshaping) back to the owner before checking whether writes overlap. A broadcast can repeat a source entry and yields a read view. The conflict rule for a [bulk assignment](api/tensors.md#structural-operations) applies to that single assignment. It cannot grant general writable access to repeated destinations.
 
 ### One calculation step
 
 1. Check the [scalar rules](scalar.md#operation-boundary), pair the requested axes through [Index](indexing.md#index-module-contract) and determine the result's free indices. Check the expected result type and the [destination](api/README.md#where-a-result-goes) before writing. A contraction with no free indices returns a scalar.
-2. Give the planner the operation, aligned traversals, input and result types, permitted destination and required guarantees. The planner and [Storage](storage.md#storage-module-contract) arrange access for an eligible kernel. Tensor code can use the same request with different layouts and backends.
+2. Give the planner the operation, aligned traversals, input and result types, permitted destination and numerical requirements. The planner and [Storage](storage.md#storage-module-contract) arrange access for an eligible kernel. Tensor code can use the same request with different layouts and backends.
 3. On failure, [return the error from this step](api/README.md#failure-information) and leave the destination unchanged. Propagate a worker's error through the invoking tensor operation. A kernel that can fail after writing some entries needs a way to prevent partial changes from reaching the caller. For example, it can validate the inputs before a write pass that cannot fail. Include any extra pass or temporary space in the operation's cost and memory budget.
 
 The unit of success is one step across all participating entries. Earlier successful `SELF` steps remain visible if a later step fails. A failed `NEW` chain returns no partial result. `finish()` performs no additional computation or write.

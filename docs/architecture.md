@@ -10,7 +10,7 @@ Wishbone owns each numerical object. A backend borrows the data needed for an op
 | [Index](indexing.md#index-module-contract) | Index sets, member identity, axis order and logical addressing | Validated correspondences between identities and logical coordinates |
 | [Storage](storage.md#storage-module-contract) | Buffers, physical layouts, structural compression, conversions and access lifetimes | Feasible layouts, their resource needs and permitted access to values |
 | [Tensor](tensor-arithmetic.md#tensor-module-contract) | Fixed axes, shape, views and tensor operations | Validated operand alignment, operation and result requirements |
-| [Concepts](objects.md#concepts-module-contract) | Mathematical form, [explicit guarantees](api/objects.md#explicit-guarantees) and [graph semantics](graphs.md) | Validated properties, permitted operations and affected entries, plus the identities needed for reconstruction |
+| [Concepts](objects.md#concepts-module-contract) | Mathematical form, [axis roles](api/objects.md#construction-and-access) and [graph semantics](graphs.md) | Validated properties, permitted operations and affected entries, plus the identities needed for reconstruction |
 | [Kernels](backends.md) | Numerical implementations and their capabilities | Supported combinations of operation, type, layout, precision and workspace, plus execution on compatible data |
 | [Planner](runtime.md#choosing-a-layout-for-one-tensor) | Choice of feasible layouts and kernels for the known workload | A reusable execution choice with its conditions for reuse |
 | [Runtime](runtime.md) | Process policy, scheduling, resource accounting and observation | The active budget, operation history and access to execution and I/O services |
@@ -18,7 +18,7 @@ Wishbone owns each numerical object. A backend borrows the data needed for an op
 
 ## Dependencies
 
-Scalar and Index are independent foundations. An index can identify a particle without numerical storage. A scalar has a value without an index. Storage uses Scalar's entry description. Tensor combines logical axes with storage. Concepts build on those facilities and retain their own mathematical guarantees.
+Scalar and Index are independent foundations. An index can identify a particle without numerical storage. A scalar has a value without an index. Storage uses Scalar's entry description. Tensor combines logical axes with storage. Concepts build on those facilities and define how each mathematical object uses its data.
 
 The [public entry point](api/runtime.md#runtime-access) checks runtime readiness before work begins. Internal rules for values and indices can be evaluated without looking up a runtime. A bulk operation checks policy and selects its execution path outside the element loop. A kernel can specialize for a concrete encoding and layout without calling the public scalar API for each entry.
 

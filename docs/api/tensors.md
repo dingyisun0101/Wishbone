@@ -80,7 +80,7 @@ A writable view must map distinct addressed entries to distinct source entries. 
 
 ## Arithmetic
 
-Use [`result_in` and `finish()`](README.md#where-a-result-goes) around every calculation, including `copy` and `convert` above. A read view requires `NEW`. To choose `SELF` the caller needs exclusive access and each step must support updating the receiver while preserving its type, axes and declared constraints.
+Use [`result_in` and `finish()`](README.md#where-a-result-goes) around every calculation, including `copy` and `convert` above. A read view requires `NEW`. To choose `SELF` the caller needs exclusive access and each step must support updating the receiver while preserving its type and axes. A change in [matrix structure](objects.md#editing-a-matrix) can trigger an automatic change of layout.
 
 The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-entries). `Aligned` pairs corresponding axes and matches their members by identity. `Correspondence` supplies the axis pairs and any explicit member maps. Partial overlaps require selection first. No operation introduces an implicit broadcast or dtype conversion.
 

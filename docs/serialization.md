@@ -2,7 +2,7 @@
 
 **Wishbone defines its own lossless contract. The complete dataset is the unit of reconstruction.** A dataset may occupy one file or share immutable parts across many files. Individual files can depend on other parts of the dataset.
 
-Optimize the time to save an object and the time to resume useful work after loading it. Prefer direct access to existing data on both paths. The storage layer transfers buffers and describes their encoding. Each mathematical object supplies the information needed to restore its interpretation and validate its guarantees.
+Optimize the time to save an object and the time to resume useful work after loading it. Prefer direct access to existing data on both paths. The storage layer transfers buffers and describes their encoding. Each mathematical object supplies the information needed to restore and validate its interpretation.
 
 ## Data contract during development
 
@@ -46,7 +46,8 @@ For example, a simulation stores a mesh, particle identities and masses once. Ea
 
 - Preserve logical shape and component grouping. Record the [mathematical domain and component dtype](api/README.md#domain-and-dtype) independently, even for an empty object. Preserve the [exact encoding](../README.md#component-dtypes), including the original width of pointer-sized integers. Record byte order. Preserve component bits, including signed zeros and NaN payloads.
 - Preserve [index sets, identities and mappings](indexing.md). For a custom indexer, store a reconstructible rule or an equivalent complete mapping. If neither is available, report that a lossless save is unavailable.
-- Preserve the mathematical form, axis roles, required index correspondences and [explicit guarantee](api/objects.md#explicit-guarantees) independently of layout and compression. Record `Unrestricted` explicitly. For each family, preserve its membership axes, active indices in logical order and member type with its guarantee, including when empty. Families sharing an index set can have different active members.
+- Preserve the mathematical form, axis roles and required index correspondences independently of layout and compression. For each family, preserve its membership axes, active indices in logical order and member type, including when empty. Families sharing an index set can have different active members.
+- Record how to reconstruct omitted entries in the encoding. A saved triangle can describe symmetric values at capture time. Future edits to a writable copy follow the usual [matrix rules](api/objects.md#editing-a-matrix).
 - Preserve [declared graph directionality and arity](graphs.md#graph-type) even when there are no edges. Retain identities, incidences, roles, attributes, isolated vertices and zero-weight edges. Preserve all declared metadata and relationships between objects.
 - Record shared identities once and refer to them from related objects. Never merge independent sets merely because their labels match. Memory addresses, live borrows and executable callbacks have no persistent meaning.
 
@@ -67,7 +68,7 @@ For repeated checkpoints, reuse the transfer plan while its assumptions hold. Re
 
 ### Restoring
 
-Validate the schema, object relationships, dimensions, byte ranges, alignment, encoding and structural constraints before granting the corresponding access. Reject truncated or inconsistent data. A verified, compatible immutable buffer or stable read-only file mapping can back a borrowed tensor directly. Keep the verified bytes alive and protected from changes for the entire borrow.
+Validate the schema, object relationships, dimensions, byte ranges, alignment, encoding, axis correspondences and structural consistency before granting the corresponding access. Reject truncated or inconsistent data. A verified, compatible immutable buffer or stable read-only file mapping can back a borrowed tensor directly. Keep the verified bytes alive and protected from changes for the entire borrow.
 
 Published bytes are always read-only. For mutation, obtain independent writable storage for the affected data before the first edit. Unchanged regions may continue sharing verified immutable storage. Report deferred copies where they occur.
 
@@ -85,7 +86,7 @@ Use [runtime statistics](runtime.md#serialization-costs) to compare compatible d
 | --- | --- |
 | One million three-component vectors with 64-bit components in three compatible buffers | Write the 24,000,000 value bytes directly from the three buffers. Reuse all three on a compatible read-only restore. Expect zero payload bytes copied by Wishbone in either direction. |
 | A compatible sparse tensor | Preserve the background, indices and exceptional values without expanding to dense storage. |
-| Two matrices with identical symmetric values, one unrestricted and one declared symmetric | Restore both with a different compatible layout. Repeat the [matrix edits](objects.md#checking-a-matrix-edit). Only the symmetric declaration couples the reflected entries. |
+| The same symmetric matrix saved in full and as one triangle | Restore both for writing and repeat the [matrix edits](objects.md#checking-a-matrix-edit). Verify identical results across layouts. Reopen each original snapshot and verify that its entries are unchanged. |
 | One buffer requires conversion | Convert that buffer alone. Verify the remaining buffers stay on the direct path. |
 | Repeated checkpoints during a stable simulation | Check both completion modes. Preserve the working layout. Measure simulation pause, time to verified publication, copied bytes and peak live memory including outstanding saves. |
 | Background write still pending when the next step changes membership and values in several families | Restore the captured step with the original identities and values across all roots. Verify that the live simulation kept its edits. |

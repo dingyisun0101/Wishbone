@@ -87,7 +87,7 @@ A [Wishbone tensor](docs/api/tensors.md#tensors) has a fixed number of axes, cal
 
 The caller declares how to interpret tensor data. For example, an $N\times 3$ tensor can represent a matrix or a family of $N$ three-component vectors. In the family, one index selects a member and the other selects a component. An owned family can [gain or lose members](docs/objects.md#changing-membership) while each vector keeps its three components. At any given size, a single tensor stores all the vectors and shares one layout plan across them.
 
-When constructing or borrowing a vector, matrix or family, pass an explicit [`Guarantee`](docs/api/objects.md#explicit-guarantees). For example, `Guarantee::Symmetric` couples reflected entries while `Guarantee::Unrestricted` permits independent edits. Either matrix can use a full buffer or a compatible compressed layout. See [how the same edit behaves under each guarantee](docs/objects.md#checking-a-matrix-edit).
+When constructing or borrowing a [matrix](docs/api/objects.md#editing-a-matrix), supply the data and the row and column roles. If a write breaks symmetry, Wishbone expands a packed triangle as needed and [leaves the opposite entry unchanged](docs/objects.md#checking-a-matrix-edit). The matrix keeps its type, shape and identity.
 
 ## Graphs
 
@@ -137,7 +137,7 @@ Each layer can be used independently of the layers above it. The [internal modul
 | 0 · Scalar | Concrete machine dtypes, scalar operations and explicit conversions |
 | 1 · Storage | Allocation, automatic layout selection, lossless compression and validated serialization |
 | 2 · Tensor | Standalone indices, reusable indexers, logical shape, views and operations over multidimensional data |
-| 3 · Tensor-based concepts | Vectors, matrices, graphs, indexed families and their mathematical guarantees |
+| 3 · Tensor-based concepts | Vectors, matrices, graphs, indexed families and their operations |
 
 ## Numerical backends
 

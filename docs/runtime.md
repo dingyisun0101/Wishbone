@@ -66,11 +66,15 @@ Reuse the selected plan while the workload remains stable. A single rare call or
 
 Select the storage representation at runtime and dispatch to a routine compatible with the domain, dtype and layout before entering the numerical loop. Workers reuse that routine throughout the operation. Check all three before reusing a plan. Matching component precision alone cannot establish that a real multiplication routine handles complex multiplication. Keep profiling, layout selection and synchronization for storage changes outside the per-element loop.
 
+A plan that relies on [symmetry or another property of the entries](objects.md#matrix-properties) depends on the current values. After an edit, discard any assumptions the operation cannot establish for the result, even if the layout stayed the same. Apply this rule to the owner when writing through a view. Before granting direct writable access, invalidate affected assumptions. A general kernel can run without scanning the matrix to rediscover its structure.
+
 ### Safe replacement
 
 Collecting observations and replacing storage are separate actions. Reads can contribute to the profile while the representation is borrowed. An optional replacement waits until the owner has exclusive access and can confirm the plan still applies. A live view must remain valid.
 
 The planner can decline an optional change before execution if its cost, feasibility or benefit is uncertain. If an attempted replacement fails, preserve the original representation and [return the error](api/README.md#failure-information) from the triggering operation before applying its update. This holds for optional and required replacements. Recording the failure in statistics is supplementary. See the [storage failure rules](storage.md#adapting-to-requests).
+
+[Expansion for an edit](storage.md#expanding-structured-storage) is required when the current representation cannot express the result. Retain the ability to edit those entries independently. If later edits temporarily restore symmetry, repeating the same workload must not alternate between packed and expanded layouts.
 
 ## Investigating layout changes
 

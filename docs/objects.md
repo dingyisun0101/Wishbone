@@ -11,26 +11,26 @@ The caller declares the mathematical interpretation of the data. Shape alone can
 | Graph | Directionality, edge arity, vertex, edge and incidence identities | Incidence queries and conversion between representations |
 | Family | Indices that select members and a common interpretation for each member | Selection by identity and application of a member operation across the family |
 
-Scalars belong to the scalar layer. The tensor layer supplies the indexed data. Vector, matrix, graph and family interpretations add mathematical guarantees. A [graph](graphs.md) can combine several tensors to represent connectivity and attributes.
+Scalars belong to the scalar layer. The tensor layer supplies the indexed data. Vector, matrix, graph and family interpretations specify how operations use those data. A [graph](graphs.md) can combine several tensors to represent connectivity and attributes.
 
 ## Concepts module contract
 
-**Agreed for 0.0.1.** Each concept assigns mathematical roles to the underlying data and enforces its defining rules and [explicit guarantee](api/objects.md#explicit-guarantees). The [tensor module](tensor-arithmetic.md#tensor-module-contract) handles alignment, views and numerical operations. A change of storage preserves the object's mathematical form, guarantee and identity.
+**Agreed for 0.0.1.** Each concept assigns mathematical roles to the underlying data and enforces its defining rules. The [tensor module](tensor-arithmetic.md#tensor-module-contract) handles alignment, views and numerical operations. A change of storage preserves the object's mathematical form and identity.
 
 | Decision | Owner | Example |
 | --- | --- | --- |
 | Mathematical form and axis roles | Caller constructing or borrowing the object | A matrix with row and column indices |
-| Additional invariant | Caller declares `Guarantee`, the concept validates and enforces it | Symmetry under exchanging the two indices |
+| Properties of the current values | Wishbone may use a property while it holds | Symmetry under exchange of the row and column indices |
 | Physical representation | Planner and Storage | A full buffer or one stored triangle |
 
-The concept supplies validated facts and permitted access to the numerical layers. A backend may exploit those facts. An observed pattern, chosen kernel or successful compression can never create a guarantee or authorize a different edit.
+The concept supplies validated facts and permitted access to the numerical layers. A backend may exploit those facts. The caller's request determines which entries change, regardless of the kernel or layout.
 
 ### Operations by form
 
 | Object | What the concept decides | What the numerical operation receives |
 | --- | --- | --- |
 | Vector | Which axis holds components and which operand to conjugate for an inner product | The paired component axes, conjugation choice and reduction |
-| Matrix | Which axes are rows and columns, which inner axes to pair and what structure must hold | The corresponding contraction or other requested operation and its validated constraints |
+| Matrix | Which axes are rows and columns, which inner axes to pair and whether the operation applies | The requested contraction or other operation with the validated axis correspondence |
 | Family | Which axes select members and which belong to each member | One bulk request that pairs members by identity and keeps their axes free unless explicitly reduced |
 | Graph | Which vertices, edges and incidences exist, their roles and the permitted losses of a projection | The relevant indexed numerical data and explicit aggregation rules when aggregation is requested |
 
@@ -38,23 +38,24 @@ For example, [the same two velocity vectors](#one-shape-two-calculations) can su
 
 ### Applying an edit
 
-Determine the complete set of affected entries and records from the declared guarantees. Validate access, types, identities and constraints across that set. A borrowed object can change only entries within its writable selection. If a required change would exceed that permission, return an access error before mutation.
+Determine the affected entries and records from the requested operation. Validate access, types, identities and operation requirements across that set. A borrowed object can change only entries within its writable selection. If a required change would exceed that permission, return an access error before mutation.
 
-One public edit or calculation step has one outcome, even when it touches several tensors or records. On failure, [return the error directly](api/README.md#failure-information) with the affected member, entry or graph identity when known. Preserve the state before that step across all participants. This applies to a reflected matrix edit, a [grouped family edit](#coordinated-membership-changes) and a [graph edit](api/graphs.md#records-and-queries) that changes both topology and attributes.
+One public edit or calculation step has one outcome, even when it touches several tensors or records. On failure, [return the error directly](api/README.md#failure-information) with the affected member, entry or graph identity when known. Preserve the state before that step across all participants. This applies to a matrix assignment, a [grouped family edit](#coordinated-membership-changes) and a [graph edit](api/graphs.md#records-and-queries) that changes both topology and attributes.
 
 ### Checking a matrix edit
 
-Start each trial with the same rows $(1,2)$ and $(2,3)$. Use the same row and column order. Repeat with dense storage and any compatible compressed representation.
+Start each trial with the same symmetric matrix $A$ with rows $(1,2)$ and $(2,3)$. Use matching row and column orders. Repeat each successful trial with a full buffer and with [one stored triangle](storage.md#expanding-structured-storage).
 
-| Declaration and request | Immediate result | Final entries $(A_{12},A_{21})$ |
+| Request | Immediate result | Final entries $(A_{12},A_{21})$ |
 | --- | --- | --- |
-| `Guarantee::Unrestricted`, write $A_{12}=7$ | Success | $(7,2)$ |
-| `Guarantee::Symmetric`, write $A_{12}=7$ | Success | $(7,7)$ |
-| `Guarantee::Symmetric`, assign $A_{12}=7$ and $A_{21}=8$ together | `Err` with category `Constraint` | $(2,2)$ |
+| Write $A_{12}=7$ | Success | $(7,2)$ |
+| Write $A_{12}=7$ through a writable view that excludes $A_{21}$ | Success | $(7,2)$ |
+| Assign the full block with rows $(1,7)$ and $(8,3)$ | Success | $(7,8)$ |
+| Assign the full block with rows $(1,7)$ and $(7,3)$ | Success | $(7,7)$ |
 
-An unrestricted matrix stored in one triangle may need a [layout change](storage.md#observed-structure-and-declared-constraints) for the first trial. With sufficient resources, every compatible starting layout must produce the same logical outcome for each trial.
+The diagonal stays $(1,3)$ in every trial. If a write requires expansion and no compatible representation fits the memory budget, return `Err` with category `Resources` and leave both rows unchanged.
 
-Repeat with the same mathematical entries, rows ordered $a,b$ and columns ordered $b,a$ over the same index set. The displayed rows are now $(2,1)$ and $(3,2)$. The [index correspondence](tensor-arithmetic.md#pairing-entries) places $A_{ab}$ at position $(1,1)$ and $A_{ba}$ at $(2,2)$. A symmetric write to $A_{ab}$ must update those two positions. The values $A_{aa}=1$ and $A_{bb}=3$ stay unchanged. Changing the physical layout must have no effect on this correspondence.
+Repeat the first trial with rows ordered $a,b$ and columns ordered $b,a$ over the same index set. The displayed rows start as $(2,1)$ and $(3,2)$. The [index correspondence](tensor-arithmetic.md#pairing-entries) places $A_{ab}$ at position $(1,1)$ and $A_{ba}$ at $(2,2)$. Writing $A_{ab}=7$ gives rows $(7,1)$ and $(3,2)$. The entry $A_{ba}$ is still 2.
 
 ## Indexed families
 
@@ -72,7 +73,7 @@ Store a family of equally shaped numerical members with the same representation 
 
 ### Changing membership
 
-An owned family can grow or shrink along a member-selecting axis. An edit preserves the number and roles of the axes and the domain, dtype, interpretation, shape and declared guarantees of each member. Removing the last member leaves an empty family with the same member type. Borrowed families have fixed membership, even when they permit writes to member values.
+An owned family can grow or shrink along a member-selecting axis. An edit preserves the number and roles of the axes and the domain, dtype, interpretation and shape of each member. Removing the last member leaves an empty family with the same member type. Borrowed families have fixed membership, even when they permit writes to member values.
 
 For example, when a family of three-component positions grows from $N$ to $N+1$ particles, the family replaces its $N\times3$ tensor with an $(N+1)\times3$ tensor. Each tensor has a [fixed order and shape](indexing.md#mathematical-conventions). Storage can reuse compatible buffers.
 
@@ -80,9 +81,9 @@ Each family records its own active members on each membership axis. A surviving 
 
 ### Coordinated membership changes
 
-The caller can edit one owned family independently or explicitly group edits to several owned families. A group succeeds or fails as a single operation. On success, every requested change takes effect. On failure, all participating families retain their original membership, order, identities, values and guarantees. This includes failures caused by insufficient memory. Families outside the request remain untouched, even when they share the same index set.
+The caller can edit one owned family independently or explicitly group edits to several owned families. A group succeeds or fails as a single operation. On success, every requested change takes effect. On failure, all participating families retain their original membership, order, identities and values. This includes failures caused by insufficient memory. Families outside the request remain untouched, even when they share the same index set.
 
-For example, the caller can add one particle to positions, velocities and masses together. Each family checks its own member type and constraints. The shared particle identity connects the three supplied values. Wishbone infers no physical relationship and supplies no missing values. Separate calls remain independent, so failure of a later call leaves earlier successful edits in place.
+For example, the caller can add one particle to positions, velocities and masses together. Each family checks the type and axes of its own member. The shared particle identity connects the three supplied values. Wishbone infers no physical relationship and supplies no missing values. Separate calls remain independent, so failure of a later call leaves earlier successful edits in place.
 
 ### One shape, two calculations
 
@@ -103,14 +104,14 @@ The diagonal agrees with the two squared speeds. Computing the family result dir
 ## Ownership and validation
 
 - **Owned interpretation.** Validate the requested interpretation and transfer ownership of the compatible tensor data. The object retains the underlying tensor's identity and storage.
-- **Borrowed interpretation.** Validate a view of existing tensor data without copying the values. The interpretation lasts for the borrow. A mutable view must preserve the guarantees of its owner and of the view itself.
+- **Borrowed interpretation.** Validate a view of existing tensor data without copying the values. The interpretation lasts for the borrow. A mutable view can update only its selected entries. Its owner can change storage to support the edit while preserving the view's mapping.
 
-An interpretation preserves domain, dtype and shape and never assigns missing index roles. A failed validation leaves the source data intact. Reuse established guarantees for later operations while they remain valid.
+An interpretation preserves domain, dtype and shape and never assigns missing index roles. A failed validation leaves the source data intact.
 
-## Structural constraints
+## Matrix properties
 
-Validate [the requested properties](api/objects.md#explicit-guarantees) when establishing the interpretation. For a property that pairs row and column indices, establish the [axis correspondence](tensor-arithmetic.md#pairing-entries) first. If ambiguous, require an explicit correspondence in the axis roles. Reject incompatible mappings. Reuse the established guarantee while all updates preserve it. [Structure observed by storage](storage.md#observed-structure-and-declared-constraints) alone grants no mathematical guarantee.
+The dimensions determine whether a matrix is square. For a square matrix with paired axes, the entries determine whether it is diagonal, triangular, symmetric or Hermitian. An edit can change any of these value-dependent properties while the matrix keeps its row and column axes, domain, dtype and identity. For example, writing a nonzero off-diagonal entry to a diagonal matrix is valid. A Hermitian matrix can acquire a nonreal diagonal entry and cease to be Hermitian.
 
-Every mutation, including through a borrowed view, must preserve the declared constraints. Reject an incompatible edit before changing the object. Unrestricted mutable access to the underlying tensor cannot coexist with a guarantee it could invalidate.
+An operation that requires a property must establish it for the current input or [report an error](api/README.md#failure-information). For example, a determinant requires a square matrix. When a property pairs rows and columns, first establish their [correspondence](tensor-arithmetic.md#pairing-entries). Require an explicit mapping if the pairing is ambiguous. Never infer exact structure from an approximate comparison.
 
-For a new result, retain only guarantees justified by the operation and its operands. For example, if $A$ and $B$ are symmetric matrices of the same size, then $(AB)^{\mathsf T}=BA$. The product is symmetric exactly when $AB=BA$. Without a guarantee that they commute, the product carries only the square matrix guarantee.
+Check which properties follow from a calculation before reusing them. In exact arithmetic, for symmetric matrices $A$ and $B$ of the same size, $(AB)^{\mathsf T}=BA$. Their product is symmetric only if they commute. Use a general representation whenever the computed entries require it.

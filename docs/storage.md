@@ -86,11 +86,13 @@ Sparse storage can use any common background value. Store the actual exceptional
 
 For [graphs](graphs.md), preserve the distinction between an absent edge and a present edge of weight zero. The background value of a numerical tensor alone cannot encode this distinction.
 
-### Observed structure and declared constraints
+### Expanding structured storage
 
-The [`Guarantee` parameter](api/objects.md#explicit-guarantees) belongs to the mathematical object. Storage accepts no such parameter. The concept determines which logical entries a write affects before storage chooses how to represent the resulting values.
+When an edit breaks a pattern that storage relies on, automatically expand to a denser compatible representation during that operation. For example, a diagonal layout can add storage for off-diagonal entries. A matrix stored as one triangle can expand to a full buffer. Choose the representation for the [whole workload](#adapting-to-requests). If the current layout already supports the result, reuse it.
 
-Suppose Wishbone stores one triangle of a matrix whose entries happen to be symmetric. Under `Guarantee::Unrestricted`, changing $A_{12}$ must leave $A_{21}$ unchanged. Adapt the layout if needed. Under `Guarantee::Symmetric`, the concept couples the entries even in a full dense buffer. A storage change can neither impose nor remove that coupling. See the [cross-layout checks](objects.md#checking-a-matrix-edit).
+For a symmetric matrix with $A_{12}=A_{21}=2$, one stored value may supply both entries. Writing $A_{12}=7$ must preserve the original 2 at $A_{21}$. Recover omitted entries from the pre-edit values. Preserve every untouched component bit, including signed zeros and NaN payloads. The same rules apply to a [checked assignment](objects.md#checking-a-matrix-edit), a calculation using `SELF` and an edit through a view.
+
+Before granting [direct write access](api/values.md#standalone-storage), provide independent storage for every entry the caller can change. Changes through the guard must leave all other entries intact. If a required expansion fails, return the error from the triggering request before granting access or applying any part of the edit.
 
 ## Verifying the design
 

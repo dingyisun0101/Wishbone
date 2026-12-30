@@ -13,7 +13,7 @@ These are acceptance targets for Wishbone. No performance measurements have been
 For each case, specify the reference result, numerical precision, error bounds and required reproducibility before comparing speed. A candidate is ineligible if it fails any applicable requirement.
 
 - Preserve component bits through storage changes and [native serialization](serialization.md), including signed zeros and NaN payloads.
-- Preserve index identities, object relationships and declared mathematical constraints.
+- Preserve index identities, axis roles and object relationships. Check [matrix edits](objects.md#checking-a-matrix-edit) across dense and packed layouts, including [products after symmetry breaks](api/workloads.md#breaking-symmetry).
 - Reject unsupported operations and implicit changes of domain or dtype. Never silently discard numerical information.
 - Check [direct error reporting](api/README.md#failure-information) with statistics enabled and disabled. Verify both the error and the preserved state for a [failed tensor step](tensor-arithmetic.md#checking-a-writable-view), an attempted layout replacement that fails and a [failed background save](api/workloads.md#simulation-checkpointing) with and without a waiting caller.
 - Verify the [export integrity cases](integrity.md#verification-cases), including rejection of unauthorized changes.

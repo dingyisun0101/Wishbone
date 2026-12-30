@@ -15,7 +15,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Create indices and address data](tensors.md#indices-and-axes) | `IndexSet`, `Index`, `Indexer`, `Axis`, `Address` |
 | [Construct, inspect and transform tensors](tensors.md#tensors) | `Tensor`, `View`, `ViewMut`, `Selection` |
 | [Calculate with tensors](tensors.md#arithmetic) | Explicit arithmetic methods, axis pairs, reductions and result destinations |
-| [Interpret data as mathematical objects](objects.md#explicit-guarantees) | `Vector`, `Matrix`, `Family`, `Guarantee` |
+| [Interpret data as mathematical objects](objects.md#construction-and-access) | `Vector`, `Matrix`, `Family` |
 | [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit` |
 | [Work with graphs and numerical representations](graphs.md) | `Graph<Direction, Arity>`, `GraphRecords`, `Representation`, `Projection` |
 | [Save, verify and restore objects](datasets.md) | `runtime.io()`, `Store`, `Dataset`, `SaveHandle`, `Snapshot`, `Receipt` |
@@ -37,7 +37,7 @@ The proposed import path is the crate root, `wishbone`. Each section names the t
 
 Infer either parameter only when typed inputs or the expected result determine it unambiguously. Require the caller to specify any unresolved parameter. `F64` alone leaves the domain open. `Real` alone leaves the component precision open. Conflicting declarations fail without converting the inputs.
 
-Tensor views and numerical families retain the domain and dtype of their entries. Pass the [mathematical guarantee](objects.md#explicit-guarantees) when constructing or borrowing a vector, matrix or family. For example, `Matrix<Real, F64>` can carry either `Guarantee::Unrestricted` or `Guarantee::Symmetric`. A [graph](graphs.md#graph-types) declares its structure separately. Its numerical attributes can have different domains and dtypes. Callers can inspect a saved object's type before requesting it. The public API exposes no kernel handles or backend-specific array types.
+Tensor views and numerical families retain the domain and dtype of their entries. A `Matrix<Real, F64>` keeps that type when an [edit breaks symmetry](objects.md#editing-a-matrix). A [graph](graphs.md#graph-types) declares its structure separately. Its numerical attributes can have different domains and dtypes. Callers can inspect a saved object's type before requesting it. The public API exposes no kernel handles or backend-specific array types.
 
 ## Rules shared by the API
 
@@ -61,7 +61,7 @@ Call `result_in` **once at the start** and `finish()` **once at the successful e
 
 The proposed spellings follow [Rust constant naming](https://rust-lang.github.io/api-guidelines/naming.html#casing-conforms-to-rfc-430-c-case). Rust reserves [`Self`](https://doc.rust-lang.org/reference/keywords.html#strict-keywords) and disallows [`r#Self`](https://doc.rust-lang.org/reference/identifiers.html#raw-identifiers).
 
-**Either destination** means the caller must choose one. **New only** requires `result_in(NEW)`. For example, a vector inner product produces a scalar, so `SELF` is invalid. A Self chain cannot change destination, drop a guarantee or replace the receiver with an object of a different type or axes. Reject an incompatible step before mutation. Never substitute New or accept an unrelated destination object.
+**Either destination** means the caller must choose one. **New only** requires `result_in(NEW)`. For example, a vector inner product produces a scalar, so `SELF` is invalid. A Self chain cannot change destination or replace the receiver with an object of a different type or axes. Reject an incompatible step before mutation. Never substitute New or accept an unrelated destination object.
 
 Each successful step takes effect immediately and lets the caller continue the chain. `finish()` consumes the chain and is infallible. It performs no arithmetic or additional write. A separate calculation on the finished object requires a fresh destination selection.
 
@@ -81,7 +81,7 @@ For example, if a second `scale` overflows, that `scale` returns `Err` with cate
 | --- | --- |
 | `Type`, `Conversion`, `Arithmetic` | Actual and requested types, failing conversion or arithmetic condition, and logical position when known |
 | `Shape`, `Index`, `Conflict` | Expected and supplied extents, axis or index set, offending address or duplicate destination |
-| `Constraint`, `InformationLoss` | Violated mathematical guarantee or information a requested representation would discard |
+| `Constraint`, `InformationLoss` | Unmet operation requirement, invalid graph relation or information a requested representation would discard |
 | `Unsupported`, `Access`, `Resources` | Unsupported operation and dtype, incompatible access requests or unavailable resources |
 | `Configuration` | Missing setup (`NotInitialized`), repeated setup (`AlreadyInitialized`) or an invalid policy setting |
 | `Statistics` | Incompatible snapshots or unavailable measurement |
