@@ -2,6 +2,43 @@
 
 [Index identity](indexing.md) determines which entries correspond. The operation determines which indices remain free, which are summed over and which are introduced. Use explicit methods for mathematical operations. Check [domain and dtype](api/README.md#domain-and-dtype) independently. No operation implicitly casts an operand.
 
+## Tensor module contract
+
+**Internal review draft.** A tensor owns one logical object with a fixed domain, component dtype, order and ordered axes. Each valid tuple of indices selects one scalar. Values can change. A [storage replacement](storage.md#storage-module-contract) preserves the tensor's identity, axes and values. If a [family changes size](objects.md#changing-membership), the family replaces its underlying tensor.
+
+### Ownership and views
+
+| Action | Identity and axes | Effect on the source |
+| --- | --- | --- |
+| Borrow a read view | Retain the source identity. The view has its own fixed axes and a map to the source. | Read the mapped entries while the borrow is live. |
+| Borrow a writable view | Retain the source identity. Distinct writable entries must select distinct source entries. | Permit exclusive updates within the selection, subject to the owner's guarantees. |
+| Calculate with `NEW` | An owned tensor result has independent identity and the axes determined by the operation. Surviving indices retain their identities. | Preserve all source values. |
+| Calculate with `SELF` | Preserve the receiver's identity, scalar type, axes and constraints. | Apply each successful step to the receiver. Through a writable view, update only its mapped entries. |
+
+Compose [view mappings](indexing.md#selection-and-reshaping) back to the owner before checking whether writes overlap. A broadcast can repeat a source entry and yields a read view. The conflict rule for a [bulk assignment](api/tensors.md#structural-operations) applies to that single assignment. It cannot grant general writable access to repeated destinations.
+
+### One calculation step
+
+1. Check the [scalar rules](scalar.md#operation-boundary), pair the requested axes through [Index](indexing.md#index-module-contract) and determine the result's free indices. Check the expected result type and the [destination](api/README.md#where-a-result-goes) before writing. A contraction with no free indices returns a scalar.
+2. Give the planner the operation, aligned traversals, input and result types, permitted destination and required guarantees. The planner and [Storage](storage.md#storage-module-contract) arrange access for an eligible kernel. Tensor code can use the same request with different layouts and backends.
+3. Make the whole step succeed or leave its destination unchanged. A kernel that can fail after writing some entries needs a way to prevent partial changes from reaching the caller. For example, it can validate the inputs before a write pass that cannot fail. Include any extra pass or temporary space in the operation's cost and memory budget.
+
+The unit of success is one step across all participating entries. Earlier successful `SELF` steps remain visible if a later step fails. A failed `NEW` chain returns no partial result. `finish()` performs no additional computation or write.
+
+### Checking a writable view
+
+Use a signed 8-bit tensor with rows $(1,2,3)$ and $(63,4,5)$. Select the first column by fixing the second index. The resulting writable view has order one. In one `SELF` chain, scale by two twice.
+
+| Stage | Selected column | Other columns |
+| --- | --- | --- |
+| Before the calculation | $(1,63)$ | $(2,4)$ and $(3,5)$ |
+| First scale succeeds | $(2,126)$ | Unchanged |
+| Second scale fails because $126\times2=252$ exceeds 127 | $(2,126)$ | Unchanged |
+
+After the error ends the chain, release the view and check the owner's rows. They must be $(2,2,3)$ and $(126,4,5)$. A first entry of 4 reveals a partial write. A first entry of 1 reveals that the first successful step was lost.
+
+Repeat from the original input using `NEW` on a read view. The same overflow must leave both original rows intact. Run both checks with row and column storage. The physical stride must have no effect on the outcome.
+
 ## Pairing entries
 
 Apply these rules to each pair of axes the operation associates.

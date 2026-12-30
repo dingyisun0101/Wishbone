@@ -4,7 +4,7 @@ A tensor retains its mathematical identity while Wishbone manages its representa
 
 ## Storage module contract
 
-**Internal review draft.** Storage owns the representation of a sequence of [typed entries](scalar.md). A caller can use [standalone storage](api/values.md#standalone-storage) directly. For tensor operations, the tensor supplies logical extents, resolved coordinates or traversal and any structural guarantees. [Index](indexing.md#index-module-contract) resolves identities. Storage needs no knowledge of particle labels, graph vertices or the backend executing a calculation.
+**Agreed for 0.0.1.** Storage owns the representation of a sequence of [typed entries](scalar.md). A caller can use [standalone storage](api/values.md#standalone-storage) directly. For tensor operations, the tensor supplies logical extents, resolved coordinates or traversal and any structural guarantees. [Index](indexing.md#index-module-contract) resolves identities. Storage needs no knowledge of particle labels, graph vertices or the backend executing a calculation.
 
 | Participant | Information exchanged for one operation |
 | --- | --- |
