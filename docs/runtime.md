@@ -12,7 +12,7 @@ Preparing the configuration requires no runtime. Until setup succeeds, runtime l
 
 All four layers, libraries and parallel workers share the same runtime. Ordinary calculations need no runtime argument. The process can execute independent operations concurrently. Dropping any or all handles leaves the runtime available until process exit.
 
-Each object participates automatically. The runtime learns from the actual operations on each tensor and reuses compatible execution choices. It never invokes a caller's calculation for discovery, repeats an update for timing or requires a description of future steps. Execution plans stay internal. The [public interface](api/runtime.md#runtime-access) provides access, configuration and observation.
+Each object participates automatically. The runtime learns from the actual operations on each tensor and reuses compatible execution choices. It never generates extra calculations for discovery, repeats an update for timing or requires a description of future steps. Execution plans stay internal. The [public interface](api/runtime.md#runtime-access) provides access, configuration and observation.
 
 Release an object's active optimization state when its lifetime ends. Keep cumulative process totals and snapshots already taken. Bound the retained detail for completed objects so repeated creation and destruction of temporary results cannot grow the runtime history indefinitely.
 
@@ -27,6 +27,21 @@ Release an object's active optimization state when its lifetime ends. Keep cumul
 Count a bulk operation once. Adding two tensors of one million elements each counts as one addition over one million elements. Timing each scalar addition inside that operation would distort the measurement.
 
 Keep one set of process totals. Callers can filter by object and operation and compare snapshots without resetting another caller's counters. Collect a bounded trace or export it incrementally. Report any dropped events so a reader can tell when a trace is incomplete.
+
+## Planner module contract
+
+**Agreed for 0.0.1.** The planner chooses a layout and a compatible [kernel](backends.md#kernels-module-contract) for each operation using verified input properties, access requirements, numerical policy, resource limits and the runtime's observations. It returns a reusable plan with the conditions for reuse. Storage performs any required conversion. The runtime schedules the operation and accounts for its costs.
+
+### Bounded active exploration
+
+When comparable requests recur in Summary or Trace mode, the planner may choose a promising alternative kernel for one of those requests. That kernel performs the requested work exactly once. Its result or [error](api/README.md#failure-information) goes directly to the caller. Never run a second kernel to compare answers, repeat a failed step or issue synthetic work in the application. Disabled collection and fixed benchmark plans perform no exploration.
+
+1. **Filter first.** A candidate must already meet the operation's correctness, destination, access, memory and [reproducibility](backends.md#thread-independent-bitwise-reproducibility) requirements. Explore only kernels compatible with the current representation. Never convert or repack the entire tensor just to time an alternative.
+2. **Bound the cost.** Before exploring, set a hard cap on trial count and a budget for projected extra time for the recurring workload. Base the time allowance on measured work with the current plan. Reserve a trial and its conservative cost estimate before dispatch, including setup and workspace preparation. Skip the trial if costs cannot be estimated credibly or either limit would be exceeded. Concurrent requests share the limits.
+3. **Account for the outcome.** Count the request once. Each trial consumes one slot. Replace its time reservation with the extra preparation cost plus any excess execution time over the comparable baseline. Count each cost once, including on failure. An unexpectedly slow kernel can exceed its estimate. Finish the request, account for the full cost and stop further trials when either limit is spent. The limits control admission to exploration and provide no wall-clock deadline for a running call.
+4. **Settle on a plan.** Compare recurring costs for similar shapes, access patterns, types, worker counts and numerical policies. Adopt an alternative only when the expected savings justify its costs. Keep the existing choice on a tie or inconclusive evidence. Stop when the evidence resolves the choice or the budget runs out. A stable workload gets no fresh trials merely because time passed. Reconsider after a material change in workload or execution conditions.
+
+[Required layout changes](storage.md#adapting-to-requests) and replacement of an ineligible kernel always take precedence. The exploration limits apply only to optional trials.
 
 ## Choosing a layout for one tensor
 
@@ -107,6 +122,15 @@ After setup, have two workers call through different libraries. Both must observ
 Use two tensors of the same shape and dtype. On the first, perform 99 row updates and one column reduction. On the second, reverse the counts. Check that each profile records its own counts, including when the calls use views. Verify that both operations remain available on both tensors.
 
 Using the [hypothetical costs above](#optimization), the observed mix for the first tensor should favor A (119 µs versus 202 µs) and the second should favor B (398 µs versus 1,981 µs). For the 90-to-10 mix, verify that an existing layout A stays in place when the runtime projects ten more steps and conversion costs 700 µs.
+
+### Checking bounded exploration
+
+Start each case with a measured baseline for a recurring operation and two kernels on the same layout. Use controlled timings and limits for these checks. The example numbers are test inputs only.
+
+- With two trials and 10 µs of extra time available, admit a trial estimated to cost 6 µs extra. While it is in flight, a second request needing another 6 µs must use the current plan. If the first trial costs 12 µs extra, record the overrun and admit no more trials for the stable workload.
+- Allow two trials with ample time but inconclusive results. Verify that all subsequent calls for the stable workload reuse the existing plan. In another trial sequence, supply clear evidence of a faster eligible kernel and verify that it becomes the stable choice.
+- For a single `SELF` scaling request, double an entry initially equal to 3. Expect 6, one execution and no layout conversion. Inject a failing candidate on a separate request. Expect the original error, the unchanged entry and no second execution.
+- Verify that no trials run with collection disabled or a fixed benchmark plan. Exclude any candidate that violates the active bitwise policy or requires a layout conversion. Required conversions must still work.
 
 ### Checking that alternating operations reuse one layout
 

@@ -33,6 +33,8 @@ Compare direct custom Rust, direct ndarray where applicable, fixed-plan Wishbone
 
 Compare synchronous and background checkpointing separately at the same save frequency. Include completion of all requested publications in the timed workload. Report simulation pauses separately from end-to-end time and account for [outstanding writes](runtime.md#serialization-costs) in peak memory.
 
+Include [exploration](runtime.md#bounded-active-exploration) in automatic execution. Report the trial limits, observed costs and any overruns. Separate initial trials from sustained work. Charge every recurring trial to the measured interval. The overall performance limit includes these costs.
+
 Fixed plans are internal benchmark controls. The [public runtime](api/runtime.md#runtime-access) manages its plans automatically. Hold the kernels, layout and operation sequence fixed when isolating overhead. This prevents a different plan chosen with collection Disabled from distorting the cost attributed to statistics. Measure Trace separately for diagnostics.
 
 For example, if the best eligible reference takes 100 ms, automatic Wishbone with Summary must take at most 110 ms. A result of 111 ms fails that case regardless of the average across the suite.

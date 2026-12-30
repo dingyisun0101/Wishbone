@@ -18,7 +18,7 @@ With default settings, the proposed startup call is `let runtime = Runtime::setu
 
 Missing setup and duplicate setup are `Configuration` errors with distinct reasons, `NotInitialized` and `AlreadyInitialized`. Invalid initial settings leave the application free to retry. Once setup succeeds, repeating it cannot change policy, clear measurements or disturb pending saves.
 
-Wishbone manages planning, reuse and shutdown. Observing a call never executes it again. An unsupported request fails at the affected operation before it changes the target. Earlier successful steps retain their [usual effects](README.md#where-a-result-goes).
+Wishbone manages planning, reuse and shutdown. In `Summary` and `Trace` modes the planner may [try an eligible alternative](../runtime.md#bounded-active-exploration) on a recurring request. Each request runs once and returns its own result or error. `Disabled` turns off these trials. No caller action is needed to manage exploration. An unsupported request fails at the affected operation before it changes the target. Earlier successful steps retain their [usual effects](README.md#where-a-result-goes).
 
 ### Configuration
 
