@@ -81,7 +81,7 @@ Run `cargo bench --locked --bench compare -- --check` from the crate root. The d
 | `sparse` | Apply a cyclic two-entry-per-row operator and its transpose | 11 / 4,096 / 65,537 rows | Rust, Rust CSR, faer, cuSPARSE and Wishbone |
 | `particles` | Advance positions by half the velocity, align reversed member labels and sum each coordinate | 5 / 16,387 / 262,147 particles | All three |
 | `field` | Replace each interior site by the mean of its two old neighbors, with zero endpoints | 9 / 8,195 / 131,075 sites | All three |
-| `contract` | Contract an $n$ by 3 by 4 tensor with a 4 by 3 matrix over both matched axes | $n$ = 7 / 4,099 / 65,539 | Rust, ndarray, cuBLAS and Wishbone |
+| `contract` | Contract an $n$ by 3 by 4 tensor with a 4 by 3 matrix over both matched axes | $n$ = 7 / 4,099 / 65,539 | Rust, ndarray, faer, cuBLAS and Wishbone |
 | `graph` | Query weighted incidences in the last group, preserving parallel edges and both ends of a zero-weight loop | 2 / 1,024 / 16,384 groups of three vertices | Rust and Wishbone |
 | `checkpoint` | Serialize a field in memory, verify the supplied parts, restore a working owner and double its values | 13 / 8,195 / 262,147 entries | Wishbone only |
 
@@ -105,6 +105,8 @@ Choose `wishbone` for ordered CPU results or `cpu` for the ordinary numerical po
 cargo bench --locked --features cuda --bench compare -- --measure strided large gpu 1 5 7 summary
 cargo bench --locked --features cuda --bench compare -- --measure strided large cublas 1 5 7 disabled
 ```
+
+For `contract`, the direct `faer` profile packs the right operand in summation order during setup and performs a matrix–vector product for every step.
 
 For `sparse`, the direct `rust` reference traverses coordinate entries twice. The `rust-csr` reference prepares two compressed row matrices, one for each orientation, and partitions the outputs using Rayon. The `faer` reference prepares a single compressed row matrix and uses its borrowed transpose. The `cusparse` profile calls the same CUDA adapter as Wishbone with one device operator and an unchanged vector. The `cusparse-pinned` profile allocates two page-locked output buffers once during setup. Both cuSPARSE profiles use one host worker. Select disabled statistics for all direct references. Each step produces both full host vectors. The checks cover both orientations.
 

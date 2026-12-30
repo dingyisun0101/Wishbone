@@ -62,5 +62,43 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
     for p in [1, 35, width * width] {
         assert_eq!(ordered.read(Address::flat(p))?, out.read(Address::flat(p))?);
     }
+    // A change in the summation order of the leading three terms
+    // changes a zero to a one. Exercise fixed and dynamic row widths,
+    // including a partial last work block and a scalar-sized row.
+    macro_rules! verify_rows {
+        ($dtype:ident) => {{
+            let big = scalar!(Real, $dtype, 1.0e20)?;
+            let small = scalar!(Real, $dtype, 1.0)?;
+            let neg = scalar!(Real, $dtype, -1.0e20)?;
+            let zero = scalar!(Real, $dtype, 0.0)?;
+            for k in [1, 2, 3, 4, 5, 8, 9, 12, 16, 17, 129] {
+                let rows = if k == 12 { 8195 } else { 19 };
+                let axis = Axis::new(k, None, None)?;
+                let mut data = vec![zero; rows * k];
+                for (i, row) in data.chunks_exact_mut(k).enumerate() {
+                    if k >= 3 && i % 2 == 0 {
+                        row[..3].copy_from_slice(&[big, small, neg]);
+                    } else {
+                        row[k - 1] = small;
+                    }
+                }
+                let matrix =
+                    Tensor::new([Axis::new(rows, None, None)?, axis.clone()], Values(data))?;
+                let column = Tensor::new([axis], Values(vec![small; k]))?;
+                let result: Tensor<Real, $dtype, 1> = (&matrix)
+                    .result_in(NEW_OBJ)
+                    .contract(&column, [(2, 1)])?
+                    .finish();
+                let last = rt.statistics().events().last().unwrap().clone();
+                assert!(!last.faer);
+                for i in 0..rows {
+                    let expected = if k >= 3 && i % 2 == 0 { zero } else { small };
+                    assert_eq!(result.read(Address::flat(i + 1))?, expected);
+                }
+            }
+        }};
+    }
+    verify_rows!(F32);
+    verify_rows!(F64);
     Ok(())
 }

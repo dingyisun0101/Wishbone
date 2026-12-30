@@ -84,6 +84,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                             | Case::Sparse
                             | Case::Norm
                             | Case::Normalize
+                            | Case::Contract
                     ) =>
                 {
                     (Backend::Wishbone, Profile::Faer)

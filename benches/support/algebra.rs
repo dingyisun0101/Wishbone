@@ -844,6 +844,38 @@ pub fn contract(t: &Trial) -> Result<()> {
                 .sum()
         })
         .collect();
+    if matches!(t.profile, Profile::Faer) {
+        let workers = rayon::current_num_threads();
+        let par = if workers == 1 {
+            faer::Par::Seq
+        } else {
+            faer::Par::rayon(workers)
+        };
+        return t.run(
+            &shape,
+            || {
+                let b = native(12);
+                let packed: Vec<f64> = (0..12).map(|j| b[j % 4 * 3 + j / 4]).collect();
+                Ok((native(n * 12), packed))
+            },
+            |(a, b)| {
+                let mut out = vec![0.; n];
+                faer::linalg::matmul::matmul(
+                    faer::MatMut::from_row_major_slice_mut(&mut out, n, 1),
+                    faer::Accum::Replace,
+                    faer::MatRef::from_row_major_slice(a, n, 12),
+                    faer::MatRef::from_row_major_slice(b, 12, 1),
+                    1.,
+                    par,
+                );
+                Ok(out)
+            },
+            |_, out, _| {
+                assert_eq!(out, expected);
+                Ok(())
+            },
+        );
+    }
     #[cfg(feature = "cuda")]
     if matches!(
         t.profile,

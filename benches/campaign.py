@@ -31,9 +31,8 @@ def profiles(case, workers):
         yield "faer", workers, "disabled"
         yield "cusparse", 1, "disabled"
         yield "cusparse-pinned", 1, "disabled"
-    if case in ("dense", "strided"):
-        yield "faer", workers, "disabled"
     if case in ("dense", "strided", "contract"):
+        yield "faer", workers, "disabled"
         yield "cublas-reuse", 1, "disabled"
         yield "cublas-pinned", 1, "disabled"
 

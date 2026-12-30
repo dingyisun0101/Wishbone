@@ -245,19 +245,55 @@ pub(crate) fn product<D: Domain, T: DType>(
                 && cols == 1
                 && let (Some(x), Some(y)) = (x.as_slice(), y.as_slice())
             {
-                initialize(&mut out)?;
-                let dst = components(&mut out);
-                let grain = (super::GRAIN / k).max(1);
-                super::blocks(dst, grain, k, |start, chunk| {
-                    let input = &x[start * k..(start + chunk.len()) * k];
-                    for (row, z) in input.chunks_exact(k).zip(chunk) {
-                        *z = row
-                            .iter()
-                            .zip(y)
-                            .fold(<$f>::default(), |s, (&a, &b)| s + a * b);
+                // Give LLVM constant bounds for common small vector and
+                // tensor rows. Preserve the term order in every lane. The
+                // indexed collector writes directly into the final buffer.
+                let cost = k.div_ceil(2);
+                let parallel = super::parallel(rows, (super::GRAIN / cost).max(1), cost);
+                let dot = |row: &[$f]| {
+                    let dot = row
+                        .iter()
+                        .zip(y)
+                        .fold(<$f>::default(), |s, (&a, &b)| s + a * b);
+                    Scalar::<D, T>::read_from_bytes(bytemuck::bytes_of(&dot))
+                        .expect("matching native real component")
+                };
+                macro_rules! column {
+                    ($width:literal) => {{
+                        let rows = x.as_chunks::<$width>().0;
+                        let coefficients: &[$f; $width] =
+                            y.try_into().expect("validated row width");
+                        let dot = |row: &[$f; $width]| {
+                            let sum = row
+                                .iter()
+                                .zip(coefficients)
+                                .fold(<$f>::default(), |s, (&a, &b)| s + a * b);
+                            Scalar::<D, T>::read_from_bytes(bytemuck::bytes_of(&sum))
+                                .expect("matching native real component")
+                        };
+                        if !parallel {
+                            let mut out = buffer(rows.len())?;
+                            out.extend(rows.iter().map(dot));
+                            return Ok(Some(out));
+                        }
+                        super::groups_with_cost(rows.len(), false, cost, |i| [dot(&rows[i])])
+                    }};
+                }
+                return match k {
+                    2 => column!(2),
+                    3 => column!(3),
+                    4 => column!(4),
+                    8 => column!(8),
+                    9 => column!(9),
+                    12 => column!(12),
+                    16 => column!(16),
+                    _ if !parallel => {
+                        let mut out = buffer(rows)?;
+                        out.extend(x.chunks_exact(k).map(dot));
+                        Ok(Some(out))
                     }
-                    Ok(())
-                })?;
+                    _ => super::groups_with_cost(rows, false, cost, |i| [dot(&x[i * k..][..k])]),
+                };
             } else if rt.bitwise_policy() {
                 return Ok(None);
             } else {
