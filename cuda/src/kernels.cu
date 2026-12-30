@@ -11,6 +11,9 @@ struct Value {
 __device__ Value scalar(W real) {
     Value v={}; v.re=real; return v;
 }
+#if INTEGER
+#include "integer.cu"
+#else
 __device__ Value conjv(Value a) {
 #if COMPLEX
     a.im=-a.im;
@@ -64,8 +67,12 @@ __device__ Value divide(Value a,Value b) {
     return {a.re/b.re};
 #endif
 }
+#endif
 extern "C" __global__ void calculate(const Value* a, const Value* b, Value* out, Error* fail,
                                     U n, U ny, U rows, U k, U cols, U op) {
+#if INTEGER
+    Arithmetic ar;
+#else
     // Independent groups. This branch uses every lane in the block, including
     // lanes past the last input element in a partial final tile.
     if (op==110 || op==125) {
@@ -82,6 +89,7 @@ extern "C" __global__ void calculate(const Value* a, const Value* b, Value* out,
         if(lane==0) out[group]=partial[0];
         return;
     }
+#endif
     U i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=n)return;
     if(op<=3) {
@@ -104,10 +112,13 @@ extern "C" __global__ void calculate(const Value* a, const Value* b, Value* out,
             Value x=a[i*k+j];
             if(op==10)v=add(v,x);
             else if(op==11)v=mul(v,x);
+#if !INTEGER
             else if(j && (isnan(x.re)||isnan(v.re))){atomicMin(fail,(Error(i*k+j)<<8)|4);return;}
+#endif
             else if(op==12?x.re<v.re:x.re>v.re)v=x;
         }
         out[i]=v;
+#if !INTEGER
     }else if(op<=15) {
         if(op==15 && i>=n/k)return;
         W norm=0;
@@ -127,6 +138,7 @@ extern "C" __global__ void calculate(const Value* a, const Value* b, Value* out,
 #endif
             out[i*k+j]=x;
         }
+#endif
     }else if(op<=18) {
         Value v=scalar(0);
         for(U j=0;j<k;j++){
@@ -152,4 +164,7 @@ extern "C" __global__ void calculate(const Value* a, const Value* b, Value* out,
         for(U j=0;j<k;j++)v=add(v,a[j*rows+i]);
         out[i]=v;
     }
+#if INTEGER
+    if(ar.code)atomicMin(fail,(Error(i)<<8)|ar.code);
+#endif
 }

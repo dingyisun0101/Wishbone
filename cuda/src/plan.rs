@@ -5,18 +5,33 @@ use crate::{Failure, Result};
 pub enum Precision {
     F32,
     F64,
+    Integer { bits: u32, signed: bool },
 }
 impl Precision {
     pub fn bytes(self) -> usize {
         match self {
             Self::F32 => 4,
             Self::F64 => 8,
+            Self::Integer { bits, .. } => (bits / 8) as usize,
         }
     }
     pub(crate) fn cuda(self) -> &'static str {
         match self {
             Self::F32 => "float",
             Self::F64 => "double",
+            Self::Integer { bits, signed } => match (bits, signed) {
+                (8, true) => "signed char",
+                (8, false) => "unsigned char",
+                (16, true) => "short",
+                (16, false) => "unsigned short",
+                (32, true) => "int",
+                (32, false) => "unsigned int",
+                (64, true) => "long long",
+                (64, false) => "unsigned long long",
+                (128, true) => "__int128",
+                (128, false) => "unsigned __int128",
+                _ => unreachable!("validated by plan"),
+            },
         }
     }
 }
@@ -85,6 +100,11 @@ pub(crate) struct Shape {
 impl Plan {
     pub(crate) fn check(self, x: usize, y: usize, out: usize) -> Result<Shape> {
         use Op::*;
+        if let Precision::Integer { bits, .. } = self.format.component
+            && (!matches!(bits, 8 | 16 | 32 | 64 | 128) || matches!(self.op, Norm | Normalize))
+        {
+            return Err(Failure::Invalid);
+        }
         let width = self.format.width();
         let (r, k, c, b) = (self.rows, self.inner, self.cols, self.batches);
         if [r, k, c, b]

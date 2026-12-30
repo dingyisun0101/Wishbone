@@ -77,7 +77,7 @@ macro_rules! object {
         impl<D:Domain,T:DType> Calculation<$object<D,T>,Transfer<$object<D,T>>>{
             /// Rebind this owner with a different component dtype, retaining its identity.
             pub fn convert<U:DType>(self,u:U)->Recovery<$object<D,T>,$object<D,U>>{
-                self.transfer(|x|x.converted(u,true))
+                self.transfer("convert",|x|x.converted(u,true))
             }
             after_conversion!($object<D,T>,D,T);
         }
@@ -107,7 +107,7 @@ impl<M: MemberType, const N: usize> ResultIn<SameObject> for Family<M, N> {
 impl<M: MemberType, const N: usize> Calculation<Family<M, N>, Transfer<Family<M, N>>> {
     /// Convert all members together. Recover the unchanged input on failure.
     pub fn convert<U: DType>(self, u: U) -> Recovery<Family<M, N>, Converted<M, U, N>> {
-        self.transfer(|x| convert(&x.data, u, true).map(Family::wrap))
+        self.transfer("convert", |x| convert(&x.data, u, true).map(Family::wrap))
     }
     after_conversion!(Family<M,N>,M::D,M::T);
 }

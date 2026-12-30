@@ -267,13 +267,32 @@ impl Engine {
         if !unsafe { cudarc::nvrtc::sys::is_culib_present() } {
             return Err(Failure::Unavailable("NVRTC is unavailable".into()));
         }
+        let (integer, signed, unsigned, big) = match fmt.component {
+            Precision::Integer { bits, signed } => (
+                1,
+                u32::from(signed),
+                Precision::Integer {
+                    bits,
+                    signed: false,
+                }
+                .cuda(),
+                bits == 128,
+            ),
+            _ => (0, 0, "unsigned int", false),
+        };
+        let body = include_str!("kernels.cu")
+            .replace("#include \"integer.cu\"", include_str!("integer.cu"));
         let source = format!(
-            "#define W {}\n#define COMPLEX {}\n{}",
+            "using W={};\nusing UW={unsigned};\n#define INTEGER {integer}\n#define SIGNED {signed}\n#define COMPLEX {}\n{body}",
             fmt.component.cuda(),
-            u32::from(fmt.complex),
-            include_str!("kernels.cu")
+            u32::from(fmt.complex)
         );
         let options = cudarc::nvrtc::CompileOptions {
+            options: if big {
+                vec!["--device-int128".into()]
+            } else {
+                vec![]
+            },
             fmad: Some(false),
             ftz: Some(false),
             prec_div: Some(true),
@@ -396,6 +415,7 @@ impl Engine {
             .checked_add(align(output.len())?)
             .ok_or(Failure::Capacity)?;
         let extra = 4 * 1024 * 1024;
+        let checked = matches!(plan.format.component, Precision::Integer { .. });
         let dot = matches!(plan.op, Op::Inner | Op::InnerLeft | Op::InnerRight)
             && plan.rows == 1
             && plan.batches == 1;
@@ -452,7 +472,7 @@ impl Engine {
                     self.stream,
                 ))?;
             }
-            if !use_blas && matches!(plan.op, Op::Normalize | Op::Min | Op::Max) {
+            if !use_blas && (checked || matches!(plan.op, Op::Normalize | Op::Min | Op::Max)) {
                 check(dr::cuMemsetD8Async(err, 255, 8, self.stream))?;
             }
             if use_blas {
@@ -487,6 +507,7 @@ impl Engine {
                         };
                     }
                     let code = match (plan.format.component, plan.format.complex, plan.op) {
+                        (Precision::Integer { .. }, _, _) => unreachable!(),
                         (Precision::F32, false, _) => dot!(cublasSdot_v2),
                         (Precision::F64, false, _) => dot!(cublasDdot_v2),
                         (Precision::F32, true, Op::Inner) => dot!(cublasCdotu_v2),
@@ -546,6 +567,7 @@ impl Engine {
                         };
                     }
                     match (plan.format.component, plan.format.complex) {
+                        (Precision::Integer { .. }, _) => unreachable!(),
                         (Precision::F32, false) => {
                             gemm!(cublasSgemm_v2, cublasSgemmStridedBatched, 1., 0.)
                         }
@@ -572,7 +594,8 @@ impl Engine {
                 }
             } else {
                 let function = self.kernel(plan.format)?;
-                let tree = plan.library
+                let tree = !checked
+                    && plan.library
                     && matches!(plan.op, Op::Sum | Op::ColumnSum)
                     && shape.inner >= 256
                     && shape.n <= 65535;
@@ -615,7 +638,7 @@ impl Engine {
             }
             check(dr::cuStreamSynchronize(self.stream))?;
             pending.0 = None;
-            if !use_blas && matches!(plan.op, Op::Normalize | Op::Min | Op::Max) {
+            if !use_blas && (checked || matches!(plan.op, Op::Normalize | Op::Min | Op::Max)) {
                 let mut code = u64::MAX;
                 check(dr::cuMemcpyDtoH_v2(
                     std::ptr::from_mut(&mut code).cast(),

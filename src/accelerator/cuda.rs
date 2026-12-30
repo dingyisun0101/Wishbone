@@ -294,6 +294,35 @@ pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
         n,
         [key(x), if align.direct { key(y) } else { None }],
     )
+    .map_err(|e| locate(x, e))
+}
+
+/// Device status reports a flat lane. Restore the public one-based logical
+/// position and its address in the backing allocation before returning it.
+fn locate<D: Domain, T: DType, const N: usize>(v: &View<'_, D, T, N>, mut e: Error) -> Error {
+    if e.category == Category::Arithmetic
+        && let [i] = e.coordinate.as_slice()
+    {
+        let p = i - 1;
+        e.owner_coordinate = v.plan.owner_coordinate(v.plan.resolve(p));
+        e.coordinate = crate::index::coords(&v.plan.axes, p).to_vec();
+    }
+    e
+}
+pub(crate) fn unary_view<D: Domain, T: DType, const N: usize>(
+    v: &View<'_, D, T, N>,
+    op: Unary<D, T>,
+) -> Result<Vec<Scalar<D, T>>> {
+    let x = values(v)?;
+    let args = [x.len(), 1, 1, 1];
+    let keys = [key(v), None];
+    match op {
+        Unary::Scale(f) => cached(Op::Multiply, args, &x, &[f], x.len(), keys),
+        Unary::Divide(f) => cached(Op::Divide, args, &x, &[f], x.len(), keys),
+        Unary::Negate => cached(Op::Negate, args, &x, &[], x.len(), keys),
+        Unary::Conjugate => cached(Op::Conjugate, args, &x, &[], x.len(), keys),
+    }
+    .map_err(|e| locate(v, e))
 }
 pub(crate) fn unary<D: Domain, T: DType>(
     x: &[Scalar<D, T>],
@@ -368,9 +397,14 @@ pub(crate) fn transpose<D: Domain, T: DType, const N: usize>(
 }
 
 fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'static Card, Plan)> {
-    let component = match T::NAME {
-        "F32" => Precision::F32,
-        "F64" => Precision::F64,
+    let component = match T::FORMAT {
+        crate::Format::Signed(bits) => Precision::Integer { bits, signed: true },
+        crate::Format::Unsigned(bits) => Precision::Integer {
+            bits,
+            signed: false,
+        },
+        _ if T::NAME == "F32" => Precision::F32,
+        _ if T::NAME == "F64" => Precision::F64,
         _ => {
             return Err(unsupported(
                 "no CUDA kernel for the requested component type",

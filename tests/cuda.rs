@@ -195,6 +195,71 @@ fn cuda_conformance() -> Result<()> {
             reference.read(Address::flat(i))?
         );
     }
+    macro_rules! integer {
+        ($t:ty,$max:literal) => {
+            let a = scalar!(Real, $t, 3)?;
+            let b = scalar!(Real, $t, 2)?;
+            assert_eq!(
+                (&a).result_in(NEW_OBJ).multiply(&b)?.finish(),
+                scalar!(Real, $t, 6)?
+            );
+            let mut v = Vector::new(
+                Axis::new(3, None, None)?,
+                Values([b, scalar!(Real, $t, $max)?, a]),
+            )?;
+            let e = (&mut v).result_in(SAME_OBJ).scale(&b).unwrap_err();
+            assert_eq!((e.reason, e.coordinate), (Reason::Overflow, vec![2]));
+            assert_eq!(v.read(Address::flat(1))?, b);
+            assert_eq!(
+                (&a).result_in(NEW_OBJ).divide(&b).unwrap_err().reason,
+                Reason::NonIntegral
+            );
+            assert_eq!(
+                (&a).result_in(NEW_OBJ)
+                    .divide(&scalar!(Real, $t, 0)?)
+                    .unwrap_err()
+                    .reason,
+                Reason::DivisionByZero
+            );
+        };
+    }
+    integer!(I8, 127);
+    integer!(U8, 255);
+    integer!(I16, 32767);
+    integer!(U16, 65535);
+    integer!(I32, 2147483647);
+    integer!(U32, 4294967295);
+    integer!(I64, 9223372036854775807);
+    integer!(U64, 18446744073709551615);
+    integer!(I128, 170141183460469231731687303715884105727);
+    integer!(U128, 340282366920938463463374607431768211455);
+    let c = scalar!(Complex, I32, 3, -4)?;
+    assert_eq!(
+        (&c).result_in(NEW_OBJ).multiply(&c)?.finish(),
+        scalar!(Complex, I32, -7, -24)?
+    );
+    let v = scalar!(Real, I8, 127)?;
+    let fail = v
+        .result_in(SAME_OBJ)
+        .add(&scalar!(Real, I8, 1)?)
+        .unwrap_err();
+    assert_eq!(fail.error.reason, Reason::Overflow);
+    assert_eq!(fail.input, v);
+    let low = scalar!(Real, I8, 2)?;
+    let t = Tensor::new(
+        [Axis::new(2, None, None)?, Axis::new(2, None, None)?],
+        Values([low, low, v, low]),
+    )?;
+    let id = t.describe().storage.id;
+    let failed = t.result_in(SAME_OBJ).scale(&low).unwrap_err();
+    assert_eq!(failed.error.coordinate, [2, 1]);
+    assert_eq!(failed.input.describe().storage.id, id);
+    assert_eq!(failed.input.read(Address::flat(1))?, low);
+    let min = scalar!(Real, I64, -9223372036854775808)?;
+    assert_eq!(
+        (&min).result_in(NEW_OBJ).negate().unwrap_err().reason,
+        Reason::Overflow
+    );
     // Automatic placement may change between calculations, and never
     // replays one request. A cold dot pays more to upload than to run locally.
     let axis = Axis::new(1 << 20, None, None)?;

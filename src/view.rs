@@ -574,8 +574,7 @@ impl<D: Domain, T: DType, const N: usize>
                 T::NAME,
                 length(&v.plan.axes)?,
                 || {
-                    let data =
-                        crate::accelerator::unary(&crate::accelerator::values(&v.as_view())?, op)?;
+                    let data = crate::accelerator::unary_view(&v.as_view(), op)?;
                     commit(
                         v.storage,
                         data.into_iter()
@@ -767,7 +766,7 @@ macro_rules! view_math {
                 if crate::accelerator::required(){
                     let v=self.slot.as_view();
                     return run(op.name(),Some(v.storage.id.observe()),T::NAME,length(&v.plan.axes)?,||{
-                        let data=crate::accelerator::unary(&crate::accelerator::values(&v)?,op)?;
+                        let data=crate::accelerator::unary_view(&v,op)?;
                         crate::accelerator::publish(&v,crate::runtime::Owner::fresh(),data).map(Output::ready)
                     })
                 }

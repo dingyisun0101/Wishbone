@@ -371,18 +371,35 @@ impl<D: Domain, T: DType, S: Independent<Scalar<D, T>>> Calculation<Scalar<D, T>
 impl<D: Domain, T: DType> Calculation<Scalar<D, T>, Transfer<Scalar<D, T>>> {
     /// Keep the mathematical object and change its component dtype. Failure returns the input.
     pub fn convert<U: DType>(self, _: U) -> Recovery<Scalar<D, T>, Scalar<D, U>> {
-        self.transfer(|input| run("convert", None, T::NAME, 1, || input.cast()))
+        self.transfer("convert", |input| {
+            run("convert", None, T::NAME, 1, || input.cast())
+        })
     }
     fn arithmetic(self, rhs: &Scalar<D, T>, op: Op) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
-        self.transfer(|input| run(op.name(), None, T::NAME, 1, || input.binary(op, *rhs)))
+        self.update_owner(|input| {
+            input
+                .result_in(crate::SAME_OBJ)
+                .binary(rhs, op)
+                .map(|x| x.finish())
+        })
     }
     /// Negate this value, retaining ownership on failure.
     pub fn negate(self) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
-        self.transfer(|x| run("negate", None, T::NAME, 1, || x.negated()))
+        self.update_owner(|input| {
+            input
+                .result_in(crate::SAME_OBJ)
+                .negate()
+                .map(|x| x.finish())
+        })
     }
     /// Conjugate this value, retaining ownership on failure.
     pub fn conjugate(self) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
-        self.transfer(|x| run("conjugate", None, T::NAME, 1, || x.conjugate()))
+        self.update_owner(|input| {
+            input
+                .result_in(crate::SAME_OBJ)
+                .conjugate()
+                .map(|x| x.finish())
+        })
     }
     /// Add to the transferred value, retaining ownership on failure.
     #[allow(

@@ -53,8 +53,12 @@ pub struct Transfer<T>(pub(crate) T);
 /// Failed consuming steps give back the typed input. A successful transfer remains SAME_OBJ.
 pub type Recovery<T, U> = std::result::Result<Calculation<U, Transfer<U>>, Failed<T>>;
 impl<T> Calculation<T, Transfer<T>> {
-    pub(crate) fn transfer<U>(self, work: impl FnOnce(&T) -> Result<U>) -> Recovery<T, U> {
-        let _scope = match self.enter("transfer") {
+    pub(crate) fn transfer<U>(
+        self,
+        operation: &'static str,
+        work: impl FnOnce(&T) -> Result<U>,
+    ) -> Recovery<T, U> {
+        let _scope = match self.enter(operation) {
             Ok(scope) => scope,
             Err(error) => {
                 return Err(Failed {

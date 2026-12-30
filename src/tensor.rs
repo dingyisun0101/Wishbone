@@ -334,7 +334,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         #[cfg(feature = "cuda")]
         if crate::accelerator::required() {
             use crate::{TensorSource, accelerator as gpu};
-            let data = gpu::unary(&gpu::values(&self.as_view())?, op)?;
+            let data = gpu::unary_view(&self.as_view(), op)?;
             return Ok(Self {
                 axes: self.axes.clone(),
                 lineage: self.lineage.clone(),
@@ -773,7 +773,7 @@ impl<D: Domain, T: DType, const N: usize> ResultIn<SameObject> for Tensor<D, T, 
 impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<Tensor<D, T, N>>> {
     /// Convert under the same identity. Recover the complete owner on failure.
     pub fn convert<U: DType>(self, _: U) -> Recovery<Tensor<D, T, N>, Tensor<D, U, N>> {
-        self.transfer(|t| {
+        self.transfer("convert", |t| {
             t.observed("convert", || {
                 t.transform(t.storage.id.clone(), |x| x.cast())
             })
@@ -784,7 +784,9 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         self,
         op: crate::unary::Unary<D, T>,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer(|t| t.observed(op.name(), || t.transformed(op, true)))
+        self.transfer("entrywise", |t| {
+            t.observed(op.name(), || t.transformed(op, true))
+        })
     }
     /// Add to the transferred tensor.
     pub fn add(
@@ -792,7 +794,9 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         rhs: &Tensor<D, T, N>,
         pairing: Pairing,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer(|t| t.observed("add", || t.binary(rhs, pairing, Op::Add, true)))
+        self.transfer("entrywise", |t| {
+            t.observed("add", || t.binary(rhs, pairing, Op::Add, true))
+        })
     }
     /// Subtract from the transferred tensor.
     pub fn subtract(
@@ -800,7 +804,9 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         rhs: &Tensor<D, T, N>,
         pairing: Pairing,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer(|t| t.observed("subtract", || t.binary(rhs, pairing, Op::Subtract, true)))
+        self.transfer("entrywise", |t| {
+            t.observed("subtract", || t.binary(rhs, pairing, Op::Subtract, true))
+        })
     }
     /// Multiply corresponding entries in the transferred tensor.
     pub fn componentwise_multiply(
@@ -808,7 +814,7 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         rhs: &Tensor<D, T, N>,
         pairing: Pairing,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer(|t| {
+        self.transfer("entrywise", |t| {
             t.observed("componentwise_multiply", || {
                 t.binary(rhs, pairing, Op::Multiply, true)
             })
@@ -820,7 +826,7 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         rhs: &Tensor<D, T, N>,
         pairing: Pairing,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer(|t| {
+        self.transfer("entrywise", |t| {
             t.observed("componentwise_divide", || {
                 t.binary(rhs, pairing, Op::Divide, true)
             })
