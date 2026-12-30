@@ -73,6 +73,33 @@ fn driver() {
         None
     );
     assert_eq!(z, c);
+    let binary = Encoding::Binary {
+        exponent: 11,
+        fraction: 52,
+        finite_only: false,
+    };
+    for route in [
+        Gather::Positions(&[0, 6]),
+        Gather::Strides(&[[2, 6]]),
+        Gather::Strides(&[[u32::MAX, 0], [u32::MAX, 0], [5, 0]]),
+        Gather::Strides(&[[0, 0]]),
+    ] {
+        assert!(matches!(
+            e.gather(binary, binary, a.as_bytes(), c.as_mut_bytes(), 1, route),
+            Err(Failure::Invalid)
+        ));
+        assert_eq!(c, [10., 16., 19., 34.]);
+    }
+    e.gather(
+        binary,
+        binary,
+        a.as_bytes(),
+        c.as_mut_bytes(),
+        2,
+        Gather::Positions(&[2, 0]),
+    )
+    .unwrap();
+    assert_eq!(c, [5., 6., 1., 2.]);
     let mut bad = [0f64; 3];
     assert!(matches!(
         e.run(p, a.as_bytes(), b.as_bytes(), bad.as_mut_bytes()),

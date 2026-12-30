@@ -1,7 +1,7 @@
 //! Typed conversion and pointwise work on compressed owners.
 use super::*;
 use crate::memory::Allocation;
-use wishbone_cuda::Encoding;
+use wishbone_cuda::{Encoding, Gather};
 
 fn encoding<T: DType>() -> Encoding {
     match T::FORMAT {
@@ -22,21 +22,31 @@ fn encoding<T: DType>() -> Encoding {
 pub(crate) fn convert<D: Domain, T: DType, U: DType>(
     x: &[Scalar<D, T>],
 ) -> Result<Vec<Scalar<D, U>>> {
-    let mut out = buffer(x.len())?;
-    if x.is_empty() {
+    gather(x, x.len(), Gather::Linear)
+}
+
+fn gather<D: Domain, T: DType, U: DType>(
+    x: &[Scalar<D, T>],
+    n: usize,
+    route: Gather<'_>,
+) -> Result<Vec<Scalar<D, U>>> {
+    let mut out = buffer(n)?;
+    if n == 0 {
         return Ok(out);
     }
-    out.resize(x.len(), Scalar::zero());
+    out.resize(n, Scalar::zero());
     let rt = Runtime::current()?;
     let card = rt
         .fleet()?
         .select(crate::policy::selection().unwrap_or(AUTOMATIC))?;
     card.lock()?
-        .convert(
+        .gather(
             encoding::<T>(),
             encoding::<U>(),
             x.as_bytes(),
             out.as_mut_slice().as_mut_bytes(),
+            D::COUNT,
+            route,
         )
         .map_err(|e| match e {
             Failure::Arithmetic { index, code: 6 } => Error::new(
@@ -51,10 +61,50 @@ pub(crate) fn convert<D: Domain, T: DType, U: DType>(
     crate::runtime::used_gpu(
         card.info,
         false,
-        size_of_val(x),
+        size_of_val(x)
+            + match route {
+                Gather::Linear => 0,
+                Gather::Strides(s) => size_of_val(s),
+                Gather::Positions(p) => size_of_val(p),
+            },
         size_of_val(out.as_slice()),
     );
     Ok(out)
+}
+
+/// Preserve logical order on the device. A narrow selection of a large
+/// backing store is packed before upload to bound PCIe traffic.
+fn arranged<D: Domain, T: DType, U: DType, const N: usize>(
+    v: &View<'_, D, T, N>,
+) -> Result<Vec<Scalar<D, U>>> {
+    if let Some(x) = v.dense() {
+        return convert(x);
+    }
+    let n = length(&v.plan.axes)?;
+    if let Buffer::Dense(data) = &v.storage.buffer
+        && n > 0
+        && data.len() <= n.saturating_mul(4)
+        && u32::try_from(data.len()).is_ok()
+    {
+        if let Some((first, strides)) = v.plan.affine() {
+            let mut pairs = [[0u32; 2]; N];
+            let mut end = first + 1;
+            for (i, axis) in v.plan.axes.iter().enumerate() {
+                let step = if axis.len > 1 { strides[i] } else { 0 };
+                end += (axis.len - 1) * step;
+                pairs[N - 1 - i] = [
+                    u32::try_from(axis.len).map_err(|_| Error::capacity("gather"))?,
+                    step as u32,
+                ];
+            }
+            return gather(&data[first..end], n, Gather::Strides(&pairs));
+        }
+        let _scratch = crate::memory::Claim::workspace::<u32>(n)?;
+        let mut positions = buffer(n)?;
+        positions.extend((0..n).map(|i| v.plan.resolve(i) as u32));
+        return gather(data, n, Gather::Positions(&positions));
+    }
+    convert(&values(v)?)
 }
 
 pub(crate) fn convert_view<D: Domain, T: DType, U: DType, const N: usize>(
@@ -65,7 +115,7 @@ pub(crate) fn convert_view<D: Domain, T: DType, U: DType, const N: usize>(
             "use scalar read for fully fixed selection",
         ));
     }
-    let data = convert(&values(v)?).map_err(|e| locate(v, e))?;
+    let data = arranged(v).map_err(|e| locate(v, e))?;
     Ok(Tensor {
         axes: v.plan.axes.clone(),
         lineage: v.plan.lineage(),

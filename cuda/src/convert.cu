@@ -68,14 +68,28 @@ __device__ bool convert(Q v,Format a,Format b,Q& out) {
     return true;
 }
 extern "C" __global__ void calculate(const Byte* src,Byte* dst,unsigned long long* failure,
-                                     U n,U from,U to) {
+                                     U n,U from,U to,const U* index,U rank,U parts) {
     const U i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=n)return;
     Format a(from),b(to);
     const U in=a.bits/8, out=b.bits/8;
     const auto base=(unsigned long long)i;
+    auto source=base;
+    if(index){
+        U pos=i/parts;
+        if(!rank) source=index[pos];
+        else {
+            source=0;
+            for(U axis=0;axis<rank;axis++){
+                const U extent=index[2ull*axis];
+                source+=(unsigned long long)(pos%extent)*index[2ull*axis+1];
+                pos/=extent;
+            }
+        }
+        source=source*parts+i%parts;
+    }
     Q v=0,z=0;
-    for(U j=0;j<in;j++)v|=Q(src[base*in+j])<<(8*j);
+    for(U j=0;j<in;j++)v|=Q(src[source*in+j])<<(8*j);
     if(from==to)z=v;
     else if(!convert(v,a,b,z)){
         atomicMin(failure,base);

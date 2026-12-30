@@ -44,6 +44,47 @@ impl Encoding {
     }
 }
 
+/// All offsets are logical elements rather than scalar components.
+#[derive(Clone, Copy)]
+pub enum Gather<'a> {
+    Linear,
+    /// Extent and stride pairs, fastest varying axis first.
+    Strides(&'a [[u32; 2]]),
+    Positions(&'a [u32]),
+}
+
+impl<'a> Gather<'a> {
+    fn validate(self, len: usize) -> Result<(usize, u32, &'a [u32])> {
+        match self {
+            Self::Linear => Ok((len, 0, &[])),
+            Self::Positions(p) if p.iter().all(|&i| (i as usize) < len) => Ok((p.len(), 0, p)),
+            Self::Strides(pairs) if !pairs.is_empty() => {
+                let mut count = 1usize;
+                let mut last = 0usize;
+                for &[n, step] in pairs {
+                    if n == 0 {
+                        return Err(Failure::Invalid);
+                    }
+                    count = count.checked_mul(n as usize).ok_or(Failure::Invalid)?;
+                    last = (n as usize - 1)
+                        .checked_mul(step as usize)
+                        .and_then(|x| last.checked_add(x))
+                        .ok_or(Failure::Invalid)?;
+                }
+                if last >= len {
+                    return Err(Failure::Invalid);
+                }
+                Ok((
+                    count,
+                    u32::try_from(pairs.len()).map_err(|_| Failure::Invalid)?,
+                    pairs.as_flattened(),
+                ))
+            }
+            _ => Err(Failure::Invalid),
+        }
+    }
+}
+
 impl Engine {
     pub fn convert(
         &mut self,
@@ -52,11 +93,27 @@ impl Engine {
         input: &[u8],
         output: &mut [u8],
     ) -> Result<()> {
+        self.gather(from, to, input, output, 1, Gather::Linear)
+    }
+
+    pub fn gather(
+        &mut self,
+        from: Encoding,
+        to: Encoding,
+        input: &[u8],
+        output: &mut [u8],
+        parts: usize,
+        route: Gather<'_>,
+    ) -> Result<()> {
         let (src, size) = from.layout()?;
         let (dst, width) = to.layout()?;
-        let entries = input.len() / size;
-        if !input.len().is_multiple_of(size)
-            || entries == 0
+        if !matches!(parts, 1 | 2) || !input.len().is_multiple_of(size * parts) {
+            return Err(Failure::Invalid);
+        }
+        let (len, rank, map) = route.validate(input.len() / (size * parts))?;
+        let entries = len.checked_mul(parts).ok_or(Failure::Invalid)?;
+        let parts = parts as u32;
+        if entries == 0
             || entries > i32::MAX as usize
             || entries.checked_mul(width) != Some(output.len())
         {
@@ -65,14 +122,18 @@ impl Engine {
         let count = entries as u32;
         let _bound = self.bind()?;
         let offset = align(input.len())?;
-        let status = offset
+        let table = offset
             .checked_add(align(output.len())?)
+            .ok_or(Failure::Capacity)?;
+        let status = table
+            .checked_add(align(size_of_val(map))?)
             .ok_or(Failure::Capacity)?;
         self.reserve(status.checked_add(8).ok_or(Failure::Capacity)?)?;
         let kernel = self.kernel(None)?;
         let x = self.workspace;
         let z = x + offset as u64;
         let flag = x + status as u64;
+        let index = if map.is_empty() { 0 } else { x + table as u64 };
         self.inputs = [None, None];
         self.sparse.operator = None;
         // SAFETY: verified layouts and disjoint ranges above. The arguments
@@ -85,6 +146,14 @@ impl Engine {
                 input.len(),
                 self.stream,
             ))?;
+            if !map.is_empty() {
+                check(dr::cuMemcpyHtoDAsync_v2(
+                    index,
+                    map.as_ptr().cast(),
+                    size_of_val(map),
+                    self.stream,
+                ))?;
+            }
             check(dr::cuMemsetD8Async(flag, 255, 8, self.stream))?;
             macro_rules! arg {
                 ($v:ident) => {
@@ -98,6 +167,9 @@ impl Engine {
                 arg!(count),
                 arg!(src),
                 arg!(dst),
+                arg!(index),
+                arg!(rank),
+                arg!(parts),
             ];
             check(dr::cuLaunchKernel(
                 kernel,

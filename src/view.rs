@@ -292,6 +292,19 @@ impl<'a, D: Domain, T: DType, const N: usize> View<'a, D, T, N> {
             })
         })
     }
+    fn structural(&self, op: &'static str) -> Result<Output<Tensor<D, T, N>>> {
+        #[cfg(feature = "cuda")]
+        if crate::accelerator::required() {
+            return run(
+                op,
+                Some(self.storage.id.observe()),
+                T::NAME,
+                length(&self.plan.axes)?,
+                || crate::accelerator::convert_view(self).map(Output::ready),
+            );
+        }
+        self.materialize(op, |_, x| Ok(x))
+    }
     fn materialize<U: DType>(
         &self,
         op: &'static str,
@@ -638,6 +651,21 @@ impl<D: Domain, T: DType> SelectedValue<D, T> for Scalar<D, T> {
         view: View<'_, D, T, N>,
         selection: Selection<N>,
     ) -> Result<Output<Self>> {
+        #[cfg(feature = "cuda")]
+        if crate::accelerator::required() {
+            let chosen = view.plan.select::<0>(selection, false)?;
+            return run(
+                "select",
+                Some(view.storage.id.observe()),
+                T::NAME,
+                1,
+                || {
+                    let value = view.storage.get(chosen.resolve(0));
+                    let result = crate::accelerator::convert::<D, T, T>(&[value])?;
+                    Ok(Output::ready(result[0]))
+                },
+            );
+        }
         view.select::<Self>(selection, Access::READ)
             .map(Output::ready)
     }
@@ -648,7 +676,7 @@ impl<D: Domain, T: DType, const M: usize> SelectedValue<D, T> for Tensor<D, T, M
         selection: Selection<N>,
     ) -> Result<Output<Self>> {
         view.select::<View<'_, D, T, M>>(selection, Access::READ)?
-            .materialize("select", |_, x| Ok(x))
+            .structural("select")
     }
 }
 macro_rules! independent_structure {
@@ -661,7 +689,7 @@ macro_rules! independent_structure {
             let _placement = self.enter("permute")?;
             crate::destination::Slot::get(&self.slot)
                 .permute(order, Access::READ)?
-                .materialize("permute", |_, x| Ok(x))
+                .structural("permute")
         }
         /// Own the selected entries, or a scalar when every axis is fixed.
         pub fn select<R: SelectedValue<D, T>>(self, selection: Selection<N>) -> Result<Output<R>> {
@@ -676,14 +704,14 @@ macro_rules! independent_structure {
             let _placement = self.enter("reshape")?;
             crate::destination::Slot::get(&self.slot)
                 .reshape(axes, Access::READ)?
-                .materialize("reshape", |_, x| Ok(x))
+                .structural("reshape")
         }
         /// Own a flat copy in logical order.
         pub fn flatten(self) -> Result<Output<Tensor<D, T, 1>>> {
             let _placement = self.enter("flatten")?;
             crate::destination::Slot::get(&self.slot)
                 .flatten(Access::READ)?
-                .materialize("flatten", |_, x| Ok(x))
+                .structural("flatten")
         }
         /// Own independently editable repeated entries.
         pub fn broadcast<const M: usize>(
@@ -694,7 +722,7 @@ macro_rules! independent_structure {
             let _placement = self.enter("broadcast")?;
             crate::destination::Slot::get(&self.slot)
                 .broadcast(axes, placement)?
-                .materialize("broadcast", |_, x| Ok(x))
+                .structural("broadcast")
         }
     };
 }
@@ -775,14 +803,7 @@ macro_rules! view_math {
             /// Copy visible entries into an independent owner.
             pub fn copy(self) -> Result<Output<Tensor<D, T, N>>> {
                 let _placement=self.enter("copy")?;
-                #[cfg(feature="cuda")]
-                if crate::accelerator::required(){
-                    let v=self.slot.as_view();
-                    return run("copy",Some(v.storage.id.observe()),T::NAME,length(&v.plan.axes)?,||{
-                        crate::accelerator::convert_view(&v).map(Output::ready)
-                    });
-                }
-                self.slot.as_view().materialize("copy", |_, x| Ok(x))
+                self.slot.as_view().structural("copy")
             }
             /// Explicitly convert visible entries into an independent owner.
             pub fn convert<U: DType>(self, _: U) -> Result<Output<Tensor<D, U, N>>> {

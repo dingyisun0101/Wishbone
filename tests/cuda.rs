@@ -29,6 +29,47 @@ fn cuda_conformance() -> Result<()> {
         scalar!(Real, F64, 5.0)?,
     );
     let a = Axis::new(2, None, None)?;
+    let three_axis = Axis::new(3, None, None)?;
+    let source = Tensor::new(
+        [a.clone(), three_axis.clone()],
+        Values([z, one, two, three, four, five]),
+    )?;
+    let changed = (&source)
+        .result_in(NEW_OBJ)
+        .permute([2, 1])?
+        .flatten()?
+        .reshape([a.clone(), three_axis.clone()])?
+        .finish();
+    for (i, x) in [z, three, one, four, two, five].into_iter().enumerate() {
+        assert_eq!(changed.read(Address::flat(i + 1))?, x);
+    }
+    let picked: Tensor<_, _, 1> = (&source)
+        .result_in(NEW_OBJ)
+        .select(Selection([
+            AxisSelection::fix(2),
+            AxisSelection::range(3, 1, -1),
+        ]))?
+        .finish();
+    assert_eq!(picked.read(Address::flat(1))?, five);
+    let row = (&picked)
+        .result_in(NEW_OBJ)
+        .broadcast([a.clone(), picked.describe().axes[0].clone()], [2])?
+        .finish();
+    assert_eq!(row.read(Address::flat(6))?, three);
+    let scalar: Scalar<_, _> = (&source)
+        .result_in(NEW_OBJ)
+        .select(Selection([AxisSelection::fix(2), AxisSelection::fix(2)]))?
+        .finish();
+    assert_eq!(scalar, four);
+    let good = scalar!(Complex, I16, 1, -2)?;
+    let bad = scalar!(Complex, I16, 3, -160)?;
+    let complex = Tensor::new([a.clone(), a.clone()], Values([good, bad, good, good]))?;
+    let view = complex.permute([2, 1], Access::READ)?;
+    let owned = (&view).result_in(NEW_OBJ).copy()?.finish();
+    assert_eq!(owned.read(Address::flat(3))?, bad);
+    let failure = (&view).result_in(NEW_OBJ).convert(I8).unwrap_err();
+    assert_eq!(failure.coordinate, [2, 1]);
+    assert_eq!(failure.owner_coordinate, [1, 2]);
     let m = Matrix::new(
         a.clone(),
         a.clone(),

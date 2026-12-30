@@ -75,7 +75,7 @@ impl Drop for Binding {
 }
 mod conversion;
 mod sparse;
-pub use conversion::Encoding;
+pub use conversion::{Encoding, Gather};
 pub use sparse::{Csr, Operator};
 pub struct Engine {
     modules: std::collections::HashMap<Option<Format>, (dr::CUmodule, dr::CUfunction)>,
