@@ -11,7 +11,7 @@ use std::{
 
 /// Identity within this process. Layout changes do not allocate a new identity.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, Ord, PartialOrd)]
-pub struct ObjectId(u64);
+pub struct ObjectId(pub(crate) u64);
 impl ObjectId {
     pub(crate) fn fresh() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(1);

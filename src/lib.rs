@@ -26,6 +26,11 @@ pub use storage::{Exceptions, Fill, Initial, Layout, Storage, StorageInfo, Value
 mod contraction;
 mod tensor;
 pub use tensor::{Pairing, Reduction, Tensor, TensorInfo};
+mod snapshot;
+pub use snapshot::{
+    Capture, Dataset, ImmutableRegion, ManifestDigest, Metadata, Parts, Purpose, Restore, Restored,
+    Roots, Snapshot, Verification,
+};
 mod graph;
 pub use graph::{
     AttributeAccess, AttributeKey, Binary, Directed, Edge, Endpoint, Entity, Fidelity, Graph,

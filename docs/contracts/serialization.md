@@ -30,6 +30,14 @@ Support individual objects and collections. Report unsupported contracts or enco
 
 During deserialization, validate any encoded layout and performance hints against the reconstructed objects, available resources and current numerical policy before reuse. The [runtime](runtime.md#lifetime-and-scope) selects a working layout automatically. Deserialization preserves process settings, live object profiles and existing measurement history.
 
+## Current implementation
+
+The CPU implementation encodes a canonical JSON manifest and one immutable numerical region per named root on little-endian systems. SHA-256 covers each exact region and the manifest. The manifest records the contract label, snapshot identity, purpose, caller metadata, root names, component types, logical axes, active keys, declarations, layout, region lengths and digests. The decoder checks the supplied digest before interpreting the manifest, then validates the full set of parts. Only supply a digest obtained from a trusted source.
+
+Dense regions retain an immutable shared allocation. A live write to a shared dense buffer first acquires a private copy. Passing `(Purpose::CHECKPOINT, &previous)` to `serialize` reuses checksums of unchanged shared regions. Uniform storage encodes one scalar. Sparse storage encodes its background and ordered exceptions. Each exception has a zero-based 64-bit offset and one value. A selected view packages only its visible entries. External byte regions decode into typed buffers on the first typed request. Calls to `get` and `take` check the requested interpretation and validate matrix declarations before supplying that object.
+
+The present implementation reconstructs shared index identities within a restored collection. Standalone index and graph roots, preserving aliases across multiple root names, cross-platform encoding, additional byte compression and external partial-region imports remain open. See the [implementation status](implementation-plan.md#implementation-status) for the other release gaps.
+
 ## Snapshot capture
 
 Both purposes capture one consistent state across all selected roots, shared indices, metadata and buffer revisions. `Purpose::CHECKPOINT` describes the information useful for a restart. It carries no scheduling or durability policy.

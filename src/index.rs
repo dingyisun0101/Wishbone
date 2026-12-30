@@ -3,7 +3,7 @@ use crate::{Category, Error, ObjectId, Reason, Result, Runtime};
 use std::{collections::HashMap, sync::Arc};
 
 /// An integer, label or ordered compound key within an index set.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Key {
     /// Mathematical integer, including zero and negative values.
     Integer(i64),
@@ -57,7 +57,12 @@ impl IndexSet {
     /// Give these keys a new set identity. Duplicate keys fail construction.
     pub fn new<K: Into<Key>>(keys: impl IntoIterator<Item = K>) -> Result<Self> {
         Runtime::current().map_err(|e| e.during("IndexSet.new"))?;
-        let id = ObjectId::fresh();
+        Self::with_id(ObjectId::fresh(), keys)
+    }
+    pub(crate) fn with_id<K: Into<Key>>(
+        id: ObjectId,
+        keys: impl IntoIterator<Item = K>,
+    ) -> Result<Self> {
         let mut seen = HashMap::new();
         let mut indices = Vec::new();
         for key in keys {

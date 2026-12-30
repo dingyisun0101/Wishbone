@@ -61,7 +61,7 @@ pub struct Family<
     member: PhantomData<M>,
 }
 impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>> Family<M, N, B> {
-    fn wrap(data: B) -> Self {
+    pub(crate) fn wrap(data: B) -> Self {
         Self {
             data,
             member: PhantomData,

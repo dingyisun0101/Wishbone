@@ -2,7 +2,7 @@
 
 Wishbone is a Rust project for storing and operating on typed numerical data, including tensors and graphs. It is designed for independent use and as the numerical backend for NSwan.
 
-**Status** — The [Wishbone 0.0.1 specification](docs/contracts/README.md) covers all four reviewed API layers. The first CPU implementation runs the [two-particle calculation](docs/contracts/implementation-plan.md#first-working-calculation). See [implementation status](docs/contracts/implementation-plan.md#implementation-status) for coverage and limitations. Benchmarking has yet to begin.
+**Status** — The [Wishbone 0.0.1 specification](docs/contracts/README.md) covers all four reviewed API layers. The CPU implementation now runs and resumes the [two-particle calculation](docs/contracts/implementation-plan.md#first-working-calculation). See [implementation status](docs/contracts/implementation-plan.md#implementation-status) for coverage and limitations. Benchmarking has yet to begin.
 
 [`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
 

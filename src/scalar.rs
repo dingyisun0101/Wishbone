@@ -24,23 +24,29 @@ pub trait Domain:
     sealed::Domain + Debug + Clone + Copy + PartialEq + Send + Sync + 'static
 {
     /// Statically sized component array with no per-entry discriminant.
-    type Parts<T: Copy + Debug + PartialEq + Send + Sync>: AsRef<[T]>
+    type Parts<T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable>: AsRef<[T]>
         + AsMut<[T]>
         + Copy
         + Debug
         + PartialEq
         + Send
-        + Sync;
+        + Sync + zerocopy::IntoBytes + zerocopy::Immutable;
     /// Construct an ordered component array of this domain's length.
-    fn array<T: Copy + Debug + PartialEq + Send + Sync>(
+    fn array<
+        T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable,
+    >(
         f: impl FnMut(usize) -> T,
     ) -> Self::Parts<T>;
     /// Number of components in an entry.
     const COUNT: usize;
 }
 impl Domain for Real {
-    type Parts<T: Copy + Debug + PartialEq + Send + Sync> = [T; 1];
-    fn array<T: Copy + Debug + PartialEq + Send + Sync>(
+    type Parts<
+        T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable,
+    > = [T; 1];
+    fn array<
+        T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable,
+    >(
         f: impl FnMut(usize) -> T,
     ) -> Self::Parts<T> {
         std::array::from_fn(f)
@@ -48,8 +54,12 @@ impl Domain for Real {
     const COUNT: usize = 1;
 }
 impl Domain for Complex {
-    type Parts<T: Copy + Debug + PartialEq + Send + Sync> = [T; 2];
-    fn array<T: Copy + Debug + PartialEq + Send + Sync>(
+    type Parts<
+        T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable,
+    > = [T; 2];
+    fn array<
+        T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable,
+    >(
         f: impl FnMut(usize) -> T,
     ) -> Self::Parts<T> {
         std::array::from_fn(f)
@@ -59,7 +69,7 @@ impl Domain for Complex {
 
 /// A value with static domain and component encoding. Arithmetic requires a destination.
 #[repr(transparent)]
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, zerocopy::IntoBytes, zerocopy::Immutable)]
 pub struct Scalar<D: Domain, T: DType> {
     parts: D::Parts<T::Word>,
 }

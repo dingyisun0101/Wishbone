@@ -133,5 +133,29 @@ fn matrix_application_and_declarations() -> Result<()> {
         .inner_product(&iv, Pairing::ALIGNED, InnerProduct::LEFT)?
         .finish();
     assert_eq!(inner, scalar!(Complex, F64, 2.0, 0.0)?);
+    let velocities = Matrix::new(
+        Axis::new(2, None, None)?,
+        Axis::new(3, None, None)?,
+        Values([c, d, z, z, a, z]),
+        Property::GENERAL,
+    )?;
+    let data = velocities.as_tensor();
+    let transpose = Matrix::borrow(
+        data.permute([2, 1], Access::READ)?,
+        [Role::ROW, Role::COLUMN],
+        Property::GENERAL,
+    )?;
+    let gram = (&velocities)
+        .result_in(NEW_OBJ)
+        .multiply(&transpose, Pairing::ALIGNED)?
+        .finish();
+    assert_eq!(
+        gram.into_tensor()
+            .into_storage()
+            .0
+            .iter()
+            .collect::<Vec<_>>(),
+        [scalar!(Real, I16, 25)?, d, d, a]
+    );
     Ok(())
 }

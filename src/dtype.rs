@@ -21,7 +21,16 @@ impl Op {
 }
 /// Internal component storage and kernel entry points. Sealed by module privacy.
 pub trait Kernel {
-    type Word: Copy + Default + Debug + PartialEq + PartialOrd + Send + Sync + 'static;
+    type Word: Copy
+        + Default
+        + Debug
+        + PartialEq
+        + PartialOrd
+        + Send
+        + Sync
+        + zerocopy::IntoBytes
+        + zerocopy::Immutable
+        + 'static;
     const ONE: Self::Word;
     fn bits(v: Self::Word) -> u128;
     fn decode(v: u128) -> Self::Word;

@@ -5,6 +5,7 @@ use crate::{
     index::{mismatch, position},
     runtime::run,
 };
+use std::sync::Arc;
 
 /// Fill every logical entry with this value.
 pub struct Fill<V>(pub V);
@@ -75,17 +76,17 @@ pub struct StorageInfo {
     pub bytes: usize,
 }
 #[derive(Debug)]
-enum Buffer<V> {
+pub(crate) enum Buffer<V> {
     Uniform(V),
     Sparse(V, Vec<(usize, V)>),
-    Dense(Vec<V>),
+    Dense(Arc<Vec<V>>),
 }
 /// Fixed-length logical collection. No access to backend buffers is exposed.
 #[derive(Debug)]
 pub struct Storage<D: Domain, T: DType> {
     pub(crate) id: ObjectId,
     pub(crate) len: usize,
-    buffer: Buffer<Scalar<D, T>>,
+    pub(crate) buffer: Buffer<Scalar<D, T>>,
 }
 
 /// Reserve an entire fallible result before exposing any element.
@@ -117,7 +118,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
                     return Err(mismatch("initial value count"));
                 }
                 Runtime::current()?.check_size::<Scalar<D, T>>("values", v.capacity())?;
-                Buffer::Dense(v)
+                Buffer::Dense(Arc::new(v))
             }
             Initial::Fill(x) => Buffer::Uniform(x),
             Initial::Exceptions(background, mut entries) => {
@@ -153,7 +154,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
         Self {
             id,
             len: v.len(),
-            buffer: Buffer::Dense(v),
+            buffer: Buffer::Dense(Arc::new(v)),
         }
     }
     /// Report logical length and physical use without exposing memory.
@@ -240,7 +241,12 @@ impl<D: Domain, T: DType> Storage<D, T> {
     pub(crate) fn set(&mut self, i: usize, value: Scalar<D, T>) -> Result<()> {
         let (base, used) = match &mut self.buffer {
             Buffer::Dense(v) => {
-                v[i] = value;
+                if Arc::get_mut(v).is_none() {
+                    let mut private = buffer(v.len())?;
+                    private.extend_from_slice(v);
+                    *v = Arc::new(private);
+                }
+                Arc::get_mut(v).expect("private numerical buffer")[i] = value;
                 return Ok(());
             }
             Buffer::Uniform(bg) => (*bg, 0),
@@ -265,7 +271,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
             let mut v = buffer(self.len)?;
             v.extend(self.iter());
             v[i] = value;
-            self.buffer = Buffer::Dense(v);
+            self.buffer = Buffer::Dense(Arc::new(v));
         } else if let Buffer::Sparse(_, v) = &mut self.buffer {
             Runtime::current()?.check_size::<(usize, Scalar<D, T>)>("write", used + 1)?;
             v.try_reserve_exact(1)
@@ -296,7 +302,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
             Buffer::Dense(entries) => {
                 let mut v = buffer(entries.len())?;
                 v.extend_from_slice(entries);
-                Buffer::Dense(v)
+                Buffer::Dense(Arc::new(v))
             }
         };
         Ok(Self {

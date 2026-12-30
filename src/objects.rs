@@ -27,7 +27,7 @@ pub enum Role {
 }
 /// Explicit declarations that currently hold. Combine several using an array.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Property(u8);
+pub struct Property(pub(crate) u8);
 impl Property {
     /// No special declaration.
     pub const GENERAL: Self = Self(0);
