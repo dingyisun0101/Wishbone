@@ -2,9 +2,9 @@
 //! Checked reductions preserve their canonical logical evaluation order.
 pub(crate) mod axes;
 pub(crate) mod convert;
-pub(crate) mod extrema;
 pub(crate) mod norm;
 pub(crate) mod products;
+pub(crate) mod reduce_one;
 pub(crate) mod reduction;
 pub(crate) mod sparse;
 pub(crate) mod transpose;

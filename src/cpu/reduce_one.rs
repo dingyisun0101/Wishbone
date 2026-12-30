@@ -1,4 +1,4 @@
-//! Single-output real reductions. Every block sees terms in logical order
+//! Single-output reductions. Every block sees terms in logical order
 //! whether they are borrowed directly or gathered from a view.
 use super::reduction::{BLOCK, partials};
 use crate::{Category, DType, Domain, Error, Reason, Reduction, Result, Scalar, View};
@@ -7,7 +7,7 @@ use zerocopy::{FromBytes, IntoBytes};
 
 /// Keep the stack array off the hot path for a dense vector.
 #[inline(never)]
-fn gather<F: FromBytes + Copy + Default, D: Domain, T: DType, const N: usize, O>(
+fn gather<F: bytemuck::Pod + Default, D: Domain, T: DType, const N: usize, O>(
     view: &View<'_, D, T, N>,
     range: std::ops::Range<usize>,
     operation: impl FnOnce(&[F]) -> O,
@@ -15,7 +15,7 @@ fn gather<F: FromBytes + Copy + Default, D: Domain, T: DType, const N: usize, O>
     let mut scratch = [F::default(); BLOCK];
     let data = &mut scratch[..range.len()];
     for (dst, i) in data.iter_mut().zip(range) {
-        *dst = F::read_from_bytes(view.get(i).as_bytes()).expect("native real input");
+        *dst = bytemuck::pod_read_unaligned(view.get(i).as_bytes());
     }
     operation(data)
 }
@@ -62,13 +62,78 @@ macro_rules! extremes {
 extremes!(extreme32, f32, wide::f32x8, 8);
 extremes!(extreme64, f64, wide::f64x4, 4);
 
+/// Keep the same logical partition for both contiguous and gathered
+/// operands, including under memory pressure. Each complex entry stays
+/// intact so the product never treats its two components independently.
+fn complex<D: Domain, T: DType, const N: usize>(
+    view: &View<'_, D, T, N>,
+    entries: usize,
+    reduction: Reduction,
+) -> Result<Option<Scalar<D, T>>> {
+    let product = match reduction {
+        Reduction::SUM => false,
+        Reduction::PRODUCT => true,
+        _ => return Ok(None),
+    };
+    let count = entries.div_ceil(BLOCK);
+    macro_rules! typed {
+        ($z:ty) => {{
+            let dense = view
+                .dense()
+                .map(|v| bytemuck::cast_slice::<u8, $z>(v.as_bytes()));
+            let evaluate = |x: &[$z]| {
+                if product {
+                    ArrayView1::from(x).product()
+                } else {
+                    faer::ColRef::from_slice(x).sum()
+                }
+            };
+            let make = |i: usize| {
+                let start = i * BLOCK;
+                let range = start..start.saturating_add(BLOCK).min(entries);
+                if let Some(data) = dense {
+                    evaluate(&data[range])
+                } else {
+                    gather(view, range, evaluate)
+                }
+            };
+            let value = partials(count, make, |values: Option<&[$z]>| {
+                let part = |i| values.map_or_else(|| make(i), |v| v[i]);
+                (1..count).fold(part(0), |acc, i| {
+                    if product {
+                        acc * part(i)
+                    } else {
+                        acc + part(i)
+                    }
+                })
+            })?;
+            Scalar::read_from_bytes(bytemuck::bytes_of(&value)).expect("complex result")
+        }};
+    }
+    let result = match T::NAME {
+        "F32" => typed!(faer::c32),
+        "F64" => typed!(faer::c64),
+        _ => return Ok(None),
+    };
+    if !product {
+        crate::runtime::used_faer();
+    }
+    Ok(Some(result))
+}
+
 pub(crate) fn single<D: Domain, T: DType, const N: usize>(
     view: &View<'_, D, T, N>,
     entries: usize,
     reduction: Reduction,
     locate: impl Fn(Error, usize) -> Error,
 ) -> Result<Option<Scalar<D, T>>> {
-    if entries < 256 || D::COUNT != 1 || !T::INFALLIBLE || reduction == Reduction::SUM {
+    if entries < 256 || !T::INFALLIBLE {
+        return Ok(None);
+    }
+    if D::COUNT == 2 {
+        return complex(view, entries, reduction);
+    }
+    if reduction == Reduction::SUM {
         return Ok(None);
     }
     let count = entries.div_ceil(BLOCK);

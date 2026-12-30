@@ -46,7 +46,7 @@ Ordinary execution can optimize for sustained performance within the operation's
 | --- | --- |
 | Custom Rust | Operate directly on Wishbone storage with specialized kernels. |
 | ndarray | Use borrowed views for compatible inputs and destinations. Record which workloads the backend can execute under the contract. |
-| faer | Use borrowed native real or complex matrix views for ordinary CPU products, scaled norms and conjugated complex vector products. Use the admitted Rayon pool for parallel work. |
+| faer | Use borrowed native real or complex matrix views for ordinary CPU products, scaled norms, complex sums and conjugated complex vector products. Use the admitted Rayon pool for parallel work. |
 | Hybrid | Select among eligible kernels for each operation and layout. Include selection and dispatch costs. |
 
 An adapter can describe a compatible buffer with its shape and strides through [ArrayView](https://docs.rs/ndarray/latest/ndarray/type.ArrayView.html#method.from_shape) or [ArrayViewMut](https://docs.rs/ndarray/latest/ndarray/type.ArrayViewMut.html#method.from_shape). Check the actual execution path as well. For example, [ndarray matrix multiplication](https://docs.rs/ndarray/latest/ndarray/linalg/fn.general_mat_mul.html) can use different routines according to its features and the input layout. The [matrixmultiply implementation](https://docs.rs/matrixmultiply/latest/src/matrixmultiply/gemm.rs.html) packs panels of the operands.

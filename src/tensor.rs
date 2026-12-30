@@ -739,7 +739,7 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
         });
     }
     if n == 1
-        && let Some(result) = crate::cpu::extrema::single(view, values.len(), reduction, locate)?
+        && let Some(result) = crate::cpu::reduce_one::single(view, values.len(), reduction, locate)?
     {
         let mut scalar = buffer(1)?;
         scalar.push(result);
