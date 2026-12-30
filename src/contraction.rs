@@ -168,26 +168,9 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
         && let Some(x) = b.dense()
         && let Some(plan) = entries.index(n, k, transposed)
     {
-        let rows = &plan.data;
-        let cost = entries.len().div_ceil(n).saturating_mul(2);
-        // Native floating-point addition and multiplication cannot fail.
-        // Give each worker whole rows, retaining the logical order of terms.
-        return crate::cpu::groups_with_cost(n, false, cost, |row| {
-            let begin = rows.offsets[row] as usize;
-            let end = rows.offsets[row + 1] as usize;
-            let mut sum = Scalar::zero();
-            for i in begin..end {
-                let term = rows.values[i]
-                    .binary(Op::Multiply, x[rows.columns[i] as usize])
-                    .expect("infallible native multiplication");
-                sum = sum
-                    .binary(Op::Add, term)
-                    .expect("infallible native addition");
-            }
-            [sum]
-        })?
-        .map(wrap)
-        .transpose();
+        return crate::cpu::sparse::multiply(&plan.data, x)?
+            .map(wrap)
+            .transpose();
     }
     let mut values = buffer(n)?;
     values.resize(n, Scalar::zero());

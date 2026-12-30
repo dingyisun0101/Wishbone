@@ -7,7 +7,7 @@ use crate::{
     index::{mismatch, position},
     runtime::{Owner, run},
 };
-pub(crate) use sparse::Entries;
+pub(crate) use sparse::{Entries, Rows};
 use std::sync::Arc;
 
 /// Fill every logical entry with this value.

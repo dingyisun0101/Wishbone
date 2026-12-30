@@ -55,13 +55,15 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         measure: None,
                     })
                 })
-                .chain([Profile::Faer, Profile::RustCsr].map(|profile| Trial {
-                    case: Case::Sparse,
-                    profile,
-                    backend: Backend::Wishbone,
-                    size: Size::Small,
-                    measure: None,
-                }))
+                .chain(
+                    [Profile::Faer, Profile::RustCsr, Profile::RustStencil].map(|profile| Trial {
+                        case: Case::Sparse,
+                        profile,
+                        backend: Backend::Wishbone,
+                        size: Size::Small,
+                        measure: None,
+                    }),
+                )
                 .collect::<Vec<_>>();
             (trials, 2, Collection::SUMMARY)
         }
@@ -94,6 +96,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 {
                     (Backend::Wishbone, Profile::Faer)
                 }
+                "rust-stencil" if case == Case::Sparse => (Backend::Wishbone, Profile::RustStencil),
                 "rust-csr" if case == Case::Sparse => (Backend::Wishbone, Profile::RustCsr),
                 "cusparse" | "cusparse-pinned"
                     if cfg!(feature = "cuda") && case == Case::Sparse =>
@@ -142,6 +145,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 return Err("no equivalent GPU implementation in the harness".into());
             }
             let size = Size::parse(size)?;
+            if matches!(size, Size::Rows(_)) && case != Case::Sparse {
+                return Err("rows=N size is available only for sparse".into());
+            }
             if matches!(size, Size::Stream) && case != Case::Add {
                 return Err("stream size is available only for add".into());
             }
@@ -161,7 +167,11 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     "use an available worker count, 1..=1000000 steps and 3..=101 samples".into(),
                 );
             }
-            if matches!(profile, Profile::Faer | Profile::RustCsr) && *stats != "disabled" {
+            if matches!(
+                profile,
+                Profile::Faer | Profile::RustCsr | Profile::RustStencil
+            ) && *stats != "disabled"
+            {
                 return Err("use disabled statistics for the direct CPU reference".into());
             }
             if matches!(

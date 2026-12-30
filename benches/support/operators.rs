@@ -66,6 +66,50 @@ pub fn csr(t: &Trial, shape: &[usize], expected: &[f64], dual: &[f64]) -> Result
     )
 }
 
+/// Stronger reference when the differential operator is known in advance.
+/// The two returned arrays have the same endpoints and orientation as CSR.
+pub fn stencil(t: &Trial, shape: &[usize], expected: &[f64], dual: &[f64]) -> Result<()> {
+    use rayon::prelude::*;
+    let n = shape[0];
+    let apply = |x: &[f64], shift: usize| {
+        let center = &x[1..1 + n];
+        let neighbor = &x[shift..shift + n];
+        if rayon::current_num_threads() == 1 {
+            center
+                .iter()
+                .zip(neighbor)
+                .map(|(a, b)| 2.0 * a - b)
+                .collect::<Vec<_>>()
+        } else {
+            center
+                .par_iter()
+                .zip(neighbor)
+                .with_min_len(2048)
+                .map(|(a, b)| 2.0 * a - b)
+                .collect()
+        }
+    };
+    t.run(
+        shape,
+        || {
+            // The input stays fixed for a sample. Build periodic ghost cells
+            // once so the direct reference can use two contiguous streams.
+            let x = native(n);
+            let mut padded = Vec::with_capacity(n + 2);
+            padded.push(x[n - 1]);
+            padded.extend_from_slice(&x);
+            padded.push(x[0]);
+            Ok(padded)
+        },
+        |x| Ok((apply(x, 2), apply(x, 0))),
+        |_, (y, z), _| {
+            assert_eq!(y, expected);
+            assert_eq!(z, dual);
+            Ok(())
+        },
+    )
+}
+
 pub fn library(t: &Trial, shape: &[usize], expected: &[f64], dual: &[f64]) -> Result<()> {
     use faer::{
         Accum, MatMut, MatRef, Par,

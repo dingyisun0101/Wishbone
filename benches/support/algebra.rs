@@ -752,6 +752,7 @@ pub fn sparse(t: &Trial) -> Result<()> {
         .collect();
     let shape = [n, n, 2 * n];
     match t.profile {
+        Profile::RustStencil => return crate::operators::stencil(t, &shape, &expected, &dual),
         Profile::RustCsr => return crate::operators::csr(t, &shape, &expected, &dual),
         Profile::Faer => return crate::operators::library(t, &shape, &expected, &dual),
         #[cfg(feature = "cuda")]

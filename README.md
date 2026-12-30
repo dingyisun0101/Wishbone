@@ -19,7 +19,7 @@ Start with the [user memos](docs/readme/README.md) for the reasoning behind the 
 
 ## Performance measurements
 
-Run `cargo bench --locked --bench compare -- --check` for 56 small comparisons. The [benchmark instructions](docs/contracts/backends.md#running-the-comparison-harness) explain how to reproduce each measurement and repeat all seven workload families.
+Run `cargo bench --locked --bench compare -- --check` to check all small comparisons. The [benchmark instructions](docs/contracts/backends.md#running-the-comparison-harness) explain how to reproduce each measurement and repeat all seven workload families.
 
 | Study | What it measures |
 | --- | --- |

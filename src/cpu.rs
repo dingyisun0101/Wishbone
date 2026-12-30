@@ -5,6 +5,7 @@ pub(crate) mod extrema;
 pub(crate) mod norm;
 pub(crate) mod products;
 pub(crate) mod reduction;
+pub(crate) mod sparse;
 use crate::{DType, Domain, Result, Scalar, dtype::Op, runtime, storage::buffer};
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};

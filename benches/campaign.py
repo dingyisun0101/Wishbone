@@ -28,6 +28,7 @@ def profiles(case, workers):
         yield "ndarray", 1, "disabled"
     if case == "sparse":
         yield "rust-csr", workers, "disabled"
+        yield "rust-stencil", workers, "disabled"
         yield "faer", workers, "disabled"
         yield "cusparse", 1, "disabled"
         yield "cusparse-pinned", 1, "disabled"

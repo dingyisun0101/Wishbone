@@ -43,6 +43,7 @@ pub enum Profile {
     Cpu,
     Faer,
     RustCsr,
+    RustStencil,
     CuSparse,
     CuSparsePinned,
     Gpu,
@@ -58,6 +59,7 @@ pub enum Size {
     Medium,
     Large,
     Stream,
+    Rows(usize),
 }
 impl Case {
     pub const ALL: [Self; 23] = [
@@ -136,6 +138,12 @@ impl Size {
             "medium" => Ok(Self::Medium),
             "large" => Ok(Self::Large),
             "stream" => Ok(Self::Stream),
+            t if t.starts_with("rows=") => t[5..]
+                .parse::<usize>()
+                .ok()
+                .filter(|&n| (3..=2_097_152).contains(&n) && n.checked_mul(n).is_some())
+                .map(Self::Rows)
+                .ok_or("use rows=3 through rows=2097152 with addressable logical length"),
             _ => Err("unknown size"),
         }
     }
@@ -154,6 +162,7 @@ impl Trial {
             Size::Small => options[0],
             Size::Medium => options[1],
             Size::Large => options[2],
+            Size::Rows(n) => n,
             // Two 400 MiB vectors plus an uneven tail. Only available for add.
             Size::Stream => 100 * 1024 * 1024 + 3,
         }
@@ -238,10 +247,15 @@ impl Trial {
         } else {
             "real f64"
         };
+        let size = match self.size {
+            Size::Rows(n) => format!("rows={n}"),
+            other => format!("{other:?}"),
+        };
         let reference = match self.profile {
             Profile::Faer => Some("faer"),
             Profile::CuBlas | Profile::CuBlasReuse | Profile::CuBlasPinned => Some("cuBLAS"),
             Profile::RustCsr => Some("Rust CSR"),
+            Profile::RustStencil => Some("Rust stencil"),
             Profile::CuSparse | Profile::CuSparsePinned => Some("cuSPARSE"),
             _ => None,
         };
@@ -251,7 +265,7 @@ impl Trial {
             json!({
                 "case":format!("{:?}",self.case),"shape":shape,"backend":reference.map_or_else(||format!("{:?}",self.backend),str::to_owned),
                 "profile":format!("{:?}",self.profile),
-                "size":format!("{:?}",self.size),"dtype":dtype,"workers":rt.cpu_threads(),
+                "size":size,"dtype":dtype,"workers":rt.cpu_threads(),
                 "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":wishbone.then_some(rt.statistics().config().bitwise),
                 "steps":steps,"samples":results,"median_recurring_ns":median,
                 "min_recurring_ns":durations[0],"max_recurring_ns":durations[samples-1],

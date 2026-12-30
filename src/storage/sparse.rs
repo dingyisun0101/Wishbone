@@ -20,6 +20,51 @@ pub(crate) struct Rows<V> {
     pub(crate) offsets: Vec<i32>,
     pub(crate) columns: Vec<i32>,
     pub(crate) values: Vec<V>,
+    stencil: OnceLock<Option<std::ops::Range<usize>>>,
+}
+
+impl<V> Rows<V> {
+    pub(crate) const MAX_WEIGHTS: usize = 16;
+}
+
+impl<D: crate::Domain, T: crate::DType> Rows<crate::Scalar<D, T>> {
+    /// Find the maximal interval through the middle row with identical
+    /// weights and column displacements. Only the bounds are retained.
+    /// A different orientation has its own rows and its own validation.
+    pub(crate) fn stencil(&self) -> Option<std::ops::Range<usize>> {
+        self.stencil
+            .get_or_init(|| {
+                let n = self.offsets.len() - 1;
+                if n < 4096 {
+                    return None;
+                }
+                let center = n / 2;
+                let start = self.offsets[center] as usize;
+                let width = self.offsets[center + 1] as usize - start;
+                if !(1..=Self::MAX_WEIGHTS).contains(&width) {
+                    return None;
+                }
+                let same = |row: usize| {
+                    let p = self.offsets[row] as usize;
+                    self.offsets[row + 1] as usize - p == width
+                        && (0..width).all(|i| {
+                            self.columns[p + i] - row as i32
+                                == self.columns[start + i] - center as i32
+                                && self.values[p + i].same_bits(&self.values[start + i])
+                        })
+                };
+                let mut first = center;
+                let mut end = center + 1;
+                while first > 0 && same(first - 1) {
+                    first -= 1;
+                }
+                while end < n && same(end) {
+                    end += 1;
+                }
+                (end - first >= n / 2).then_some(first..end)
+            })
+            .clone()
+    }
 }
 
 impl<V> Entries<V> {
@@ -114,6 +159,7 @@ impl<V> Entries<V> {
             offsets,
             columns,
             values,
+            stencil: Default::default(),
         })
     }
 }
