@@ -99,6 +99,9 @@ __device__ Value divide(Value a,Value b) {
 #include "norm.cu"
 #if !INTEGER && !EXPONENT
 #include "extrema.cu"
+#if !COMPLEX
+#include "product.cu"
+#endif
 #endif
 extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error* fail,
                                     U n, U ny, U rows, U k, U cols, U op, const Axes axes, const Error* row_map, U width) {
@@ -158,6 +161,12 @@ extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error
         Value sum=scalar(0);
         const U start=(op==27?row%rows:row)*k;
         for(U j=0;j<k;j++){
+#if !INTEGER && !EXPONENT && !COMPLEX
+            if (cols > 1) {
+                sum.re = accumulate(a[start+j].re, b[base+j*cols+col].re, sum.re);
+                continue;
+            }
+#endif
             sum=add(sum,mul(a[start+j],b[base+j*cols+col]));
 #if INTEGER
             // The first failed output, then its first failed term. Both

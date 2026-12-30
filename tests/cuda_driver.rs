@@ -273,6 +273,7 @@ fn driver() {
     check_blas_norm(&mut e);
     check_norm_range(&mut e);
     let norm = check_norms(&mut e);
+    check_fused_products(&mut e);
     let bits = check_trees(&mut e);
     let extra = check_extrema_and_products(&mut e);
     let first_units = e.units();
@@ -282,6 +283,7 @@ fn driver() {
         "verified fixed reductions on {first_units} and {} units",
         half.units()
     );
+    check_fused_products(&mut half);
     assert_eq!(bits, check_trees(&mut half));
     assert_eq!(extra, check_extrema_and_products(&mut half));
     assert_eq!(norm, check_norms(&mut half));
@@ -617,6 +619,58 @@ fn check_windows(units: usize) {
     assert_eq!(bytes, 20);
     assert_eq!(z, [-5., -9., -10.]);
     assert_eq!(e.allocated(), 520);
+}
+
+// A separate product rounded to the component width would give zero.
+// The last term of the final partial tile is the fused cancellation.
+fn check_fused_products(engine: &mut Engine) {
+    macro_rules! exercise {
+        ($t:ty, $precision:ident, $power:expr) => {{
+            for (rows, inner, cols) in [(31, 33, 47), (257, 67, 259)] {
+                let batches = 2;
+                let p = Plan {
+                    format: Format {
+                        component: Precision::$precision,
+                        complex: false,
+                    },
+                    op: Op::Product,
+                    rows,
+                    inner,
+                    cols,
+                    batches,
+                    library: false,
+                };
+                let delta = (2.0 as $t).powi(-$power);
+                let mut left = vec![0 as $t; batches * rows * inner];
+                let mut right = vec![0 as $t; batches * inner * cols];
+                let mut answer = vec![0 as $t; batches * rows * cols];
+                for batch in 0..batches {
+                    for row in 0..rows {
+                        let sign = if (row + batch) % 2 == 0 { 1. } else { -1. };
+                        let start = (batch * rows + row) * inner;
+                        left[start] = -sign;
+                        left[start + inner - 1] = sign * (1. + delta);
+                        for col in 0..cols {
+                            let factor = if (col + batch) % 3 == 0 { 1. } else { 2. };
+                            right[batch * inner * cols + col] = factor;
+                            right[((batch + 1) * inner - 1) * cols + col] = factor * (1. - delta);
+                            answer[(batch * rows + row) * cols + col] =
+                                -sign * factor * delta * delta;
+                        }
+                    }
+                }
+                let mut result = vec![0 as $t; answer.len()];
+                assert!(
+                    !engine
+                        .run(p, left.as_bytes(), right.as_bytes(), result.as_mut_bytes())
+                        .unwrap()
+                );
+                assert_eq!(result, answer);
+            }
+        }};
+    }
+    exercise!(f32, F32, 13);
+    exercise!(f64, F64, 27);
 }
 
 fn check_trees(engine: &mut Engine) -> u32 {

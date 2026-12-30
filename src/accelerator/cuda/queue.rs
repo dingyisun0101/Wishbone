@@ -66,6 +66,7 @@ mod tests {
             ordinal,
             memory: 8192,
             units: 8,
+            fp32_to_fp64: 64,
         }
     }
 

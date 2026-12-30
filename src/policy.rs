@@ -8,6 +8,8 @@ pub struct Device {
     pub(crate) ordinal: usize,
     pub(crate) memory: usize,
     pub(crate) units: usize,
+    #[cfg(feature = "cuda")]
+    pub(crate) fp32_to_fp64: u32,
 }
 impl Device {
     /// Driver enumeration order, starting at zero.

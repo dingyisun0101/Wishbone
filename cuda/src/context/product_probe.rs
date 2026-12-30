@@ -33,16 +33,94 @@ fn compare_products() {
                     batches: 1,
                     library: true,
                 };
-                measure::<f32>(&mut engine, plan);
+                measure::<f32>(&mut engine, plan, false);
                 let mut double = plan;
                 double.format.component = Precision::F64;
-                measure::<f64>(&mut engine, double);
+                measure::<f64>(&mut engine, double, false);
             }
         }
     }
 }
 
-fn measure<T>(engine: &mut Engine, mut p: Plan)
+#[test]
+#[ignore = "requires CUDA hardware and driver"]
+fn compare_ordered_products() {
+    let units = devices().unwrap()[0].units;
+    let mut engine = Engine::new(0, units * 2 / 5, 512 << 20).unwrap();
+    println!("ratio,{}", devices().unwrap()[0].fp32_to_fp64);
+    for (rows, inner, cols) in [
+        (2, 2, 2),
+        (3, 3, 3),
+        (4, 4, 4),
+        (8, 8, 8),
+        (16, 16, 16),
+        (64, 65, 64),
+        (2, 1025, 2),
+        (16, 16, 32),
+        (31, 33, 63),
+        (64, 64, 64),
+        (128, 128, 128),
+        (192, 192, 192),
+        (256, 256, 256),
+        (257, 257, 257),
+        (384, 384, 384),
+        (385, 386, 386),
+        (512, 512, 512),
+        (768, 768, 768),
+        (33, 256, 2049),
+        (2049, 256, 33),
+        (4099, 128, 64),
+        (4096, 256, 128),
+        (257, 16, 512),
+        (1024, 32, 512),
+        (512, 65, 513),
+        (1024, 512, 256),
+        (512, 768, 64),
+        (256, 512, 1024),
+        (768, 256, 768),
+        (1024, 1024, 1024),
+        (64, 512, 64),
+        (128, 512, 128),
+        (32, 1024, 32),
+        (256, 1024, 256),
+        (4096, 1024, 64),
+        (64, 1024, 4096),
+        (1024, 1024, 512),
+        (1024, 2048, 256),
+        (256, 4096, 256),
+        (64, 8192, 128),
+        (32, 4096, 2048),
+        (32, 32, 16384),
+        (16384, 32, 32),
+        (512, 512, 16),
+        (32, 512, 32),
+        (256, 512, 32),
+        (64, 128, 512),
+        (65, 256, 1025),
+        (64, 64, 1024),
+        (192, 256, 384),
+        (128, 96, 1024),
+        (255, 513, 255),
+    ] {
+        let mut p = Plan {
+            format: Format {
+                component: Precision::F32,
+                complex: false,
+            },
+            op: Op::Product,
+            rows,
+            inner,
+            cols,
+            batches: 1,
+            library: false,
+        };
+        measure::<f32>(&mut engine, p, true);
+        p.format.component = Precision::F64;
+        measure::<f64>(&mut engine, p, true);
+    }
+}
+
+fn measure<T>(engine: &mut Engine, mut p: Plan, tiles: bool)
 where
     T: Copy + Debug + FromBytes + IntoBytes + Immutable + From<i16> + PartialEq,
 {
@@ -57,10 +135,10 @@ where
     let y: Vec<T> = (0..inner * cols).map(|i| b(i).into()).collect();
     let expected: Vec<T> = (0..17 * cols)
         .map(|i| {
-            (0..inner)
-                .map(|k| a(i / cols * inner + k) * b(k * cols + i % cols))
-                .sum::<i16>()
-                .into()
+            let sum = (0..inner)
+                .map(|k| i32::from(a(i / cols * inner + k) * b(k * cols + i % cols)))
+                .sum::<i32>();
+            i16::try_from(sum).unwrap().into()
         })
         .collect();
     let expected: Vec<T> = expected.iter().copied().cycle().take(rows * cols).collect();
@@ -71,13 +149,18 @@ where
         })
     });
     let mut block = engine.pinned(rows * cols * size_of::<T>()).unwrap();
-    let paths = if cols == 1 { 3 } else { 2 };
-    let count = (32_000_000 / (rows * inner + rows * cols)).clamp(8, 64);
+    let paths = if cols == 1 || tiles { 3 } else { 2 };
+    let count = if tiles {
+        (500_000_000 / (rows * inner * cols)).clamp(3, 48)
+    } else {
+        (32_000_000 / (rows * inner + rows * cols)).clamp(8, 64)
+    };
     for round in 0..=9 {
         let mut ns = [0; 3];
         for offset in 0..paths {
             let path = (round + offset) % paths;
-            p.library = path != 0;
+            p.library = if tiles { path == 1 } else { path != 0 };
+            engine.force_tiles = tiles.then_some(path == 2);
             engine.force_gemm = path == 1;
             let start = Instant::now();
             for iter in 0..count {

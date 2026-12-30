@@ -64,6 +64,7 @@ pub(crate) fn devices() -> Result<Vec<Device>> {
                 ordinal: d.ordinal,
                 memory: d.memory,
                 units: d.units,
+                fp32_to_fp64: d.fp32_to_fp64,
             })
             .collect()
     })
@@ -697,11 +698,31 @@ fn precision<T: DType>() -> Result<Precision> {
         }
     })
 }
-// A short sum per output avoids GEMM tile overhead on tall, narrow
-// real products. Wider sums benefit from cuBLAS reduction parallelism.
-// Keep this crossover separate from placement and numerical policy.
-fn narrow_product(component: Precision, [m, k, n, batches]: [usize; 4]) -> bool {
-    if batches != 1 || m < 1024 || !(1..=8).contains(&n) {
+// Compare kernels after choosing the device. Only an ordinary real
+// product can use these shape rules. A bitwise product always uses
+// the fixed arithmetic order, independent of the partition size.
+fn ordered_product(
+    component: Precision,
+    [m, k, n, batches]: [usize; 4],
+    fp32_to_fp64: u32,
+) -> bool {
+    if batches != 1 {
+        return false;
+    }
+    // A modest real product can finish sooner in a single launch.
+    // Larger F64 products benefit on devices with low relative F64
+    // throughput. Leave long inner dimensions to the library.
+    if matches!(component, Precision::F32 | Precision::F64)
+        && (2..=64).contains(&m)
+        && (2..=64).contains(&n)
+        && k <= 64
+    {
+        return true;
+    }
+    if component == Precision::F64 && fp32_to_fp64 >= 64 && m >= 64 && n >= 64 && k <= 1024 {
+        return true;
+    }
+    if m < 1024 || !(1..=8).contains(&n) {
         return false;
     }
     match component {
@@ -752,7 +773,9 @@ fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'sta
         // requires subnormal lengths and hypot's infinity precedence.
         library: op != Op::Norm
             && !rt.bitwise_policy()
-            && !(op == Op::Product && D::COUNT == 1 && narrow_product(component, dimensions)),
+            && !(op == Op::Product
+                && D::COUNT == 1
+                && ordered_product(component, dimensions, card.info.fp32_to_fp64)),
     };
     Ok((card, plan))
 }

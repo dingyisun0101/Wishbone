@@ -12,6 +12,7 @@ pub struct Device {
     pub ordinal: usize,
     pub memory: usize,
     pub units: usize,
+    pub fp32_to_fp64: u32,
 }
 fn check(code: dr::CUresult) -> Result<()> {
     use dr::CUresult::*;
@@ -45,7 +46,12 @@ pub fn devices() -> Result<Vec<Device>> {
                     dr::CUdevice_attribute::CU_DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT,
                     d,
                 ))?;
+                let mut ratio=0;
+                check(dr::cuDeviceGetAttribute(
+                    &mut ratio, dr::CUdevice_attribute::CU_DEVICE_ATTRIBUTE_SINGLE_TO_DOUBLE_PRECISION_PERF_RATIO,d,
+                ))?;
                 Ok(Device {
+                    fp32_to_fp64: ratio.max(0) as u32,
                     ordinal: ordinal as usize,
                     memory,
                     units: units as usize,
@@ -140,6 +146,8 @@ pub struct Engine {
     blas: blas::cublasHandle_t,
     #[cfg(test)]
     force_gemm: bool,
+    #[cfg(test)]
+    force_tiles: Option<bool>,
     sparse: sparse::Sparse,
     workspace: dr::CUdeviceptr,
     dense: Cache,
@@ -172,6 +180,8 @@ impl Engine {
             blas: null_mut(),
             #[cfg(test)]
             force_gemm: false,
+            #[cfg(test)]
+            force_tiles: None,
             sparse: Default::default(),
             workspace: 0,
             dense: Cache::default(),
@@ -350,6 +360,7 @@ impl Engine {
             };
             let encoded = u32::from(fmt.component.storage_only());
             let body = include_str!("kernels.cu")
+                .replace("#include \"product.cu\"", include_str!("product.cu"))
                 .replace("#include \"extrema.cu\"", include_str!("extrema.cu"))
                 .replace("#include \"norm.cu\"", include_str!("norm.cu"))
                 .replace("#include \"encoded.cu\"", include_str!("encoded.cu"))
@@ -1103,7 +1114,36 @@ impl Engine {
                     return Err(e);
                 }
             } else {
-                let function = self.kernel(Some(plan.format))?;
+                let mut function = self.kernel(Some(plan.format))?;
+                // Only wide F32 products amortize the barriers and
+                // per-block shared memory. F64 benefits more from keeping
+                // one independent accumulator per lane on the measured GPU.
+                let tiled = plan.format.component == Precision::F32
+                    && plan.rows >= 64
+                    && plan.cols >= 64
+                    && plan.inner >= 64
+                    && plan.rows.saturating_mul(plan.cols) >= 65536;
+                #[cfg(test)]
+                let tiled = self.force_tiles.unwrap_or(tiled);
+                let tiled = tiled
+                    && plan.op == Op::Product
+                    && plan.cols > 1
+                    && !plan.format.complex
+                    && matches!(plan.format.component, Precision::F32 | Precision::F64);
+                if tiled {
+                    let module = self
+                        .modules
+                        .get(&Some(plan.format))
+                        .ok_or(Failure::Invalid)?
+                        .0;
+                    // The tile entry uses the first nine arguments of calculate.
+                    // All sizes and batch offsets were checked by Plan::check.
+                    check(dr::cuModuleGetFunction(
+                        &mut function,
+                        module,
+                        c"ordered_tiles".as_ptr(),
+                    ))?;
+                }
                 let code = if tree { reduction } else { plan.op };
                 let op = code as u32
                     + if axes.is_some() {
@@ -1146,7 +1186,11 @@ impl Engine {
                 };
                 check(dr::cuLaunchKernel(
                     function,
-                    if tree || (plan.op == Op::Determinant && shape.inner >= 3) {
+                    if tiled {
+                        // One block per output tile. The number of tiles
+                        // cannot exceed the validated number of entries.
+                        shape.rows.div_ceil(32) * shape.cols.div_ceil(64) * plan.batches as u32
+                    } else if tree || (plan.op == Op::Determinant && shape.inner >= 3) {
                         count * tiles
                     } else {
                         count.div_ceil(256)

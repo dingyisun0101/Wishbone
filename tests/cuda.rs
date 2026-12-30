@@ -127,7 +127,7 @@ fn cuda_conformance() -> Result<()> {
         .unwrap()
         .clone();
     assert!(
-        last.blas && last.device == Some(usage[0].device),
+        !last.blas && last.device == Some(usage[0].device),
         "{last:?}"
     );
     assert_eq!((last.upload_bytes, last.download_bytes), (64, 32));
@@ -149,6 +149,36 @@ fn cuda_conformance() -> Result<()> {
     let d = (&m).result_in(NEW_OBJ).diagonal(ALIGNED)?.finish();
     assert_eq!(d.read(Address::flat(2))?, four);
     assert_eq!((&m).result_in(NEW_OBJ).trace(ALIGNED)?.finish(), five);
+    // A longer inner dimension with a modest number of output entries
+    // still calls cuBLAS. Check residency and full result delivery there too.
+    let side = Axis::new(32, None, None)?;
+    let width = Axis::new(1024, None, None)?;
+    let left = Matrix::new(
+        side.clone(),
+        width.clone(),
+        Values(vec![one; 32 * 1024]),
+        Property::GENERAL,
+    )?;
+    let right = Matrix::new(width, side, Values(vec![two; 32 * 1024]), Property::GENERAL)?;
+    for expected_upload in [2 * 32 * 1024 * 8, 0] {
+        let result = (&left)
+            .result_in(NEW_OBJ)
+            .multiply(&right, ALIGNED)?
+            .finish();
+        let event = rt.statistics().events().last().unwrap().clone();
+        assert!(
+            event.blas && event.device == Some(usage[0].device),
+            "{event:?}"
+        );
+        assert_eq!(
+            (event.upload_bytes, event.download_bytes),
+            (expected_upload, 32 * 32 * 8)
+        );
+        for i in 1..=32 * 32 {
+            assert_eq!(result.read(Address::flat(i))?, scalar!(Real, F64, 2048.0)?);
+        }
+    }
+    drop((left, right));
     let mut v = Vector::new(a.clone(), Values([three, four]))?;
     let mut mutable = Vector::new(a.clone(), Values([one, two]))?;
     let dot = |x: &Vector<Real, F64>| -> Result<_> {
