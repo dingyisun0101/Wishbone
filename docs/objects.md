@@ -27,6 +27,14 @@ Fixing $a$ returns the member. [Restricting its range](indexing.md#fixing-an-ind
 
 Store a family of equally shaped numerical members with the same representation in one tensor. A million velocity vectors share one [operation profile and layout plan](runtime.md#choosing-a-layout-for-one-tensor). A bulk operation counts once. Selecting a borrowed member preserves its connection to the underlying tensor across the lifetime of the view.
 
+### Changing membership
+
+An owned family can grow or shrink along a member-selecting axis. An edit preserves the number and roles of the axes and the dtype, interpretation, shape and declared guarantees of each member. Removing the last member leaves an empty family with the same member type. Borrowed families have fixed membership, even when they permit writes to member values.
+
+For example, when a family of three-component positions grows from $N$ to $N+1$ particles, the family replaces its $N\times3$ tensor with an $(N+1)\times3$ tensor. Each tensor has a [fixed order and shape](indexing.md#mathematical-conventions). Storage can reuse compatible buffers.
+
+Each family records its own active members on each membership axis. A surviving member keeps its declared [index identity](indexing.md#what-remains-stable) even if its position changes. Removing a particle from positions leaves its velocity and its identity in the shared index set intact. Operations that pair whole families require matching active members. The caller can explicitly select a common subset.
+
 ### One shape, two calculations
 
 Consider particles $A$ and $B$ with Cartesian velocities $(3,4,0)$ and $(0,1,0)$. Taking the Euclidean inner product of each velocity with itself gives one squared speed per particle.

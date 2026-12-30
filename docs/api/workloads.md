@@ -23,6 +23,16 @@ Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same pa
 
 Replacing the velocity particle set with an independently created set containing the same labels must fail at alignment. The position family must retain its original entries.
 
+### Changing particle membership
+
+On a separate copy of the particle example after the first update, retain the original indices for $A$ and $B$. Use [`edit`](objects.md#indexed-families) to remove $A$ from positions alone. The same index for $B$ now finds $(4,4,8)$ at position 1. Looking up $A$ in positions fails. Its velocity remains $(2,0,-2)$.
+
+A whole-family update with both velocities must fail before changing positions. Select the singleton $B$ in both families, with write access to positions and read access to velocities. Repeat the update to obtain $(4,3,10)$ for $B$. Release both views.
+
+Try to reinsert $A$ with a two-component position. The edit must fail and leave $B$ as the only active position. Reinserting $A$ with its original index and a three-component position restores matching membership.
+
+For an equal-length check, start with a shared particle set $A,B,C$ and active members $A,B$ in both families. Replace $A$ with $C$ in positions alone. Both families still contain two vectors. An aligned addition of the velocity-derived displacements to positions must fail without writing any entry because $C$ has no corresponding velocity.
+
 ## Dense linear algebra
 
 Use `Matrix.new` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix.borrow` over a strided selection containing the same values.

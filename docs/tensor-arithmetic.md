@@ -8,14 +8,15 @@ Apply these rules to each pair of axes the operation associates.
 
 | Relationship | Rule |
 | --- | --- |
-| Same index set, same logical order | Pair corresponding entries directly. |
-| Same index set, different order | Align automatically by the shared identities when the correspondence is unique. |
+| Same index set, same active members in the same logical order | Pair corresponding entries directly. |
+| Same index set, same active members in different orders | Align automatically by the shared identities when the correspondence is unique. |
+| Same index set, different active members | Reject whole-axis pairing. Select the matching members explicitly or update membership before pairing. |
 | Different declared sets, even of equal size | Reject direct pairing. The caller can supply an explicit correspondence. |
 | Partially overlapping sets | Require an explicit selection of the participating members. |
 | Both axes unlabelled and of equal length | Pair by canonical position. |
 | Ambiguous correspondence, including a labelled axis paired with an unlabelled one | Require an explicit mapping. |
 
-Use an alignment map for as long as the index correspondence stays valid. An automatic change of physical layout preserves the correspondence. Account for map construction during preparation and for the cost of indirect access each time it occurs.
+Use an alignment map for as long as the index correspondence stays valid. An automatic change of physical layout preserves the correspondence. After a [membership edit](objects.md#changing-membership), check the active identities and order again before reusing the map, even when the axis length stays the same. Account for map construction during preparation and for the cost of indirect access each time it occurs.
 
 ## Operations
 

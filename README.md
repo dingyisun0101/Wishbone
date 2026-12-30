@@ -81,7 +81,7 @@ A [Wishbone tensor](docs/api/tensors.md#tensors) has a fixed number of axes, cal
 
 ## Mathematical objects
 
-The caller declares how to interpret tensor data. For example, an $N\times 3$ tensor can represent a matrix or a family of $N$ three-component vectors. In the family, one index selects a member and the other selects a component. A single tensor stores all the vectors and shares one layout plan across them.
+The caller declares how to interpret tensor data. For example, an $N\times 3$ tensor can represent a matrix or a family of $N$ three-component vectors. In the family, one index selects a member and the other selects a component. An owned family can [gain or lose members](docs/objects.md#changing-membership) while each vector keeps its three components. At any given size, a single tensor stores all the vectors and shares one layout plan across them.
 
 See [Mathematical objects and indexed families](docs/objects.md) for the operations each interpretation supports, how it borrows or owns data and how it preserves declared constraints.
 

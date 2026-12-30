@@ -45,20 +45,18 @@ Conjugation choices for an outer product are `Neither`, `Left` and `Right`. A me
 
 ## Indexed families
 
-**Membership proposal.** An owned `Family` can grow or shrink along a member-selecting axis. The number of axes and the type, shape and guarantees of each member stay fixed. Borrowed families have fixed membership. A writable borrow permits edits to member values within that selection.
-
-For example, adding a particle to a family of $N$ three-component positions gives $N+1$ three-component positions. Removing the last particle leaves an empty family of the same member type. Each state has a [fixed-shape tensor](tensors.md#tensors). The family can replace that tensor when membership changes. The contract leaves buffer reuse to storage.
-
-Keep the identities of surviving members. Changing the position family alone leaves the velocity family untouched. If their memberships subsequently differ, [alignment](../tensor-arithmetic.md#pairing-entries) requires explicit selection of matching members or a corresponding membership edit.
+**Agreed behavior.** An owned `Family` has [variable membership and a fixed member type](../objects.md#changing-membership). A borrowed family has fixed membership. The proposed `edit` method changes membership directly. As with `write`, it requires exclusive access and takes no calculation destination.
 
 | Operation | Arguments | Result |
 | --- | --- | --- |
-| `edit` (proposed) | Membership axis, insertions with their values and removals by identity | Apply the changes together with exclusive access to the owned family. Reject a duplicate identity, unknown removal target or incompatible member before changing the family. |
+| `edit` | Membership axis, insertions with their values and removals by identity | Apply the changes together to the owned family. Reject a duplicate identity, unknown removal target or incompatible member before changing the family. |
 | `member` | One address on the family axes, access | One scalar or a borrowed member with its declared interpretation. Write access is checked. |
 | `select` | Selection on family axes, access | A borrowed family over the remaining family axes, or one member when all are fixed |
 | `reduce` | Reduction, selected family axes | New only. Combine matching member components across those axes. Return a family if family axes remain or a single result otherwise. |
 
 If a family has several membership axes, inserting one index on an axis supplies a complete slice over the others. For example, adding a time point to a time-by-particle family requires one value for every current particle.
+
+The edit affects only the named family. For the resulting [alignment rules](../tensor-arithmetic.md#pairing-entries), compare the active identities on each axis. See the [particle example](workloads.md#changing-particle-membership).
 
 Use a member's mathematical methods on the family to apply them to all members. Pair family indices by identity before pairing component indices. Scalar multiplication through `scale` already specifies a common factor. Sharing another operand across the family requires an explicit broadcast. Family arithmetic retains all family axes unless the caller reduces them.
 
