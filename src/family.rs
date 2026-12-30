@@ -205,6 +205,7 @@ impl<M: MemberType, const N: usize> Family<M, N> {
             }
         }
         Ok(Tensor {
+            lineage: None,
             axes,
             storage: Storage::dense(self.data.storage.id.clone(), values)?,
         })
@@ -467,6 +468,7 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
         }
     }
     Ok(Tensor {
+        lineage: None,
         axes,
         storage: Storage::dense(
             if same {

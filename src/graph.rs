@@ -538,7 +538,7 @@ impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize>
             .ok_or_else(|| wrong_kind::<Tensor<D, T, N>>(kind))?;
         Ok(ViewMut {
             storage: &mut t.storage,
-            plan: Plan::root(&t.axes),
+            plan: Plan::root(&t.axes, t.lineage.clone()),
         })
     }
 }
@@ -583,7 +583,11 @@ impl<D: Direction, A: Arity> GraphForm<D, A, Fidelity> for Occurrences {
                 }
                 let storage = crate::Storage::build(n, Exceptions(Scalar::zero(), entries).into())?;
                 Ok(Output::ready(Representation {
-                    tensor: Tensor { axes, storage },
+                    tensor: Tensor {
+                        axes,
+                        storage,
+                        lineage: None,
+                    },
                     vertices: r.vertices.clone(),
                     edges: r.edges.clone(),
                     incidences,

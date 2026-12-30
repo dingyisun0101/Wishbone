@@ -65,22 +65,120 @@ impl AxisSelection {
 }
 
 /// One stage of the mapping from a logical flat offset to the owner's flat offset.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 struct Route {
     parent: Option<Arc<Route>>,
     origin: usize,
     terms: Vec<Term>,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Term {
     extent: usize,
     stride: usize,
     positions: Option<Vec<usize>>,
 }
+/// Source axes and coordinate rule retained by an independently materialized result.
+/// No numerical storage, lifetime or object identity is kept alive by a map.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Lineage {
+    pub(crate) axes: Arc<[Axis]>,
+    route: Option<Arc<Route>>,
+    pub(crate) earlier: Option<Arc<Lineage>>,
+}
+/// Flat, serializable form of a route stage. A reshape has no stage of its own.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Stage {
+    origin: usize,
+    terms: Vec<Term>,
+}
+impl Lineage {
+    pub(crate) fn stages(&self) -> Vec<Stage> {
+        let mut stages = Vec::new();
+        let mut link = self.route.as_deref();
+        while let Some(r) = link {
+            stages.push(Stage {
+                origin: r.origin,
+                terms: r.terms.clone(),
+            });
+            link = r.parent.as_deref();
+        }
+        stages
+    }
+    /// Validate mixed-radix extents, optional position tables and the largest reachable
+    /// offset before a supplied mapping can participate in a lookup.
+    pub(crate) fn recover(
+        axes: Vec<Axis>,
+        stages: &[Stage],
+        visible: usize,
+        earlier: Option<Arc<Self>>,
+    ) -> Result<Arc<Self>> {
+        let mut parent = length(&axes)?;
+        let mut route = None;
+        for s in stages.iter().rev() {
+            let invalid = || {
+                Error::new(
+                    "deserialize",
+                    Category::Format,
+                    Reason::Mismatch,
+                    "invalid view route",
+                )
+            };
+            let mut count = if s.terms.iter().any(|t| t.extent == 0) {
+                0usize
+            } else {
+                1
+            };
+            let mut largest = s.origin;
+            for t in &s.terms {
+                if t.positions.as_ref().is_some_and(|v| v.len() != t.extent) {
+                    return Err(invalid());
+                }
+                count = count.checked_mul(t.extent).ok_or_else(invalid)?;
+                if count != 0 {
+                    let last = t
+                        .positions
+                        .as_ref()
+                        .map_or(t.extent - 1, |p| *p.iter().max().unwrap());
+                    largest = largest
+                        .checked_add(t.stride.checked_mul(last).ok_or_else(invalid)?)
+                        .ok_or_else(invalid)?;
+                }
+            }
+            if count != 0 && largest >= parent {
+                return Err(invalid());
+            }
+            route = Some(Arc::new(Route {
+                parent: route,
+                origin: s.origin,
+                terms: s.terms.clone(),
+            }));
+            parent = count;
+        }
+        if visible != parent {
+            return Err(Error::new(
+                "deserialize",
+                Category::Format,
+                Reason::Mismatch,
+                "view route length",
+            ));
+        }
+        Ok(Arc::new(Self {
+            axes: axes.into(),
+            route,
+            earlier,
+        }))
+    }
+    pub(crate) fn resolve(&self, offset: usize) -> usize {
+        resolve(&self.route, offset)
+    }
+}
 #[derive(Debug, Clone)]
 pub(crate) struct Plan<const N: usize> {
     pub(crate) axes: [Axis; N],
-    pub(crate) owner_shape: Arc<[usize]>,
+    owner_axes: Arc<[Axis]>,
+    earlier: Option<Arc<Lineage>>,
     route: Option<Arc<Route>>,
 }
 fn strides(axes: &[Axis]) -> Vec<usize> {
@@ -94,35 +192,51 @@ fn strides(axes: &[Axis]) -> Vec<usize> {
     v
 }
 impl<const N: usize> Plan<N> {
-    pub(crate) fn root(axes: &[Axis; N]) -> Self {
+    pub(crate) fn root(axes: &[Axis; N], earlier: Option<Arc<Lineage>>) -> Self {
         Self {
             axes: axes.clone(),
-            owner_shape: axes.iter().map(|a| a.len).collect(),
+            owner_axes: Arc::from(axes.as_slice()),
+            earlier,
             route: None,
         }
     }
     pub(crate) fn owner_coordinate(&self, mut offset: usize) -> Vec<usize> {
-        let mut v = vec![0; self.owner_shape.len()];
+        let mut v = vec![0; self.owner_axes.len()];
         for i in (0..v.len()).rev() {
-            v[i] = offset % self.owner_shape[i] + 1;
-            offset /= self.owner_shape[i];
+            v[i] = offset % self.owner_axes[i].len + 1;
+            offset /= self.owner_axes[i].len;
         }
         v
     }
-    pub(crate) fn resolve(&self, mut offset: usize) -> usize {
-        let mut stage = self.route.as_deref();
-        while let Some(r) = stage {
-            let mut parent = r.origin;
-            for t in r.terms.iter().rev() {
-                let p = offset % t.extent;
-                offset /= t.extent;
-                parent += t.stride * t.positions.as_ref().map_or(p, |positions| positions[p]);
-            }
-            offset = parent;
-            stage = r.parent.as_deref();
+    pub(crate) fn lineage(&self) -> Option<Arc<Lineage>> {
+        if self.route.is_none() && self.owner_axes.as_ref() == self.axes {
+            return self.earlier.clone();
         }
-        offset
+        Some(Arc::new(Lineage {
+            axes: self.owner_axes.clone(),
+            route: self.route.clone(),
+            earlier: self.earlier.clone(),
+        }))
     }
+    pub(crate) fn resolve(&self, offset: usize) -> usize {
+        resolve(&self.route, offset)
+    }
+}
+fn resolve(route: &Option<Arc<Route>>, mut offset: usize) -> usize {
+    let mut stage = route.as_deref();
+    while let Some(r) = stage {
+        let mut parent = r.origin;
+        for t in r.terms.iter().rev() {
+            let p = offset % t.extent;
+            offset /= t.extent;
+            parent += t.stride * t.positions.as_ref().map_or(p, |positions| positions[p]);
+        }
+        offset = parent;
+        stage = r.parent.as_deref();
+    }
+    offset
+}
+impl<const N: usize> Plan<N> {
     fn next<const M: usize>(
         &self,
         axes: [Axis; M],
@@ -132,7 +246,8 @@ impl<const N: usize> Plan<N> {
         length(&axes)?;
         Ok(Plan {
             axes,
-            owner_shape: self.owner_shape.clone(),
+            owner_axes: self.owner_axes.clone(),
+            earlier: self.earlier.clone(),
             route: Some(Arc::new(Route {
                 parent: self.route.clone(),
                 origin,
@@ -237,7 +352,8 @@ impl<const N: usize> Plan<N> {
         }
         Ok(Plan {
             axes,
-            owner_shape: self.owner_shape.clone(),
+            owner_axes: self.owner_axes.clone(),
+            earlier: self.earlier.clone(),
             route: self.route.clone(),
         })
     }

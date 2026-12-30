@@ -7,6 +7,7 @@ use crate::{
     family::MemberType,
     index::{length, mismatch},
     runtime::run,
+    selection::{Lineage, Stage},
     storage::{Buffer, buffer},
 };
 use serde::{Deserialize, Serialize};
@@ -150,7 +151,49 @@ impl AxisSpec {
 }
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
+struct SourceAxes {
+    axes: Vec<AxisSpec>,
+    stages: Vec<Stage>,
+}
+impl SourceAxes {
+    fn record(mut source: Option<&Lineage>) -> Vec<Self> {
+        let mut result = Vec::new();
+        while let Some(s) = source {
+            result.push(Self {
+                axes: s.axes.iter().map(AxisSpec::record).collect(),
+                stages: s.stages(),
+            });
+            source = s.earlier.as_deref();
+        }
+        result
+    }
+    fn recover(
+        chain: &[Self],
+        mut visible: usize,
+        ids: &mut HashMap<u64, ObjectId>,
+    ) -> Result<Option<Arc<Lineage>>> {
+        let mut levels = Vec::new();
+        for s in chain {
+            let axes = s
+                .axes
+                .iter()
+                .map(|a| a.recover(ids))
+                .collect::<Result<Vec<_>>>()?;
+            let n = length(&axes)?;
+            levels.push((axes, &s.stages, visible));
+            visible = n;
+        }
+        let mut result = None;
+        for (axes, stages, n) in levels.into_iter().rev() {
+            result = Some(Lineage::recover(axes, stages, n, result)?);
+        }
+        Ok(result)
+    }
+}
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
 struct Spec {
+    history: Vec<SourceAxes>,
     form: Form,
     properties: u8,
     axes: Vec<AxisSpec>,
@@ -203,6 +246,7 @@ fn capture_storage<D: Domain, T: DType>(
     axes: &[Axis],
     form: Form,
     properties: u8,
+    source: Option<&Lineage>,
 ) -> Result<Captured> {
     let (layout, region) = match &storage.buffer {
         Buffer::Dense(data) if cfg!(target_endian = "little") => {
@@ -231,6 +275,7 @@ fn capture_storage<D: Domain, T: DType>(
     };
     Ok(Captured {
         spec: Spec {
+            history: SourceAxes::record(source),
             form,
             properties,
             axes: axes.iter().map(AxisSpec::record).collect(),
@@ -252,22 +297,35 @@ impl<D: Domain, T: DType> Capture for Scalar<D, T> {
             &[],
             Form::Scalar,
             0,
+            None,
         )
     }
 }
 impl<D: Domain, T: DType> Capture for Storage<D, T> {
     fn capture(&self) -> Result<Captured> {
-        capture_storage(self, &[], Form::Storage, 0)
+        capture_storage(self, &[], Form::Storage, 0, None)
     }
 }
 impl<D: Domain, T: DType, const N: usize> Capture for Tensor<D, T, N> {
     fn capture(&self) -> Result<Captured> {
-        capture_storage(&self.storage, &self.axes, Form::Tensor, 0)
+        capture_storage(
+            &self.storage,
+            &self.axes,
+            Form::Tensor,
+            0,
+            self.lineage.as_deref(),
+        )
     }
 }
 impl<D: Domain, T: DType> Capture for Vector<D, T> {
     fn capture(&self) -> Result<Captured> {
-        capture_storage(&self.data.storage, &self.data.axes, Form::Vector, 0)
+        capture_storage(
+            &self.data.storage,
+            &self.data.axes,
+            Form::Vector,
+            0,
+            self.data.lineage.as_deref(),
+        )
     }
 }
 impl<D: Domain, T: DType> Capture for Matrix<D, T> {
@@ -277,6 +335,7 @@ impl<D: Domain, T: DType> Capture for Matrix<D, T> {
             &self.data.axes,
             Form::Matrix,
             self.describe().properties.0,
+            self.data.lineage.as_deref(),
         )
     }
 }
@@ -290,7 +349,13 @@ fn family_form<M: MemberType>() -> Result<Form> {
 }
 impl<M: MemberType, const N: usize> Capture for Family<M, N> {
     fn capture(&self) -> Result<Captured> {
-        capture_storage(&self.data.storage, &self.data.axes, family_form::<M>()?, 0)
+        capture_storage(
+            &self.data.storage,
+            &self.data.axes,
+            family_form::<M>()?,
+            0,
+            self.data.lineage.as_deref(),
+        )
     }
 }
 impl<D: Domain, T: DType, const N: usize> Capture for View<'_, D, T, N> {
@@ -303,6 +368,7 @@ impl<D: Domain, T: DType, const N: usize> Capture for View<'_, D, T, N> {
             &self.plan.axes,
             Form::Tensor,
             0,
+            self.plan.lineage().as_deref(),
         )
     }
 }
@@ -422,6 +488,7 @@ pub struct Verification {
 impl Spec {
     /// Validate lengths, encodings and sparse coverage before binding any typed object.
     fn validate(&self, bytes: &[u8]) -> Result<()> {
+        SourceAxes::recover(&self.history, self.entries, &mut HashMap::new())?;
         let bits = match self.dtype.as_str() {
             "U8" | "I8" | "F8E4M3FN" | "F8E5M2" => 8,
             "U16" | "I16" | "F16" | "BF16" => 16,
@@ -607,12 +674,14 @@ impl Snapshot {
                         .iter()
                         .map(|a| a.recover(&mut ids))
                         .collect::<Result<_>>()?;
+                    let lineage = SourceAxes::recover(&spec.history, spec.entries, &mut ids)?;
                     let region = self.parts.regions[name].clone();
                     objects.insert(
                         name.to_owned(),
                         Entry {
                             spec,
                             axes,
+                            lineage,
                             region,
                             value: OnceLock::new(),
                         },
@@ -632,6 +701,7 @@ impl Snapshot {
 pub struct Entry {
     spec: Spec,
     axes: Vec<Axis>,
+    lineage: Option<Arc<Lineage>>,
     region: ImmutableRegion,
     value: OnceLock<Box<dyn Any + Send + Sync>>,
 }
@@ -702,6 +772,7 @@ impl Entry {
             .try_into()
             .map_err(|_| mismatch("recorded order differs"))?;
         Ok(Tensor {
+            lineage: self.lineage.clone(),
             axes,
             storage: self.decode(form)?,
         })

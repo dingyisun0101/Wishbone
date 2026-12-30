@@ -100,6 +100,7 @@ pub enum Reduction {
 #[derive(Debug)]
 pub struct Tensor<D: Domain, T: DType, const N: usize> {
     pub(crate) axes: [Axis; N],
+    pub(crate) lineage: Option<std::sync::Arc<crate::selection::Lineage>>,
     pub(crate) storage: Storage<D, T>,
 }
 /// Logical and physical properties at the time of inspection.
@@ -123,6 +124,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             }
             Ok(Self {
                 axes,
+                lineage: None,
                 storage: Storage::build(n, input.into())?,
             })
         })
@@ -140,19 +142,29 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         (self.storage, self.axes)
     }
     /// Build a reusable identity mapping over the current axes.
-    pub fn indexer(&self) -> Result<Indexer<N>> {
-        Indexer::new(self.axes.clone())
+    pub fn indexer<const S: usize>(
+        &self,
+        source: [impl Into<crate::AxisRef>; S],
+    ) -> Result<Indexer<N, S>> {
+        Indexer::derived(
+            self.axes.clone(),
+            self.lineage.clone(),
+            source.map(Into::into),
+        )
     }
     /// Resolve a logical address and return its scalar.
     pub fn read(&self, address: Address<N>) -> Result<Scalar<D, T>> {
         run("read", Some(self.storage.id.observe()), T::NAME, 1, || {
-            Ok(self.storage.get(address.offset(&self.axes)?))
+            Ok(self
+                .storage
+                .get(address.offset(&self.axes, || self.lineage.clone())?))
         })
     }
     /// Replace one addressed value. No implicit conversion or layout argument.
     pub fn write(&mut self, address: Address<N>, value: Scalar<D, T>) -> Result<()> {
         run("write", Some(self.storage.id.observe()), T::NAME, 1, || {
-            self.storage.set(address.offset(&self.axes)?, value)
+            self.storage
+                .set(address.offset(&self.axes, || self.lineage.clone())?, value)
         })
     }
     pub(crate) fn map<U: DType>(
@@ -166,6 +178,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         }
         Ok(Tensor {
             axes: self.axes.clone(),
+            lineage: self.lineage.clone(),
             storage: Storage::dense(id, data)?,
         })
     }
@@ -186,6 +199,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         }
         Ok(Tensor {
             axes: self.axes.clone(),
+            lineage: self.lineage.clone(),
             storage,
         })
     }
@@ -234,6 +248,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                 })?;
                 return Ok(Self {
                     axes: self.axes.clone(),
+                    lineage: self.lineage.clone(),
                     storage,
                 });
             }
@@ -243,6 +258,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             })? {
                 return Ok(Self {
                     axes: self.axes.clone(),
+                    lineage: self.lineage.clone(),
                     storage,
                 });
             }
@@ -318,6 +334,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     pub(crate) fn duplicate(&self) -> Result<Self> {
         Ok(Self {
             axes: self.axes.clone(),
+            lineage: self.lineage.clone(),
             storage: self.storage.duplicate()?,
         })
     }
@@ -391,6 +408,7 @@ impl<D: Domain, T: DType, const M: usize> FreeIndices<D, T> for Tensor<D, T, M> 
         }
         Ok(Self {
             axes: axes.try_into().unwrap(),
+            lineage: None,
             storage: Storage::dense(Owner::fresh(), values)?,
         })
     }

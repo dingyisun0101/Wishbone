@@ -20,6 +20,14 @@ An `IndexSet` gives keys a shared mathematical identity. A key can be an integer
 
 For a particle set $A,B,C$, `members` lists all three. An axis can use only $B,A$ and have extent two. The index for $C$ remains valid in the set, but addressing that axis by $C$ fails. See the [index module contract](../indexing.md#index-module-contract).
 
+Request a tensor or view's mapping with `indexer(["particle", "component"])?` or `indexer([1, 2])?`. The order is the order of the indices supplied to `resolve`. To define a new rule, give `Indexer::new` labelled source axes, target axes and either `Mapping::table` in canonical source order or a function of the source indices and one-based positions. The function returns checked one-based target coordinates. For example, this rule maps positions 1 and 5 to position 1 of a four-position axis.
+
+```rust
+let periodic = Indexer::new([sites], [target], |_: [Index; 1], [i]: [usize; 1]| {
+    Ok([(i - 1) % 4 + 1])
+})?;
+```
+
 An indexer can use an arithmetic rule, lookup table or caller-supplied function. Arithmetic rules include translation, reversal, permutation and explicit periodicity. A functional mapping must provide a reconstructible rule or a complete mapping for lossless serialization. Identity, domain, extents and available inverse information are visible through `describe` on an axis or indexer.
 
 An `Address` is one of the following explicit forms. Several forms can be used on the same tensor.

@@ -87,10 +87,16 @@ fn reordered_and_aligned_particle_steps() -> Result<()> {
             assert_eq!(sums.read(Address::flat(i + 1))?, value);
         }
         let bx = [b.clone(), components.index("x")?];
-        assert_eq!(r.indexer()?.resolve(bx.clone())?, [2, 1]);
-        assert_eq!(r.indexer()?.inverse([2, 1])?, bx);
+        assert_eq!(
+            r.indexer(["particle", "component"])?.resolve(bx.clone())?,
+            [2, 1]
+        );
+        assert_eq!(r.indexer(["particle", "component"])?.inverse([2, 1])?, bx);
         assert_eq!(r.read(Address::by_index(bx.clone()))?, four);
-        assert_eq!(r.read(Address::mapped(&r.indexer()?, bx))?, four);
+        assert_eq!(
+            r.read(Address::mapped(&r.indexer(["particle", "component"])?, bx))?,
+            four
+        );
         assert!(
             r.read(Address::by_index([
                 particles.index("C")?,

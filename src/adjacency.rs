@@ -209,7 +209,14 @@ impl<G: BinaryDirection, D: Domain, T: DType> GraphForm<G, Binary, Projection>
                 let mut entries = buffer(cells.len())?;
                 entries.extend(cells);
                 let storage = Storage::build(size, Exceptions(Scalar::zero(), entries).into())?;
-                let matrix = Matrix::wrap(Tensor { axes, storage }, Property::GENERAL);
+                let matrix = Matrix::wrap(
+                    Tensor {
+                        lineage: None,
+                        axes,
+                        storage,
+                    },
+                    Property::GENERAL,
+                );
                 Ok(Output::ready(ProjectedMatrix {
                     matrix,
                     orientation: policy.orientation,

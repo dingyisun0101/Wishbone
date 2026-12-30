@@ -40,6 +40,18 @@ pub struct ViewMut<'a, D: Domain, T: DType, const N: usize> {
 
 /// A source of typed logical entries. Implementations expose read access only.
 pub trait TensorSource<D: Domain, T: DType, const N: usize> {
+    /// Map the specified current or original labelled axes to the visible positions.
+    fn indexer<const S: usize>(
+        &self,
+        source: [impl Into<crate::AxisRef>; S],
+    ) -> Result<crate::Indexer<N, S>> {
+        let view = self.as_view();
+        crate::Indexer::derived(
+            view.plan.axes.clone(),
+            view.plan.lineage(),
+            source.map(Into::into),
+        )
+    }
     /// Borrow the current logical entries.
     fn as_view(&self) -> View<'_, D, T, N>;
     /// Repeat entries across additional axes. Placement names a result axis for each source axis.
@@ -59,7 +71,7 @@ impl<D: Domain, T: DType, const N: usize> TensorSource<D, T, N> for Tensor<D, T,
     fn as_view(&self) -> View<'_, D, T, N> {
         View {
             storage: &self.storage,
-            plan: Plan::root(&self.axes),
+            plan: Plan::root(&self.axes, self.lineage.clone()),
         }
     }
 }
@@ -149,14 +161,14 @@ structure!(
     Read,
     View,
     x,
-    (&x.storage, Plan::root(&x.axes))
+    (&x.storage, Plan::root(&x.axes, x.lineage.clone()))
 );
 structure!(
     &'a mut Tensor<D, T, N>,
     Write,
     ViewMut,
     x,
-    (&mut x.storage, Plan::root(&x.axes))
+    (&mut x.storage, Plan::root(&x.axes, x.lineage.clone()))
 );
 structure!(
     &'a View<'_, D, T, N>,
@@ -192,7 +204,7 @@ impl<D: Domain, T: DType, const N: usize> View<'_, D, T, N> {
     /// Read the mapped value, including noncontiguous entries.
     pub fn read(&self, address: Address<N>) -> Result<Scalar<D, T>> {
         run("read", Some(self.storage.id.observe()), T::NAME, 1, || {
-            Ok(self.get(address.offset(&self.plan.axes)?))
+            Ok(self.get(address.offset(&self.plan.axes, || self.plan.lineage())?))
         })
     }
     pub(crate) fn get(&self, i: usize) -> Scalar<D, T> {
@@ -230,6 +242,7 @@ impl<D: Domain, T: DType, const N: usize> View<'_, D, T, N> {
                 }
                 Ok(Output::ready(Tensor {
                     axes: self.plan.axes.clone(),
+                    lineage: self.plan.lineage(),
                     storage: Storage::dense(Owner::fresh(), self.values(f)?)?,
                 }))
             },
@@ -248,8 +261,11 @@ impl<D: Domain, T: DType, const N: usize> ViewMut<'_, D, T, N> {
     /// Update one owner entry at the mapped position.
     pub fn write(&mut self, address: Address<N>, value: Scalar<D, T>) -> Result<()> {
         run("write", Some(self.storage.id.observe()), T::NAME, 1, || {
-            self.storage
-                .set(self.plan.resolve(address.offset(&self.plan.axes)?), value)
+            self.storage.set(
+                self.plan
+                    .resolve(address.offset(&self.plan.axes, || self.plan.lineage())?),
+                value,
+            )
         })
     }
 }
@@ -296,7 +312,8 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             T::NAME,
             length(&src.plan.axes)?,
             || {
-                let plan = Plan::root(&self.axes).select::<M>(selection, true)?;
+                let plan =
+                    Plan::root(&self.axes, self.lineage.clone()).select::<M>(selection, true)?;
                 let align = Alignment::new(&plan.axes, &src.plan.axes, Pairing::ALIGNED)?;
                 let mut changes: BTreeMap<usize, Scalar<D, T>> = BTreeMap::new();
                 for i in 0..length(&plan.axes)? {

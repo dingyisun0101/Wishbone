@@ -239,37 +239,6 @@ impl Axis {
         }
     }
 }
-/// Reusable checked mapping of one identity on each declared axis to a target coordinate.
-#[derive(Debug, Clone)]
-pub struct Indexer<const N: usize> {
-    axes: [Axis; N],
-}
-impl<const N: usize> Indexer<N> {
-    /// Build a mapping for the supplied ordered axes.
-    pub fn new(axes: [Axis; N]) -> Result<Self> {
-        Runtime::current().map_err(|e| e.during("Indexer.new"))?;
-        if axes.iter().any(|a| a.members.is_none()) {
-            return Err(problem(Reason::Missing, "indexer requires labelled axes"));
-        }
-        Ok(Self { axes })
-    }
-    /// Resolve all labels to one-based positions.
-    pub fn resolve(&self, indices: [Index; N]) -> Result<[usize; N]> {
-        let mut coords = [0; N];
-        for (i, index) in indices.iter().enumerate() {
-            coords[i] = self.axes[i].position(index)? + 1
-        }
-        Ok(coords)
-    }
-    /// Reconstruct labels from a checked one-based coordinate.
-    pub fn inverse(&self, coords: [usize; N]) -> Result<[Index; N]> {
-        flat(&self.axes, coords)?;
-        Ok(std::array::from_fn(|i| {
-            self.axes[i].members.as_ref().unwrap().indices[coords[i] - 1].clone()
-        }))
-    }
-}
-
 /// Explicit address in logical space, independent of storage.
 #[derive(Debug, Clone)]
 pub struct Address<const N: usize>(AddressKind<N>);
@@ -278,7 +247,7 @@ enum AddressKind<const N: usize> {
     Canonical([usize; N]),
     Flat(usize),
     ByIndex([Index; N]),
-    Mapped(Indexer<N>, [Index; N]),
+    Mapped(Box<crate::mapping::Mapped<N>>),
 }
 impl<const N: usize> Address<N> {
     /// One-based position per axis.
@@ -294,10 +263,14 @@ impl<const N: usize> Address<N> {
         Self(AddressKind::ByIndex(indices))
     }
     /// Apply an explicit reusable mapping.
-    pub fn mapped(indexer: &Indexer<N>, indices: [Index; N]) -> Self {
-        Self(AddressKind::Mapped(indexer.clone(), indices))
+    pub fn mapped<const S: usize>(indexer: &crate::Indexer<N, S>, indices: [Index; S]) -> Self {
+        Self(AddressKind::Mapped(Box::new(indexer.address(indices))))
     }
-    pub(crate) fn offset(&self, axes: &[Axis; N]) -> Result<usize> {
+    pub(crate) fn offset(
+        &self,
+        axes: &[Axis; N],
+        lineage: impl FnOnce() -> Option<Arc<crate::selection::Lineage>>,
+    ) -> Result<usize> {
         match &self.0 {
             AddressKind::Canonical(c) => flat(axes, *c),
             AddressKind::Flat(p) => position(*p, length(axes)?),
@@ -308,15 +281,7 @@ impl<const N: usize> Address<N> {
                 }
                 flat(axes, c)
             }
-            AddressKind::Mapped(indexer, indices) => {
-                if &indexer.axes != axes {
-                    return Err(problem(
-                        Reason::Mismatch,
-                        "mapping does not describe target axes",
-                    ));
-                }
-                flat(axes, indexer.resolve(indices.clone())?)
-            }
+            AddressKind::Mapped(request) => request.offset(axes, lineage),
         }
     }
 }

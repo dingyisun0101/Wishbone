@@ -442,6 +442,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
                 }
                 Ok(Output::ready(Matrix::wrap(
                     Tensor {
+                        lineage: None,
                         axes: [cols.clone(), rows.clone()],
                         storage: Storage::dense(Owner::fresh(), values)?,
                     },
@@ -570,6 +571,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
                 }
                 Ok(Output::ready(Matrix::wrap(
                     Tensor {
+                        lineage: None,
                         axes,
                         storage: Storage::dense(Owner::fresh(), values)?,
                     },
