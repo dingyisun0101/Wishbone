@@ -149,6 +149,18 @@ In a single `edit`, change the weight of $e_1$ from 2 to 5 and insert an edge of
 
 Repeat from the same initial records declared as `Graph<Directed, Hyper>`. The edit now sets the weight of $e_1$ to 5 and adds one edge with three incidences, giving four edges and nine incidences.
 
+### Constructing a graph from edges
+
+Use [`Graph::from_edges`](graphs.md#construction-from-an-edge-list) with vertices $A,B,C$ and the three edge identities and endpoint pairs in the [original binary graph](../graphs.md#round-trip-checks). Check two incidences at $A$, four at $B$ and none at $C$. The incidences of $e_3$ have different identities and opposite roles at the same vertex.
+
+| Trial | Expected result |
+| --- | --- |
+| Construct twice from the same vertex and edge indices | Both graphs retain those indices. Each graph has six fresh incidence identities. |
+| Reconstruct one graph from its complete records or a lossless occurrence representation | Every original incidence retains its identity, vertex, edge and role. |
+| Supply the same edge identity twice, or supply a vertex from a different set with the same label | Each input fails without returning a partial graph. |
+| Keep the vertex set and supply no edges | Three isolated vertices, no edges and no incidences. The type remains `Graph<Directed, Binary>`. |
+| Give one edge tails $A,A$ and head $B$ | The binary constructor rejects the third occurrence. `Graph<Directed, Hyper>` retains both tail incidences and the head incidence. |
+
 ### Updating edge weights
 
 Use the [original binary graph](../graphs.md#round-trip-checks) with `Scalar<Real, I8>` weights $(2,-2,0)$ in edge order $e_1,e_2,e_3$. Declare `weight` with `AttributeKey::<Real, I8, 1>::new("weight")?`. Start each trial from these weights. Release the [attribute view](graphs.md#numerical-attribute-views) before inspecting the graph.

@@ -34,6 +34,14 @@ A vertex (node) has an identity in $V$. An edge has an independent identity in $
 
 Use [standalone indices](indexing.md) for identities. Store numerical attributes in typed tensors. Keep labels, declared index sets, ordering and other information needed to interpret the values with the representation. The order in which records happen to be stored has no effect on connectivity.
 
+### Creating incidences
+
+[`Graph::from_edges`](api/graphs.md#construction-from-an-edge-list) preserves the caller's vertex and edge indices. Validate that every endpoint belongs to the supplied vertex set, each edge identity occurs once, and all endpoint counts, directions and roles satisfy the declared graph type. Reject an invalid input without exposing a partial graph. Equal endpoint lists are valid for different edge identities.
+
+Create a fresh incidence set. For each endpoint occurrence, assign one distinct index in that set and record its vertex, edge, directed role and any declared endpoint position. A loop contributes two occurrences on a binary edge. Repeated endpoints of a hyperedge also retain separate occurrences. An empty edge list yields an empty incidence set and keeps the entire vertex set and declared graph type.
+
+Once assigned, these indices follow the same identity rules as supplied incidence records. Preserve them across layout changes, value updates, [lossless representations](#reversible-matrix-and-tensor-representations) and [serialization](serialization.md). The [edge-list checks](api/workloads.md#constructing-a-graph-from-edges) distinguish reconstruction from a second independent construction.
+
 ## Updating numerical attributes
 
 For a [typed key](api/graphs.md#typed-attribute-keys), resolve the entity set and attribute name in the target graph. Check the declared domain, component dtype and order against the stored description, even for an empty set. A missing set or name gives an [`Index` error](api/README.md#failure-information). An incompatible key gives a `Type` error with the expected and actual descriptions. Never create an attribute, cast its values or reshape it during lookup.

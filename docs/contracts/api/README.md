@@ -19,7 +19,8 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Construct an indexed family](objects.md#constructing-a-family) | `Family.new`, `Family.from_members`, `Family.from_tensor`, `Family.borrow` |
 | [Declare matrix properties](objects.md#declaring-matrix-properties) | `Matrix.new`, `Matrix.from_tensor`, `Matrix.borrow`, `Matrix.declare_properties`, `Matrix.describe` |
 | [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit` |
-| [Work with graphs and numerical representations](graphs.md) | `Graph<Direction, Arity>`, `GraphRecords`, `Representation`, `Projection` |
+| [Construct a graph](graphs.md#construction-from-an-edge-list) | `Graph<Direction, Arity>`, `Graph.from_edges`, `Graph.new`, `GraphRecords` |
+| [Convert between graphs and numerical representations](graphs.md#conversion-in-either-direction) | `Graph.represent`, `Graph.new`, `Representation`, `Projection` |
 | [Read or update numerical graph attributes](graphs.md#typed-attribute-keys) | `AttributeKey<Domain, DType, Order>`, `Graph.attribute`, `Access::READ`, `Access::WRITE` |
 | [Serialize, verify and deserialize objects](datasets.md) | `Dataset`, `Snapshot` |
 | [Follow a complete calculation](workloads.md) | Caller walkthroughs for the seven release workloads |

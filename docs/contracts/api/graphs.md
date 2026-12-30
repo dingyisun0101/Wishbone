@@ -16,12 +16,35 @@
 
 `Graph` in the operation tables stands for the caller's chosen type. Use the type supplied by the caller or a complete recorded declaration. Neither the current edges nor a matrix shape determines the graph type. A `Graph<Mixed, Hyper>` containing only directed binary edges still allows an undirected hyperedge in a later edit.
 
+## Construction from an edge list
+
+**Agreed for 0.0.1.** Use `from_edges` when you have vertex and edge identities and want Wishbone to assign [incidence identities](../graphs.md#creating-incidences). Construction is a direct action and needs no `result_in`.
+
+```rust
+let graph = Graph::<Directed, Binary>::from_edges(vertices, edges)?;
+```
+
+Supply the complete vertex set in `vertices`, including isolated vertices. Each entry in `edges` supplies an edge identity and its endpoint indices. For a directed binary edge, give the tail first and the head second. All identities use Wishbone [indices](tensors.md#indices-and-axes).
+
+| Edge | Tail | Head | Result |
+| --- | --- | --- | --- |
+| $e_1$ | $A$ | $B$ | Two incidences, one at each endpoint |
+| $e_2$ | $A$ | $B$ | Two more incidences on a distinct parallel edge |
+| $e_3$ | $B$ | $B$ | Two distinct incidences at $B$, one tail and one head |
+
+With $A,B,C$ in the vertex set, this graph has three vertices, three edges and six incidences. Vertex $C$ remains isolated. Read the generated identities with `records` or `incidences`.
+
+The same constructor accepts the endpoint descriptions for the [declared graph type](#graph-types). For mixed graphs, state each edge's directionality. For hyperedges, supply every endpoint occurrence, including repetitions, with its role when directed and its position when ordered.
+
+To preserve existing incidence identities, use `Graph::new(records, interpretation)?` with [complete records](#records-and-queries). Repeating `from_edges` creates fresh incidence identities. A [lossless round trip](#conversion-in-either-direction) preserves the ones already assigned.
+
 ## Records and queries
 
 `GraphRecords` carries the graph type, declared vertex, edge and incidence sets, edge kinds, incidences, attributes and applicable ordering. Each incidence identifies a vertex and an edge. Directed incidences carry their tail or head role. Preserve each endpoint's position when the edge defines an order. Supply isolated vertices independently of edge records. Distinguish repeated occurrences by their incidence identities.
 
 | Operation on Graph | Arguments | Result and effect |
 | --- | --- | --- |
+| `from_edges` | Vertex set, edge list | Owned graph preserving vertex and edge identities, with a fresh incidence for every endpoint occurrence. |
 | `new` | Graph records or a numerical representation, interpretation | Owned graph of the declared type. Validate the records and any recorded type against the requested type. |
 | `describe` | — | Declared directionality and arity, vertex, edge and incidence sets, observed edge kinds, role conventions and attribute descriptions |
 | `records` | — | Read access to the complete logical records |

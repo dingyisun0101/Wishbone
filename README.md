@@ -104,7 +104,15 @@ Wishbone checks [symmetry](docs/contracts/api/objects.md#declaring-matrix-proper
 
 The [graph type](docs/contracts/api/graphs.md#graph-types) declares directionality and the permitted number of endpoints independently. For example, `Graph<Directed, Binary>` describes edges with one tail and one head. `Graph<Directed, Hyper>` also permits a single edge with two tails and one head.
 
-The planned API includes **bidirectional conversion between vertex and edge records and matrix or tensor representations**. An incidence representation can preserve individual edges, even when several edges join the same vertices. A caller can also request an aggregate such as a weighted adjacency matrix.
+To [construct a graph from an edge list](docs/contracts/api/graphs.md#construction-from-an-edge-list), supply the complete vertex set and each edge's identity and endpoints.
+
+```rust
+let graph = Graph::<Directed, Binary>::from_edges(vertices, edges)?;
+```
+
+Wishbone keeps isolated vertices and parallel edges. It assigns a fresh identity to each endpoint occurrence, called an incidence. Use `Graph::new` with complete records to preserve existing incidence identities.
+
+The planned API supports **bidirectional conversion between vertex and edge records and matrix or tensor representations**. An incidence representation can preserve individual edges, even when several edges join the same vertices. A caller can also request an aggregate such as a weighted adjacency matrix.
 
 See [Graph representations and conversion](docs/contracts/graphs.md) for the distinction between reversible conversions and projections, including how to represent hyperedges, loops and isolated vertices.
 
