@@ -52,7 +52,7 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
         .result_in(SAME_OBJ)
         .add(&dr, Pairing::ALIGNED)?
         .finish();
-    let sum = (&positions)
+    let sum: Vector<Real, F64> = (&positions)
         .result_in(NEW_OBJ)
         .reduce(Reduction::SUM, [1])?
         .finish();

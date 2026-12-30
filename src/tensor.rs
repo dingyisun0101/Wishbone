@@ -16,6 +16,29 @@ pub struct Pairing(Option<Vec<(usize, Vec<usize>)>>);
 impl Pairing {
     /// Pair corresponding axes by index identity or two unlabelled axes by position.
     pub const ALIGNED: Self = Self(None);
+    pub(crate) fn is_aligned(&self) -> bool {
+        self.0.is_none()
+    }
+    /// Extend an explicit component correspondence over already aligned membership axes.
+    pub(crate) fn members(self, leading: &[Axis]) -> Result<Self> {
+        let Some(pairs) = self.0 else {
+            return Ok(Self::ALIGNED);
+        };
+        let mut all = Vec::new();
+        for (i, a) in leading.iter().enumerate() {
+            let mut map = buffer(a.len)?;
+            map.extend(1..=a.len);
+            all.push((i + 1, map));
+        }
+        for (axis, map) in pairs {
+            all.push((
+                axis.checked_add(leading.len())
+                    .ok_or_else(|| mismatch("axis number overflow"))?,
+                map,
+            ))
+        }
+        Ok(Self(Some(all)))
+    }
     /// For each left axis, supply a one-based right axis and a permutation of right positions.
     pub fn correspondence(pairs: Vec<(usize, Vec<usize>)>) -> Self {
         Self(Some(pairs))
@@ -223,13 +246,24 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             Owner::fresh()
         }
     }
-    pub(crate) fn binary(&self, rhs: &Self, pairing: Pairing, op: Op, same: bool) -> Result<Self> {
-        let align = Alignment::new(&self.axes, &rhs.axes, pairing)?;
+    pub(crate) fn binary<const K: usize>(
+        &self,
+        rhs: &Tensor<D, T, K>,
+        pairing: Pairing,
+        op: Op,
+        same: bool,
+    ) -> Result<Self> {
+        let right: &[Axis; N] = rhs
+            .axes
+            .as_slice()
+            .try_into()
+            .map_err(|_| mismatch("operand order"))?;
+        let align = Alignment::new(&self.axes, right, pairing)?;
         if let crate::storage::Buffer::Uniform(y) = rhs.storage.buffer {
             return self.transform(self.identity(same), |x| x.binary(op, y));
         }
         let id = self.identity(same);
-        let result = self.paired(rhs, align, op, id)?;
+        let result = self.paired(&rhs.storage, right, align, op, id)?;
         if same {
             crate::runtime::layout_changed(
                 self.storage.describe().layout,
@@ -239,10 +273,17 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         }
         Ok(result)
     }
-    fn paired(&self, rhs: &Self, align: Alignment<N>, op: Op, id: Owner) -> Result<Self> {
+    fn paired(
+        &self,
+        rhs: &Storage<D, T>,
+        right: &[Axis; N],
+        align: Alignment<N>,
+        op: Op,
+        id: Owner,
+    ) -> Result<Self> {
         if align.direct {
             if let crate::storage::Buffer::Uniform(x) = self.storage.buffer {
-                let storage = rhs.storage.transform(id, |i, y| {
+                let storage = rhs.transform(id, |i, y| {
                     x.binary(op, y)
                         .map_err(|e| e.at(coords(&self.axes, i).to_vec()))
                 })?;
@@ -252,7 +293,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                     storage,
                 });
             }
-            if let Some(storage) = self.storage.merged(&rhs.storage, id.clone(), |i, x, y| {
+            if let Some(storage) = self.storage.merged(rhs, id.clone(), |i, x, y| {
                 x.binary(op, y)
                     .map_err(|e| e.at(coords(&self.axes, i).to_vec()))
             })? {
@@ -264,15 +305,15 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             }
         }
         self.map(id, |i, x| {
-            x.binary(op, rhs.storage.get(align.offset(&self.axes, &rhs.axes, i)))
+            x.binary(op, rhs.get(align.offset(&self.axes, right, i)))
         })
     }
     pub(crate) fn scaled(&self, factor: Scalar<D, T>, same: bool) -> Result<Self> {
         self.transform(self.identity(same), |x| x.binary(Op::Multiply, factor))
     }
-    pub(crate) fn update_binary(
+    pub(crate) fn update_binary<const K: usize>(
         &mut self,
-        rhs: &Self,
+        rhs: &Tensor<D, T, K>,
         pairing: Pairing,
         op: Op,
         name: &'static str,
@@ -288,7 +329,12 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                     && let Some(values) = std::sync::Arc::get_mut(data)
                 {
                     // Validate every correspondence before changing the first component.
-                    let align = Alignment::new(&self.axes, &rhs.axes, pairing)?;
+                    let axes: &[Axis; N] = rhs
+                        .axes
+                        .as_slice()
+                        .try_into()
+                        .map_err(|_| mismatch("operand order"))?;
+                    let align = Alignment::new(&self.axes, axes, pairing)?;
                     if align.direct
                         && let crate::storage::Buffer::Dense(right) = &rhs.storage.buffer
                     {
@@ -297,7 +343,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                         }
                     } else {
                         for (i, x) in values.iter_mut().enumerate() {
-                            let y = rhs.storage.get(align.offset(&self.axes, &rhs.axes, i));
+                            let y = rhs.storage.get(align.offset(&self.axes, axes, i));
                             *x = x.binary(op, y).expect("infallible floating-point kernel");
                         }
                     }

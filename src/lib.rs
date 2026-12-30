@@ -45,6 +45,7 @@ pub use graph::{
     Traversal, Undirected,
 };
 mod family;
+mod family_math;
 pub use family::{Change, Family, FamilyAccess};
 mod determinant;
 mod objects;

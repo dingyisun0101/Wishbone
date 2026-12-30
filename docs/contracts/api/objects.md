@@ -100,6 +100,23 @@ An owned `Family` has [variable membership and a fixed member type](../objects.m
 | `select` | Selection on family axes, access | A borrowed family over the remaining family axes, or one member when all are fixed |
 | `reduce` | Reduction, selected family axes | `NEW_OBJ` only. Combine matching member components across those axes. Return a family if family axes remain or a single result otherwise. |
 
+When several membership axes are present, pass their positions or identities together. For example, `velocities.member([time, particle], Access::READ)?` borrows the selected vector. To retain all particles at one time, use `Selection([AxisSelection::fix(time), AxisSelection::ALL])`. Member axes are implicit in both calls.
+
+The expected type describes the free axes of the result. A dot product over components leaves a family of scalars. Reducing its last membership axis then produces a scalar.
+
+```rust
+let speeds_squared: Family<Scalar<Real, F64>, 1> = (&velocities)
+    .result_in(NEW_OBJ)
+    .inner_product(&velocities, Pairing::ALIGNED, InnerProduct::EUCLIDEAN)?
+    .finish();
+let total: Scalar<Real, F64> = (&speeds_squared)
+    .result_in(NEW_OBJ)
+    .reduce(Reduction::SUM, [1])?
+    .finish();
+```
+
+Here `velocities` has one membership axis. The second type parameter of `Family` counts all backing tensor axes, including the member axes.
+
 ### Constructing a family
 
 The membership axes identify the members. The remaining axes describe one member. For example, in a family of velocities, `particles` identifies a particle and `components` gives the coordinate order of its vector. Each constructor is a direct action and needs no `result_in`.

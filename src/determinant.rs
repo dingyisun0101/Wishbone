@@ -28,17 +28,24 @@ pub(crate) fn determinant<D: Domain, T: DType>(matrix: &View<'_, D, T, 2>) -> Re
     if n != cols.len {
         return Err(mismatch("determinant requires a square matrix"));
     }
+    evaluate(n, |i| matrix.get(i))
+}
+/// A strided matrix and a matrix member use identical pivot and rounding rules.
+pub(crate) fn evaluate<D: Domain, T: DType>(
+    n: usize,
+    get: impl Fn(usize) -> Entry<D, T>,
+) -> Result<Entry<D, T>> {
     match n {
         0 => return Ok(Scalar::one()),
-        1 => return Ok(matrix.get(0)),
-        2 => return minor(matrix.get(0), matrix.get(1), matrix.get(2), matrix.get(3)),
+        1 => return Ok(get(0)),
+        2 => return minor(get(0), get(1), get(2), get(3)),
         _ => {}
     }
     let floating = matches!(T::FORMAT, Format::Binary { .. });
     let len = n * n;
     let _space = Claim::workspace::<Entry<D, T>>(len)?;
     let mut values = buffer(len)?;
-    values.extend((0..len).map(|i| matrix.get(i)));
+    values.extend((0..len).map(get));
     let mut odd = false;
     let mut product = Scalar::one();
     let mut previous = Scalar::one();

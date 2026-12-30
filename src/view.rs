@@ -123,7 +123,7 @@ pub trait Selected<S, P, const N: usize>: Sized {
 }
 /// Exclusive access to a single selected scalar with no remaining free axes.
 #[derive(Debug)]
-pub struct EntryMut<'a, D: Domain, T: DType>(ViewMut<'a, D, T, 0>);
+pub struct EntryMut<'a, D: Domain, T: DType>(pub(crate) ViewMut<'a, D, T, 0>);
 impl<D: Domain, T: DType> EntryMut<'_, D, T> {
     /// Return the current wrapped value.
     pub fn read(&self) -> Result<Scalar<D, T>> {
