@@ -17,11 +17,11 @@ With default settings, the proposed startup call is `let runtime = Runtime::setu
 
 Missing setup and duplicate setup are `Configuration` errors with distinct reasons, `NotInitialized` and `AlreadyInitialized`. Invalid initial settings leave the application free to retry. Once setup succeeds, repeating it cannot change policy, clear measurements or disturb ongoing operations.
 
-Wishbone manages planning, reuse and shutdown. In `Summary` and `Trace` modes the planner may [try an eligible alternative](../runtime.md#bounded-active-exploration) on a recurring request. Each request runs once and returns its own result or error. `Disabled` turns off these trials. No caller action is needed to manage exploration. An unsupported request fails at the affected operation before it changes the target. Earlier successful steps retain their [usual effects](README.md#where-a-result-goes).
+Wishbone manages planning, reuse and shutdown. In `Collection::SUMMARY` and `Collection::TRACE` modes the planner may [try an eligible alternative](../runtime.md#bounded-active-exploration) on a recurring request. Each request runs once and returns its own result or error. `Collection::DISABLED` turns off these trials. No caller action is needed to manage exploration. An unsupported request fails at the affected operation before it changes the target. Earlier successful steps retain their [usual effects](README.md#where-a-result-goes).
 
 ### Configuration
 
-Automatic selection and `Summary` collection are the defaults. Configuration covers collection mode (`Disabled`, `Summary` or bounded `Trace`), memory budget and numerical reproducibility.
+The defaults are automatic selection and `Collection::SUMMARY`. Choose `Collection::DISABLED` to turn off statistics or `Collection::TRACE` for a bounded history of events. Configuration also covers the memory budget and numerical reproducibility.
 
 **Agreed for 0.0.1.** Bitwise reproducibility is opt-in. By default Wishbone optimizes for sustained performance within the requested numerical contract. With [thread-independent bitwise reproducibility](../backends.md#thread-independent-bitwise-reproducibility) enabled, identical logical inputs and operations under the same numerical settings, hardware and software build must produce identical result bits even when the worker count or schedule changes. If the operation cannot meet that policy, it returns `Unsupported` before modifying the destination.
 
@@ -44,14 +44,14 @@ The runtime budgets memory and measures [conversion between Rust objects and ser
 
 Snapshots include concurrent work from every caller in the process. To examine one simulation, filter by its logical object identities and select the relevant interval. If two simulations use the same tensor, its records include both. There is no implicit division into jobs.
 
-Subjects are `Operations`, `Layouts`, `Workspace`, `Serialization` and `Events`. A filter can restrict the report by logical object identity, operation, access pattern or outcome. Select all entries to inspect the whole process. Order aggregate reports by count, total time, mean time, maximum time or bytes. Events retain execution order.
+Choose a subject from the table below. A filter can restrict the report by logical object identity, operation, access pattern or outcome. Select all entries to inspect the whole process. Order aggregate reports by count, total time, mean time, maximum time or bytes. Events retain execution order.
 
 | Subject | Returned information |
 | --- | --- |
-| Operations | Counts, elapsed times, time waiting for memory, failures, computation dtype, native or emulated execution and allocations |
-| Layouts | Initial choice, conversions, triggering requirements, old and new layouts, time, bytes moved and failures |
-| Workspace | Bytes packed, peak concurrent working memory and measurable packing cost |
-| Serialization | Encoding and decoding time, logical and encoded bytes, region reuse, copies, hashing, verification failures, retained and temporary memory and time waiting for memory |
-| Events | Trace entries with timestamps, dependencies, shapes, types and execution details, including a dropped-event count |
+| `Report::OPERATIONS` | Counts, elapsed times, time waiting for memory, failures, computation dtype, native or emulated execution and allocations |
+| `Report::LAYOUTS` | Initial choice, conversions, triggering requirements, old and new layouts, time, bytes moved and failures |
+| `Report::WORKSPACE` | Bytes packed, peak concurrent working memory and measurable packing cost |
+| `Report::SERIALIZATION` | Encoding and decoding time, logical and encoded bytes, region reuse, copies, hashing, verification failures, retained and temporary memory and time waiting for memory |
+| `Report::EVENTS` | Individual events with timestamps, dependencies, shapes, types and execution details, including a dropped-event count |
 
-Use [the statistics contract](../runtime.md) for counting, timing and scope. Mark gaps in collection explicitly, including intervals when collection was disabled. Summary has no individual event history. Distinguish missing information from a measured zero. The caller can compare snapshots without resetting any other observer's totals.
+Use [the statistics contract](../runtime.md) for counting, timing and scope. Mark gaps in collection explicitly, including intervals when collection was disabled. `Collection::SUMMARY` has no individual event history. Distinguish missing information from a measured zero. The caller can compare snapshots without resetting any other observer's totals.

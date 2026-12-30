@@ -49,7 +49,7 @@ For a `Scalar<Real, F32>` named `x`, the following alternatives both return a `S
 
 See [when conversion rounds](../../readme/result-in.md#when-does-conversion-round) for examples. Changing the number or meaning of components requires a separate interpretation.
 
-For integer arithmetic, the affected method [returns an arithmetic error](README.md#failure-information) directly on overflow, division by zero or a nonintegral quotient. Never wrap, saturate or truncate a failed result. For floating-point operations, follow the declared format's numerical rules. Arithmetic on an unsupported format or interpretation returns `Unsupported`. Compatible software emulation is automatic and preserves the requested computation type. Inspect the computation dtype and any emulation in the [`Operations` report](runtime.md#statistics).
+For integer arithmetic, the affected method [returns an arithmetic error](README.md#failure-information) directly on overflow, division by zero or a nonintegral quotient. Never wrap, saturate or truncate a failed result. For floating-point operations, follow the declared format's numerical rules. Arithmetic on an unsupported format or interpretation returns `Unsupported`. Compatible software emulation is automatic and preserves the requested computation type. Inspect the computation dtype and any emulation in the [`Report::OPERATIONS` report](runtime.md#statistics).
 
 ## Standalone storage
 
@@ -69,6 +69,13 @@ Infer the domain and dtype from the typed inputs or the expected `Storage` type.
 
 `Values` transfers a compatible collection of `Scalar` values. Its count must match the length. `Exceptions` requires unique, valid positions. All supplied values, including a background, must match the declared type. Empty contents are valid for length zero. No constructor makes uninitialized values readable.
 
-An access request specifies `Read` or `Write` and the needed arrangement. `Values` requests contiguous logical values. `Component` requests one specified component contiguously. For tensors, include the required logical axis order. Write access requires an exclusive borrow. The returned `Access` guard exposes the length, encoding, order and a borrowed slice of wrapped logical values or single-component scalars with the requested permissions. Release it to end the borrow. Before granting `Write`, Wishbone [expands storage as needed](../storage.md#expanding-structured-storage) so each selected entry can change independently.
+An access request specifies a permission and an arrangement. For tensors, include the required logical axis order.
+
+| Argument | Choices |
+| --- | --- |
+| Permission | `Access::READ` allows observation. `Access::WRITE` requires an exclusive borrow. |
+| Arrangement | `Arrangement::VALUES` requests contiguous logical values. `Arrangement::component(role)` requests one component contiguously. |
+
+The returned `Access` guard exposes the length, encoding, order and a borrowed slice of wrapped logical values or single-component scalars with the requested permissions. Release it to end the borrow. Before granting `Access::WRITE`, Wishbone [expands storage as needed](../storage.md#expanding-structured-storage) so each selected entry can change independently.
 
 The caller specifies the access needed for the duration of the guard. Only Wishbone selects the underlying layout. [Automatic storage selection](../storage.md) chooses the representation and can change it during the request. Report a conflicting live borrow directly. For a memory shortage, apply the [runtime's waiting rules](runtime.md#waiting-for-memory). Preserve existing access in both cases.

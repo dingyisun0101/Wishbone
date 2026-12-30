@@ -21,7 +21,7 @@ Scalars belong to the scalar layer. The tensor layer supplies the indexed data. 
 | --- | --- | --- |
 | Mathematical form and axis roles | Caller constructing or borrowing the object | A matrix with row and column indices |
 | [Mathematical properties](#matrix-properties) | Determined by the axes and current entries | A real diagonal matrix is also symmetric |
-| [Declared matrix properties](api/objects.md#declaring-matrix-properties) | Caller declares, Concepts validates | `Symmetric` requires equality of paired entries at declaration time |
+| [Declared matrix properties](api/objects.md#declaring-matrix-properties) | Caller declares, Concepts validates | `Property::SYMMETRIC` requires equality of paired entries at declaration time |
 | Physical representation | Planner and Storage | A full buffer or a packed buffer with a reconstruction rule |
 
 The concept supplies validated facts and permitted access to the numerical layers. A backend may exploit those facts. The caller's request determines which entries change, regardless of the kernel or layout.
@@ -45,7 +45,7 @@ One public edit or calculation step has one outcome, even when it touches severa
 
 ### Checking a matrix edit
 
-For each trial, give $A$ the rows $(1,2)$ and $(2,3)$ with matching row and column orders. Declare `Symmetric`. Run each trial internally with a full buffer and with [one stored triangle](storage.md#expanding-structured-storage).
+For each trial, give $A$ the rows $(1,2)$ and $(2,3)$ with matching row and column orders. Declare `Property::SYMMETRIC`. Run each trial internally with a full buffer and with [one stored triangle](storage.md#expanding-structured-storage).
 
 | Request | Immediate result | Final entries $(A_{12},A_{21})$ |
 | --- | --- | --- |
@@ -117,10 +117,10 @@ The dimensions determine whether a matrix is square. For a square matrix with pa
 
 A property remains unknown until construction, a calculation or a check establishes whether it holds. Storage alone cannot establish it. An operation that requires a property must establish it for the current input or [report an error](api/README.md#failure-information). For example, a determinant requires a square matrix. When a property pairs rows and columns, first establish their [correspondence](tensor-arithmetic.md#pairing-entries). Require an explicit mapping if the pairing is ambiguous. Never infer exact structure from an approximate comparison.
 
-Check each [explicit declaration](api/objects.md#declaring-matrix-properties) when the caller makes it. Reuse a valid proof where available. `General` says nothing about which properties actually hold. The planner may use other verified facts internally without changing the caller's declarations.
+Check each [explicit declaration](api/objects.md#declaring-matrix-properties) when the caller makes it. Reuse a valid proof where available. `Property::GENERAL` says nothing about which properties actually hold. The planner may use other verified facts internally without changing the caller's declarations.
 
 After a successful edit, retain declarations that still hold. Use the changed entries or the operation's mathematical rules to check them where possible. Invalidate affected facts before any dependent operation can use them, including after edits through views. An unchecked assumption can never qualify a kernel. If a step fails, restore the declarations along with the values.
 
-For example, start with a real diagonal matrix and declare both `Diagonal` and `UpperTriangular`. Write a nonzero entry above the diagonal. Only `UpperTriangular` remains declared, regardless of whether storage changed.
+For example, start with a real diagonal matrix and declare both `Property::DIAGONAL` and `Property::UPPER_TRIANGULAR`. Write a nonzero entry above the diagonal. Only `Property::UPPER_TRIANGULAR` remains declared, regardless of whether storage changed.
 
 Check which properties follow from a calculation before reusing them. In exact arithmetic, for symmetric matrices $A$ and $B$ of the same size, $(AB)^{\mathsf T}=BA$. Their product is symmetric only if they commute. Use a general representation whenever the computed entries require it.

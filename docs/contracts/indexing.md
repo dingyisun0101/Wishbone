@@ -117,7 +117,7 @@ Reuse a prepared mapping only while its source and target still satisfy the assu
 | Reject a grouped family edit | The original axes and their correspondence remain valid. |
 | Deserialize a snapshot | Recover shared set identities and each axis's encoded order. Validate mappings against the reconstructed axes before use. |
 
-An explicit custom indexer follows its declared rule. For example, a rule that always selects the first row keeps selecting row 1 after a reorder. Use `ByIndex` to follow a particle through the change. Reject an incompatible supplied mapping before accessing data.
+An explicit custom indexer follows its declared rule. For example, a rule that always selects the first row keeps selecting row 1 after a reorder. Use `Address::by_index` to follow a particle through the change. Reject an incompatible supplied mapping before accessing data.
 
 ## Invalid indices and collisions
 

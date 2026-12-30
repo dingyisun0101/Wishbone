@@ -11,7 +11,7 @@ The examples below illustrate the proposed Wishbone 0.0.1 API. Assume the applic
 ```rust
 let candidate = (&positions)
     .result_in(NEW_OBJ)
-    .add(&displacements, Aligned)?
+    .add(&displacements, Pairing::ALIGNED)?
     .finish();
 ```
 
@@ -20,7 +20,7 @@ let candidate = (&positions)
 ```rust
 (&mut positions)
     .result_in(SAME_OBJ)
-    .add(&displacements, Aligned)?
+    .add(&displacements, Pairing::ALIGNED)?
     .finish();
 ```
 

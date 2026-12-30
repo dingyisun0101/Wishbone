@@ -20,8 +20,8 @@ Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same pa
 | Create velocities | Use `Tensor.new` with the reversed particle axis and `Values` in order $(0,-2,4,2,0,-2)$. | Velocities $B=(0,-2,4)$ and $A=(2,0,-2)$ |
 | Interpret | Use `Family.new` on each tensor with the particle axis for membership and the component axis for each vector. | Two owned families of vectors |
 | Compute displacement | `(&velocities).result_in(NEW_OBJ).scale(&step)?.finish()` | A new displacement family. Velocities are unchanged. |
-| Advance positions | `(&mut positions).result_in(SAME_OBJ).add(&displacements, Aligned)?.finish()` | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
-| Inspect | Read each `member` by identity. Use `result_in(NEW_OBJ)`, `reduce` with `Sum` on the particle axis and `finish()`. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
+| Advance positions | `(&mut positions).result_in(SAME_OBJ).add(&displacements, Pairing::ALIGNED)?.finish()` | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
+| Inspect | Read each `member` by identity. Use `result_in(NEW_OBJ)`, `reduce` with `Reduction::SUM` on the particle axis and `finish()`. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
 
 Replacing the velocity particle set with an independently created set containing the same labels must fail at alignment. The position family must retain its original entries.
 
@@ -31,11 +31,11 @@ After the first update, select positions in order $B,A$ through a read view. Kee
 
 | Read | Source $A,B$ | View $B,A$ |
 | --- | --- | --- |
-| `ByIndex` for $(B,x)$ | 4 at $(2,1)$ | 4 at $(1,1)$ |
-| `Canonical` at $(2,1)$ | 4 for $B$ | 2 for $A$ |
-| `Flat` at position 4 | 4 for $B$ | 2 for $A$ |
+| `Address::by_index` for $(B,x)$ | 4 at $(2,1)$ | 4 at $(1,1)$ |
+| `Address::canonical` at $(2,1)$ | 4 for $B$ | 2 for $A$ |
+| `Address::flat` at position 4 | 4 for $B$ | 2 for $A$ |
 
-Use `NEW_OBJ` to add the existing displacements in order $B,A$ to the view with `Aligned` pairing. Expect $B=(4,3,10)$ followed by $A=(3,2,1)$. Reusing the source's reversed correspondence here would swap the displacements. The original positions must remain at step one.
+Use `NEW_OBJ` to add the existing displacements in order $B,A$ to the view with `Pairing::ALIGNED` pairing. Expect $B=(4,3,10)$ followed by $A=(3,2,1)$. Reusing the source's reversed correspondence here would swap the displacements. The original positions must remain at step one.
 
 ### Changing particle membership
 
@@ -60,41 +60,41 @@ Removing $C$ from those same three families in one call restores their original 
 
 ## Dense linear algebra
 
-Use `Matrix::new(data, roles, General)?` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW_OBJ)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix::borrow(view, roles, General)?` over a strided selection containing the same values.
+Use `Matrix::new(data, roles, Property::GENERAL)?` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW_OBJ)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix::borrow(view, roles, Property::GENERAL)?` over a strided selection containing the same values.
 
-Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family.borrow` with particles selecting members and spatial components forming vectors. Choose `result_in(NEW_OBJ)` and take the `Euclidean` inner product of each vector with itself. The result contains only the two values $25,1$. Both interpretations share the original entries.
+Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family.borrow` with particles selecting members and spatial components forming vectors. Choose `result_in(NEW_OBJ)` and take the `InnerProduct::EUCLIDEAN` inner product of each vector with itself. The result contains only the two values $25,1$. Both interpretations share the original entries.
 
 ### Breaking symmetry
 
-Use `Matrix::new(data, roles, Symmetric)?` for $A$ with rows $(1,2)$ and $(2,3)$ and positional axes. For $x=(1,1)^{\mathsf T}$, both $Ax$ and $A^{\mathsf T}x$ give $(3,5)^{\mathsf T}$. Release the transposed view. Use `write` to set $A_{12}=7$. Read back $A_{21}=2$. Check that `describe` no longer lists symmetry. Calling `matrix.declare_properties(Symmetric)` now returns `Constraint` and preserves both entries.
+Use `Matrix::new(data, roles, Property::SYMMETRIC)?` for $A$ with rows $(1,2)$ and $(2,3)$ and positional axes. For $x=(1,1)^{\mathsf T}$, both $Ax$ and $A^{\mathsf T}x$ give $(3,5)^{\mathsf T}$. Release the transposed view. Use `write` to set $A_{12}=7$. Read back $A_{21}=2$. Check that `describe` no longer lists symmetry. Calling `matrix.declare_properties(Property::SYMMETRIC)` now returns `Constraint` and preserves both entries.
 
 Repeat both products with a fresh transposed view. Expect $Ax=(8,5)^{\mathsf T}$ and $A^{\mathsf T}x=(3,10)^{\mathsf T}$. These distinct answers check that Wishbone has stopped using symmetry even when the [edit](../objects.md#checking-a-matrix-edit) required no storage change.
 
-Release the new view and restore $A_{12}=2$. The matrix is symmetric again. Now `matrix.declare_properties(Symmetric)?` succeeds. Check the original products. If the first edit forced expansion, [repeating this sequence](../runtime.md#checking-symmetry-changes) must reuse the expanded storage even when the caller declares symmetry after every restoration.
+Release the new view and restore $A_{12}=2$. The matrix is symmetric again. Now `matrix.declare_properties(Property::SYMMETRIC)?` succeeds. Check the original products. If the first edit forced expansion, [repeating this sequence](../runtime.md#checking-symmetry-changes) must reuse the expanded storage even when the caller declares symmetry after every restoration.
 
 ### Checking the same layout with different matrices
 
-Use the [two matrices with the same upper triangle](../storage.md#reconstructing-omitted-entries). Declare `Symmetric` for $S$ and `UpperTriangular` for $U$. With $x=(1,1)^{\mathsf T}$, verify $Sx=(3,5)^{\mathsf T}$ and $Ux=(3,3)^{\mathsf T}$. A symmetry declaration must fail for $U$. Repeat with `General` for both and check the same products. Internal tests cover full and packed buffers without exposing a storage choice in the calls.
+Use the [two matrices with the same upper triangle](../storage.md#reconstructing-omitted-entries). Declare `Property::SYMMETRIC` for $S$ and `Property::UPPER_TRIANGULAR` for $U$. With $x=(1,1)^{\mathsf T}$, verify $Sx=(3,5)^{\mathsf T}$ and $Ux=(3,3)^{\mathsf T}$. A symmetry declaration must fail for $U$. Repeat with `Property::GENERAL` for both and check the same products. Internal tests cover full and packed buffers without exposing a storage choice in the calls.
 
 ## Sparse linear algebra
 
-Use `Tensor.new` for a $3\times3$ array with `Exceptions` over a background of zero. Set $(1,2)$ to 2 and $(3,1)$ to 3. Use `Matrix::new(data, roles, General)?` for $M$ and `Vector.new` for $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW_OBJ)`. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. Applying `multiply` to a borrowed transposed view gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
+Use `Tensor.new` for a $3\times3$ array with `Exceptions` over a background of zero. Set $(1,2)$ to 2 and $(3,1)$ to 3. Use `Matrix::new(data, roles, Property::GENERAL)?` for $M$ and `Vector.new` for $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW_OBJ)`. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. Applying `multiply` to a borrowed transposed view gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
 
 ## Field evolution
 
 Use `Tensor.new` with positional indices for $(0,0,4,0,0)$. Borrow the left and right neighbors using `select` with read access and inclusive ranges $1$ through $3$ and $3$ through $5$. These two unlabelled views pair by local position.
 
-With `half` holding the wrapped factor $1/2$, compute the interior with `(&left).result_in(NEW_OBJ).add(&right, Aligned)?.scale(&half)?.finish()`. Release the read views. Use `assign` with `Reject` on the interior range $2$ through $4$. The endpoints stay zero. The first two steps yield $(0,2,0,2,0)$ and $(0,0,2,0,0)$.
+With `half` holding the wrapped factor $1/2$, compute the interior with `(&left).result_in(NEW_OBJ).add(&right, Pairing::ALIGNED)?.scale(&half)?.finish()`. Release the read views. Use `assign` with `Conflict::REJECT` on the interior range $2$ through $4$. The endpoints stay zero. The first two steps yield $(0,2,0,2,0)$ and $(0,0,2,0,0)$.
 
 ## Tensor contraction
 
-Create the array with rows $(1,2)$ and $(3,4)$ and labelled axes. Use `select` with `Members` to read the rows in reverse order, keeping both columns. Use `result_in(NEW_OBJ)` on the original tensor and `contract` with this view, pairing rows with rows and columns with columns by identity. The result is the `Scalar` $1^2+2^2+3^2+4^2=30$.
+Create the array with rows $(1,2)$ and $(3,4)$ and labelled axes. Use `select` with `AxisSelection::members` to read the rows in reverse order, keeping both columns. Use `result_in(NEW_OBJ)` on the original tensor and `contract` with this view, pairing rows with rows and columns with columns by identity. The result is the `Scalar` $1^2+2^2+3^2+4^2=30$.
 
 ## Graph computation
 
-Supply the [three-edge example](../graphs.md#round-trip-checks) as `GraphRecords` for `Graph<Directed, Binary>`. Query `incidences` with `All` on vertex $B$. Expect four occurrences, including the two ends of the loop. Vertex $C$ has none.
+Supply the [three-edge example](../graphs.md#round-trip-checks) as `GraphRecords` for `Graph<Directed, Binary>`. Query `incidences` with `RoleFilter::ALL` on vertex $B$. Expect four occurrences, including the two ends of the loop. Vertex $C$ has none.
 
-Use `result_in(NEW_OBJ)` and request `Occurrences` with `Lossless` through `represent`. Pass the representation with its recorded interpretation to `Graph.new`. Check both type parameters, all six incidence identities, the three weights and the isolated vertex. Requesting only a matrix of summed weights requires an explicit `Projection` that permits the lost information.
+Use `result_in(NEW_OBJ)` and request `Occurrences` with `Fidelity::LOSSLESS` through `represent`. Pass the representation with its recorded interpretation to `Graph.new`. Check both type parameters, all six incidence identities, the three weights and the isolated vertex. Requesting only a matrix of summed weights requires an explicit `Projection` that permits the lost information.
 
 In a single `edit`, change the weight of $e_1$ from 2 to 5 and insert an edge of weight $1$ with tails $A,B$ and head $C$. The binary graph must return `Err` for the incompatible arity. Verify that $e_1$ still has weight 2 and the three original edges and six incidences remain intact.
 
@@ -102,9 +102,9 @@ Repeat from the same initial records declared as `Graph<Directed, Hyper>`. The e
 
 ## Simulation checkpointing
 
-Exercise the entire [serialization round trip](datasets.md) in memory. After the first particle update, use `Dataset.new` to name positions, velocities and the step size. Call `serialize` with `Checkpoint`. Keep the resulting snapshot and advance the live simulation one more step.
+Exercise the entire [serialization round trip](datasets.md) in memory. After the first particle update, use `Dataset.new` to name positions, velocities and the step size. Call `serialize` with `Purpose::CHECKPOINT`. Keep the resulting snapshot and advance the live simulation one more step.
 
-Call `deserialize` on the snapshot with `All` and `Working`. Repeat using the representation returned by `parts` and reconstructed with `Snapshot.from_parts`. Neither path needs a file or a destination.
+Call `deserialize` on the snapshot with `Roots::ALL` and `Restore::WORKING`. Repeat using the representation returned by `parts` and reconstructed with `Snapshot.from_parts`. Neither path needs a file or a destination.
 
 | Observation | Position of $A$ | Position of $B$ |
 | --- | --- | --- |
@@ -120,4 +120,4 @@ In a separate fixture, supply a copy with a changed particle chunk and the origi
 
 Use the handle from setup or retrieve the [shared runtime](runtime.md) with `Runtime::current()?`. To measure an interval, take `runtime.statistics()` snapshots before and after the calculation. Apply `since` to the later snapshot with the earlier one. Filter by tensor identity if other simulations run in the same process.
 
-For the particle example, inspect `Operations` after the first update to identify the computation dtype and any emulation. The first update must put $A$ at $(2,2,2)$. Observation must leave it there until the application requests the next step. Once the workload stabilizes, measure the next interval separately. Request a `Layouts` report ordered by total time, `Workspace` for packing costs and `Serialization` for encoding and decoding costs.
+For the particle example, inspect `Report::OPERATIONS` after the first update to identify the computation dtype and any emulation. The first update must put $A$ at $(2,2,2)$. Observation must leave it there until the application requests the next step. Once the workload stabilizes, measure the next interval separately. Request a `Report::LAYOUTS` report ordered by total time, `Report::WORKSPACE` for packing costs and `Report::SERIALIZATION` for encoding and decoding costs.

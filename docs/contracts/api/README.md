@@ -1,6 +1,6 @@
 # Wishbone 0.0.1 public API
 
-**Review draft.** Numerical values always use Wishbone wrappers. The [result destinations](#where-a-result-goes) and [matrix property declarations](objects.md#declaring-matrix-properties) are agreed for 0.0.1. Other names and call shapes remain proposals unless explicitly marked as agreed. The [contracts](../README.md) supply the rules each operation must follow. Rust declarations, kernel selection and execution strategy are separate work.
+**Review draft.** Numerical values always use Wishbone wrappers. The [argument naming convention](#argument-names), [result destinations](#where-a-result-goes) and [matrix property declarations](objects.md#declaring-matrix-properties) are agreed for 0.0.1. Other names and call shapes remain proposals unless explicitly marked as agreed. The [contracts](../README.md) supply the rules each operation must follow. Rust declarations, kernel selection and execution strategy are separate work.
 
 **Public API design principle.** Define each public object by its mathematical meaning and preserve its defining properties. If an operation changes those properties, give the result its own appropriate type. Symmetry describes the current entries of a matrix. Breaking symmetry leaves the matrix type intact. Storage convenience cannot relax the definition of an object.
 
@@ -23,6 +23,22 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Follow a complete calculation](workloads.md) | Caller walkthroughs for the seven release workloads |
 
 The proposed import path is the crate root, `wishbone`. Each section names the type that owns an operation. A name such as `Tensor.new` identifies the owner and method in this reference. Argument columns give the order of inputs after any required destination selection. A dash means the operation takes no additional input.
+
+## Argument names
+
+**Agreed for 0.0.1.** Express a fixed choice as an associated constant on the type that describes the choice. Use `Type::NAME` even when the method accepts several different kinds of arguments. For example, in `tensor.select(selection, Access::READ)`, the first argument selects the entries and the second specifies the permission.
+
+| Intent | Argument | Meaning |
+| --- | --- | --- |
+| [Reduce a tensor](tensors.md#arithmetic) | `Reduction::SUM` | Sum entries along the selected axes. |
+| [Resolve duplicate writes](tensors.md#structural-operations) | `Conflict::SUM` | Combine incoming values for each repeated destination. |
+| [Select an axis](tensors.md#structural-operations) | `AxisSelection::ALL` | Keep every member of this axis. |
+| [Query graph incidences](graphs.md#records-and-queries) | `RoleFilter::ALL` | Include every incidence role. |
+| [Restore a snapshot](datasets.md#deserialization) | `Roots::ALL` | Restore all named roots together. |
+
+When the caller supplies data, use a constructor such as `Address::flat(position)` or `AxisSelection::members(indices)`. Types keep their ordinary spelling in `Scalar<Real, F64>` and `Graph<Directed, Binary>`. A [dtype conversion](values.md#conversion-and-arithmetic) takes only the target dtype, as in `.convert(F32)`.
+
+The two [result destinations](#where-a-result-goes) are the exception. Write `result_in(SAME_OBJ)` or `result_in(NEW_OBJ)`. The method already identifies the choice and appears in every calculation.
 
 ## Domain and dtype
 

@@ -14,7 +14,7 @@ A `Dataset` names related objects. Serializing it produces an immutable `Snapsho
 
 Named roots may include standalone scalars, storage, index sets, reconstructible indexers, tensors, views, mathematical objects and graphs. Reject duplicate names. Capture only the entries selected by a view and the identities they require. Preserve shared identity across all roots.
 
-Encoding options select [`Archive` or `Checkpoint`](../serialization.md#purposes), an optional earlier snapshot for sharing unchanged revisions and `Automatic` or `Uncompressed` byte encoding. The defaults are `Archive` and `Automatic`. Both encodings preserve component bits and mathematical relationships. Disabling byte compression leaves structural compression available.
+Encoding options select [`Purpose::ARCHIVE` or `Purpose::CHECKPOINT`](../serialization.md#purposes), an optional earlier snapshot for sharing unchanged revisions and `Compression::AUTOMATIC` or `Compression::UNCOMPRESSED` byte encoding. The defaults are `Purpose::ARCHIVE` and `Compression::AUTOMATIC`. Both encodings preserve component bits and mathematical relationships. Disabling byte compression leaves structural compression available.
 
 On success, the caller may edit or release the source objects. The snapshot keeps its [immutable regions](../serialization.md#direct-buffer-access) alive independently. `serialize` never opens a destination. The caller can use the snapshot directly or pass its parts to another component for storage or transmission. Success means that the serialized data are ready.
 
@@ -24,8 +24,8 @@ On success, the caller may edit or release the source objects. The snapshot keep
 | --- | --- | --- | --- |
 | Snapshot | `from_parts` | Manifest, expected manifest digest, identified payload regions | Validate the manifest and bind supplied regions by identity and revision. No external lookups. |
 | Snapshot | `describe` | — | Root names, object descriptions, declared metadata, revision references and encoding purpose |
-| Snapshot | `verify` | Named roots or `All` | Check the selected roots and all dependencies. Report checked objects, parts and bytes. |
-| Snapshot | `deserialize` | Named roots or `All`, access | Reconstruct the selected objects together as a verified dataset sharing the original index identities. |
+| Snapshot | `verify` | Named roots or `Roots::ALL` | Check the selected roots and all dependencies. Report checked objects, parts and bytes. |
+| Snapshot | `deserialize` | Named roots or `Roots::ALL`, access | Reconstruct the selected objects together as a verified dataset sharing the original index identities. |
 | Dataset | `get` | Root name, expected object type | Checked borrow of the named object. A mismatch never requests conversion. |
 | Dataset | `take` | Root name, expected object type | Transfer an owned object out of a working collection. Failure retains the entry. |
 
@@ -35,12 +35,12 @@ Check the requested [domain and dtype](README.md#domain-and-dtype) independently
 
 For a serialized tensor, `describe` reports its [order and shape](tensors.md#tensors). Both `get` and `take` check the requested order and any declared extents against the serialized axes. The serialized shape supplies any extents established at construction. For example, a serialized $2\times3$ tensor matches a request for $N\times3$ with $N$ determined on restore. A request for $3\times2$ or a single axis of length six fails. Restoration preserves the original axes.
 
-For a serialized vector, matrix or family, `describe` reports its mathematical form and axis roles. For matrices it also reports the [active declarations](objects.md#declaring-matrix-properties) at capture. Deserialization validates the roles, index correspondences and declarations before exposing the object. A matrix encoded as a single triangle permits the same [independent edits](objects.md#editing-a-matrix) after a `Working` restore as one encoded in full.
+For a serialized vector, matrix or family, `describe` reports its mathematical form and axis roles. For matrices it also reports the [active declarations](objects.md#declaring-matrix-properties) at capture. Deserialization validates the roles, index correspondences and declarations before exposing the object. A matrix encoded as a single triangle permits the same [independent edits](objects.md#editing-a-matrix) after a `Restore::WORKING` restore as one encoded in full.
 
 For a serialized graph, `describe` reports its [declared directionality and arity](graphs.md#graph-types). Both `get` and `take` require a matching type. A serialized `Graph<Mixed, Hyper>` retains that type even when every recorded edge has one tail and one head.
 
-`Read` gives a read-only collection. Compatible regions can be borrowed directly and remain valid for the lifetime of the returned collection. `Working` gives independent editable objects. Affected bytes must be private before mutation. Either form validates the required regions before exposure. Explicit `verify` is useful for an audit and is never a prerequisite the caller must remember.
+`Restore::READ` gives a read-only collection. Compatible regions can be borrowed directly and remain valid for the lifetime of the returned collection. `Restore::WORKING` gives independent editable objects. Affected bytes must be private before mutation. Either form validates the required regions before exposure. Explicit `verify` is useful for an audit and is never a prerequisite the caller must remember.
 
-Verifying a subset establishes integrity only for that subset and its dependencies. Failure identifies the snapshot and part where known. Never expose a partial result for a requested group. To correct data, deserialize with `Working` access, edit the object and serialize a new snapshot. The original remains immutable.
+Verifying a subset establishes integrity only for that subset and its dependencies. Failure identifies the snapshot and part where known. Never expose a partial result for a requested group. To correct data, deserialize with `Restore::WORKING` access, edit the object and serialize a new snapshot. The original remains immutable.
 
 See the [in-memory restart example](workloads.md#simulation-checkpointing). External persistence and format conversion belong to the caller. Pre-1.0 snapshots use `v0.1` under the [current-only contract](../serialization.md#data-contract-during-development).

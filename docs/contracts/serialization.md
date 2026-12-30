@@ -23,8 +23,8 @@ Lossless round trips apply to the current contract. Readers must validate the ac
 
 | Purpose | Contract |
 | --- | --- |
-| Archive (default) | Preserve the complete mathematical object in a portable, lossless representation. The runtime may choose a different working layout during reconstruction. |
-| Checkpoint | Preserve the same information and allow reuse of a compatible layout and performance profile for fast restart. Retain any recorded hints as data even if the runtime needs a new execution plan. |
+| `Purpose::ARCHIVE` (default) | Preserve the complete mathematical object in a portable, lossless representation. The runtime may choose a different working layout during reconstruction. |
+| `Purpose::CHECKPOINT` | Preserve the same information and allow reuse of a compatible layout and performance profile for fast restart. Retain any recorded hints as data even if the runtime needs a new execution plan. |
 
 Support individual objects and collections. Report unsupported contracts or encodings explicitly.
 
@@ -32,7 +32,7 @@ During deserialization, validate any encoded layout and performance hints agains
 
 ## Snapshot capture
 
-Both purposes capture one consistent state across all selected roots, shared indices, metadata and buffer revisions. `Checkpoint` describes the information useful for a restart. It carries no scheduling or durability policy.
+Both purposes capture one consistent state across all selected roots, shared indices, metadata and buffer revisions. `Purpose::CHECKPOINT` describes the information useful for a restart. It carries no scheduling or durability policy.
 
 A successful `serialize` returns a complete snapshot whose parts remain usable independently of later edits or release of the source objects. Share compatible immutable buffers. When a live object changes, keep its earlier revision intact and make only the affected regions private as needed. Include retained memory and temporary space in the [runtime budget](runtime.md#temporary-memory-pressure). On failure return the error directly, preserve all sources and expose no incomplete result.
 
@@ -50,7 +50,7 @@ For example, two checkpoints can share an unmodified mesh while holding differen
 - Preserve logical shape and component grouping. Record the [mathematical domain and component dtype](api/README.md#domain-and-dtype) independently, even for an empty object. Preserve the [exact encoding](../../README.md#component-dtypes), including the original width of pointer-sized integers. Record byte order. Preserve component bits, including signed zeros and NaN payloads.
 - Preserve [index sets, identities and mappings](indexing.md). For a custom indexer, store a reconstructible rule or an equivalent complete mapping. If neither is available, report that lossless serialization is unavailable.
 - Preserve the mathematical form, axis roles and required index correspondences independently of layout and compression. For each family, preserve its membership axes, active indices in logical order and member type, including when empty. Families sharing an index set can have different active members.
-- Preserve the matrix's [active declarations](api/objects.md#declaring-matrix-properties) at capture time independently of the encoding. Validate them against the restored values and axes before exposing the matrix. Reject an inconsistent declaration. Keep `General` when no special properties were declared, even for a matrix encoded as one triangle.
+- Preserve the matrix's [active declarations](api/objects.md#declaring-matrix-properties) at capture time independently of the encoding. Validate them against the restored values and axes before exposing the matrix. Reject an inconsistent declaration. Keep `Property::GENERAL` when no special properties were declared, even for a matrix encoded as one triangle.
 - Record [how to reconstruct omitted entries](storage.md#reconstructing-omitted-entries) as part of the encoding. Reject a packed payload with a missing or inconsistent reconstruction rule. Never guess the rule from a mathematical declaration or the shape. Future edits to a writable copy follow the usual [matrix rules](api/objects.md#editing-a-matrix).
 - Preserve [declared graph directionality and arity](graphs.md#graph-type) even when there are no edges. Retain identities, incidences, roles, attributes, isolated vertices and zero-weight edges. Preserve all declared metadata and relationships between objects.
 - Record shared identities once and refer to them from related objects. Never merge independent sets merely because their labels match. Memory addresses, live borrows and executable callbacks have no persistent meaning.
@@ -89,8 +89,8 @@ Use [runtime statistics](runtime.md#serialization-costs) to compare direct acces
 | --- | --- |
 | One million three-component vectors with 64-bit components in three compatible buffers | Expose the 24,000,000 value bytes directly in three regions. Reuse all three on a compatible read-only restore. Expect zero payload bytes copied by Wishbone in either direction. |
 | A compatible sparse tensor | Preserve the background, indices and exceptional values without expanding to dense storage. |
-| [Two matrices with identical packed entries](storage.md#reconstructing-omitted-entries) and different reconstruction rules | Restore each in full. Check that the lower entries are 2 and 0 respectively, even when both were declared `General`. |
-| The same symmetric matrix encoded in full and as one triangle | Restore both for writing. Verify that `Symmetric` survives either encoding. Repeat the [matrix edits](objects.md#checking-a-matrix-edit) and check that a symmetry-breaking edit clears the declaration in both. Deserialize each original snapshot again and verify the original entries and declaration. |
+| [Two matrices with identical packed entries](storage.md#reconstructing-omitted-entries) and different reconstruction rules | Restore each in full. Check that the lower entries are 2 and 0 respectively, even when both were declared `Property::GENERAL`. |
+| The same symmetric matrix encoded in full and as one triangle | Restore both for writing. Verify that `Property::SYMMETRIC` survives either encoding. Repeat the [matrix edits](objects.md#checking-a-matrix-edit) and check that a symmetry-breaking edit clears the declaration in both. Deserialize each original snapshot again and verify the original entries and declaration. |
 | One buffer requires conversion | Convert that buffer alone. Verify the remaining buffers stay on the direct path. |
 | Repeated serialization during a stable simulation | Preserve the working layout. Measure capture, verification, reconstruction, copied bytes and peak live memory including retained snapshots. |
 | The next step changes membership and values in several families | Deserialize the earlier step with the original identities and values across all roots. Verify the live simulation kept its edits. |

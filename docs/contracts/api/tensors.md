@@ -24,12 +24,12 @@ An indexer can use an arithmetic rule, lookup table or caller-supplied function.
 
 An `Address` is one of the following explicit forms. Several forms can be used on the same tensor.
 
-| Form | Required information |
+| Constructor | Required information |
 | --- | --- |
-| `Canonical` | One position from $1$ to the extent of each logical axis |
-| `Flat` | One position starting at 1 in last-index-fastest order |
-| `ByIndex` | One member per declared axis in axis order |
-| `Mapped` | An indexer and the indices it accepts |
+| `Address::canonical(coordinates)` | One position from $1$ to the extent of each logical axis |
+| `Address::flat(position)` | One position starting at 1 in last-index-fastest order |
+| `Address::by_index(indices)` | One member per declared axis in axis order |
+| `Address::mapped(indexer, indices)` | An indexer and the indices it accepts |
 
 When an operation names an axis, identify it by its one-based logical position or by a unique role. If the same set occurs twice, its identity alone cannot select an axis. The [indexing contract](../indexing.md) gives the exact position and identity rules.
 
@@ -62,27 +62,34 @@ Initial values use canonical flat order. For exceptions, the position can be any
 
 ### Structural operations
 
-A `Selection` lists one choice per axis. `All` keeps the axis, `Fix` selects a single position or identity and removes the axis from the result, `Members` retains a specified ordered collection and `Range` takes first position, inclusive bound and nonzero step. A singleton collection keeps its axis. A descending range requires a negative step.
+A `Selection` lists one choice per axis.
+
+| Choice | Effect |
+| --- | --- |
+| `AxisSelection::ALL` | Keep the entire axis. |
+| `AxisSelection::fix(index)` | Select a single position or identity and remove the axis from the result. |
+| `AxisSelection::members(indices)` | Retain the specified members in the given order. A singleton collection keeps its axis. |
+| `AxisSelection::range(first, last, step)` | Select positions from the first through the inclusive bound. The step must be nonzero and negative for a descending range. |
 
 For example, fixing $i$ in $T_{ijk}$ gives a view of order two indexed by $j,k$. Restricting $i$ to a singleton gives a view of order three. Flattening gives a view of order one. The source keeps all three axes in every case. Even a writable view permits changes only to the selected entries.
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
-| `select` | Selection, `Read` or `Write` | A read view or an exclusive writable view. With every axis fixed, read returns a scalar and write gives checked access to that entry. |
+| `select` | Selection, `Access::READ` or `Access::WRITE` | A read view or an exclusive writable view. With every axis fixed, read returns a scalar and write gives checked access to that entry. |
 | `permute` | Ordered axis permutation, access | View with each original axis present exactly once |
 | `reshape` | New axes, access | View with the same entry count and flat order. New labels must be supplied explicitly. |
 | `flatten` | Access | The one-axis case of reshape in canonical order |
 | `broadcast` | Result axes, placement of each source axis | Read view that repeats values along the specified additional axes |
 
-Selections carry surviving identities. For an unlabelled axis, positions within the selection start at 1. To address the [reshaped particle example](../indexing.md#following-an-identity-through-a-reshape), request `indexer` on the resulting view with the original particle and component roles. Use that indexer with `Mapped` to read $(A,y)$ at its new coordinate $(3,1)$. No role is assigned to the new axes by this lookup.
+Selections carry surviving identities. For an unlabelled axis, positions within the selection start at 1. To address the [reshaped particle example](../indexing.md#following-an-identity-through-a-reshape), request `indexer` on the resulting view with the original particle and component roles. Use that indexer with `Address::mapped` to read $(A,y)$ at its new coordinate $(3,1)$. No role is assigned to the new axes by this lookup.
 
-A writable view must map distinct addressed entries to distinct source entries. For a bulk `assign` with duplicate destinations, `Reject` fails before mutation. Explicit `Sum` combines the incoming values for each repeated destination in selection order and writes the combined result once. A conflicting source borrow must be resolved before mutation.
+A writable view must map distinct addressed entries to distinct source entries. For a bulk `assign` with duplicate destinations, `Conflict::REJECT` fails before mutation. `Conflict::SUM` combines the incoming values for each repeated destination in selection order and writes the combined result once. A conflicting source borrow must be resolved before mutation.
 
 ## Arithmetic
 
 Use [`result_in` and `finish()`](README.md#where-a-result-goes) around every calculation, including `copy` and `convert` above. A read view requires `NEW_OBJ`. Arithmetic through a mutable borrow with `SAME_OBJ` preserves the receiver's type and axes. A `SAME_OBJ` dtype change requires ownership of the complete tensor. Rounding an entry is a successful conversion. If any component fails conversion, the entire step fails. A consuming call returns its input with the error. A change in [matrix structure](objects.md#editing-a-matrix) can trigger an automatic change of layout.
 
-The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-entries). `Aligned` pairs corresponding axes and matches their members by identity. `Correspondence` supplies the axis pairs and any explicit member maps. Partial overlaps require selection first. No operation introduces an implicit broadcast or dtype conversion.
+The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-entries). `Pairing::ALIGNED` pairs corresponding axes and matches their members by identity. `Pairing::correspondence` supplies the axis pairs and any explicit member maps. Partial overlaps require selection first. No operation introduces an implicit broadcast or dtype conversion.
 
 | Operation | Arguments | Result |
 | --- | --- | --- |
@@ -91,7 +98,7 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 | `tensor_product` | Other tensor | `NEW_OBJ` only. Tensor with the left axes followed by the right axes. |
 | `contract` | Other tensor, ordered pairs of axes and any needed correspondence | `NEW_OBJ` only. Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
 | `trace` | Pair of axes, correspondence | `NEW_OBJ` only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
-| `reduce` | Reduction, selected axes | `NEW_OBJ` only. Apply `Sum`, `Product`, `Minimum` or `Maximum` over those axes. Keep the remaining axes in order. |
+| `reduce` | Reduction, selected axes | `NEW_OBJ` only. Apply `Reduction::SUM`, `Reduction::PRODUCT`, `Reduction::MINIMUM` or `Reduction::MAXIMUM` over those axes. Keep the remaining axes in order. |
 
 The [free indices](../tensor-arithmetic.md#operations) determine the result order. With none left, the caller receives a `Scalar`. A calculation that changes order requires `NEW_OBJ`, even if the total entry count happens to stay the same. A `SAME_OBJ` chain must preserve the original axes at every step.
 

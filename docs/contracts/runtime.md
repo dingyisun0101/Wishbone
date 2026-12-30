@@ -30,15 +30,15 @@ Compare the request's peak additional memory with the budget remaining after liv
 
 A [serialization request](api/datasets.md#serialization) can wait for workspace held by an independently progressing operation. After it returns, buffers retained by the caller remain live. The runtime cannot rely on a file write completing, a remote service responding or the caller dropping a snapshot to meet a memory reservation.
 
-In Summary and Trace, report aggregate memory wait time by operation, including waits that end in failure. Trace also records individual waits. Include that time once in elapsed time. Exclude capacity waits from kernel timing comparisons. Disabled collection keeps the same waiting and failure behavior without recording timings.
+In `Collection::SUMMARY` and `Collection::TRACE`, report aggregate memory wait time by operation, including waits that end in failure. `Collection::TRACE` also records individual waits. Include that time once in elapsed time. Exclude capacity waits from kernel timing comparisons. `Collection::DISABLED` keeps the same waiting and failure behavior without recording timings.
 
 ## Collection modes
 
 | Mode | What the runtime collects |
 | --- | --- |
-| Disabled | No operation timings, counters or trace events. |
-| Summary (default) | Aggregate operation counts, elapsed times, failures, allocations, memory use, data movement, emulation and layout changes. |
-| Trace | Summary statistics plus individual events with timestamps, operation dependencies, shapes, dtypes and execution details. |
+| `Collection::DISABLED` | No operation timings, counters or trace events. |
+| `Collection::SUMMARY` (default) | Aggregate operation counts, elapsed times, failures, allocations, memory use, data movement, emulation and layout changes. |
+| `Collection::TRACE` | Aggregate statistics plus individual events with timestamps, operation dependencies, shapes, dtypes and execution details. |
 
 Count a bulk operation once. Adding two tensors of one million elements each counts as one addition over one million elements. Timing each scalar addition inside that operation would distort the measurement.
 
@@ -50,7 +50,7 @@ Keep one set of process totals. Callers can filter by object and operation and c
 
 ### Bounded active exploration
 
-When comparable requests recur in Summary or Trace mode, the planner may choose a promising alternative kernel for one of those requests. That kernel performs the requested work exactly once. Its result or [error](api/README.md#failure-information) goes directly to the caller. Never run a second kernel to compare answers, repeat a failed step or issue synthetic work in the application. Disabled collection and fixed benchmark plans perform no exploration.
+When comparable requests recur in `Collection::SUMMARY` or `Collection::TRACE` mode, the planner may choose a promising alternative kernel for one of those requests. That kernel performs the requested work exactly once. Its result or [error](api/README.md#failure-information) goes directly to the caller. Never run a second kernel to compare answers, repeat a failed step or issue synthetic work in the application. `Collection::DISABLED` collection and fixed benchmark plans perform no exploration.
 
 1. **Filter first.** A candidate must already meet the operation's correctness, destination, access, memory and [reproducibility](backends.md#thread-independent-bitwise-reproducibility) requirements. Explore only kernels compatible with the current representation. Never convert or repack the entire tensor just to time an alternative.
 2. **Bound the cost.** Before exploring, set a hard cap on trial count and a budget for projected extra time for the recurring workload. Base the time allowance on measured work with the current plan. Reserve a trial and its conservative cost estimate before dispatch, including setup and workspace preparation. Skip the trial if costs cannot be estimated credibly or either limit would be exceeded. Concurrent requests share the limits.
@@ -63,13 +63,13 @@ When comparable requests recur in Summary or Trace mode, the planner may choose 
 
 ### Discovery
 
-Keep a bounded profile for each active tensor in Summary and Trace modes. Associate it with the tensor's logical identity across moves and storage replacements. Attribute operations through views to the underlying tensor, retaining the access pattern. A [`NEW_OBJ` result](api/README.md#where-a-result-goes) starts its own history. Two tensors of identical type and shape can favor different layouts.
+Keep a bounded profile for each active tensor in `Collection::SUMMARY` and `Collection::TRACE` modes. Associate it with the tensor's logical identity across moves and storage replacements. Attribute operations through views to the underlying tensor, retaining the access pattern. A [`NEW_OBJ` result](api/README.md#where-a-result-goes) starts its own history. Two tensors of identical type and shape can favor different layouts.
 
 After a `SAME_OBJ` dtype conversion, keep the tensor's history and distinguish observations made at each dtype. Recheck kernel eligibility, storage requirements and cost estimates for the new dtype before reusing a plan.
 
 Count operations at the boundary of a numerical call. Distinguish how the tensor participates, including reads, writes and traversal along different axes. For example, multiplying $A x$ and $A^{\mathsf T} y$ can put different demands on the same matrix $A$. Record one call even if several workers execute it. Count each participating tensor once in its own profile without adding the call's duration repeatedly to the overall elapsed time.
 
-Estimate frequencies from observed calls. With collection Disabled, retain known access requirements and reuse compatible choices. Required conversions still apply. Do not infer frequencies from unrecorded calls.
+Estimate frequencies from observed calls. With `Collection::DISABLED`, retain known access requirements and reuse compatible choices. Required conversions still apply. Do not infer frequencies from unrecorded calls.
 
 ### Optimization
 
@@ -123,9 +123,9 @@ Time `Runtime::setup` separately with an external timer. Take snapshots after se
 
 Report the [initial storage choice](storage.md#initial-selection) and its allocation cost separately. Count a layout change when a tensor moves from one representation to another. For example, starting directly in contiguous storage incurs no conversion. Expanding an existing uniform representation into a contiguous buffer incurs one.
 
-The Summary API groups layout changes by triggering operation, access requirement, source layout and destination layout. For each group, report completed changes, bytes moved and total, mean, minimum and maximum duration. Report failed attempts and their cost separately. Keep summary memory use independent of the number of steps.
+The summary report groups layout changes by triggering operation, access requirement, source layout and destination layout. For each group, report completed changes, bytes moved and total, mean, minimum and maximum duration. Report failed attempts and their cost separately. Keep summary memory use independent of the number of steps.
 
-Sort by count to find frequent conversions, by total time to find the largest cumulative costs and by maximum duration to investigate individual stalls. Use Trace to follow one tensor by its logical identity across storage replacements.
+Sort by count to find frequent conversions, by total time to find the largest cumulative costs and by maximum duration to investigate individual stalls. Use `Collection::TRACE` to follow one tensor by its logical identity across storage replacements.
 
 ### Checking the shared runtime
 
@@ -133,7 +133,7 @@ In a fresh process, try `Runtime::current()` and object creation before setup. B
 
 In another fresh process, race two valid setup calls with different statistics modes. Exactly one must succeed. Check that callers see the winner's complete configuration. Drop all handles and retrieve the same runtime again.
 
-After setup, have two workers call through different libraries. Both must observe the same runtime and policy. Under Summary, one update from each worker must produce two updates in the process totals. Each target must reflect exactly one update. Dropping one caller's handle must leave the other caller's observations intact.
+After setup, have two workers call through different libraries. Both must observe the same runtime and policy. Under `Collection::SUMMARY`, one update from each worker must produce two updates in the process totals. Each target must reflect exactly one update. Dropping one caller's handle must leave the other caller's observations intact.
 
 ### Checking temporary memory pressure
 
@@ -177,14 +177,14 @@ Repeat this check from both interleaved and separate-column storage. Once the ru
 | Layout changes | 0 |
 | Bytes moved for layout conversion | 0 |
 
-Check that both starting layouts produce results consistent with the same numerical contract. Record any initial conversion separately. Repeated full-tensor repacking is a layout selection defect even if the backend discards the copy after every call. Use Trace to identify the operation that triggered it.
+Check that both starting layouts produce results consistent with the same numerical contract. Record any initial conversion separately. Repeated full-tensor repacking is a layout selection defect even if the backend discards the copy after every call. Use `Collection::TRACE` to identify the operation that triggered it.
 
 ### Checking symmetry changes
 
-Use an internal fixture for the [two-by-two matrix](objects.md#checking-a-matrix-edit) with a packed triangle that must expand to support independent edits. Keep other costs and requirements stable. Repeat for the `General` and `Symmetric` declarations.
+Use an internal fixture for the [two-by-two matrix](objects.md#checking-a-matrix-edit) with a packed triangle that must expand to support independent edits. Keep other costs and requirements stable. Repeat for the `Property::GENERAL` and `Property::SYMMETRIC` declarations.
 
 1. Write $A_{12}=7$. Expect one expansion and $A_{21}=2$. No symmetry declaration remains active.
-2. Take a statistics snapshot. Alternate $A_{12}=2$ and $A_{12}=7$ for 100 pairs. In a second trial, explicitly declare `Symmetric` after each write of 2. The declaration must succeed and the subsequent write of 7 must still succeed.
+2. Take a statistics snapshot. Alternate $A_{12}=2$ and $A_{12}=7$ for 100 pairs. In a second trial, explicitly declare `Property::SYMMETRIC` after each write of 2. The declaration must succeed and the subsequent write of 7 must still succeed.
 3. Verify $A_{21}=2$ throughout. Expect zero further conversions and zero bytes moved for conversion in both trials. Check the same logical results with statistics disabled.
 4. Repeat from a full buffer. Expect the same declarations and values with no expansion.
 
@@ -206,4 +206,4 @@ Measure from the conversion request through the return of a complete snapshot or
 
 - Include conversion time in the triggering operation's elapsed time. Report it separately as a breakdown. Adding the two counts the same time twice.
 - Measure elapsed time for the whole interval independently. Concurrent operation timings can overlap, so their sum can exceed wall time.
-- Benchmark Disabled, Summary and Trace on the same workload. Report preparation cost separately from sustained throughput, including any layout changes that recur during execution.
+- Benchmark `Collection::DISABLED`, `Collection::SUMMARY` and `Collection::TRACE` on the same workload. Report preparation cost separately from sustained throughput, including any layout changes that recur during execution.

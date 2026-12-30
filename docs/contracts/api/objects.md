@@ -26,15 +26,15 @@ A vector has one component axis. A matrix designates a row and a column axis. A 
 
 | Call | Meaning |
 | --- | --- |
-| `Matrix::new(data, roles, General)?` | Make no special declaration. Any matrix with valid roles qualifies. |
-| `Matrix::new(data, roles, Symmetric)?` | Check $A=A^{\mathsf T}$ under the row and column correspondence. |
-| `Matrix::new(data, roles, Diagonal)?` | Check that all entries off the diagonal are zero. |
-| `Matrix::new(data, roles, Hermitian)?` | Check $A=A^\dagger$, including its real diagonal. |
-| `Matrix::borrow(view, roles, Hermitian)?` | Check the same property on the selected entries. |
-| `matrix.declare_properties(Symmetric)?` | Check and record symmetry on an existing matrix. |
-| `matrix.declare_properties(General)?` | Clear the explicit declarations. The entries stay unchanged. |
+| `Matrix::new(data, roles, Property::GENERAL)?` | Make no special declaration. Any matrix with valid roles qualifies. |
+| `Matrix::new(data, roles, Property::SYMMETRIC)?` | Check $A=A^{\mathsf T}$ under the row and column correspondence. |
+| `Matrix::new(data, roles, Property::DIAGONAL)?` | Check that all entries off the diagonal are zero. |
+| `Matrix::new(data, roles, Property::HERMITIAN)?` | Check $A=A^\dagger$, including its real diagonal. |
+| `Matrix::borrow(view, roles, Property::HERMITIAN)?` | Check the same property on the selected entries. |
+| `matrix.declare_properties(Property::SYMMETRIC)?` | Check and record symmetry on an existing matrix. |
+| `matrix.declare_properties(Property::GENERAL)?` | Clear the explicit declarations. The entries stay unchanged. |
 
-Pass the properties directly. Several can hold at once. `declare_properties` checks all the requested properties before replacing the current set. `General` denotes the empty set. A declaration on a borrowed view applies only to that interpretation. Edits through the view also update any affected declarations on the owner. Use `describe` to see which declarations remain active.
+Pass the properties directly. Several can hold at once. `declare_properties` checks all the requested properties before replacing the current set. `Property::GENERAL` denotes the empty set. A declaration on a borrowed view applies only to that interpretation. Edits through the view also update any affected declarations on the owner. Use `describe` to see which declarations remain active.
 
 A false declaration returns [`Err` with category `Constraint`](README.md#failure-information) with the conflicting entries when known. Keep the input, values and previous declarations intact. Declaring symmetry never averages or mirrors entries. A numerical transformation requires a separate calculation with `result_in`.
 
@@ -52,16 +52,16 @@ The operations in this table require `NEW_OBJ`. A scalar result is always a wrap
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |
-| Vector | `inner_product` | Other vector, pairing, inner product convention | Scalar. Use `Euclidean` for real components or specify the conjugated operand for complex components. |
+| Vector | `inner_product` | Other vector, pairing, inner product convention | Scalar. Use `InnerProduct::EUCLIDEAN` for real components or specify the conjugated operand for complex components. |
 | Vector | `outer_product` | Other vector, conjugation choice | New matrix. The left component axis supplies rows and the right supplies columns. |
 | Matrix | `multiply` | Vector or matrix, correspondence of inner axes | New vector or matrix, respectively. Pair the left columns with the right component or row axis. |
-| Matrix | `transpose` | `Plain` or `Conjugate` | Independent matrix with exchanged axis roles and the requested conjugation. |
+| Matrix | `transpose` | `Transpose::PLAIN` or `Transpose::CONJUGATE` | Independent matrix with exchanged axis roles and the requested conjugation. |
 | Matrix | `trace` | Row-to-column correspondence | Scalar obtained by summing paired diagonal entries |
 | Matrix | `determinant` | — | Scalar in the specified row and column orders. Require a square matrix and supported arithmetic. |
 
-To borrow a plain transpose without computing a new matrix, take a read view with `as_tensor`, exchange the axes with [`permute`](tensors.md#structural-operations) and use `Matrix::borrow(view, exchanged_roles, General)?`.
+To borrow a plain transpose without computing a new matrix, take a read view with `as_tensor`, exchange the axes with [`permute`](tensors.md#structural-operations) and use `Matrix::borrow(view, exchanged_roles, Property::GENERAL)?`.
 
-Conjugation choices for an outer product are `Neither`, `Left` and `Right`. A metric or a change of basis supplied by a scientific application must appear explicitly in the calculation.
+Conjugation choices for an outer product are `Conjugation::NEITHER`, `Conjugation::LEFT` and `Conjugation::RIGHT`. A metric or a change of basis supplied by a scientific application must appear explicitly in the calculation.
 
 ## Indexed families
 

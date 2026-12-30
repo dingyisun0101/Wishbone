@@ -21,13 +21,13 @@ For each case, specify the reference result, numerical precision, error bounds a
 
 ## Sustained performance
 
-Apply all three limits independently to each representative sustained case in the [seven workload families](backends.md#representative-workloads). Compare elapsed times for the same amount of completed work. The overall limit includes runtime management and Summary statistics. The two overhead limits give no additional allowance.
+Apply all three limits independently to each representative sustained case in the [seven workload families](backends.md#representative-workloads). Compare elapsed times for the same amount of completed work. The overall limit includes runtime management and `Collection::SUMMARY` statistics. The two overhead limits give no additional allowance.
 
 | Measure | Timed configuration | Comparison | Maximum time ratio |
 | --- | --- | --- | ---: |
-| Overall execution | Automatic Wishbone with Summary enabled | Fastest eligible manually configured reference for the complete workload | 1.10 |
-| Runtime dispatch and management | Wishbone executing a fixed plan with collection Disabled | Direct execution of the same kernels on the same layout | 1.05 |
-| Summary statistics | Fixed plan with Summary enabled | Identical fixed plan with collection Disabled | 1.02 |
+| Overall execution | Automatic Wishbone with `Collection::SUMMARY` enabled | Fastest eligible manually configured reference for the complete workload | 1.10 |
+| Runtime dispatch and management | Wishbone executing a fixed plan with `Collection::DISABLED` | Direct execution of the same kernels on the same layout | 1.05 |
+| Statistics collection | Fixed plan with `Collection::SUMMARY` enabled | Identical fixed plan with `Collection::DISABLED` | 1.02 |
 
 Compare direct custom Rust, direct ndarray where applicable, fixed-plan Wishbone and automatic Wishbone. Select the fastest eligible fixed reference that runs the **entire** workload under the same numerical, reproducibility, hardware, worker and memory constraints. A sum of the best times from separately tuned operations is ineligible. For serialization, match the representation, verification requirements and reconstructed result.
 
@@ -35,9 +35,9 @@ Measure [encoding and decoding](runtime.md#serialization-costs) on in-memory dat
 
 Include [exploration](runtime.md#bounded-active-exploration) in automatic execution. Report the trial limits, observed costs and any overruns. Separate initial trials from sustained work. Charge every recurring trial to the measured interval. The overall performance limit includes these costs.
 
-Fixed plans are internal benchmark controls. The [public runtime](api/runtime.md#runtime-access) manages its plans automatically. Hold the kernels, layout and operation sequence fixed when isolating overhead. This prevents a different plan chosen with collection Disabled from distorting the cost attributed to statistics. Measure Trace separately for diagnostics.
+Fixed plans are internal benchmark controls. The [public runtime](api/runtime.md#runtime-access) manages its plans automatically. Hold the kernels, layout and operation sequence fixed when isolating overhead. This prevents a different plan chosen with `Collection::DISABLED` from distorting the cost attributed to statistics. Measure `Collection::TRACE` separately for diagnostics.
 
-For example, if the best eligible reference takes 100 ms, automatic Wishbone with Summary must take at most 110 ms. A result of 111 ms fails that case regardless of the average across the suite.
+For example, if the best eligible reference takes 100 ms, automatic Wishbone with `Collection::SUMMARY` must take at most 110 ms. A result of 111 ms fails that case regardless of the average across the suite.
 
 ## Storage and memory
 
