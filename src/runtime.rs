@@ -440,7 +440,6 @@ impl Runtime {
             )
         })
     }
-    #[cfg(feature = "cuda")]
     pub(crate) fn bitwise_policy(&self) -> bool {
         self.state().config.bitwise
     }

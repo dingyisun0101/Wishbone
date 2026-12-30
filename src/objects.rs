@@ -794,6 +794,12 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
                         )?[0],
                     ));
                 }
+                if alignment.direct
+                    && let (Some(x), Some(y)) = (a.dense(), b.dense())
+                    && let Some(sum) = crate::cpu::products::dot(x, y)
+                {
+                    return Ok(Output::ready(sum));
+                }
                 let mut sum = Scalar::zero();
                 for i in 0..n {
                     let mut x = a.get(i);

@@ -1,5 +1,6 @@
 //! CPU schedule for independent outputs. Only pointwise work is split. Each
 //! dot product and each checked reduction retains its logical evaluation order.
+pub(crate) mod products;
 use crate::{DType, Domain, Result, Scalar, dtype::Op, runtime, storage::buffer};
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};

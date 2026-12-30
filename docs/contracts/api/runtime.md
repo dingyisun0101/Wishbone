@@ -73,7 +73,7 @@ For now, `AUTOMATIC` uses the host. Use a local placement override for GPU work.
 
 ### CPU execution
 
-Wishbone uses the current Rayon pool for sufficiently large independent blocks. It reuses the global pool when called outside a pool. Smaller requests stay on the calling thread. Dense real `F32` and `F64` arithmetic uses SIMD for complete groups and evaluates remaining entries individually. Matrix products vectorize across output columns. A dot product retains its original summation order. The same rule applies with bitwise reproducibility enabled.
+Wishbone uses the current Rayon pool for sufficiently large independent blocks. It reuses the global pool when called outside a pool. Smaller requests stay on the calling thread. Dense real `F32` and `F64` arithmetic uses SIMD for complete groups and evaluates remaining entries individually. In ordinary mode, dense real matrix products use ndarray over borrowed slices, including positive-stride views. Large real dot products use independent blocks. With bitwise reproducibility enabled each dot product retains its original summation order, and matrix products vectorize across independent output columns.
 
 In the operation totals, `parallel` counts Rayon dispatches by request and `simd` counts requests that processed at least one full vector. A trace event reports these paths as flags. Its `workers` field gives the largest number of distinct participating workers in any one dispatch of the request. A parallel request can finish on one worker. The SIMD flag records the vector kernel path. The target CPU and compiler determine its machine instructions.
 

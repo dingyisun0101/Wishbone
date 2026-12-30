@@ -167,7 +167,6 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
 
 /// Matrix axes on either side of a flattened contraction. Materialize only
 /// operands whose logical index order differs from the product's order.
-#[cfg(feature = "cuda")]
 fn operand<'a, D: Domain, T: DType, const N: usize>(
     v: &View<'a, D, T, N>,
     used: [bool; N],
@@ -184,7 +183,14 @@ fn operand<'a, D: Domain, T: DType, const N: usize>(
             p.i == N - pairs.len() + i
         }
     }) {
-        return crate::accelerator::values(v);
+        if let Some(data) = v.dense() {
+            return Ok(std::borrow::Cow::Borrowed(data));
+        }
+        #[cfg(feature = "cuda")]
+        if crate::accelerator::required() {
+            return crate::accelerator::values(v);
+        }
+        return crate::cpu::generate(n, 1, |i| Ok(v.get(i))).map(std::borrow::Cow::Owned);
     }
     let free = n / k;
     crate::cpu::generate(n, N, |i| {
@@ -271,6 +277,36 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
         let data = gpu::dispatch(op, [x.len() / k, k, y.len() / k, 1], &x, &y, n)?;
         return O::assemble(free, data);
     }
+    if !tensor_product
+        && n > 0
+        && k > 0
+        && T::INFALLIBLE
+        && D::COUNT == 1
+        && matches!(left.storage.buffer, crate::storage::Buffer::Dense(_))
+        && matches!(right.storage.buffer, crate::storage::Buffer::Dense(_))
+    {
+        use crate::cpu::products::{self, Matrix};
+        let rows = length(a)? / k;
+        let cols = n / rows;
+        if let [pair] = contracted.as_slice()
+            && pair.i == 1
+            && pair.j == 0
+            && pair.map.direct
+            && let (Some(x), Some(y)) = (Matrix::view(left), Matrix::view(right))
+            && let Some(data) = products::product(x, y, [rows, k, cols])?
+        {
+            return O::assemble(free, data);
+        }
+        if cols == 1 || !crate::Runtime::current()?.bitwise_policy() {
+            let x = operand(left, used_a, &contracted, false, k)?;
+            let y = operand(right, used_b, &contracted, true, k)?;
+            if let Some(data) =
+                products::product(Matrix::rows(&x, k), Matrix::rows(&y, cols), [rows, k, cols])?
+            {
+                return O::assemble(free, data);
+            }
+        }
+    }
     if L == 2
         && let [pair] = contracted.as_slice()
         && pair.i == 1
@@ -283,6 +319,14 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
             && let crate::storage::Buffer::Dense(data) = &right.storage.buffer
         {
             return O::assemble(free, dense_rows(left, data, pair, b[1].len, n)?);
+        }
+        if R == 2
+            && T::INFALLIBLE
+            && D::COUNT == 1
+            && matches!(right.storage.buffer, crate::storage::Buffer::Dense(_))
+        {
+            let packed = crate::cpu::generate(length(b)?, 1, |i| Ok(right.get(i)))?;
+            return O::assemble(free, dense_rows(left, &packed, pair, b[1].len, n)?);
         }
         if R == 1
             && let Some(values) = sparse_vector(left, right, pair)?

@@ -75,7 +75,7 @@ Run `cargo bench --locked --bench compare -- --check` from the crate root. The d
 | `graph` | Query weighted incidences in the last group, preserving parallel edges and both ends of a zero-weight loop | 2 / 1,024 / 16,384 groups of three vertices | Rust and Wishbone |
 | `checkpoint` | Serialize a field in memory, verify the supplied parts, restore a working owner and double its values | 13 / 8,195 / 262,147 entries | Wishbone only |
 
-All cases except `add` use real F64 values. The Rust reference operates on plain arrays or lists. The `ndarray` reference uses the development dependency pinned in `Cargo.lock`. The harness rejects unsupported combinations. A comparable external checkpoint implementation would have to preserve the same identities and integrity checks.
+All cases except `add` use real F64 values. The Rust reference operates on plain arrays or lists. The `ndarray` reference uses the same ndarray dependency pinned in `Cargo.lock`. The harness rejects unsupported combinations. A comparable external checkpoint implementation would have to preserve the same identities and integrity checks.
 
 ### Collecting measurements
 
