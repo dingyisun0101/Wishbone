@@ -87,7 +87,7 @@ A [Wishbone tensor](docs/api/tensors.md#tensors) has a fixed number of axes, cal
 
 The caller declares how to interpret tensor data. For example, an $N\times 3$ tensor can represent a matrix or a family of $N$ three-component vectors. In the family, one index selects a member and the other selects a component. An owned family can [gain or lose members](docs/objects.md#changing-membership) while each vector keeps its three components. At any given size, a single tensor stores all the vectors and shares one layout plan across them.
 
-When constructing or borrowing a [matrix](docs/api/objects.md#editing-a-matrix), supply the data and the row and column roles. If a write breaks symmetry, Wishbone expands a packed triangle as needed and [leaves the opposite entry unchanged](docs/objects.md#checking-a-matrix-edit). The matrix keeps its type, shape and identity.
+Construct an owned matrix with [`Matrix::new(data, roles, Automatic)?`](docs/api/objects.md#matrix-layout) or pass `Symmetric`, `Diagonal` or `Dense` to guide storage selection. Borrow a view with `Matrix::borrow(view, roles)`. If a write breaks symmetry, Wishbone expands a packed triangle as needed and [leaves the opposite entry unchanged](docs/objects.md#checking-a-matrix-edit). The matrix keeps its type, shape and identity.
 
 ## Graphs
 
@@ -104,6 +104,8 @@ See [Graph representations and conversion](docs/graphs.md) for the distinction b
 An empty tensor can start with its shape, index sets, domain and dtype alone. A tensor filled with a constant can store one value. Sparse edits can introduce exceptions to that value. If a new request requires different storage, Wishbone makes the change as part of the request while preserving support for previous operations. The caller continues with the same tensor.
 
 The [runtime estimates the cost of each layout for each tensor](docs/runtime.md#choosing-a-layout-for-one-tensor). Among layouts that meet all access requirements, the numerical contract and the memory budget, choose the one with the lowest projected total time for the recurring workload. Weight each operation's cost by how often it runs. An optional change must also save enough time to cover the cost of moving the data and preparing the new layout.
+
+Restoring symmetry alone never triggers a return to packed storage. When assembly ends and a new calculation begins, `matrix.select_layout(Symmetric)?` can [reopen that choice](docs/runtime.md#matrix-layout-reselection). Use `matrix.select_layout(Automatic)?` to clear the preference.
 
 An explicit request for a particular physical memory order is stronger. In a matrix with at least two rows and two columns, giving both axes a stride of one element would place entries $A_{12}$ and $A_{21}$ at the same address. If callers require incompatible physical layouts simultaneously, report the conflict and preserve the tensor.
 

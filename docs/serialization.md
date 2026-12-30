@@ -19,7 +19,7 @@ Lossless round trips apply to the current contract. Readers must validate the ac
 
 Support individual objects and collections. Report unsupported contracts or encodings explicitly.
 
-Restoring a checkpoint uses the [destination process's runtime](runtime.md#lifetime-and-scope). Validate saved layout and performance hints against the restored objects, available resources and current numerical policy before reuse. Restoration leaves process settings, live object profiles and existing measurement history intact. Account for the restoration itself as work in the destination process.
+Restoring a checkpoint uses the [destination process's runtime](runtime.md#lifetime-and-scope). Validate saved layout and performance hints against the restored objects, available resources and current numerical policy before reuse. Keep any recorded [matrix layout preference](api/objects.md#matrix-layout) distinct from the actual encoding. A checkpoint may contain `Symmetric` as a preference alongside two unequal off-diagonal entries. Preserve both entries. Restoration leaves process settings, live object profiles and existing measurement history intact. Account for the restoration itself as work in the destination process.
 
 ## Checkpoint completion
 

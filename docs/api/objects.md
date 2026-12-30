@@ -6,11 +6,11 @@ Use a mathematical interpretation when the axes have specific roles. An $N\times
 
 ## Construction and access
 
-`Vector`, `Matrix` and `Family` share these method names. The receiving type declares the interpretation and retains the tensor's [domain and dtype](README.md#domain-and-dtype). For example, a `Tensor<Complex, F64, 2>` with row and column roles can supply a `Matrix<Complex, F64>`.
+`Vector`, `Matrix` and `Family` share the operations in the table. Only `Matrix::new` takes a layout argument. The receiving type declares the interpretation and retains the tensor's [domain and dtype](README.md#domain-and-dtype). For example, a `Tensor<Complex, F64, 2>` with row and column roles can supply a `Matrix<Complex, F64>`.
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
-| `new` | Owned tensor, roles | Validate the roles before transferring ownership. Return the original input with the error on failure. |
+| `new` | Owned tensor, roles, then [layout](#matrix-layout) for `Matrix` only | Validate the roles and consider the requested layout. Return the original input with the error on failure. |
 | `borrow` | Read or writable tensor view, roles | Validate the roles and retain the lifetime and permissions of the view. |
 | `describe` | — | Underlying tensor identity, scalar type, roles and shape |
 | `as_tensor` | — | A read view of the same data |
@@ -20,9 +20,26 @@ Use a mathematical interpretation when the axes have specific roles. An $N\times
 
 A vector has one component axis. A matrix designates a row and a column axis. A family lists its member-selecting axes and gives the interpretation of the remaining axes. Every axis must have exactly one role. A family of scalars has no internal component axis.
 
+### Matrix layout
+
+**Agreed for 0.0.1.** Pass a `Layout` value directly as the last argument to `Matrix::new`. This tells the planner which representation to favor. The row and column roles determine the interpretation. The entries determine which [matrix properties](../objects.md#matrix-properties) hold.
+
+| Construction | Intent |
+| --- | --- |
+| `Matrix::new(data, roles, Automatic)?` | Let Wishbone choose from all compatible layouts. |
+| `Matrix::new(data, roles, Symmetric)?` | Favor storing one triangle when the other can be recovered exactly. |
+| `Matrix::new(data, roles, Diagonal)?` | Favor storing the diagonal when the omitted entries can be recovered exactly. |
+| `Matrix::new(data, roles, Dense)?` | Favor full storage. The planner chooses the physical order. |
+
+All four calls accept the same matrix values. For example, `Symmetric` on an asymmetric input leaves both triangles intact. A named layout never authorizes a change to the entries or restricts a later edit. Use [direct access](values.md#standalone-storage) when a particular memory arrangement is essential.
+
+Call `matrix.select_layout(Symmetric)?` on an exclusively held, owned matrix to reconsider storage, even if the previous choice was also `Symmetric`. Use `matrix.select_layout(Automatic)?` to clear the preference. This is a direct action with no calculation destination. On success the planner has recorded the new preference and evaluated the candidates. It may [keep the current representation](../runtime.md#matrix-layout-reselection). If an attempted change fails, the call returns the error and preserves the previous preference, layout and values.
+
+`Matrix::borrow(view, roles)` uses the owner's plan. Borrowing a view or selecting a matrix from a family cannot reset the owner's preference or operation history.
+
 ### Editing a matrix
 
-`Matrix::new(data, roles)` and `Matrix::borrow(view, roles)` take just the data and axis roles. A matrix can become symmetric or lose symmetry as its values change. Its type stays the same.
+A matrix can become symmetric or lose symmetry as its values change. Its type stays the same.
 
 A `write` to $A_{12}$ leaves $A_{21}$ unchanged. To change both, write each one explicitly or use `assign` on a block containing both. The same rule applies to a writable view and to a matrix selected from a family. Wishbone [expands storage automatically](../storage.md#expanding-structured-storage) when needed. See the [matrix edit examples](../objects.md#checking-a-matrix-edit).
 

@@ -49,6 +49,8 @@ $$
 
 Here $f_i$ is the expected number of calls to operation $i$ in that interval. Each $t_i(L)$ estimates the recurring time per call with a compatible kernel, including recurring access and dispatch costs. Timing the current layout alone cannot establish the speed of an alternative.
 
+A [named matrix layout](api/objects.md#matrix-layout) tells the planner which candidates to consider first. Favor the requested representation when choosing between equally suitable candidates for initial storage. Use measured costs and the current operation mix as they become available. A preference supplies no evidence that the entries have a particular structure.
+
 For an optional change, compare projected savings over a conservative estimate of future reuse with the one-time cost of conversion and preparing new bindings. The application supplies no iteration count. Keep the current layout on a tie or when there is insufficient evidence of a net saving. When the current layout cannot serve a request, apply the [required conversion rules](storage.md#adapting-to-requests) immediately.
 
 For example, consider these hypothetical costs per simulation step. Both layouts support both operations.
@@ -75,6 +77,14 @@ Collecting observations and replacing storage are separate actions. Reads can co
 The planner can decline an optional change before execution if its cost, feasibility or benefit is uncertain. If an attempted replacement fails, preserve the original representation and [return the error](api/README.md#failure-information) from the triggering operation before applying its update. This holds for optional and required replacements. Recording the failure in statistics is supplementary. See the [storage failure rules](storage.md#adapting-to-requests).
 
 [Expansion for an edit](storage.md#expanding-structured-storage) is required when the current representation cannot express the result. Retain the ability to edit those entries independently. If later edits temporarily restore symmetry, repeating the same workload must not alternate between packed and expanded layouts.
+
+### Matrix layout reselection
+
+If breaking symmetry forced an expansion, keep a representation that supports independent writes to the two entries. Track this requirement on the underlying tensor even when the write goes through a view or statistics are disabled. While those writes recur, exclude layouts that would have to expand again. This applies even when the caller originally selected `Symmetric`. Regaining symmetry alone triggers neither repacking nor a search for another layout.
+
+An explicit `select_layout` call signals a possible change of workload. Reconsider the candidates for the new preference, including ones previously ruled out by the past pattern of edits. Retain the recorded history and check the current data, access requirements, memory budget and [cost of conversion](#optimization). A later independent write must still work. If it forces expansion again, apply the same rule against repeated conversions.
+
+When statistics are enabled, count a selection that leaves storage in place as a request with zero conversions. If a change takes place, attribute it to the selection. An attempted conversion follows the [same failure rules](#safe-replacement) as any other replacement.
 
 ## Investigating layout changes
 
@@ -114,6 +124,15 @@ Repeat this check from both interleaved and separate-column storage. Once the ru
 | Bytes moved for layout conversion | 0 |
 
 Check that both starting layouts produce results consistent with the same numerical contract. Record any initial conversion separately. Repeated full-tensor repacking is a layout selection defect even if the backend discards the copy after every call. Use Trace to identify the operation that triggered it.
+
+### Checking symmetry changes
+
+For this check, supply the [two-by-two matrix](objects.md#checking-a-matrix-edit) in a single packed triangle that must expand to support independent edits. Hold all other costs and requirements stable. Run the check for both `Automatic` and `Symmetric`.
+
+1. Write $A_{12}=7$. Expect one expansion and $A_{21}=2$.
+2. Take a statistics snapshot. Alternate $A_{12}=2$ and $A_{12}=7$ for 100 pairs, then restore $A_{12}=2$. Verify $A_{21}=2$ throughout. Expect zero further conversions and zero bytes moved for conversion.
+3. Call `select_layout(Symmetric)`. Check that the planner reconsiders packing and preserves all four entries. With fixed cost estimates, cover both a profitable, compatible conversion and a case where retaining the layout costs less.
+4. Repeat the edits after reselection. Even if the planner chose packed storage, only the first independent change can require expansion for this sequence.
 
 ## Kernel workspace
 

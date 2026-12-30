@@ -21,6 +21,7 @@ Scalars belong to the scalar layer. The tensor layer supplies the indexed data. 
 | --- | --- | --- |
 | Mathematical form and axis roles | Caller constructing or borrowing the object | A matrix with row and column indices |
 | Properties of the current values | Wishbone may use a property while it holds | Symmetry under exchange of the row and column indices |
+| [Layout preference](api/objects.md#matrix-layout) | Owner of a matrix | `Automatic` or a named choice such as `Symmetric` |
 | Physical representation | Planner and Storage | A full buffer or one stored triangle |
 
 The concept supplies validated facts and permitted access to the numerical layers. A backend may exploit those facts. The caller's request determines which entries change, regardless of the kernel or layout.
@@ -103,7 +104,7 @@ The diagonal agrees with the two squared speeds. Computing the family result dir
 
 ## Ownership and validation
 
-- **Owned interpretation.** Validate the requested interpretation and transfer ownership of the compatible tensor data. The object retains the underlying tensor's identity and storage.
+- **Owned interpretation.** Validate the requested interpretation and transfer ownership of the compatible tensor data. The object retains the underlying tensor's identity and operation history. An owned matrix can request a different layout under the [usual conversion rules](storage.md#adapting-to-requests).
 - **Borrowed interpretation.** Validate a view of existing tensor data without copying the values. The interpretation lasts for the borrow. A mutable view can update only its selected entries. Its owner can change storage to support the edit while preserving the view's mapping.
 
 An interpretation preserves domain, dtype and shape and never assigns missing index roles. A failed validation leaves the source data intact.

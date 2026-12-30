@@ -16,6 +16,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Construct, inspect and transform tensors](tensors.md#tensors) | `Tensor`, `View`, `ViewMut`, `Selection` |
 | [Calculate with tensors](tensors.md#arithmetic) | Explicit arithmetic methods, axis pairs, reductions and result destinations |
 | [Interpret data as mathematical objects](objects.md#construction-and-access) | `Vector`, `Matrix`, `Family` |
+| [Express a matrix layout preference](objects.md#matrix-layout) | `Layout`, `Matrix.new`, `Matrix.select_layout` |
 | [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit` |
 | [Work with graphs and numerical representations](graphs.md) | `Graph<Direction, Arity>`, `GraphRecords`, `Representation`, `Projection` |
 | [Save, verify and restore objects](datasets.md) | `runtime.io()`, `Store`, `Dataset`, `SaveHandle`, `Snapshot`, `Receipt` |
@@ -67,7 +68,7 @@ Each successful step takes effect immediately and lets the caller continue the c
 
 If a step fails, it returns the error and ends the chain. The caller skips `finish()` on that path. New leaves the source unchanged and returns no partial result. Self preserves all previous successful updates. For example, if addition succeeds and division by zero then fails on a signed integer, Self retains the sum. Dropping a chain neither finishes it nor reverses completed steps.
 
-Constructing an object from inputs, reading an entry, borrowing a view, editing specified entries, transferring ownership and publishing a snapshot are direct actions. They do not start a calculation. For example, `write` stores an already wrapped value while `add` computes a result and requires a destination.
+Constructing an object from inputs, reading an entry, borrowing a view, editing specified entries, selecting a layout, transferring ownership and publishing a snapshot are direct actions. They do not start a calculation. For example, `write` stores an already wrapped value while `add` computes a result and requires a destination.
 
 ## Failure information
 

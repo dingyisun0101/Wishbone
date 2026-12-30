@@ -22,7 +22,7 @@ Scalar and Index are independent foundations. An index can identify a particle w
 
 The [public entry point](api/runtime.md#runtime-access) checks runtime readiness before work begins. Internal rules for values and indices can be evaluated without looking up a runtime. A bulk operation checks policy and selects its execution path outside the element loop. A kernel can specialize for a concrete encoding and layout without calling the public scalar API for each entry.
 
-The planner receives requirements, observed costs and available capabilities. Storage performs approved layout changes. Kernels receive compatible access to operands, a permitted destination and bounded workspace. Backend-specific types stay within their adapters. Changing the planner leaves these access rules and kernel behavior intact.
+The planner receives requirements, observed costs, available capabilities and any [matrix layout preference](api/objects.md#matrix-layout). Only validated properties can justify relying on a pattern in the data. Storage performs approved layout changes. Kernels receive compatible access to operands, a permitted destination and bounded workspace. Backend-specific types stay within their adapters. Changing the planner leaves these access rules and kernel behavior intact.
 
 For a checkpoint, the object supplies its meaning and relationships. Storage secures the corresponding buffer revisions. I/O encodes and verifies that state under the runtime's scheduling and memory policy. A background writer can retain immutable revisions through publication without borrowing the caller's live object.
 

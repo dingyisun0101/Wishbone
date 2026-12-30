@@ -33,7 +33,7 @@ An unsuccessful access request cannot impose a new constraint on future operatio
 
 ## Initial selection
 
-Choose the first representation from the logical shape, index sets, domain, component dtype, initial values, validated structural facts and known access requirements. Use information already available at creation, including compatible layout hints from a restored checkpoint.
+Choose the first representation from the logical shape, index sets, domain, component dtype, initial values, validated structural facts and known access requirements. Use information already available at creation, including compatible layout hints from a restored checkpoint. When a tensor becomes an owned matrix, the [layout argument](api/objects.md#matrix-layout) guides the planner. Reuse compatible storage unless the expected benefit justifies conversion.
 
 | Initial state | Possible storage |
 | --- | --- |
@@ -80,6 +80,8 @@ If the caller stops after the reductions, the request for a contiguous buffer ne
 
 ## Sparse and structured layouts
 
+Before selecting a compressed layout, the planner needs evidence that omitted entries can be reconstructed exactly. A preference cannot establish that fact. For example, if reflecting one triangle would change a signed zero, use storage that preserves both entries exactly.
+
 The storage layer can consider uniform, dense, coordinate, compressed sparse row or column, block sparse, diagonal, banded, triangular, symmetric, Hermitian and hybrid layouts. These are implementation candidates. They do not require separate public tensor types.
 
 Sparse storage can use any common background value. Store the actual exceptional values directly. Reconstructing them by adding rounded differences could change their values. Preserve signed zeros and exceptional floating-point values as required by the numerical contract. Never discard a small value based on an implicit tolerance. A computation may skip background entries only when doing so preserves its specified result.
@@ -90,7 +92,7 @@ For [graphs](graphs.md), preserve the distinction between an absent edge and a p
 
 When an edit breaks a pattern that storage relies on, automatically expand to a denser compatible representation during that operation. For example, a diagonal layout can add storage for off-diagonal entries. A matrix stored as one triangle can expand to a full buffer. Choose the representation for the [whole workload](#adapting-to-requests). If the current layout already supports the result, reuse it.
 
-For a symmetric matrix with $A_{12}=A_{21}=2$, one stored value may supply both entries. Writing $A_{12}=7$ must preserve the original 2 at $A_{21}$. Recover omitted entries from the pre-edit values. Preserve every untouched component bit, including signed zeros and NaN payloads. The same rules apply to a [checked assignment](objects.md#checking-a-matrix-edit), a calculation using `SELF` and an edit through a view.
+For a symmetric matrix with $A_{12}=A_{21}=2$, one stored value may supply both entries. Writing $A_{12}=7$ must preserve the original 2 at $A_{21}$. Recover omitted entries from the pre-edit values. Preserve every untouched component bit, including signed zeros and NaN payloads. If the caller later restores symmetry, keep support for independent writes under the [reselection rules](runtime.md#matrix-layout-reselection). The same rules apply to a [checked assignment](objects.md#checking-a-matrix-edit), a calculation using `SELF` and an edit through a view.
 
 Before granting [direct write access](api/values.md#standalone-storage), provide independent storage for every entry the caller can change. Changes through the guard must leave all other entries intact. If a required expansion fails, return the error from the triggering request before granting access or applying any part of the edit.
 
