@@ -56,6 +56,8 @@ To preserve existing incidence identities, use `Graph::new(records, interpretati
 
 `GraphRecords` and `Representation` are public data descriptions. A caller can supply them directly to `Graph.new` or read their named fields after export. Use `edit` for structural changes. When numerical values and topology must change together, include the entity set, typed attribute key and replacement values in the same change set as the topology edits.
 
+Inside `graph.edit`, use `records.insert_edge(edge)?` to append a directed or undirected edge with its explicit identity and ordered endpoints. Each attachment gets its own incidence. Use `records.set(Entity::Incidences)?` to obtain the identities for an attribute axis, including when there are no edges. Replacing affected attributes in the same edit lets the graph validate the complete candidate. A rejected change leaves the existing weights and topology intact.
+
 For directed binary edges, `Traversal::OUTGOING` follows tail to head and `Traversal::INCOMING` follows head to tail. `Traversal::EITHER` includes both directions and undirected edges. For a hyperedge, inspect `incidences` directly or explicitly provide the rule for making pairs as part of the traversal request. Reject a traversal that would require an unspecified projection.
 
 Keep entity identities stable through edits. A vertex removal must account for surviving incidences. Replacing a numerical attribute checks its index set, shape, domain and component dtype. A graph with no edges can still have vertices and attributes. Reject an incompatible edit without changing any records or silently widening the graph type.

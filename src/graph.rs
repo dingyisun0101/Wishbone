@@ -207,15 +207,20 @@ pub struct GraphRecords {
     /// Distinct endpoint occurrences.
     pub incidences: Vec<Incidence>,
     pub(crate) attributes: Attributes,
+    pub(crate) occurrence_set: crate::ObjectId,
 }
 impl GraphRecords {
     /// Assemble existing records. The graph constructor checks directionality and arity.
     pub fn new(vertices: IndexSet, edges: IndexSet, incidences: Vec<Incidence>) -> Self {
+        let occurrence_set = incidences
+            .first()
+            .map_or_else(crate::ObjectId::fresh, |i| i.index.describe().0);
         Self {
             vertices,
             edges,
             incidences,
             attributes: BTreeMap::new(),
+            occurrence_set,
         }
     }
     pub(crate) fn duplicate(&self) -> Result<Self> {
@@ -223,17 +228,69 @@ impl GraphRecords {
             vertices: self.vertices.clone(),
             edges: self.edges.clone(),
             incidences: self.incidences.clone(),
+            occurrence_set: self.occurrence_set,
             attributes: duplicate(&self.attributes)?,
         })
     }
-    pub(crate) fn set(&self, entity: Entity) -> Result<IndexSet> {
+    /// Obtain an entity set to construct aligned attribute axes, including for empty graphs.
+    pub fn set(&self, entity: Entity) -> Result<IndexSet> {
         match entity {
             Entity::Vertices => Ok(self.vertices.clone()),
             Entity::Edges => Ok(self.edges.clone()),
+            Entity::Incidences if self.incidences.is_empty() => {
+                IndexSet::with_id(self.occurrence_set, std::iter::empty::<crate::Key>())
+            }
             Entity::Incidences => {
                 IndexSet::existing(self.incidences.iter().map(|i| i.index.clone()).collect())
             }
         }
+    }
+    /// Append one edge and assign a distinct incidence to each endpoint in order.
+    /// During `Graph::edit`, replace affected attributes in the same change.
+    pub fn insert_edge(&mut self, edge: impl Into<Edge>) -> Result<()> {
+        let Edge { index, endpoints } = edge.into();
+        if endpoints.is_empty() {
+            return Err(constraint("an edge needs endpoints"));
+        }
+        for (vertex, _) in &endpoints {
+            self.vertices.position(vertex)?;
+        }
+        let mut ids = self.edges.members().to_vec();
+        ids.push(index.clone());
+        let edges = IndexSet::existing(ids)?;
+        let set = self.set(Entity::Incidences)?;
+        let used: HashSet<_> = set
+            .members()
+            .iter()
+            .filter_map(|i| match i.describe().1 {
+                crate::Key::Integer(n) => Some(*n),
+                _ => None,
+            })
+            .collect();
+        let fresh = IndexSet::with_id(
+            set.id,
+            (0..=i64::MAX)
+                .filter(|n| !used.contains(n))
+                .take(endpoints.len()),
+        )?;
+        if fresh.members().len() != endpoints.len() {
+            return Err(Error::capacity("insert_edge"));
+        }
+        self.incidences
+            .try_reserve(endpoints.len())
+            .map_err(|_| Error::capacity("insert_edge"))?;
+        for (k, (vertex, role)) in endpoints.into_iter().enumerate() {
+            self.incidences.push(Incidence {
+                index: fresh.members()[k].clone(),
+                vertex,
+                edge: index.clone(),
+                role,
+                position: k + 1,
+            });
+        }
+        self.occurrence_set = set.id;
+        self.edges = edges;
+        Ok(())
     }
     /// Attach or replace an attribute. Its leading axis must cover the specified entity set.
     pub fn set_attribute<D: Domain, T: DType, const N: usize>(
@@ -252,7 +309,7 @@ impl GraphRecords {
         self.attributes.insert(name, Box::new(values));
         Ok(())
     }
-    pub(crate) fn validate<D: Direction, A: Arity>(&self) -> Result<()> {
+    pub(crate) fn validate<D: Direction, A: Arity>(&mut self) -> Result<()> {
         let occurrences = self.set(Entity::Incidences)?;
         if self.vertices.id == self.edges.id
             || occurrences.id == self.vertices.id
@@ -291,6 +348,7 @@ impl GraphRecords {
         for ((entity, _), a) in &self.attributes {
             a.validate(&self.set(*entity)?)?
         }
+        self.occurrence_set = occurrences.id;
         Ok(())
     }
 }
@@ -384,6 +442,7 @@ impl<D: Direction, A: Arity> GraphInput<D, A> for Representation<D, A> {
             vertices: self.vertices,
             edges: self.edges,
             incidences,
+            occurrence_set: self.incidences.id,
             attributes: self.attributes,
         })
     }
@@ -398,7 +457,7 @@ pub struct Graph<D: Direction, A: Arity> {
 impl<D: Direction, A: Arity> Graph<D, A> {
     /// Validate complete records, restore a lossless representation or expand explicit counts.
     pub fn new(source: impl GraphInput<D, A>, interpretation: Interpretation) -> Result<Self> {
-        let records = source.records(interpretation)?;
+        let mut records = source.records(interpretation)?;
         records.validate::<D, A>()?;
         Ok(Self {
             id: Owner::fresh(),

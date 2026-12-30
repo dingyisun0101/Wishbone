@@ -660,6 +660,7 @@ impl Snapshot {
                 });
             }
             let mut records = crate::GraphRecords::new(vertices, edges, incidences);
+            records.occurrence_set = occurrences.id;
             for a in &spec.attributes {
                 let part = self
                     .parts

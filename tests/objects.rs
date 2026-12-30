@@ -145,6 +145,30 @@ fn matrix_application_and_declarations() -> Result<()> {
         [Role::ROW, Role::COLUMN],
         Property::GENERAL,
     )?;
+    // Store every other column as padding. Neither operand is contiguous.
+    let padded = Tensor::new(
+        [Axis::new(2, None, None)?, Axis::new(6, None, None)?],
+        Values([c, m, d, m, z, m, z, m, a, m, z, m]),
+    )?;
+    let rows = padded.select::<View<'_, _, _, 2>>(
+        Selection([AxisSelection::ALL, AxisSelection::members([1, 3, 5])]),
+        Access::READ,
+    )?;
+    let left = Matrix::borrow(rows.as_view(), [Role::ROW, Role::COLUMN], Property::GENERAL)?;
+    let right = Matrix::borrow(rows.as_view(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
+    let strided = (&left)
+        .result_in(NEW_OBJ)
+        .multiply(&right, Pairing::ALIGNED)?
+        .finish();
+    assert_eq!(
+        strided
+            .into_tensor()
+            .into_storage()
+            .0
+            .iter()
+            .collect::<Vec<_>>(),
+        [scalar!(Real, I16, 25)?, d, d, a]
+    );
     let gram = (&velocities)
         .result_in(NEW_OBJ)
         .multiply(&transpose, Pairing::ALIGNED)?
