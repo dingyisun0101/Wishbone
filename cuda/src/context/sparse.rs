@@ -181,8 +181,8 @@ impl Engine {
             Ok(align((rows + 1) * 4)? + align(n * 4)? + align(n * w)?)
         };
         let vector_size = align(r.max(c) * w)?;
-        // Keep the second ordered CSR only once both orientations have
-        // actually occurred. Both cover the same allocation generation.
+        // The opposite orientation can share the vector slot exactly
+        // when both address the same allocation with exchanged axes.
         let opposite = self.sparse.operators[1 - slot]
             .as_ref()
             .is_some_and(|other| {
@@ -192,10 +192,26 @@ impl Engine {
                     && other.rows == c
                     && other.columns == r
             });
-        let paired = library.is_none()
-            && self.sparse.ordered
-            && (opposite || (self.sparse.paired && self.has_operator(&matrix, mode)))
-            && csr(r)? + csr(c)? + 2 * vector_size + 8 <= self.capacity;
+        // Keep fixed addresses for two ordered operators when the extra
+        // reservation is small or both have already been requested. Pack
+        // the second orientation only on demand. A failed optional growth
+        // still allows the compact single-orientation plan.
+        let pair_bytes = csr(r)? + csr(c)? + 2 * vector_size + 8;
+        let paired = if library.is_some() {
+            false
+        } else if self.has_operator(&matrix, mode) {
+            self.sparse.paired
+        } else if pair_bytes <= self.allocated {
+            true
+        } else if pair_bytes <= self.capacity && (opposite || csr(c)? <= 64 << 20) {
+            match self.reserve(pair_bytes) {
+                Ok(()) => true,
+                Err(Failure::Capacity) => false,
+                Err(e) => return Err(e),
+            }
+        } else {
+            false
+        };
         let offsets = if paired && reversed { csr(c)? } else { 0 };
         let indices = offsets + align((r + 1) * 4)?;
         let values = indices + align(n * 4)?;
@@ -298,12 +314,17 @@ impl Engine {
                 }
                 self.dense = Default::default();
                 let mut stored = std::mem::take(&mut self.sparse.operators);
-                if !paired || !self.sparse.paired || !opposite {
+                // Growth discards the previous operators. Require a live
+                // complementary slot before reusing its vector bytes.
+                let shared = paired && self.sparse.paired && opposite && stored[1 - slot].is_some();
+                if !shared {
                     stored[1 - slot] = None;
                 }
                 let mut pending = Pending(Some(self.stream));
                 let vector = key.map(|v| (v, x.len()));
-                let send = source.is_some() || vector.is_none() || vector != self.sparse.vector;
+                let send = (source.is_some() && !shared)
+                    || vector.is_none()
+                    || vector != self.sparse.vector;
                 let mut uploaded = if send { x.len() } else { 0 };
                 if let Some(data) = &source {
                     for (position, ptr, size) in [

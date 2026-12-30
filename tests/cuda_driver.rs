@@ -258,6 +258,7 @@ fn driver() {
     drop(half);
     check_tiny_tree(device.units * 2 / 5);
     check_windows(device.units * 2 / 5);
+    check_paired_sparse(device.units * 2 / 5, format);
     // Five 256-byte aligned regions plus one status word fit exactly one
     // orientation of this CSR but cannot retain the other one as well.
     let mut tiny = Engine::new(0, device.units * 2 / 5, 1288).unwrap();
@@ -323,6 +324,54 @@ fn driver() {
         Err(Failure::Invalid)
     ));
     assert_eq!(out, [3., 8.]);
+}
+
+fn check_paired_sparse(units: usize, format: Format) {
+    // Eight aligned regions plus status exactly accommodate two operators.
+    let mut engine = Engine::new(0, units, 2056).unwrap();
+    let key = || InputId {
+        generation: std::sync::Arc::new(()),
+        region: [0; 4],
+    };
+    let op = Operator {
+        generation: key(),
+        format,
+        rows: 2,
+        columns: 2,
+        nnz: 2,
+    };
+    let vector = key();
+    let x = [2f64, 3.];
+    let mut y = [0f64; 2];
+    for (i, mode) in [
+        SparseMode::OrderedTranspose,
+        SparseMode::Ordered,
+        SparseMode::OrderedTranspose,
+        SparseMode::Ordered,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let transposed = mode == SparseMode::OrderedTranspose;
+        let values = if transposed { [4f64, 1.] } else { [1f64, 4.] };
+        let csr = (i < 2).then_some(Csr {
+            offsets: &[0, 1, 2],
+            indices: &[1, 0],
+            values: values.as_bytes(),
+        });
+        let sent = engine
+            .spmv(
+                op.clone(),
+                csr,
+                mode,
+                x.as_bytes(),
+                y.as_mut_bytes(),
+                Some(vector.clone()),
+            )
+            .unwrap();
+        assert_eq!(y, if transposed { [12., 2.] } else { [3., 8.] });
+        assert_eq!(sent, [52, 36, 0, 0][i]);
+    }
 }
 
 fn check_windows(units: usize) {

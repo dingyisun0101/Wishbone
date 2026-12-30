@@ -796,19 +796,17 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
     for j in 1..=3 {
         assert_eq!(ordered.read(Address::flat(j))?, y.read(Address::flat(j))?);
     }
-    // The initial switch can grow the workspace. After both orientations
-    // have been seen, switching back must not upload matrix entries.
+    // The first orientation reserves enough room for both small operators.
+    // Switching back should change only the input vector.
     let right = Vector::new(c.clone(), Values([x, i, i]))?;
-    for round in 0..3 {
+    for _ in 0..3 {
         let direct = (&m).result_in(NEW_OBJ).multiply(&right, ALIGNED)?.finish();
         assert_eq!(
             direct.read(Address::flat(1))?,
             scalar!(Complex, F64, -4.0, 2.0)?
         );
         let back = (&t).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
-        if round > 0 {
-            assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 32);
-        }
+        assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 32);
         assert_eq!(back.read(Address::flat(3))?, y.read(Address::flat(3))?);
     }
     rt.configure(ordinary)?;
