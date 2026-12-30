@@ -62,7 +62,7 @@ Removing $C$ from those same three families in one call restores their original 
 
 Use `Matrix.new` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix.borrow` over a strided selection containing the same values.
 
-Use `Family.borrow` on the same input. Choose `result_in(NEW)` and take the `Euclidean` inner product of each vector with itself. The result contains only the two values $25,1$. The caller's interpretation determines which calculation is available.
+Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family.borrow` with particles selecting members and spatial components forming vectors. Choose `result_in(NEW)` and take the `Euclidean` inner product of each vector with itself. The result contains only the two values $25,1$. Both interpretations share the original entries.
 
 ## Sparse linear algebra
 
@@ -84,7 +84,9 @@ Supply the [three-edge example](../graphs.md#round-trip-checks) as `GraphRecords
 
 Use `result_in(NEW)` and request `Occurrences` with `Lossless` through `represent`. Pass the representation with its recorded interpretation to `Graph.new`. Check both type parameters, all six incidence identities, the three weights and the isolated vertex. Requesting only a matrix of summed weights requires an explicit `Projection` that permits the lost information.
 
-Try inserting a single edge of weight $1$ with tails $A,B$ and head $C$. The binary graph must reject that edit and retain the three original edges. Repeat with the same initial connectivity declared as `Graph<Directed, Hyper>`. The edit now adds one edge with three incidences, giving four edges and nine incidences.
+In a single `edit`, change the weight of $e_1$ from 2 to 5 and insert an edge of weight $1$ with tails $A,B$ and head $C$. The binary graph must return `Err` for the incompatible arity. Verify that $e_1$ still has weight 2 and the three original edges and six incidences remain intact.
+
+Repeat from the same initial records declared as `Graph<Directed, Hyper>`. The edit now sets the weight of $e_1$ to 5 and adds one edge with three incidences, giving four edges and nine incidences.
 
 ## Simulation checkpointing
 
@@ -100,7 +102,7 @@ On the same runtime, call `runtime.configure(CheckpointMode::Background)?`. Make
 
 For each restored dataset, take the position family with `take` and borrow the other two roots with `get`. Obtain $B$ from the restored position axis. The same index must resolve to position row 2 and velocity row 1. Repeat the update once and check that both recoveries match the live state at step two.
 
-Repeat with a background write that fails verification after capture. A waiting caller must receive `Err` with category `Integrity`. Repeat with no waiter and then with a handle dropped before failure. Check that the [runtime reports](runtime.md#background-errors) each failure without a waiter immediately with the correct submission and cause. A later `wait` on a retained handle must return the same failure. Repeat with statistics disabled.
+Repeat with a background write that fails verification after capture. A waiting caller must receive `Err` with category `Integrity`. Repeat with no waiter and then with a handle dropped before failure. In both cases check that the [runtime](runtime.md#background-errors) immediately sends the submission and cause to the configured handler once. Without a configured handler, check standard error. A later `wait` on a retained handle must return the same failure without a second notification. Repeat with statistics disabled.
 
 In every case the first receipt must still open the synchronous checkpoint. A copied snapshot containing an altered particle chunk must fail verification before any requested object is returned.
 

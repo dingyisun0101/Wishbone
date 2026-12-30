@@ -4,7 +4,7 @@
 
 ## Tensor module contract
 
-**Internal review draft.** A tensor owns one logical object with a fixed domain, component dtype, order and ordered axes. Each valid tuple of indices selects one scalar. Values can change. A [storage replacement](storage.md#storage-module-contract) preserves the tensor's identity, axes and values. If a [family changes size](objects.md#changing-membership), the family replaces its underlying tensor.
+**Agreed for 0.0.1.** A tensor owns one logical object with a fixed domain, component dtype, order and ordered axes. Each valid tuple of indices selects one scalar. Values can change. A [storage replacement](storage.md#storage-module-contract) preserves the tensor's identity, axes and values. If a [family changes size](objects.md#changing-membership), the family replaces its underlying tensor.
 
 ### Ownership and views
 

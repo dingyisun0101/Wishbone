@@ -38,7 +38,7 @@ Keep pending work within the memory budget. When earlier writes temporarily fill
 
 The runtime must report a failed [background save](datasets.md#checkpoint-completion) as soon as it knows the outcome, including when the handle has been dropped. Identify the submission, failed operation and cause. Keep this independent of the statistics mode and unrelated numerical calls.
 
-**Proposed delivery mechanism.** If a caller is already waiting, deliver the error directly through `wait`. Otherwise notify the application's error handler once, using the configuration captured at submission. Use standard error by default if no handler is configured. Retain the error for any later `wait` on a live handle. A race between completion, waiting and dropping the handle must never lose the error or count the failure twice.
+**Agreed for 0.0.1.** If a caller is already waiting, deliver the error directly through `wait`. Otherwise notify the application's error handler once, using the configuration captured at submission. Use standard error by default if no handler is configured. Retain the error for any later `wait` on a live handle. A race between completion, waiting and dropping the handle must never lose the error or count the failure twice.
 
 ## Statistics
 

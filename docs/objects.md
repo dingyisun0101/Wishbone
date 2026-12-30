@@ -13,6 +13,37 @@ The caller declares the mathematical interpretation of the data. Shape alone can
 
 Scalars belong to the scalar layer. The tensor layer supplies the indexed data. Vector, matrix, graph and family interpretations add mathematical guarantees. A [graph](graphs.md) can combine several tensors to represent connectivity and attributes.
 
+## Concepts module contract
+
+**Internal review draft.** Each concept gives the underlying data mathematical roles and enforces the guarantees that follow from those roles. The [tensor module](tensor-arithmetic.md#tensor-module-contract) handles alignment, views and numerical operations. Storage and kernel selection remain independent of the public object type.
+
+| Object | What the concept decides | What the numerical operation receives |
+| --- | --- | --- |
+| Vector | Which axis holds components and which operand to conjugate for an inner product | The paired component axes, conjugation choice and reduction |
+| Matrix | Which axes are rows and columns, which inner axes to pair and what structure must hold | The corresponding contraction or other requested operation and its validated constraints |
+| Family | Which axes select members and which belong to each member | One bulk request that pairs members by identity and keeps their axes free unless explicitly reduced |
+| Graph | Which vertices, edges and incidences exist, their roles and the permitted losses of a projection | The relevant indexed numerical data and explicit aggregation rules when aggregation is requested |
+
+For example, [the same two velocity vectors](#one-shape-two-calculations) can supply a matrix product or two separate inner products. For the family, pair particles by identity and sum over components alone. For the matrix product, keep the two particle axes independent. This distinction lets the planner choose a specialized routine without constructing a pairwise matrix just to extract its diagonal.
+
+### Applying an edit
+
+Determine the complete set of affected entries and records from the declared guarantees. Validate access, types, identities and constraints across that set. A borrowed object can change only entries within its writable selection. If a required change would exceed that permission, return an access error before mutation.
+
+One public edit or calculation step has one outcome, even when it touches several tensors or records. On failure, [return the error directly](api/README.md#failure-information) with the affected member, entry or graph identity when known. Preserve the state before that step across all participants. This applies to a reflected matrix edit, a [grouped family edit](#coordinated-membership-changes) and a [graph edit](api/graphs.md#records-and-queries) that changes both topology and attributes.
+
+### Checking a matrix edit
+
+Start each trial with the same rows $(1,2)$ and $(2,3)$. Use the same row and column order. Repeat with dense storage and any compatible compressed representation.
+
+| Declaration and request | Immediate result | Final entries $(A_{12},A_{21})$ |
+| --- | --- | --- |
+| Unrestricted matrix, write $A_{12}=7$ | Success | $(7,2)$ |
+| Declared symmetric matrix, write $A_{12}=7$ | Success | $(7,7)$ |
+| Declared symmetric matrix, assign $A_{12}=7$ and $A_{21}=8$ together | `Err` with category `Constraint` | $(2,2)$ |
+
+An unrestricted matrix stored in one triangle may need a [layout change](storage.md#observed-structure-and-declared-constraints) for the first trial. With sufficient resources, every compatible starting layout must produce the same logical outcome for each trial.
+
 ## Indexed families
 
 A vector list is a family of vectors indexed by position. A family can also use identities such as particle labels, and its members can be scalars, matrices or tensors. For particles indexed by $a$, the following families share their particle identities.
