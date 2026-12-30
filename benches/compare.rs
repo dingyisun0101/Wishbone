@@ -28,7 +28,9 @@ use wishbone::prelude::*;
 fn execute(trial: &Trial) -> Result<()> {
     match trial.case {
         Case::Transpose | Case::Adjoint => transposes::run(trial),
-        Case::BatchF64 | Case::BatchComplexF32 => batched::run(trial),
+        Case::BatchF64 | Case::BatchComplexF32 | Case::BatchMvF64 | Case::BatchMvComplexF32 => {
+            batched::run(trial)
+        }
         Case::Add => algebra::add(trial),
         Case::Scale => algebra::scale(trial),
         Case::Sum => algebra::sum(trial),
@@ -100,6 +102,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         Case::DenseF32,
                         Case::BatchF64,
                         Case::BatchComplexF32,
+                        Case::BatchMvF64,
+                        Case::BatchMvComplexF32,
                         Case::ComplexF32,
                         Case::ComplexF64,
                         Case::ComplexDotF32,
@@ -149,6 +153,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                             | Case::DenseF32
                             | Case::BatchF64
                             | Case::BatchComplexF32
+                            | Case::BatchMvF64
+                            | Case::BatchMvComplexF32
                             | Case::ComplexF32
                             | Case::ComplexF64
                             | Case::ComplexDotF32
@@ -196,6 +202,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                                 | Case::DenseF32
                                 | Case::BatchF64
                                 | Case::BatchComplexF32
+                                | Case::BatchMvF64
+                                | Case::BatchMvComplexF32
                                 | Case::ComplexF32
                                 | Case::ComplexF64
                                 | Case::ComplexDotF32
@@ -231,7 +239,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             if let Size::Matrix(r, c) = size {
                 match case {
                     Case::Transpose | Case::Adjoint => {}
-                    Case::BatchF64 | Case::BatchComplexF32 if r.saturating_mul(c).saturating_mul(c) <= 16_777_216 => {}
+                    Case::BatchF64 | Case::BatchComplexF32 | Case::BatchMvF64 | Case::BatchMvComplexF32 if r.saturating_mul(c).saturating_mul(c) <= 16_777_216 => {}
                     _=>return Err("use ROWSxCOLUMNS for transpose or adjoint, or COUNTxSIDE for square batches up to 16777216 entries".into()),
                 }
             }
@@ -298,6 +306,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         | Case::ComplexScaleF64
                         | Case::BatchF64
                         | Case::BatchComplexF32
+                        | Case::BatchMvF64
+                        | Case::BatchMvComplexF32
                         | Case::Transpose
                         | Case::Adjoint
                         | Case::AxisSum

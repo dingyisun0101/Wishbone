@@ -331,6 +331,59 @@ fn compare_batched_products() {
     }
 }
 
+#[test]
+#[ignore = "requires CUDA hardware and driver"]
+fn compare_matrix_vectors() {
+    let units = devices().unwrap()[0].units;
+    for limit in [units * 2 / 5, units / 5] {
+        let mut engine = Engine::new(0, limit, 512 << 20).unwrap();
+        let sizes = [
+            2, 3, 4, 5, 7, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512,
+        ];
+        let large = sizes
+            .into_iter()
+            .map(|s| ((1_048_576 / (s * s)).max(2) + 1, s, s));
+        let small = sizes
+            .into_iter()
+            .map(|s| ((65_536 / (s * s)).max(2) + 1, s, s));
+        for (batches, rows, inner) in large.chain(small).chain([
+            (5, 3, 4),
+            (32771, 3, 3),
+            (513, 48, 49),
+            (65537, 3, 5),
+            (2049, 6, 97),
+            (2049, 65, 3),
+            (64, 31, 512),
+            (64, 512, 31),
+            (8, 97, 1024),
+            (8, 1024, 97),
+            (4, 64, 2048),
+            (4, 2048, 64),
+            (511, 4, 256),
+            (23, 144, 321),
+            (32771, 8, 8),
+        ]) {
+            for complex in [false, true] {
+                let mut plan = Plan {
+                    format: Format {
+                        component: Precision::F32,
+                        complex,
+                    },
+                    op: Op::Product,
+                    rows,
+                    inner,
+                    cols: 1,
+                    batches,
+                    library: true,
+                };
+                measure::<f32>(&mut engine, plan, false);
+                plan.format.component = Precision::F64;
+                measure::<f64>(&mut engine, plan, false);
+            }
+        }
+    }
+}
+
 fn measure<T>(engine: &mut Engine, mut p: Plan, tiles: bool)
 where
     T: Copy + Debug + FromBytes + IntoBytes + Immutable + From<i16> + PartialEq,
@@ -387,7 +440,11 @@ where
         })
     });
     let mut block = engine.pinned(len * size_of::<T>()).unwrap();
-    let paths = if cols == 1 || tiles { 3 } else { 2 };
+    let paths = if (cols == 1 && batches == 1) || tiles {
+        3
+    } else {
+        2
+    };
     let count = if batches > 1 {
         (8_388_608 / (len * size_of::<T>())).clamp(1, 19)
     } else if p.format.complex {

@@ -6,7 +6,12 @@ use wishbone::prelude::*;
 use zerocopy::IntoBytes;
 
 pub fn run(t: &Trial) -> Result<()> {
+    let vector = matches!(t.case, Case::BatchMvF64 | Case::BatchMvComplexF32);
     let shape = match t.size {
+        Size::Small if vector => [5, 3, 4, 1],
+        Size::Medium if vector => [32_771, 3, 3, 1],
+        Size::Large if vector => [513, 48, 49, 1],
+        Size::Matrix(batch, n) if vector => [batch, n, n, 1],
         Size::Small => [5, 3, 4, 2],
         Size::Medium => [32_771, 3, 3, 3],
         Size::Large => [33, 96, 97, 99],
@@ -14,7 +19,7 @@ pub fn run(t: &Trial) -> Result<()> {
         _ => unreachable!(),
     };
     let [count, m, k, n] = shape;
-    let complex = t.case == Case::BatchComplexF32;
+    let complex = matches!(t.case, Case::BatchComplexF32 | Case::BatchMvComplexF32);
     let expected = crate::formats::oracle([m, k, n], complex, count);
     macro_rules! measure {
         ($domain:ident,$dtype:ident,$f:ty,$z:ty,$element:expr,$table:expr) => {{
@@ -72,6 +77,14 @@ pub fn run(t: &Trial) -> Result<()> {
                                 );
                             } else if t.backend == Backend::Ndarray {
                                 let left = ndarray::ArrayView2::from_shape((m, k), x).unwrap();
+                                if vector {
+                                    let right = ndarray::ArrayView1::from(y);
+                                    let mut dest = ndarray::ArrayViewMut1::from(z);
+                                    ndarray::linalg::general_mat_vec_mul(
+                                        one, &left, &right, zero, &mut dest,
+                                    );
+                                    return;
+                                }
                                 let right = ndarray::ArrayView2::from_shape((k, n), y).unwrap();
                                 let mut dest =
                                     ndarray::ArrayViewMut2::from_shape((m, n), z).unwrap();
@@ -79,6 +92,14 @@ pub fn run(t: &Trial) -> Result<()> {
                                     one, &left, &right, zero, &mut dest,
                                 );
                             } else {
+                                if vector {
+                                    for (v, row) in z.iter_mut().zip(x.chunks_exact(k)) {
+                                        for (&a, &b) in row.iter().zip(y) {
+                                            *v += a * b;
+                                        }
+                                    }
+                                    return;
+                                }
                                 for (row, source) in z.chunks_exact_mut(n).zip(x.chunks_exact(k)) {
                                     for (&factor, rhs) in source.iter().zip(y.chunks_exact(n)) {
                                         for (v, &b) in row.iter_mut().zip(rhs) {
@@ -117,6 +138,36 @@ pub fn run(t: &Trial) -> Result<()> {
                     ),
                 )
             };
+            if vector {
+                return t.run(
+                    &shape,
+                    || {
+                        let b: Family<Vector<$domain, $dtype>> = Family::new(
+                            axis(count)?,
+                            axis(k)?,
+                            Values((0..count * k).map(|i| table[key(i)]).collect::<Vec<_>>()),
+                        )?;
+                        Ok((family(m, k)?, b))
+                    },
+                    |(a, b)| {
+                        Ok((&*a)
+                            .result_in(NEW_OBJ)
+                            .multiply::<_, 2, 2>(b, ALIGNED)?
+                            .finish())
+                    },
+                    |_, out, _| {
+                        let (storage, _) = out.into_tensor().into_storage();
+                        assert_eq!(storage.describe().length, expected.len());
+                        for (v, &[a, b]) in storage.iter().zip(&expected) {
+                            assert_eq!(
+                                bytemuck::pod_read_unaligned::<Z>(v.as_bytes()),
+                                element(a as $f, b as $f)
+                            );
+                        }
+                        Ok(())
+                    },
+                );
+            }
             t.run(
                 &shape,
                 || Ok((family(m, k)?, family(k, n)?)),

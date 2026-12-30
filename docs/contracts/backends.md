@@ -87,6 +87,7 @@ Run `cargo bench --locked --bench compare -- --check` from the crate root. The d
 | `strided` | Same product on every second column of both source matrices | $m$ = 5 / 128 / 384 | All three |
 | `norm` | Euclidean norm of one real vector | 19 / 65,539 / 1,048,579 entries | All three |
 | `normalize` | Divide every component by the vector norm in a fresh result | 19 / 65,539 / 1,048,579 entries | All three |
+| `batchmvf64`, `batchmvcomplexf32` | Multiply each matrix by its corresponding vector | 5 rectangular / 32,771 three-by-three / 513 rectangular | All three |
 | `memberdot` | Inner product of each corresponding pair of three-component vectors | 5 / 16,387 / 262,147 members | All three |
 | `cross` | Right-handed cross product of each corresponding pair of three-component vectors | 5 / 16,387 / 262,147 members | All three |
 | `family` | Apply one shared 3 × 3 matrix to an indexed family of three-component vectors | 5 / 16,387 / 262,147 members | All three |
@@ -131,6 +132,8 @@ Complex entrywise addition, multiplication and scaling check each output compone
 Complex sums, products and norms use one $1+2i$ and powers of $i$. This keeps every product bounded. Integer arithmetic checks both components of sums and products and the exact squared norm. The norm must agree with the square root to within 32 machine epsilons of relative error. Direct Rust runs on one or several workers for all three operations. Direct faer supports sums and norms, and cuBLAS supports norms. The direct Rust and ndarray norms use the bounded fixture to avoid overflow.
 
 For `complexdotf32` and `complexdotf64`, both `rust` and `faer` accept multiple workers. The first and final product must agree in both components with an independent integer sum. The direct cuBLAS profiles use its conjugating inner product.
+
+For `batchmvf64` and `batchmvcomplexf32`, the small matrices have three rows and four columns and the large matrices have 48 rows and 49 columns. Each vector has one component per matrix column. For a square matrix per vector, use `COUNTxSIDE`. The Rust reference takes one dot product per row and the ndarray reference uses matrix–vector multiplication.
 
 For `batchf64` and `batchcomplexf32`, the small inputs have shapes $3 \times 4$ and $4 \times 2$. The large inputs use $96 \times 97$ and $97 \times 99$. Use `COUNTxSIDE` such as `1024x16` for a batch of square matrices with at most 16,777,216 entries per family. Every product uses the corresponding member, including the direct strided batched cuBLAS reference. Direct Rust and faer can split members across workers. The ndarray profile uses a single worker.
 
