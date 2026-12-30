@@ -709,8 +709,15 @@ fn ordered_product(
     if batches != 1 {
         // Tiny matrix pairs cannot amortize a general batched GEMM.
         // The F64 device rate also matters on consumer hardware.
-        if batches == 0 || m < 2 || n < 2 || !matches!(component, Precision::F32 | Precision::F64) {
+        if batches == 0 || m < 2 || n == 0 || !matches!(component, Precision::F32 | Precision::F64)
+        {
             return false;
+        }
+        if n == 1 {
+            // With a separate vector for each member, short rows are
+            // cheaper in one ordered kernel than a series of small GEMMs.
+            let short = component == Precision::F32 && !complex;
+            return k <= if short { 24 } else { 12 };
         }
         let largest = m.max(n);
         let outputs = m.saturating_mul(n).saturating_mul(batches);

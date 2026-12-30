@@ -307,6 +307,7 @@ fn cuda_conformance() -> Result<()> {
     check_complex_matrix(rt)?;
     check_complex_dot_placement(rt)?;
     check_batched_placement(rt)?;
+    check_matrix_vectors(rt)?;
     let reference = (&b)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
@@ -1883,6 +1884,52 @@ fn check_complex_dot_placement(rt: &Runtime) -> Result<()> {
         scalar!(Complex, F64, 1048589.0, -786438.0)?
     );
     assert!(rt.statistics().events().last().unwrap().device.is_none());
+    Ok(())
+}
+
+fn check_matrix_vectors(rt: &Runtime) -> Result<()> {
+    let a = scalar!(Complex, F32, 1.0, 2.0)?;
+    let b = scalar!(Complex, F32, 2.0, 1.0)?;
+    let zero = scalar!(Complex, F32, 0.0, 0.0)?;
+    for (count, m, k, blas) in [(101, 3, 4, false), (31, 48, 49, true)] {
+        let members = Axis::new(count, None, None)?;
+        let cols = Axis::new(k, None, None)?;
+        let x: Family<Matrix<Complex, F32>, 3> = Family::new(
+            members.clone(),
+            [Axis::new(m, None, None)?, cols.clone()],
+            Values(vec![a; count * m * k]),
+        )?;
+        let values = (0..count * k)
+            .map(|i| if i / k % 2 == 0 { b } else { zero })
+            .collect::<Vec<_>>();
+        let y: Family<Vector<Complex, F32>> = Family::new(members, cols, Values(values))?;
+        let reference = (&x)
+            .result_in(NEW_OBJ)
+            .execute_on(CPU)
+            .multiply::<_, 2, 2>(&y, ALIGNED)?
+            .finish();
+        let product = (&x)
+            .result_in(NEW_OBJ)
+            .execute_on(GPU)
+            .multiply::<_, 2, 2>(&y, ALIGNED)?
+            .finish();
+        let event = rt.statistics().events().last().unwrap().clone();
+        assert!(event.device.is_some() && event.blas == blas);
+        assert_eq!(event.upload_bytes, (count * (m + 1) * k * 8) as u128);
+        let reverse = (&y)
+            .result_in(NEW_OBJ)
+            .execute_on(GPU)
+            .apply_matrix(&x, ALIGNED)?
+            .finish();
+        let second = rt.statistics().events().last().unwrap().clone();
+        assert_eq!(second.upload_bytes, 0);
+        assert_eq!(second.blas, blas);
+        for i in 1..=count * m {
+            let v = reference.read(Address::flat(i))?;
+            assert_eq!(product.read(Address::flat(i))?, v);
+            assert_eq!(reverse.read(Address::flat(i))?, v);
+        }
+    }
     Ok(())
 }
 

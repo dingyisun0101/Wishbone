@@ -340,7 +340,7 @@ fn products<
                 .map_err(|e| gpu::result_position(e, members, &axes))?;
                 return assembled(members, &axes, values);
             }
-            if cols > 1
+            if (cols > 1 || !align.direct(members.len()))
                 && paired.direct
                 && T::INFALLIBLE
                 && let (Some(x), Some(y)) = (a.dense(), b.dense())

@@ -69,8 +69,8 @@ fn small_apply<D: Domain, T: DType, const WIDTH: usize, const ROWS: usize>(
 ) -> Result<Option<Vec<Scalar<D, T>>>> {
     macro_rules! typed {
         ($f:ty) => {{
-            let inputs = <[$f]>::ref_from_bytes(vectors.as_bytes()).expect("native real data");
-            let rows = <[$f]>::ref_from_bytes(matrices.as_bytes()).expect("native real matrix");
+            let inputs = bytemuck::cast_slice::<u8, $f>(vectors.as_bytes());
+            let rows = bytemuck::cast_slice::<u8, $f>(matrices.as_bytes());
             let inputs = inputs.as_chunks::<WIDTH>().0;
             let rows = rows.as_chunks::<WIDTH>().0.as_chunks::<ROWS>().0;
             // Keep the shared coefficients visible to the optimizer across
@@ -81,13 +81,13 @@ fn small_apply<D: Domain, T: DType, const WIDTH: usize, const ROWS: usize>(
                 a: &[[$f; WIDTH]; ROWS],
             ) -> [Scalar<D, T>; ROWS] {
                 let output: [$f; ROWS] = std::array::from_fn(|r| {
-                    let mut sum: $f = 0.;
+                    let mut sum: $f = Default::default();
                     for (&coefficient, &value) in a[r].iter().zip(x) {
                         sum += coefficient * value;
                     }
                     sum
                 });
-                <[Scalar<D, T>; ROWS]>::read_from_bytes(output.as_bytes())
+                <[Scalar<D, T>; ROWS]>::read_from_bytes(bytemuck::cast_slice(&output))
                     .expect("matching vector layout")
             }
             if !super::parallel(vectors.len(), super::GRAIN, 1) {
@@ -105,9 +105,11 @@ fn small_apply<D: Domain, T: DType, const WIDTH: usize, const ROWS: usize>(
             })
         }};
     }
-    match T::NAME {
-        "F32" => typed!(f32),
-        "F64" => typed!(f64),
+    match (T::NAME, D::COUNT) {
+        ("F32", 1) => typed!(f32),
+        ("F64", 1) => typed!(f64),
+        ("F32", 2) => typed!(faer::c32),
+        ("F64", 2) => typed!(faer::c64),
         _ => Ok(None),
     }
 }
@@ -121,7 +123,7 @@ pub(crate) fn apply<D: Domain, T: DType>(
     if batch == 0 || rows == 0 || cols == 0 || !T::INFALLIBLE {
         return Ok(None);
     }
-    if D::COUNT == 1 {
+    if D::COUNT == 1 || !shared {
         match (rows, cols) {
             (2, 2) => return small_apply::<_, _, 2, 2>(vectors, matrices, shared),
             (3, 3) => return small_apply::<_, _, 3, 3>(vectors, matrices, shared),
@@ -133,7 +135,10 @@ pub(crate) fn apply<D: Domain, T: DType>(
             _ => {}
         }
     }
-    if !shared || Runtime::current()?.bitwise_policy() {
+    if !shared {
+        return super::batch::product(matrices, vectors, [batch, rows, cols, 1], |p| p);
+    }
+    if Runtime::current()?.bitwise_policy() {
         return Ok(None);
     }
     product(

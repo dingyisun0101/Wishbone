@@ -31,6 +31,31 @@ where
     })
 }
 
+// For a short row or a fixed-order dot product the whole input fits
+// in consecutive slices. Keep term order even across worker boundaries.
+fn dots<D: Domain, T: DType, F>(
+    a: &[F],
+    b: &[F],
+    rows: usize,
+    width: usize,
+    member: &(impl Fn(usize) -> usize + Sync),
+) -> Result<Option<Vec<Scalar<D, T>>>>
+where
+    F: bytemuck::Pod + Default + std::ops::Add<Output = F> + std::ops::Mul<Output = F> + Sync,
+{
+    let count = a.len() / width;
+    super::groups_with_cost::<_, 1>(count, false, width, |i| {
+        let begin = member(i / rows) * width;
+        let x = &a[i * width..][..width];
+        let y = &b[begin..][..width];
+        let mut sum = F::default();
+        for (&u, &v) in x.iter().zip(y) {
+            sum = sum + u * v;
+        }
+        [Scalar::read_from_bytes(bytemuck::bytes_of(&sum)).expect("native scalar")]
+    })
+}
+
 pub(crate) fn product<D: Domain, T: DType>(
     left: &[Scalar<D, T>],
     right: &[Scalar<D, T>],
@@ -49,6 +74,9 @@ pub(crate) fn product<D: Domain, T: DType>(
         ($f:ty,$one:expr) => {{
             let a = bytemuck::cast_slice::<u8, $f>(left.as_bytes());
             let b = bytemuck::cast_slice::<u8, $f>(right.as_bytes());
+            if cols == 1 && (k <= 16 || rt.bitwise_policy()) {
+                return dots(a, b, rows, k, &member);
+            }
             if rows == cols && cols == k {
                 match k {
                     2 => return small::<D, T, $f, 2, 4>(a, b, &member),

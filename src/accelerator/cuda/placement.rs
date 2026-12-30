@@ -581,7 +581,8 @@ mod tests {
     fn batched_products_distinguish_member_shape_and_device() {
         for f in [REAL32, REAL64, COMPLEX32, COMPLEX64] {
             assert!(ordered_product(f, [3, 3, 3, 32771], 64));
-            assert!(!ordered_product(f, [3, 3, 1, 32771], 64));
+            assert!(ordered_product(f, [3, 3, 1, 32771], 64));
+            assert!(!ordered_product(f, [48, 49, 1, 513], 64));
             assert!(!ordered_product(f, [384, 385, 387, 3], 64));
         }
         assert!(ordered_product(REAL32, [32, 151, 48, 41], 64));
