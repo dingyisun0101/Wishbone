@@ -295,7 +295,7 @@ impl GraphRecords {
     }
 }
 /// Reconstruction rule for complete records or a numerical representation.
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Interpretation {
     /// Existing incidences.
     RECORDS,
@@ -305,6 +305,8 @@ pub enum Interpretation {
     INCIDENCE,
     /// Separate directed tail and head matrices.
     ENDPOINTS,
+    /// Expand real U64 counts under the stated orientation, loop and edge identity rules.
+    MULTIPLICITY(crate::AdjacencyAxes, crate::LoopCount, crate::EdgeIds),
 }
 /// General representation with independent incidence identities.
 pub struct Occurrences;
@@ -394,7 +396,7 @@ pub struct Graph<D: Direction, A: Arity> {
     kind: PhantomData<(D, A)>,
 }
 impl<D: Direction, A: Arity> Graph<D, A> {
-    /// Preserve existing identities from complete records or a lossless representation.
+    /// Validate complete records, restore a lossless representation or expand explicit counts.
     pub fn new(source: impl GraphInput<D, A>, interpretation: Interpretation) -> Result<Self> {
         let records = source.records(interpretation)?;
         records.validate::<D, A>()?;

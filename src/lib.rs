@@ -38,7 +38,9 @@ pub use snapshot::{
     Purpose, Restore, Restored, RootInfo, Roots, Snapshot, SnapshotInfo, Verification,
 };
 mod adjacency;
-pub use adjacency::{Adjacency, AdjacencyAxes, LoopCount, Loss, ProjectedMatrix, Projection};
+pub use adjacency::{
+    Adjacency, AdjacencyAxes, EdgeIds, LoopCount, Loss, ProjectedMatrix, Projection,
+};
 mod graph;
 mod incidence;
 pub use graph::{

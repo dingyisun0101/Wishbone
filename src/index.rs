@@ -41,7 +41,7 @@ impl Index {
     }
 }
 /// A finite collection of unique indices in declaration order.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexSet {
     pub(crate) id: ObjectId,
     indices: Arc<[Index]>,

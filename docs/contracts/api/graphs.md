@@ -148,4 +148,15 @@ Read the values from `summed.matrix` and the actual losses from `summed.losses`.
 
 For an adjacency import, declare how to distinguish an absent edge from a zero weight. Multiplicity entries must be nonnegative integers. Supply an explicit identity assignment rule when the input has no edge identities. Reconstructing a graph from projected counts creates new edges under that rule.
 
+To supply a real `U64` count matrix, label both axes with the same active vertex identities. For example, the following declares source rows and assigns fresh identities.
+
+```rust
+let rule = Interpretation::MULTIPLICITY(
+    AdjacencyAxes::SOURCE_ROWS, LoopCount::ONCE, EdgeIds::FRESH,
+);
+let graph = Graph::<Directed, Binary>::new(&counts, rule)?;
+```
+
+With `EdgeIds::Ordered(set)`, supply one distinct identity for each resulting edge. Assign them in source order, then destination order, using the source axis's member order for both. A zero entry contributes no edges. Undirected imports check symmetry by identity and visit each unordered pair once. A diagonal count under `LoopCount::TWICE` must be even. The graph retains isolated vertices. The caller must supply weights or other attributes separately if needed.
+
 For example, the [three-edge graph](../graphs.md#round-trip-checks) can be restored with its original identities from `Occurrences`. An adjacency projection that sums weights yields a zero matrix. Its report must disclose the loss of individual edges, weights and connectivity when no presence data accompany the matrix.

@@ -1,11 +1,11 @@
 //! Explicitly lossy binary graph projections. The occurrence representation stays reversible.
 use crate::{
     Access, AttributeAccess, AttributeKey, Binary, Category, DType, Directed, Domain, Endpoint,
-    Entity, Error, Exceptions, Graph, Matrix, Property, Real, Reason, Reduction, Result, Scalar,
-    Storage, Tensor, U8, U64, Undirected,
+    Entity, Error, Exceptions, Graph, GraphRecords, Incidence, IndexSet, Interpretation, Matrix,
+    Property, Real, Reason, Reduction, Result, Scalar, Storage, Tensor, U8, U64, Undirected,
     destination::Output,
     dtype::Op,
-    graph::{Direction, GraphForm},
+    graph::{Direction, GraphForm, GraphInput, constraint},
     index::length,
     runtime::run,
     storage::buffer,
@@ -28,6 +28,14 @@ pub enum LoopCount {
     ONCE,
     /// Count both endpoints.
     TWICE,
+}
+/// How to assign edge identities when a count matrix contains none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EdgeIds {
+    /// Create a separate set with consecutive one-based keys.
+    FRESH,
+    /// Assign existing edge identities in source order, then destination order.
+    Ordered(IndexSet),
 }
 /// Information omitted by an adjacency matrix. Each actual loss requires permission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -240,5 +248,102 @@ impl<D: Domain, T: DType> Entries<'_, D, T> {
                 Ok(if x.compare(&y)?.is_lt() { y } else { x })
             }
         }
+    }
+}
+
+impl<G: BinaryDirection> GraphInput<G, Binary> for &Matrix<Real, U64> {
+    fn records(self, interpretation: Interpretation) -> Result<GraphRecords> {
+        let Interpretation::MULTIPLICITY(orientation, loops, ids) = interpretation else {
+            return Err(constraint("expected a multiplicity interpretation"));
+        };
+        self.data.observed("graph.new", || {
+            let [rows, columns] = &self.data.axes;
+            let (source, target) = match orientation {
+                AdjacencyAxes::SOURCE_ROWS => (rows, columns),
+                AdjacencyAxes::DESTINATION_ROWS => (columns, rows),
+            };
+            let set = source
+                .set_id()
+                .ok_or_else(|| constraint("multiplicity axes require vertex identities"))?;
+            let destination = target.pair(source)?;
+            let members = source.describe().1.expect("labelled axis");
+            let vertices = IndexSet::with_id(set, members.iter().map(|i| i.describe().1.clone()))?;
+            // Both positions below are expressed in the source axis's member order.
+            let mut counts = BTreeMap::new();
+            self.data.storage.nonzero(|i, x| {
+                let (row, col) = (i / columns.len, i % columns.len);
+                let (u, v) = match orientation {
+                    AdjacencyAxes::SOURCE_ROWS => (row, col),
+                    AdjacencyAxes::DESTINATION_ROWS => (col, row),
+                };
+                let v = destination.as_ref().map_or(v, |map| map[v]);
+                let mut count = x.bits().next().expect("one real component");
+                if u == v && loops == LoopCount::TWICE {
+                    if count % 2 != 0 {
+                        return Err(constraint("a twice-counted loop requires an even count")
+                            .at(vec![row + 1, col + 1]));
+                    }
+                    count /= 2;
+                }
+                counts.insert(
+                    (u, v),
+                    usize::try_from(count).map_err(|_| Error::capacity("graph.new"))?,
+                );
+                Ok(())
+            })?;
+            if G::MIRROR {
+                for (&(u, v), n) in &counts {
+                    if counts.get(&(v, u)) != Some(n) {
+                        return Err(constraint(
+                            "undirected multiplicities must be symmetric by vertex identity",
+                        ));
+                    }
+                }
+                counts.retain(|(u, v), _| u <= v);
+            }
+            let count = counts
+                .values()
+                .try_fold(0usize, |sum, n| sum.checked_add(*n))
+                .ok_or_else(|| Error::capacity("graph.new"))?;
+            if let EdgeIds::Ordered(set) = &ids
+                && (set.members().len() != count || set.id == vertices.id)
+            {
+                return Err(constraint(
+                    "provide exactly one distinct edge identity per occurrence of an edge",
+                ));
+            }
+            let size = count
+                .checked_mul(2)
+                .ok_or_else(|| Error::capacity("graph.new"))?;
+            let mut incidences = buffer(size)?;
+            let ids_for = |n: usize| {
+                IndexSet::new(1..=i64::try_from(n).map_err(|_| Error::capacity("graph.new"))?)
+            };
+            let edges = match ids {
+                EdgeIds::FRESH => ids_for(count)?,
+                EdgeIds::Ordered(set) => set,
+            };
+            let occurrences = ids_for(size)?;
+            let roles = if G::MIRROR {
+                [Endpoint::Undirected; 2]
+            } else {
+                [Endpoint::Tail, Endpoint::Head]
+            };
+            for ((u, v), n) in counts {
+                for _ in 0..n {
+                    for (k, p) in [u, v].into_iter().enumerate() {
+                        let i = incidences.len();
+                        incidences.push(Incidence {
+                            index: occurrences.members()[i].clone(),
+                            vertex: members[p].clone(),
+                            edge: edges.members()[i / 2].clone(),
+                            role: roles[k],
+                            position: k + 1,
+                        });
+                    }
+                }
+            }
+            Ok(GraphRecords::new(vertices, edges, incidences))
+        })
     }
 }
