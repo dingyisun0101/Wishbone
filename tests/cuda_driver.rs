@@ -241,6 +241,7 @@ fn driver() {
     ));
 
     check_blas_norm(&mut e);
+    check_norm_range(&mut e);
     let norm = check_norms(&mut e);
     let bits = check_trees(&mut e);
     let first_units = e.units();
@@ -518,6 +519,61 @@ fn check_norms(engine: &mut Engine) -> Vec<u64> {
     ));
     assert!(result.is_empty());
     bits
+}
+
+// Powers at both ends of the exponent field and two terms in distant
+// tiles. Each 3-4-5 triangle has a representable exact length.
+fn check_norm_range(engine: &mut Engine) {
+    let n = 8193;
+    let p = Plan {
+        format: Format {
+            component: Precision::F64,
+            complex: false,
+        },
+        op: Op::Norm,
+        rows: 1,
+        inner: n,
+        cols: 1,
+        batches: 1,
+        library: false,
+    };
+    let mut x = vec![0f64; n];
+    for k in [f64::from_bits(1), f64::MIN_POSITIVE, 1.0, 2f64.powi(1018)] {
+        x[0] = -3. * k;
+        x[n - 1] = 4. * k;
+        let mut actual = [0f64];
+        engine
+            .run(p, x.as_bytes(), &[], actual.as_mut_bytes())
+            .unwrap();
+        assert_eq!(actual, [5. * k]);
+    }
+    for i in [0, n - 1] {
+        x[i] = 0.;
+    }
+    x[0] = f64::MAX;
+    let mut actual = [0f64];
+    engine
+        .run(p, x.as_bytes(), &[], actual.as_mut_bytes())
+        .unwrap();
+    assert_eq!(actual, [f64::MAX]);
+
+    // Use twice the precision for the independent reference sum of squares.
+    let p = Plan {
+        format: Format {
+            component: Precision::F32,
+            complex: false,
+        },
+        ..p
+    };
+    let x: Vec<f32> = (0..n)
+        .map(|i| ((i % 15) as f32 - 7.) * 2f32.powi((i % 233) as i32 - 119))
+        .collect();
+    let expected = x.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>().sqrt();
+    let mut actual = [0f32];
+    engine
+        .run(p, x.as_bytes(), &[], actual.as_mut_bytes())
+        .unwrap();
+    assert!((f64::from(actual[0]) / expected - 1.).abs() < 4. * f64::from(f32::EPSILON));
 }
 
 fn check_blas_norm(e: &mut Engine) {
