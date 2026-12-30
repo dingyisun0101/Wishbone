@@ -61,6 +61,9 @@ mod sealed {
 }
 
 #[cfg(test)]
+mod probe;
+
+#[cfg(test)]
 mod tests {
     use super::{Failure, sealed::Write};
     #[test]
