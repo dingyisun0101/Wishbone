@@ -1,5 +1,5 @@
 //! Stable Euclidean and Frobenius norms. A family reduces each member separately.
-//! No conversion of a component or reassociation of a sum is needed.
+//! Long native norms use fixed groups of components in their original dtype.
 use crate::{
     Calculation, Category, DType, Domain, Error, Family, Matrix, Real, Reason, Result, Scalar,
     Storage, Tensor, TensorSource, Vector, View, ViewMut, cpu,
@@ -37,6 +37,9 @@ fn norms<D: Domain, T: DType, const N: usize>(
             count,
             [gpu::key(v), None],
         );
+    }
+    if let Some(lengths) = cpu::norm::lengths(v, count, width)? {
+        return Ok(lengths);
     }
     cpu::generate(count, width, |m| {
         let mut norm = Scalar::<Real, T>::zero();
@@ -113,6 +116,14 @@ fn normalized<D: Domain, T: DType, const N: usize>(
             )
             .at(pos));
         }
+    }
+    if D::COUNT == 1
+        && sizes.len() == 1
+        && let Some(values) = v.dense()
+    {
+        let mut divisor = Scalar::<D, T>::zero();
+        divisor.parts.as_mut()[0] = sizes[0].parts[0];
+        return cpu::dense_output(values, &[divisor], Op::Divide, |_, e| e);
     }
     cpu::generate(length(&v.plan.axes)?, 1, |i| {
         let mut entry = v.get(i);
