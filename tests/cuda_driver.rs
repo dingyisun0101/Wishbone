@@ -152,4 +152,71 @@ fn driver() {
         e.run(p, a.as_bytes(), b.as_bytes(), bad.as_mut_bytes()),
         Err(Failure::Invalid)
     ));
+
+    drop(e);
+    // Five 256-byte aligned regions plus one status word fit exactly one
+    // orientation of this CSR but cannot retain the other one as well.
+    let mut tiny = Engine::new(0, device.units * 2 / 5, 1288).unwrap();
+    let id = InputId {
+        generation: std::sync::Arc::new(()),
+        region: [0; 4],
+    };
+    let op = Operator {
+        generation: id,
+        format,
+        rows: 2,
+        columns: 2,
+        nnz: 2,
+    };
+    let input = [2f64, 3.];
+    let mut out = [0f64; 2];
+    for mode in [
+        SparseMode::Ordered,
+        SparseMode::OrderedTranspose,
+        SparseMode::Ordered,
+    ] {
+        let transposed = mode == SparseMode::OrderedTranspose;
+        let data = if transposed { [4f64, 1.] } else { [1f64, 4.] };
+        let csr = Csr {
+            offsets: &[0, 1, 2],
+            indices: &[1, 0],
+            values: data.as_bytes(),
+        };
+        tiny.spmv(
+            op.clone(),
+            Some(csr),
+            mode,
+            input.as_bytes(),
+            out.as_mut_bytes(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(out, if transposed { [12., 2.] } else { [3., 8.] });
+        assert!(tiny.has_operator(&op, mode));
+        assert!(!tiny.has_operator(
+            &op,
+            if transposed {
+                SparseMode::Ordered
+            } else {
+                SparseMode::OrderedTranspose
+            }
+        ));
+    }
+    let bad = Csr {
+        offsets: &[0, 1, 2],
+        indices: &[0, 2],
+        values: input.as_bytes(),
+    };
+    assert!(matches!(
+        tiny.spmv(
+            op,
+            Some(bad),
+            SparseMode::Ordered,
+            input.as_bytes(),
+            out.as_mut_bytes(),
+            None
+        ),
+        Err(Failure::Invalid)
+    ));
+    assert_eq!(out, [3., 8.]);
 }

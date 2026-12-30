@@ -1,15 +1,24 @@
-//! Sparse matrix-vector products in both orientations from a single CSR
-//! representation. Descriptor and device address lifetimes stay within a call.
+//! Sparse matrix-vector products share the CSR upload and device storage.
+//! Library calls can reuse both orientations. Ordered calls require the CSR
+//! entries in logical summation order, including for the transpose.
 use super::*;
 use cudarc::cusparse::sys as sp;
 
 #[derive(PartialEq, Eq, Clone)]
 pub struct Operator {
     pub generation: crate::InputId,
-    pub component: Precision,
+    pub format: Format,
     pub rows: usize,
     pub columns: usize,
     pub nnz: usize,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SparseMode {
+    Direct,
+    Transpose,
+    Ordered,
+    /// The caller supplied the transposed CSR in logical summation order.
+    OrderedTranspose,
 }
 pub struct Csr<'a> {
     pub offsets: &'a [i32],
@@ -20,7 +29,7 @@ impl Operator {
     fn validate(&self, csr: &Csr<'_>) -> Result<()> {
         if csr.offsets.len() != self.rows + 1
             || csr.indices.len() != self.nnz
-            || csr.values.len() != self.nnz * self.component.bytes()
+            || csr.values.len() != self.nnz * self.format.width()
             || csr.offsets.first() != Some(&0)
             || csr.offsets.last() != Some(&(self.nnz as i32))
             || csr.offsets.windows(2).any(|p| p[1] < p[0])
@@ -66,12 +75,16 @@ impl Drop for Descriptors {
 #[derive(Default)]
 pub(super) struct Sparse {
     pub(super) handle: sp::cusparseHandle_t,
-    pub(super) operator: Option<Operator>,
+    pub(super) operators: [Option<Operator>; 2],
+    ordered: bool,
+    paired: bool,
     vector: Option<(crate::InputId, usize)>,
 }
 impl Engine {
-    pub fn has_operator(&self, matrix: &Operator) -> bool {
-        self.sparse.operator.as_ref() == Some(matrix)
+    pub fn has_operator(&self, matrix: &Operator, mode: SparseMode) -> bool {
+        let ordered = matches!(mode, SparseMode::Ordered | SparseMode::OrderedTranspose);
+        let slot = usize::from(mode == SparseMode::OrderedTranspose);
+        self.sparse.ordered == ordered && self.sparse.operators[slot].as_ref() == Some(matrix)
     }
     fn sparse_handle(&mut self) -> Result<sp::cusparseHandle_t> {
         // SAFETY: the engine context is bound. Successful handles are
@@ -99,7 +112,7 @@ impl Engine {
         &mut self,
         matrix: Operator,
         source: Option<Csr<'_>>,
-        transpose: bool,
+        mode: SparseMode,
         x: &[u8],
         out: &mut [u8],
         key: Option<crate::InputId>,
@@ -108,23 +121,49 @@ impl Engine {
         if [r, c, n].iter().any(|&v| v == 0 || v > i32::MAX as usize) {
             return Err(Failure::Invalid);
         }
-        let ty = match matrix.component {
-            Precision::F32 => sp::cudaDataType_t::CUDA_R_32F,
-            Precision::F64 => sp::cudaDataType_t::CUDA_R_64F,
+        let fmt = matrix.format;
+        if let Precision::Integer { bits, .. } = fmt.component
+            && !matches!(bits, 8 | 16 | 32 | 64 | 128)
+        {
+            return Err(Failure::Invalid);
+        }
+        use sp::cudaDataType_t::*;
+        let ty = match (fmt.component, fmt.complex) {
+            _ if matches!(mode, SparseMode::Ordered | SparseMode::OrderedTranspose) => None,
+            (Precision::F32, false) => Some(CUDA_R_32F),
+            (Precision::F64, false) => Some(CUDA_R_64F),
+            (Precision::F32, true) => Some(CUDA_C_32F),
+            (Precision::F64, true) => Some(CUDA_C_64F),
             _ => return Err(Failure::Invalid),
         };
-        let w = matrix.component.bytes();
+        let w = fmt.width();
+        let transpose = mode == SparseMode::Transpose;
         let (nx, ny) = if transpose { (r, c) } else { (c, r) };
         if nx * w != x.len() || ny * w != out.len() {
             return Err(Failure::Invalid);
         }
         if let Some(data) = &source {
             matrix.validate(data)?;
-        } else if !self.has_operator(&matrix) {
+        } else if !self.has_operator(&matrix, mode) {
             return Err(Failure::Invalid);
         }
         let _bound = self.bind()?;
-        let handle = self.sparse_handle()?;
+        let library = ty
+            .map(|ty| self.sparse_handle().map(|h| (ty, h)))
+            .transpose()?;
+        let mut ordered = null_mut();
+        if library.is_none() {
+            self.kernel(Some(fmt))?;
+            let module = self.modules.get(&Some(fmt)).ok_or(Failure::Invalid)?.0;
+            // SAFETY: the loaded module stays live throughout this engine.
+            unsafe {
+                check(dr::cuModuleGetFunction(
+                    &mut ordered,
+                    module,
+                    c"ordered_csr".as_ptr(),
+                ))?;
+            }
+        }
         let op = if transpose {
             sp::cusparseOperation_t::CUSPARSE_OPERATION_TRANSPOSE
         } else {
@@ -133,22 +172,48 @@ impl Engine {
         let alg = sp::cusparseSpMVAlg_t::CUSPARSE_SPMV_ALG_DEFAULT;
         // Reserve both vector slots at the larger length so either orientation
         // can reuse exactly the same CSR addresses.
-        let offsets = 0;
-        let indices = align((r + 1) * 4)?;
+        let reversed = mode == SparseMode::OrderedTranspose;
+        let slot = usize::from(reversed);
+        let csr = |rows: usize| -> Result<usize> {
+            Ok(align((rows + 1) * 4)? + align(n * 4)? + align(n * w)?)
+        };
+        let vector_size = align(r.max(c) * w)?;
+        // Keep the second ordered CSR only once both orientations have
+        // actually occurred. Both cover the same allocation generation.
+        let opposite = self.sparse.operators[1 - slot]
+            .as_ref()
+            .is_some_and(|other| {
+                std::sync::Arc::ptr_eq(&other.generation.generation, &matrix.generation.generation)
+                    && other.format == matrix.format
+                    && other.nnz == n
+                    && other.rows == c
+                    && other.columns == r
+            });
+        let paired = library.is_none()
+            && self.sparse.ordered
+            && (opposite || (self.sparse.paired && self.has_operator(&matrix, mode)))
+            && csr(r)? + csr(c)? + 2 * vector_size + 8 <= self.capacity;
+        let offsets = if paired && reversed { csr(c)? } else { 0 };
+        let indices = offsets + align((r + 1) * 4)?;
         let values = indices + align(n * 4)?;
-        let vx = values + align(n * w)?;
-        let vy = vx + align(r.max(c) * w)?;
-        let work = vy + align(r.max(c) * w)?;
+        let vx = csr(r)? + if paired { csr(c)? } else { 0 };
+        let vy = vx + vector_size;
+        let work = vy + vector_size;
         if work > self.capacity {
             return Err(Failure::Capacity);
         }
-        let mut bytes = work + (self.capacity - work).min(1 << 20);
-        let one = if w == 4 {
-            u64::from(1.0f32.to_bits())
-        } else {
-            1.0f64.to_bits()
-        };
-        let zero = 0u64;
+        let mut bytes = work
+            .checked_add(if library.is_some() { 0 } else { 8 })
+            .ok_or(Failure::Capacity)?;
+        let one = [
+            if fmt.component.bytes() == 4 {
+                u64::from(1.0f32.to_bits())
+            } else {
+                1.0f64.to_bits()
+            },
+            0u64,
+        ];
+        let zero = [0u64; 2];
         let alpha = std::ptr::from_ref(&one).cast();
         let beta = std::ptr::from_ref(&zero).cast();
         loop {
@@ -167,52 +232,73 @@ impl Engine {
             // counts were validated above. Every device pointer lies in the
             // live workspace. No move or free occurs until the stream drains.
             unsafe {
-                let index = sp::cusparseIndexType_t::CUSPARSE_INDEX_32I;
-                sparse_status(sp::cusparseCreateCsr(
-                    &mut d.a,
-                    r as i64,
-                    c as i64,
-                    n as i64,
-                    addr(offsets) as *mut _,
-                    addr(indices) as *mut _,
-                    addr(values) as *mut _,
-                    index,
-                    index,
-                    sp::cusparseIndexBase_t::CUSPARSE_INDEX_BASE_ZERO,
-                    ty,
-                ))?;
-                sparse_status(sp::cusparseCreateDnVec(
-                    &mut d.x,
-                    nx as i64,
-                    addr(vx) as *mut _,
-                    ty,
-                ))?;
-                sparse_status(sp::cusparseCreateDnVec(
-                    &mut d.y,
-                    ny as i64,
-                    addr(vy) as *mut _,
-                    ty,
-                ))?;
-                let mut scratch = 0;
-                sparse_status(sp::cusparseSpMV_bufferSize(
-                    handle,
-                    op,
-                    alpha,
-                    d.a,
-                    d.x,
-                    beta,
-                    d.y,
-                    ty,
-                    alg,
-                    &mut scratch,
-                ))?;
-                if scratch > self.allocated - work {
-                    bytes = work.checked_add(scratch).ok_or(Failure::Capacity)?;
-                    continue;
+                let mut scratch = 0usize;
+                if let Some((ty, handle)) = library {
+                    let index = sp::cusparseIndexType_t::CUSPARSE_INDEX_32I;
+                    sparse_status(sp::cusparseCreateCsr(
+                        &mut d.a,
+                        r as i64,
+                        c as i64,
+                        n as i64,
+                        addr(offsets) as *mut _,
+                        addr(indices) as *mut _,
+                        addr(values) as *mut _,
+                        index,
+                        index,
+                        sp::cusparseIndexBase_t::CUSPARSE_INDEX_BASE_ZERO,
+                        ty,
+                    ))?;
+                    sparse_status(sp::cusparseCreateDnVec(
+                        &mut d.x,
+                        nx as i64,
+                        addr(vx) as *mut _,
+                        ty,
+                    ))?;
+                    sparse_status(sp::cusparseCreateDnVec(
+                        &mut d.y,
+                        ny as i64,
+                        addr(vy) as *mut _,
+                        ty,
+                    ))?;
+                    sparse_status(sp::cusparseSpMV_bufferSize(
+                        handle,
+                        op,
+                        alpha,
+                        d.a,
+                        d.x,
+                        beta,
+                        d.y,
+                        ty,
+                        alg,
+                        &mut scratch,
+                    ))?;
+                    if source.is_some() {
+                        // Query both orientations before publishing a reusable
+                        // operator. Reallocation would otherwise discard its CSR.
+                        let mut other = 0usize;
+                        let reverse = if transpose {
+                            sp::cusparseOperation_t::CUSPARSE_OPERATION_NON_TRANSPOSE
+                        } else {
+                            sp::cusparseOperation_t::CUSPARSE_OPERATION_TRANSPOSE
+                        };
+                        sparse_status(sp::cusparseSpMV_bufferSize(
+                            handle, reverse, alpha, d.a, d.y, beta, d.x, ty, alg, &mut other,
+                        ))?;
+                        if other <= self.capacity - work {
+                            scratch = scratch.max(other);
+                        }
+                    }
+                    if scratch > self.allocated - work {
+                        bytes = work.checked_add(scratch).ok_or(Failure::Capacity)?;
+                        continue;
+                    }
                 }
                 self.inputs = [None, None];
                 self.output = None;
-                self.sparse.operator = None;
+                let mut stored = std::mem::take(&mut self.sparse.operators);
+                if !paired || !self.sparse.paired || !opposite {
+                    stored[1 - slot] = None;
+                }
                 let mut pending = Pending(Some(self.stream));
                 let vector = key.map(|v| (v, x.len()));
                 let send = source.is_some() || vector.is_none() || vector != self.sparse.vector;
@@ -248,31 +334,89 @@ impl Engine {
                         self.stream,
                     ))?;
                 }
-                sparse_status(sp::cusparseSpMV(
-                    handle,
-                    op,
-                    alpha,
-                    d.a,
-                    d.x,
-                    beta,
-                    d.y,
-                    ty,
-                    alg,
-                    if scratch == 0 {
-                        null_mut()
-                    } else {
-                        addr(work) as *mut _
-                    },
-                ))?;
+                if let Some((ty, handle)) = library {
+                    sparse_status(sp::cusparseSpMV(
+                        handle,
+                        op,
+                        alpha,
+                        d.a,
+                        d.x,
+                        beta,
+                        d.y,
+                        ty,
+                        alg,
+                        if scratch == 0 {
+                            null_mut()
+                        } else {
+                            addr(work) as *mut _
+                        },
+                    ))?;
+                } else {
+                    let (row, col, val, input, result, flag) = (
+                        addr(offsets),
+                        addr(indices),
+                        addr(values),
+                        addr(vx),
+                        addr(vy),
+                        addr(work),
+                    );
+                    let (rows, columns) = (r as u32, c as u32);
+                    check(dr::cuMemsetD8Async(flag, 255, 8, self.stream))?;
+                    macro_rules! arg {
+                        ($v:ident) => {
+                            std::ptr::from_ref(&$v).cast_mut().cast()
+                        };
+                    }
+                    let mut args = [
+                        arg!(row),
+                        arg!(col),
+                        arg!(val),
+                        arg!(input),
+                        arg!(result),
+                        arg!(flag),
+                        arg!(rows),
+                        arg!(columns),
+                    ];
+                    check(dr::cuLaunchKernel(
+                        ordered,
+                        rows.div_ceil(256),
+                        1,
+                        1,
+                        256,
+                        1,
+                        1,
+                        0,
+                        self.stream,
+                        args.as_mut_ptr(),
+                        null_mut(),
+                    ))?;
+                }
                 check(dr::cuStreamSynchronize(self.stream))?;
                 pending.0 = None;
+                if library.is_none() && matches!(fmt.component, Precision::Integer { .. }) {
+                    let mut failure = u64::MAX;
+                    check(dr::cuMemcpyDtoH_v2(
+                        std::ptr::from_mut(&mut failure).cast(),
+                        addr(work),
+                        8,
+                    ))?;
+                    if failure != u64::MAX {
+                        return Err(Failure::Arithmetic {
+                            index: (failure >> 2) as usize,
+                            code: (failure & 3) as u32,
+                        });
+                    }
+                }
                 check(dr::cuMemcpyDtoH_v2(
                     out.as_mut_ptr().cast(),
                     addr(vy),
                     out.len(),
                 ))?;
                 self.sparse.vector = vector;
-                self.sparse.operator = Some(matrix);
+                stored[slot] = Some(matrix);
+                self.sparse.operators = stored;
+                self.sparse.ordered = library.is_none();
+                self.sparse.paired = paired;
                 return Ok(uploaded);
             }
         }

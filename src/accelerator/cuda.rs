@@ -450,8 +450,8 @@ pub(crate) fn transpose<D: Domain, T: DType, const N: usize>(
     )
 }
 
-fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'static Card, Plan)> {
-    let component = match T::FORMAT {
+fn precision<T: DType>() -> Result<Precision> {
+    Ok(match T::FORMAT {
         crate::Format::Signed(bits) => Precision::Integer { bits, signed: true },
         crate::Format::Unsigned(bits) => Precision::Integer {
             bits,
@@ -467,7 +467,10 @@ fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'sta
                 "no CUDA kernel for the requested component type",
             ));
         }
-    };
+    })
+}
+fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'static Card, Plan)> {
+    let component = precision::<T>()?;
     if component.short()
         && !matches!(
             op,

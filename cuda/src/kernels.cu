@@ -192,3 +192,26 @@ extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error
     if(ar.code)atomicMin(fail,(Error(i)<<8)|ar.code);
 #endif
 }
+
+// CSR arrives in logical row order. nnz and both dimensions fit signed
+// 32-bit indices. A flat matrix coordinate and two status bits fit in u64.
+extern "C" __global__ void ordered_csr(const U* offsets,const U* indices,
+        const Value* values,const Value* x,Value* out,Error* fail,U rows,U cols){
+    const U i=blockIdx.x*blockDim.x+threadIdx.x;
+    if(i>=rows)return;
+#if INTEGER
+    Arithmetic ar;
+#endif
+    Value sum=scalar(0);
+    for(U j=offsets[i];j<offsets[i+1];j++){
+        const U col=indices[j];
+        sum=add(sum,mul(values[j],x[col]));
+#if INTEGER
+        if(ar.code){
+            atomicMin(fail,((Error(i)*cols+col)<<2)|ar.code);
+            return;
+        }
+#endif
+    }
+    out[i]=sum;
+}

@@ -76,7 +76,7 @@ impl Drop for Binding {
 mod conversion;
 mod sparse;
 pub use conversion::{Encoding, Gather};
-pub use sparse::{Csr, Operator};
+pub use sparse::{Csr, Operator, SparseMode};
 pub struct Engine {
     modules: std::collections::HashMap<Option<Format>, (dr::CUmodule, dr::CUfunction)>,
     device: dr::CUdevice,
@@ -258,7 +258,7 @@ impl Engine {
         // SAFETY: all prior launches on the exclusive stream have completed.
         // Release the old scratch allocation before growing to respect the cap.
         unsafe {
-            self.sparse.operator = None;
+            self.sparse.operators = [None, None];
             self.inputs = [None, None];
             self.output = None;
             if self.workspace != 0 {
@@ -492,7 +492,7 @@ impl Engine {
         let next = [left.map(|id| (id, 0, nx)), right.map(|id| (id, yoff, ny))];
         // Invalidate before submitting any copy. A partially completed or
         // failed request must never leave a reusable entry.
-        self.sparse.operator = None;
+        self.sparse.operators = [None, None];
         let old = std::mem::take(&mut self.inputs);
         let retained = self.output.as_ref().and_then(|(id, offset, len)| {
             (next[0].as_ref().is_some_and(|(x, _, _)| x == id) && *len == nx && *offset >= nx)

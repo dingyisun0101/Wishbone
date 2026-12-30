@@ -438,6 +438,7 @@ fn cuda_conformance() -> Result<()> {
     let next = (&tr).result_in(NEW_OBJ).multiply(&left, ALIGNED)?.finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
     assert_eq!(next.read(Address::flat(3))?, two);
+    check_sparse(rt)?;
     // Automatic placement may change between calculations, and never
     // replays one request. A cold dot pays more to upload than to run locally.
     let axis = Axis::new(1 << 20, None, None)?;
@@ -600,5 +601,85 @@ fn check_short(rt: &Runtime) -> Result<()> {
     check!(subtract);
     check!(componentwise_multiply);
     check!(componentwise_divide);
+    Ok(())
+}
+
+fn check_sparse(rt: &Runtime) -> Result<()> {
+    let r = Axis::new(2, None, None)?;
+    let c = Axis::new(3, None, None)?;
+    let z = scalar!(Complex, F64, 0.0, 0.0)?;
+    let i = scalar!(Complex, F64, 0.0, 1.0)?;
+    let x = scalar!(Complex, F64, 1.0, 2.0)?;
+    let m = Matrix::new(
+        r.clone(),
+        c.clone(),
+        Exceptions(z, vec![(1, i), (3, x), (5, i)]),
+        Property::GENERAL,
+    )?;
+    let v = Vector::new(c.clone(), Values([x, i, i]))?;
+    let y = (&m).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+    assert!(rt.statistics().events().last().unwrap().blas);
+    assert_eq!(y.read(Address::flat(1))?, scalar!(Complex, F64, -4.0, 2.0)?);
+    assert_eq!(y.read(Address::flat(2))?, scalar!(Complex, F64, -1.0, 0.0)?);
+    let v = Vector::new(r.clone(), Values([x, i]))?;
+    let t = Matrix::borrow(m.as_tensor(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
+    let y = (&t).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 32);
+    let ordinary = rt.statistics().config();
+    rt.configure(RuntimeConfig {
+        bitwise: true,
+        ..ordinary
+    })?;
+    let ordered = (&t).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+    assert!(!rt.statistics().events().last().unwrap().blas);
+    for j in 1..=3 {
+        assert_eq!(ordered.read(Address::flat(j))?, y.read(Address::flat(j))?);
+    }
+    // The initial switch can grow the workspace. After both orientations
+    // have been seen, switching back must not upload matrix entries.
+    let right = Vector::new(c.clone(), Values([x, i, i]))?;
+    for round in 0..3 {
+        let direct = (&m).result_in(NEW_OBJ).multiply(&right, ALIGNED)?.finish();
+        assert_eq!(
+            direct.read(Address::flat(1))?,
+            scalar!(Complex, F64, -4.0, 2.0)?
+        );
+        let back = (&t).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+        if round > 0 {
+            assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 32);
+        }
+        assert_eq!(back.read(Address::flat(3))?, y.read(Address::flat(3))?);
+    }
+    rt.configure(ordinary)?;
+    let z = scalar!(Real, I8, 0)?;
+    let big = scalar!(Real, I8, 127)?;
+    let one = scalar!(Real, I8, 1)?;
+    let two = scalar!(Real, I8, 2)?;
+    let m = Matrix::new(
+        r.clone(),
+        c,
+        Exceptions(z, vec![(1, big), (2, big), (4, big)]),
+        Property::GENERAL,
+    )?;
+    let t = Matrix::borrow(m.as_tensor(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
+    let v = Vector::new(r, Values([one, one]))?;
+    let err = (&t).result_in(NEW_OBJ).multiply(&v, ALIGNED).unwrap_err();
+    assert_eq!((err.reason, err.coordinate), (Reason::Overflow, vec![1, 2]));
+    // More than 2^31 logical entries and only two stored coefficients. A
+    // dense expansion cannot fit the runtime's RAM or VRAM budget.
+    let n = 100_000;
+    let axis = Axis::new(n, None, None)?;
+    let huge = Matrix::new(
+        axis.clone(),
+        axis.clone(),
+        Exceptions(z, vec![(2, two), (n * n, one)]),
+        Property::GENERAL,
+    )?;
+    let v = Vector::new(axis, Values(vec![two; n]))?;
+    let result = (&huge).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+    assert!(rt.statistics().events().last().unwrap().upload_bytes < 1_000_000);
+    assert_eq!(result.read(Address::flat(1))?, scalar!(Real, I8, 4)?);
+    assert_eq!(result.read(Address::flat(2))?, z);
+    assert_eq!(result.read(Address::flat(n))?, two);
     Ok(())
 }

@@ -101,7 +101,7 @@ fn dense_rows<D: Domain, T: DType, const L: usize>(
 
 /// Skip implicit zeros only when they cannot produce an exceptional value.
 /// Stored entries are sorted so both orientations visit every row's summands
-/// in order. No CSR/CSC copy is needed to apply the transpose.
+/// in order. The CPU can apply both orientations directly.
 fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
     a: &View<'_, D, T, L>,
     b: &View<'_, D, T, R>,
@@ -112,7 +112,7 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
     };
     let n = a.plan.axes[0].len;
     let k = a.plan.axes[1].len;
-    if a.storage.len != n.saturating_mul(k) || D::COUNT != 1 {
+    if a.storage.len != n.saturating_mul(k) {
         return Ok(None);
     }
     let crate::storage::Buffer::Sparse(bg, entries) = &a.storage.buffer else {
@@ -125,13 +125,13 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
         exponent, fraction, ..
     } = T::FORMAT
     {
-        if !T::INFALLIBLE {
+        if !T::INFALLIBLE && !matches!(T::NAME, "F16" | "F8E5M2" | "BF16") {
             return Ok(None);
         }
         let mask = (1u128 << exponent) - 1;
         let nonfinite = if let Some(data) = b.dense() {
             data.iter().fold(false, |bad, v| {
-                bad | (((T::bits(v.parts.as_ref()[0]) >> fraction) & mask) == mask)
+                bad | v.bits().any(|part| ((part >> fraction) & mask) == mask)
             })
         } else {
             (0..k).any(|i| b.get(i).bits().any(|x| (x >> fraction) & mask == mask))
@@ -147,9 +147,6 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
     }
     #[cfg(feature = "cuda")]
     if crate::accelerator::required() {
-        if !T::INFALLIBLE || crate::Runtime::current()?.bitwise_policy() {
-            return Ok(None);
-        }
         let x = if pair.map.direct {
             crate::accelerator::values(b)?
         } else {
@@ -167,18 +164,50 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
         && pair.map.direct
         && let Some(x) = b.dense()
     {
-        // Visit each stored coefficient once. Both orientations preserve the
-        // summation order because entries are stored by ascending position.
+        // In row-major order adjacent entries usually stay on one row or
+        // advance by one. Only a gap of empty rows needs integer division.
+        let walk = |range: std::ops::Range<usize>, start: usize, stride: usize| {
+            let mut row = start;
+            let mut base = row * stride;
+            entries[range].iter().map(move |&(p, value)| {
+                if p >= base + stride {
+                    base += stride;
+                    row += 1;
+                    if p >= base + stride {
+                        row = p / stride;
+                        base = row * stride;
+                    }
+                }
+                (row, p - base, value)
+            })
+        };
         if transposed {
-            for &(p, a) in entries.iter() {
-                let y = &mut values[p % n];
-                *y = y.binary(Op::Add, a.binary(Op::Multiply, x[p / n])?)?;
+            // Interleaved destinations retain their original summation order.
+            for (column, row, a) in walk(0..entries.len(), 0, n) {
+                let y = &mut values[row];
+                *y = y.binary(Op::Add, a.binary(Op::Multiply, x[column])?)?;
             }
         } else {
-            for &(p, a) in entries.iter() {
-                let y = &mut values[p / k];
-                *y = y.binary(Op::Add, a.binary(Op::Multiply, x[p % k])?)?;
-            }
+            let cost = entries.len().div_ceil(n).max(1);
+            let grain = (crate::cpu::GRAIN / cost).max(1);
+            crate::cpu::blocks(&mut values, grain, cost, |start, chunk| {
+                let begin = if start == 0 {
+                    0
+                } else {
+                    entries.partition_point(|e| e.0 < start * k)
+                };
+                let end = start + chunk.len();
+                let finish = if end == n {
+                    entries.len()
+                } else {
+                    entries.partition_point(|e| e.0 < end * k)
+                };
+                for (row, column, a) in walk(begin..finish, start, k) {
+                    let y = &mut chunk[row - start];
+                    *y = y.binary(Op::Add, a.binary(Op::Multiply, x[column])?)?;
+                }
+                Ok(())
+            })?;
         }
         return Ok(Some(values));
     }
