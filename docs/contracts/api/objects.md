@@ -6,19 +6,29 @@ Use a mathematical interpretation when the axes have specific roles. An $N\times
 
 ## Construction and access
 
-`Vector`, `Matrix` and `Family` share the operations in the table. For matrices, `new` and `borrow` also take a mathematical declaration. The receiving type declares the interpretation and retains the tensor's [domain and dtype](README.md#domain-and-dtype). For example, a `Tensor<Complex, F64, 2>` with row and column roles can supply a `Matrix<Complex, F64>`.
+**Agreed for 0.0.1.** Use `new` to build a vector or matrix directly, `from_tensor` to take ownership of an existing tensor, or `borrow` to work through a view. All three are [direct actions](README.md#where-a-result-goes). Each matrix constructor takes an explicit [property declaration](#declaring-matrix-properties).
+
+| Starting point | Vector | Matrix |
+| --- | --- | --- |
+| Axes and initial values | `Vector::new(components, values)?` | `Matrix::new(rows, columns, values, Property::GENERAL)?` |
+| Owned tensor | `Vector::from_tensor(data, roles)?` | `Matrix::from_tensor(data, roles, Property::GENERAL)?` |
+| Tensor view | `Vector::borrow(view, roles)?` | `Matrix::borrow(view, roles, Property::GENERAL)?` |
+
+For `new`, pass one [`Axis`](tensors.md#indices-and-axes) for the components of a vector or two axes for the rows and columns of a matrix. Argument position supplies each role. Reject conflicting roles. A successful call creates an independent object.
+
+Initialize the entries with [`Fill`, `Values` or `Exceptions`](values.md#standalone-storage) using wrapped scalars. Supply one value per component or matrix entry when using `Values`. Follow component order for a vector and row order for a matrix, with the column index varying fastest. The typed entries or expected result must determine the [domain and dtype](README.md#domain-and-dtype), including for empty inputs.
+
+For `from_tensor` and `borrow`, `roles` identifies the existing component axis or the row and column axes. The source must have order one for a vector and order two for a matrix. Both preserve the source's domain, dtype, axes and logical values. A successful `from_tensor` retains [identity and operation history](../objects.md#ownership-and-validation). On failure it returns the original tensor with the error. A borrowed interpretation retains the view's lifetime and permissions.
+
+The following operations are common to vectors, matrices and [families](#indexed-families).
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
-| `new` | Owned tensor, roles, then [properties](#declaring-matrix-properties) for `Matrix` | Validate roles and declarations. Return the original input with the error on failure. |
-| `borrow` | Read or writable tensor view, roles, then [properties](#declaring-matrix-properties) for `Matrix` | Check the interpretation on the selected entries and retain the view's lifetime and permissions. |
 | `describe` | — | Underlying tensor identity, scalar type, roles, shape and current declarations for a matrix |
 | `as_tensor` | — | A read view of the same data |
 | `into_tensor` | — | Consume the owned wrapper and return its tensor. |
 | `read`, `write`, `assign` | Same arguments as the [tensor methods](tensors.md#tensors) | Read entries or apply checked edits in the object's logical coordinates |
 | `copy` | — | `NEW_OBJ` only. An independent owned object preserving the declared interpretation. |
-
-A vector has one component axis. A matrix designates a row and a column axis. A family lists its member-selecting axes and gives the interpretation of the remaining axes. Every axis must have exactly one role. A family of scalars has no internal component axis.
 
 ### Declaring matrix properties
 
@@ -26,10 +36,11 @@ A vector has one component axis. A matrix designates a row and a column axis. A 
 
 | Call | Meaning |
 | --- | --- |
-| `Matrix::new(data, roles, Property::GENERAL)?` | Make no special declaration. Any matrix with valid roles qualifies. |
-| `Matrix::new(data, roles, Property::SYMMETRIC)?` | Check $A=A^{\mathsf T}$ under the row and column correspondence. |
-| `Matrix::new(data, roles, Property::DIAGONAL)?` | Check that all entries off the diagonal are zero. |
-| `Matrix::new(data, roles, Property::HERMITIAN)?` | Check $A=A^\dagger$, including its real diagonal. |
+| `Matrix::new(rows, columns, values, Property::GENERAL)?` | Make no special declaration. Any matrix with valid roles qualifies. |
+| `Matrix::new(rows, columns, values, Property::SYMMETRIC)?` | Check $A=A^{\mathsf T}$ under the row and column correspondence. |
+| `Matrix::new(rows, columns, values, Property::DIAGONAL)?` | Check that all entries off the diagonal are zero. |
+| `Matrix::new(rows, columns, values, Property::HERMITIAN)?` | Check $A=A^\dagger$, including its real diagonal. |
+| `Matrix::from_tensor(data, roles, Property::HERMITIAN)?` | Check the same property on an existing owned tensor. |
 | `Matrix::borrow(view, roles, Property::HERMITIAN)?` | Check the same property on the selected entries. |
 | `matrix.declare_properties(Property::SYMMETRIC)?` | Check and record symmetry on an existing matrix. |
 | `matrix.declare_properties(Property::GENERAL)?` | Clear the explicit declarations. The entries stay unchanged. |
@@ -79,6 +90,8 @@ Conjugation choices for an outer product are `Conjugation::NEITHER`, `Conjugatio
 The matrix and vector must match in domain and dtype. For `SAME_OBJ`, the resulting component axis must [match the vector's original axis](tensors.md#contraction-destinations) after interpreting rows as components. A different component set or member order requires `NEW_OBJ`, even for a square matrix. See [the rotation example](../../readme/result-in.md#how-do-i-rotate-a-vector).
 
 ## Indexed families
+
+Use `Family::new(data, roles)?` for an owned tensor or `Family::borrow(view, roles)?` for a view. List the membership axes and give the interpretation of the remaining axes. Every axis must have exactly one role. A family of scalars has no internal component axis. A failed owned interpretation returns the original tensor with the error. A borrowed family retains the view's permissions and lifetime.
 
 **Agreed behavior.** An owned `Family` has [variable membership and a fixed member type](../objects.md#changing-membership). A borrowed family has fixed membership. Callers may edit one family independently or [group several edits](../objects.md#coordinated-membership-changes) so they succeed or fail together.
 

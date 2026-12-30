@@ -94,13 +94,13 @@ Removing $C$ from those same three families in one call restores their original 
 
 ## Dense linear algebra
 
-Use `Matrix::new(data, roles, Property::GENERAL)?` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW_OBJ)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix::borrow(view, roles, Property::GENERAL)?` over a strided selection containing the same values.
+Create a matrix directly with `Matrix::new(rows, columns, values, Property::GENERAL)?`. Supply two row indices, three column indices and `Values` in the order $3,4,0,0,1,0$. This gives rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW_OBJ)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix::from_tensor(data, roles, Property::GENERAL)?` on an owned tensor of the same entries and with `Matrix::borrow(view, roles, Property::GENERAL)?` over a strided selection. Check that all three products agree.
 
 Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family.borrow` with particles selecting members and spatial components forming vectors. Choose `result_in(NEW_OBJ)` and take the `InnerProduct::EUCLIDEAN` inner product of each vector with itself. The result contains only the two values $25,1$. Both interpretations share the original entries.
 
 ### Breaking symmetry
 
-Use `Matrix::new(data, roles, Property::SYMMETRIC)?` for $A$ with rows $(1,2)$ and $(2,3)$ and positional axes. For $x=(1,1)^{\mathsf T}$, both $Ax$ and $A^{\mathsf T}x$ give $(3,5)^{\mathsf T}$. Release the transposed view. Use `write` to set $A_{12}=7$. Read back $A_{21}=2$. Check that `describe` no longer lists symmetry. Calling `matrix.declare_properties(Property::SYMMETRIC)` now returns `Constraint` and preserves both entries.
+Use `Matrix::from_tensor(data, roles, Property::SYMMETRIC)?` for $A$ with rows $(1,2)$ and $(2,3)$ and positional axes. For $x=(1,1)^{\mathsf T}$, both $Ax$ and $A^{\mathsf T}x$ give $(3,5)^{\mathsf T}$. Release the transposed view. Use `write` to set $A_{12}=7$. Read back $A_{21}=2$. Check that `describe` no longer lists symmetry. Calling `matrix.declare_properties(Property::SYMMETRIC)` now returns `Constraint` and preserves both entries.
 
 Repeat both products with a fresh transposed view. Expect $Ax=(8,5)^{\mathsf T}$ and $A^{\mathsf T}x=(3,10)^{\mathsf T}$. These distinct answers check that Wishbone has stopped using symmetry even when the [edit](../objects.md#checking-a-matrix-edit) required no storage change.
 
@@ -112,7 +112,7 @@ Use the [two matrices with the same upper triangle](../storage.md#reconstructing
 
 ## Sparse linear algebra
 
-Use `Tensor.new` for a $3\times3$ array with `Exceptions` over a background of zero. Set $(1,2)$ to 2 and $(3,1)$ to 3. Use `Matrix::new(data, roles, Property::GENERAL)?` for $M$ and `Vector.new` for $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW_OBJ)`. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. Applying `multiply` to a borrowed transposed view gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
+Use `Matrix::new(rows, columns, exceptions, Property::GENERAL)?` for a $3\times3$ matrix $M$. Supply `Exceptions` over a background of zero with 2 at $(1,2)$ and 3 at $(3,1)$. Use `Vector::new(components, values)?` for $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW_OBJ)`. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. Applying `multiply` to a borrowed transposed view gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
 
 ## Field evolution
 

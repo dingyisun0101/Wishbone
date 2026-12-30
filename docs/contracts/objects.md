@@ -132,10 +132,19 @@ The diagonal agrees with the two squared speeds. Computing the family result dir
 
 ## Ownership and validation
 
+- **Direct construction.** [`Vector::new` and `Matrix::new`](api/objects.md#construction-and-access) create an independent object from the supplied axes and contents. Validate the [initial values](api/values.md#standalone-storage), fixed extents, axis roles and any declared matrix properties before returning it. Use the same logical indexing and scalar rules as the equivalent tensor. The caller supplies no intermediate tensor.
 - **Owned interpretation.** Validate the requested interpretation and transfer ownership of the compatible tensor data. The object retains the underlying tensor's identity and operation history. Only the planner selects the physical layout under the [usual conversion rules](storage.md#adapting-to-requests).
 - **Borrowed interpretation.** Validate a view of existing tensor data without copying the values. The interpretation lasts for the borrow. A mutable view can update only its selected entries. Wishbone can change storage to support the edit while preserving the view's mapping.
 
 An interpretation preserves domain, dtype and shape and never assigns missing index roles. A failed validation leaves the source data intact.
+
+### Checking the constructors
+
+Compare the [direct, owned tensor and borrowed forms](api/workloads.md#dense-linear-algebra) using identical axes, values and declarations. Verify component bits, ordered index identities and the results of the same calculation. Direct construction gives each object a fresh identity. Check that `from_tensor` followed by `into_tensor` preserves the original tensor's identity and history.
+
+For a failed declaration, use rows $(1,2)$ and $(3,4)$ with positional axes. Both direct construction and `Matrix::from_tensor` with `Property::SYMMETRIC` must report `Constraint`. Recover the original tensor from the latter error and check that its entries and identity are unchanged. A failed `Matrix::borrow` must leave the owner unchanged.
+
+For a vector, use a component axis of length three. Reject two supplied values and reject an order-two tensor of shape $3\times1$ as a vector. With three entries, compare direct construction with `Vector::from_tensor` and `Vector::borrow` in component order.
 
 ## Matrix properties
 

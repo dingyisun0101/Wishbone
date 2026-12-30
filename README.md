@@ -91,7 +91,14 @@ A [Wishbone tensor](docs/contracts/api/tensors.md#tensors) has a fixed number of
 
 The caller declares how to interpret tensor data. For example, an $N\times 3$ tensor can represent a matrix or a family of $N$ three-component vectors. In the family, one index selects a member and the other selects a component. An owned family can [gain or lose members](docs/contracts/objects.md#changing-membership) while each vector keeps its three components. At any given size, a single tensor stores all the vectors and shares one layout plan across them.
 
-Declare mathematical properties directly with [`Matrix::new(data, roles, Property::SYMMETRIC)?`](docs/contracts/api/objects.md#declaring-matrix-properties). Wishbone checks symmetry against the entries. Use `Property::GENERAL` when making no special declaration. The same matrix can use dense or compressed storage. Wishbone makes that choice internally.
+[Construct vectors and matrices](docs/contracts/api/objects.md#construction-and-access) directly from their axes and initial values.
+
+```rust
+let velocity = Vector::new(components, vector_values)?;
+let matrix = Matrix::new(rows, columns, matrix_values, Property::SYMMETRIC)?;
+```
+
+Wishbone checks [symmetry](docs/contracts/api/objects.md#declaring-matrix-properties) against the entries. Use `Property::GENERAL` when making no special declaration. If you already own a tensor, use `Vector::from_tensor` or `Matrix::from_tensor` to keep its identity and history. The runtime chooses storage in either case.
 
 ## Graphs
 
