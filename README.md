@@ -2,7 +2,7 @@
 
 Wishbone is a Rust project for storing and operating on typed numerical data, including tensors and graphs. It is designed for independent use and as the numerical backend for NSwan.
 
-**Status** — The [Wishbone 0.0.1 specification](docs/contracts/README.md) covers all four reviewed API layers. The CPU implementation uses Rayon for independent blocks, SIMD for dense arithmetic and faer for eligible real and complex matrix products. The optional [CUDA backend](docs/contracts/api/runtime.md#cuda-execution) runs real and complex floating-point and checked integer operations on NVIDIA hardware. Wishbone runs and resumes the [two-particle calculation](docs/contracts/implementation-plan.md#first-working-calculation). Small tests cover all [seven scientific workloads](docs/contracts/implementation-plan.md#small-correctness-cases), including strided products, graph reconstruction and checkpoint integrity. See [implementation status](docs/contracts/implementation-plan.md#implementation-status) for coverage and limitations. Run `cargo bench --locked --bench compare -- --check` for the small, untimed [comparisons with native Rust and ndarray](docs/contracts/backends.md#running-the-comparison-harness). The [CPU and GPU comparison](docs/measurements/7cbac9a/README.md) separates recurring work, first use and transfers across eight workloads, including matched faer and cuBLAS references. The [device reuse and reduction study](docs/measurements/1db29fe/README.md) compares bitwise and ordinary execution and measures memory bandwidth. The [vector family and transfer study](docs/measurements/8bd77ba/README.md) measures shared matrix transforms, paired vector products and the cost of returning GPU results. The [norm study](docs/measurements/f8a02fb/README.md) compares returning one scalar with returning a normalized vector. The [reduction study](docs/measurements/1a12319/README.md) measures the cost of switching to the GPU and the effect of CPU grouping on particle steps. See the [first CPU measurements](docs/measurements/29ffba8/README.md) for single-worker comparisons, scaling and memory use.
+**Status** — The [Wishbone 0.0.1 specification](docs/contracts/README.md) covers all four reviewed API layers. The CPU implementation uses Rayon for independent blocks, SIMD for dense arithmetic and faer for eligible real and complex matrix products. The optional [CUDA backend](docs/contracts/api/runtime.md#cuda-execution) runs real and complex floating-point and checked integer operations on NVIDIA hardware. Wishbone runs and resumes the [two-particle calculation](docs/contracts/implementation-plan.md#first-working-calculation). Small tests cover all [seven scientific workloads](docs/contracts/implementation-plan.md#small-correctness-cases), including strided products, graph reconstruction and checkpoint integrity. See [implementation status](docs/contracts/implementation-plan.md#implementation-status) for coverage and limitations.
 
 From a checkout, run `cargo run --example particles`. The example supplies positions in the order A, B and velocities in the order B, A. It checks each particle's updated position by identity and reports the payload reservations and layout changes for the two operations. Run `cargo test` for the other checks, including resuming the calculation from a verified snapshot.
 
@@ -16,6 +16,20 @@ Start with the [user memos](docs/readme/README.md) for the reasoning behind the 
 
 > [!IMPORTANT]
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check [operation statistics](docs/contracts/api/runtime.md#statistics) after the first representative steps of a long run.
+
+## Performance measurements
+
+Run `cargo bench --locked --bench compare -- --check` for 56 small comparisons. The [benchmark instructions](docs/contracts/backends.md#running-the-comparison-harness) explain how to reproduce each measurement and repeat all seven workload families.
+
+| Study | What it measures |
+| --- | --- |
+| [Extrema and products](docs/measurements/eee2ffd/README.md) | SIMD comparisons, GPU reduction trees and choosing a device for repeated inputs |
+| [Sums and particle updates](docs/measurements/1a12319/README.md) | CPU reduction order, scaling and the cost of moving to a GPU |
+| [Norms and normalization](docs/measurements/f8a02fb/README.md) | Returning one scalar or a complete normalized vector |
+| [Vector families](docs/measurements/8bd77ba/README.md) | Shared transforms, paired products and transferring results |
+| [Device reuse](docs/measurements/1db29fe/README.md) | Bitwise and ordinary execution, memory bandwidth and repeated inputs |
+| [CPU and GPU](docs/measurements/7cbac9a/README.md) | First use, transfers and recurring work across eight cases, including faer and cuBLAS |
+| [First CPU measurements](docs/measurements/29ffba8/README.md) | Single-worker comparisons, scaling and memory use |
 
 ## Pre-1.0 policy
 
