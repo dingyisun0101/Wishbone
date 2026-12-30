@@ -591,6 +591,8 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
                         entries.sort_unstable_by_key(|(i, _)| *i);
                     }
                     storage
+                } else if let Some(values) = crate::cpu::transpose::dense(&v, mode)? {
+                    Storage::allocated(Owner::fresh(), values)
                 } else {
                     let values = crate::cpu::generate(n, 1, |i| {
                         let p = (i % rows.len) * cols.len + i / rows.len;

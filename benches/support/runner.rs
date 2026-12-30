@@ -70,6 +70,7 @@ pub enum Size {
     Large,
     Stream,
     Rows(usize),
+    Matrix(usize, usize),
 }
 impl Case {
     pub const ALL: [Self; 32] = [
@@ -172,6 +173,16 @@ impl Size {
                 .filter(|&n| (3..=2_097_152).contains(&n) && n.checked_mul(n).is_some())
                 .map(Self::Rows)
                 .ok_or("use rows=3 through rows=2097152 with addressable logical length"),
+            t if t.contains('x') => {
+                let error = "use ROWSxCOLUMNS with 1 through 16777216 cells";
+                let (r, c) = t.split_once('x').ok_or(error)?;
+                let r = r.parse::<usize>().map_err(|_| error)?;
+                let c = c.parse::<usize>().map_err(|_| error)?;
+                if !(1..=16_777_216).contains(&r.saturating_mul(c)) {
+                    return Err(error);
+                }
+                Ok(Self::Matrix(r, c))
+            }
             _ => Err("unknown size"),
         }
     }
@@ -190,7 +201,7 @@ impl Trial {
             Size::Small => options[0],
             Size::Medium => options[1],
             Size::Large => options[2],
-            Size::Rows(n) => n,
+            Size::Rows(n) | Size::Matrix(n, _) => n,
             // Two 400 MiB vectors plus an uneven tail. Only available for add.
             Size::Stream => 100 * 1024 * 1024 + 3,
         }
@@ -281,6 +292,7 @@ impl Trial {
         };
         let size = match self.size {
             Size::Rows(n) => format!("rows={n}"),
+            Size::Matrix(r, c) => format!("{r}x{c}"),
             other => format!("{other:?}"),
         };
         let reference = match self.profile {

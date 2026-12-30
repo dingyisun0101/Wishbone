@@ -411,6 +411,10 @@ impl<
                     )
                     .map(Output::ready);
                 }
+                if let Some(values) = crate::cpu::transpose::dense(&v, mode)? {
+                    return assembled(&v.plan.axes[..N - 2], &[cols, rows], values)
+                        .map(Output::ready);
+                }
                 collect(
                     &v.plan.axes[..N - 2],
                     &[cols.clone(), rows.clone()],

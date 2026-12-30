@@ -7,7 +7,10 @@ use zerocopy::IntoBytes;
 
 pub fn run(t: &Trial) -> Result<()> {
     let rows = t.extent([5, 129, 1025]);
-    let cols = rows + 2;
+    let cols = match t.size {
+        Size::Matrix(_, cols) => cols,
+        _ => rows + 2,
+    };
     let shape = [rows, cols];
     let n = rows * cols;
     let order = |i: usize| i % rows * cols + i / rows;

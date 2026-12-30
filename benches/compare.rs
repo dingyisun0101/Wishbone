@@ -179,6 +179,10 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 return Err("no equivalent GPU implementation in the harness".into());
             }
             let size = Size::parse(size)?;
+            if matches!(size, Size::Matrix(..)) && !matches!(case, Case::Transpose | Case::Adjoint)
+            {
+                return Err("ROWSxCOLUMNS is available only for transpose and adjoint".into());
+            }
             if matches!(size, Size::Rows(_)) && case != Case::Sparse {
                 return Err("rows=N size is available only for sparse".into());
             }
