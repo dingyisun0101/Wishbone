@@ -1,0 +1,54 @@
+//! Budget checks use tiny allocations. Never wait for a caller to release a snapshot.
+use wishbone::*;
+#[test]
+fn retained_payloads_and_sparse_work() -> Result<()> {
+    let rt = Runtime::setup(RuntimeConfig {
+        memory_budget: 64,
+        ..Default::default()
+    })?;
+    let x = scalar!(Real, F64, 2.0)?;
+    let mut t = Tensor::new([Axis::new(8, None, None)?], Values([x; 8]))?;
+    let snap = Dataset::new([("x", &t)], Metadata::new())?.serialize(Purpose::CHECKPOINT)?;
+    assert_eq!(rt.memory_usage(), (64, 64));
+    assert_eq!(
+        t.write(Address::flat(1), scalar!(Real, F64, 1.0)?)
+            .unwrap_err()
+            .category,
+        Category::Resources
+    );
+    assert_eq!(t.read(Address::flat(1))?, x);
+    assert_eq!(rt.memory_usage(), (64, 64));
+    assert!(Storage::new(1, Values([x])).is_err());
+    assert!(
+        rt.configure(RuntimeConfig {
+            memory_budget: 63,
+            ..Default::default()
+        })
+        .is_err()
+    );
+    drop(snap);
+    t.write(Address::flat(1), scalar!(Real, F64, 1.0)?)?;
+    drop(t);
+    assert_eq!(rt.memory_usage().0, 0);
+    let large = Axis::new(4096, None, None)?;
+    let zero = scalar!(Real, F64, 0.0)?;
+    let a = Tensor::new([large.clone()], Fill(x))?;
+    let b = Tensor::new([large], Exceptions(zero, vec![(4000, x)]))?;
+    let wide = (&a).result_in(NEW_OBJ).scale(&x)?.finish();
+    assert_eq!(wide.describe().storage.layout, Layout::Uniform);
+    let sparse = (&b).result_in(NEW_OBJ).scale(&x)?.finish();
+    assert_eq!(sparse.describe().storage.layout, Layout::Sparse);
+    assert_eq!(sparse.read(Address::flat(4000))?, scalar!(Real, F64, 4.0)?);
+    assert!(rt.memory_usage().0 <= 64);
+    let sum = (&b).result_in(NEW_OBJ).add(&b, Pairing::ALIGNED)?.finish();
+    assert_eq!(sum.describe().storage.layout, Layout::Sparse);
+    assert_eq!(sum.read(Address::flat(4000))?, scalar!(Real, F64, 4.0)?);
+    assert_eq!(sum.read(Address::flat(3999))?, zero);
+    let diff = (&b)
+        .result_in(NEW_OBJ)
+        .subtract(&b, Pairing::ALIGNED)?
+        .finish();
+    assert_eq!(diff.describe().storage.layout, Layout::Uniform);
+    assert_eq!(rt.memory_usage().0, 64);
+    Ok(())
+}

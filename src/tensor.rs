@@ -165,7 +165,20 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         }
         Ok(Tensor {
             axes: self.axes.clone(),
-            storage: Storage::dense(id, data),
+            storage: Storage::dense(id, data)?,
+        })
+    }
+    fn transform<U: DType>(
+        &self,
+        id: ObjectId,
+        f: impl Fn(Scalar<D, T>) -> Result<Scalar<D, U>>,
+    ) -> Result<Tensor<D, U, N>> {
+        let storage = self.storage.transform(id, |i, x| {
+            f(x).map_err(|e| e.at(coords(&self.axes, i).to_vec()))
+        })?;
+        Ok(Tensor {
+            axes: self.axes.clone(),
+            storage,
         })
     }
     pub(crate) fn observed<R>(
@@ -190,12 +203,37 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     }
     pub(crate) fn binary(&self, rhs: &Self, pairing: Pairing, op: Op, same: bool) -> Result<Self> {
         let align = Alignment::new(&self.axes, &rhs.axes, pairing)?;
-        self.map(self.identity(same), |i, x| {
+        if let crate::storage::Buffer::Uniform(y) = rhs.storage.buffer {
+            return self.transform(self.identity(same), |x| x.binary(op, y));
+        }
+        let id = self.identity(same);
+        if align.direct {
+            if let crate::storage::Buffer::Uniform(x) = self.storage.buffer {
+                let storage = rhs.storage.transform(id, |i, y| {
+                    x.binary(op, y)
+                        .map_err(|e| e.at(coords(&self.axes, i).to_vec()))
+                })?;
+                return Ok(Self {
+                    axes: self.axes.clone(),
+                    storage,
+                });
+            }
+            if let Some(storage) = self.storage.merged(&rhs.storage, id, |i, x, y| {
+                x.binary(op, y)
+                    .map_err(|e| e.at(coords(&self.axes, i).to_vec()))
+            })? {
+                return Ok(Self {
+                    axes: self.axes.clone(),
+                    storage,
+                });
+            }
+        }
+        self.map(id, |i, x| {
             x.binary(op, rhs.storage.get(align.offset(&self.axes, &rhs.axes, i)))
         })
     }
     pub(crate) fn scaled(&self, factor: Scalar<D, T>, same: bool) -> Result<Self> {
-        self.map(self.identity(same), |_, x| x.binary(Op::Multiply, factor))
+        self.transform(self.identity(same), |x| x.binary(Op::Multiply, factor))
     }
     pub(crate) fn duplicate(&self) -> Result<Self> {
         Ok(Self {
@@ -265,7 +303,7 @@ impl<D: Domain, T: DType, const M: usize> FreeIndices<D, T> for Tensor<D, T, M> 
         }
         Ok(Self {
             axes: axes.try_into().unwrap(),
-            storage: Storage::dense(ObjectId::fresh(), values),
+            storage: Storage::dense(ObjectId::fresh(), values)?,
         })
     }
 }
@@ -365,7 +403,7 @@ impl<D: Domain, T: DType, const N: usize, S: Independent<Tensor<D, T, N>>>
     pub fn convert<U: DType>(self, _: U) -> Result<Output<Tensor<D, U, N>>> {
         let t = self.slot.get();
         t.observed("convert", || {
-            t.map(t.identity(S::SAME), |_, x| x.cast())
+            t.transform(t.identity(S::SAME), |x| x.cast())
                 .map(Output::ready)
         })
     }
@@ -379,7 +417,7 @@ impl<D: Domain, T: DType, const N: usize> ResultIn<SameObject> for Tensor<D, T, 
 impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<Tensor<D, T, N>>> {
     /// Convert under the same identity. Recover the complete owner on failure.
     pub fn convert<U: DType>(self, _: U) -> Recovery<Tensor<D, T, N>, Tensor<D, U, N>> {
-        self.transfer(|t| t.observed("convert", || t.map(t.storage.id, |_, x| x.cast())))
+        self.transfer(|t| t.observed("convert", || t.transform(t.storage.id, |x| x.cast())))
     }
     /// Scale under the current type, retaining the converted input on failure.
     pub fn scale(self, factor: &Scalar<D, T>) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {

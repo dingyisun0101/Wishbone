@@ -1,4 +1,5 @@
 //! Logical storage with bit-preserving uniform, exception and contiguous layouts.
+use crate::memory::Allocation;
 use crate::{
     Calculation, Category, DType, Domain, Error, ObjectId, Reason, Result, Runtime, Scalar,
     destination::{Independent, Output},
@@ -78,8 +79,8 @@ pub struct StorageInfo {
 #[derive(Debug)]
 pub(crate) enum Buffer<V> {
     Uniform(V),
-    Sparse(V, Vec<(usize, V)>),
-    Dense(Arc<Vec<V>>),
+    Sparse(V, Box<Allocation<(usize, V)>>),
+    Dense(Arc<Allocation<V>>),
 }
 /// Fixed-length logical collection. No access to backend buffers is exposed.
 #[derive(Debug)]
@@ -118,7 +119,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
                     return Err(mismatch("initial value count"));
                 }
                 Runtime::current()?.check_size::<Scalar<D, T>>("values", v.capacity())?;
-                Buffer::Dense(Arc::new(v))
+                Buffer::Dense(Arc::new(Allocation::from_vec(v)?))
             }
             Initial::Fill(x) => Buffer::Uniform(x),
             Initial::Exceptions(background, mut entries) => {
@@ -140,7 +141,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
                 if entries.is_empty() {
                     Buffer::Uniform(background)
                 } else {
-                    Buffer::Sparse(background, entries)
+                    Buffer::Sparse(background, Box::new(Allocation::from_vec(entries)?))
                 }
             }
         };
@@ -150,12 +151,12 @@ impl<D: Domain, T: DType> Storage<D, T> {
             buffer: data,
         })
     }
-    pub(crate) fn dense(id: ObjectId, v: Vec<Scalar<D, T>>) -> Self {
-        Self {
+    pub(crate) fn dense(id: ObjectId, v: Vec<Scalar<D, T>>) -> Result<Self> {
+        Ok(Self {
             id,
             len: v.len(),
-            buffer: Buffer::Dense(Arc::new(v)),
-        }
+            buffer: Buffer::Dense(Arc::new(Allocation::from_vec(v)?)),
+        })
     }
     /// Report logical length and physical use without exposing memory.
     pub fn describe(&self) -> StorageInfo {
@@ -183,7 +184,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
         let zero = Scalar::zero();
         match &self.buffer {
             Buffer::Sparse(bg, v) if *bg == zero => {
-                for &(i, x) in v {
+                for &(i, x) in v.iter() {
                     if x != zero {
                         visit(i, x)?
                     }
@@ -232,6 +233,9 @@ impl<D: Domain, T: DType> Storage<D, T> {
             }
         })
     }
+    pub(crate) fn private_dense(&mut self) -> bool {
+        matches!(&mut self.buffer,Buffer::Dense(v) if Arc::strong_count(v)==1)
+    }
     /// Replace one value. Materialize only when the sparse positions no longer save space.
     pub fn write(&mut self, p: usize, value: Scalar<D, T>) -> Result<()> {
         run("write", Some(self.id), T::NAME, 1, || {
@@ -244,7 +248,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
                 if Arc::get_mut(v).is_none() {
                     let mut private = buffer(v.len())?;
                     private.extend_from_slice(v);
-                    *v = Arc::new(private);
+                    *v = Arc::new(Allocation::from_vec(private)?);
                 }
                 Arc::get_mut(v).expect("private numerical buffer")[i] = value;
                 return Ok(());
@@ -271,16 +275,13 @@ impl<D: Domain, T: DType> Storage<D, T> {
             let mut v = buffer(self.len)?;
             v.extend(self.iter());
             v[i] = value;
-            self.buffer = Buffer::Dense(Arc::new(v));
+            self.buffer = Buffer::Dense(Arc::new(Allocation::from_vec(v)?));
         } else if let Buffer::Sparse(_, v) = &mut self.buffer {
-            Runtime::current()?.check_size::<(usize, Scalar<D, T>)>("write", used + 1)?;
-            v.try_reserve_exact(1)
-                .map_err(|_| Error::capacity("write"))?;
-            v.insert(v.partition_point(|e| e.0 < i), (i, value));
+            v.insert(v.partition_point(|e| e.0 < i), (i, value))?;
         } else {
             let mut v = buffer(1)?;
             v.push((i, value));
-            self.buffer = Buffer::Sparse(base, v);
+            self.buffer = Buffer::Sparse(base, Box::new(Allocation::from_vec(v)?));
         }
         Ok(())
     }
@@ -291,18 +292,124 @@ impl<D: Domain, T: DType> Storage<D, T> {
             Ok(())
         })
     }
+    /// Merge two sorted exception lists in canonical order. Never evaluate an absent
+    /// background pair, which could overflow even if every actual entry is valid.
+    pub(crate) fn merged(
+        &self,
+        rhs: &Self,
+        id: ObjectId,
+        mut f: impl FnMut(usize, Scalar<D, T>, Scalar<D, T>) -> Result<Scalar<D, T>>,
+    ) -> Result<Option<Self>> {
+        let (Buffer::Sparse(a, xs), Buffer::Sparse(b, ys)) = (&self.buffer, &rhs.buffer) else {
+            return Ok(None);
+        };
+        let capacity = xs.len().saturating_add(ys.len()).min(self.len);
+        if capacity.saturating_mul(size_of::<(usize, Scalar<D, T>)>())
+            > self.len.saturating_mul(size_of::<Scalar<D, T>>())
+        {
+            return Ok(None);
+        }
+        let mut out = buffer(capacity)?;
+        let (mut i, mut j, mut next) = (0, 0, 0);
+        let mut background = None;
+        while i < xs.len() || j < ys.len() {
+            let p = xs.get(i).map_or(usize::MAX, |x| x.0);
+            let q = ys.get(j).map_or(usize::MAX, |y| y.0);
+            let k = p.min(q);
+            if next < k && background.is_none() {
+                background = Some(f(next, *a, *b)?)
+            }
+            let x = if p == k {
+                i += 1;
+                xs[i - 1].1
+            } else {
+                *a
+            };
+            let y = if q == k {
+                j += 1;
+                ys[j - 1].1
+            } else {
+                *b
+            };
+            out.push((k, f(k, x, y)?));
+            next = k + 1;
+        }
+        if next < self.len && background.is_none() {
+            background = Some(f(next, *a, *b)?)
+        }
+        let bg = background.unwrap_or_else(Scalar::zero);
+        out.retain(|(_, v)| !bg.same_bits(v));
+        let data = if out.is_empty() {
+            Buffer::Uniform(bg)
+        } else {
+            Buffer::Sparse(bg, Box::new(Allocation::from_vec(out)?))
+        };
+        Ok(Some(Self {
+            id,
+            len: self.len,
+            buffer: data,
+        }))
+    }
+    /// Evaluate a pointwise function in logical order while visiting a repeated value once.
+    /// If a background is absent, it cannot cause an error in an otherwise valid operation.
+    pub(crate) fn transform<U: DType>(
+        &self,
+        id: ObjectId,
+        mut f: impl FnMut(usize, Scalar<D, T>) -> Result<Scalar<D, U>>,
+    ) -> Result<Storage<D, U>> {
+        let len = self.len;
+        let data = match &self.buffer {
+            Buffer::Uniform(bg) => {
+                Buffer::Uniform(if len == 0 { Scalar::zero() } else { f(0, *bg)? })
+            }
+            Buffer::Sparse(bg, entries) => {
+                let mut transformed = buffer(entries.len())?;
+                let mut background = None;
+                let mut next = 0;
+                for &(i, value) in entries.iter() {
+                    if i > next && background.is_none() {
+                        background = Some(f(next, *bg)?)
+                    }
+                    transformed.push((i, f(i, value)?));
+                    next = i + 1;
+                }
+                if next < len && background.is_none() {
+                    background = Some(f(next, *bg)?)
+                }
+                let bg = background.unwrap_or_else(Scalar::zero);
+                transformed.retain(|(_, value)| !bg.same_bits(value));
+                if transformed.is_empty() {
+                    Buffer::Uniform(bg)
+                } else {
+                    Buffer::Sparse(bg, Box::new(Allocation::from_vec(transformed)?))
+                }
+            }
+            Buffer::Dense(entries) => {
+                let mut result = buffer(len)?;
+                for (i, &x) in entries.iter().enumerate() {
+                    result.push(f(i, x)?)
+                }
+                Buffer::Dense(Arc::new(Allocation::from_vec(result)?))
+            }
+        };
+        Ok(Storage {
+            id,
+            len,
+            buffer: data,
+        })
+    }
     pub(crate) fn duplicate(&self) -> Result<Self> {
         let data = match &self.buffer {
             Buffer::Uniform(x) => Buffer::Uniform(*x),
             Buffer::Sparse(x, entries) => {
                 let mut v = buffer(entries.len())?;
                 v.extend_from_slice(entries);
-                Buffer::Sparse(*x, v)
+                Buffer::Sparse(*x, Box::new(Allocation::from_vec(v)?))
             }
             Buffer::Dense(entries) => {
                 let mut v = buffer(entries.len())?;
                 v.extend_from_slice(entries);
-                Buffer::Dense(Arc::new(v))
+                Buffer::Dense(Arc::new(Allocation::from_vec(v)?))
             }
         };
         Ok(Self {

@@ -229,7 +229,7 @@ impl<D: Domain, T: DType, const N: usize> View<'_, D, T, N> {
                 }
                 Ok(Output::ready(Tensor {
                     axes: self.plan.axes.clone(),
-                    storage: Storage::dense(ObjectId::fresh(), self.values(f)?),
+                    storage: Storage::dense(ObjectId::fresh(), self.values(f)?)?,
                 }))
             },
         )
@@ -335,6 +335,14 @@ impl<D: Domain, T: DType, const N: usize>
             T::NAME,
             length(&v.plan.axes)?,
             || {
+                // The exclusive dense commit cannot allocate or depend on any other request.
+                let _scratch = if v.storage.private_dense() {
+                    Some(crate::memory::Claim::workspace::<Scalar<D, T>>(length(
+                        &v.plan.axes,
+                    )?)?)
+                } else {
+                    None
+                };
                 let product = v.as_view().values(|_, x| x.binary(Op::Multiply, *factor))?;
                 commit(
                     v.storage,

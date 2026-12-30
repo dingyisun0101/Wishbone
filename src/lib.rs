@@ -5,6 +5,7 @@
 
 mod destination;
 mod error;
+mod memory;
 mod runtime;
 
 pub use destination::{Calculation, NEW_OBJ, ResultIn, SAME_OBJ};

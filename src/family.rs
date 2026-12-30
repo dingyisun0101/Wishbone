@@ -205,7 +205,7 @@ impl<M: MemberType, const N: usize> Family<M, N> {
         }
         Ok(Tensor {
             axes,
-            storage: Storage::dense(self.data.storage.id, values),
+            storage: Storage::dense(self.data.storage.id, values)?,
         })
     }
 }
@@ -463,7 +463,7 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
                 ObjectId::fresh()
             },
             values,
-        ),
+        )?,
     })
 }
 impl<D: Domain, T: DType, const N: usize, S: Slot<Family<Vector<D, T>, N>>>

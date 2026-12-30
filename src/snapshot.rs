@@ -1,5 +1,6 @@
 //! In-memory v0.1 snapshots. The caller supplies the expected digest independently.
 //! Compatible dense numerical buffers are shared until a write requires a private copy.
+use crate::memory::Allocation;
 use crate::{
     Axis, Category, DType, Domain, Error, Family, IndexSet, Key, Matrix, ObjectId, Property,
     Reason, Result, Role, Runtime, Scalar, Storage, Tensor, TensorSource, Vector, View, ViewMut,
@@ -53,9 +54,9 @@ impl Payload for Vec<u8> {
         self
     }
 }
-impl<D: Domain, T: DType> Payload for Vec<Scalar<D, T>> {
+impl<D: Domain, T: DType> Payload for Allocation<Scalar<D, T>> {
     fn bytes(&self) -> &[u8] {
-        self.as_slice().as_bytes()
+        self[..].as_bytes()
     }
 }
 /// Stable, immutable bytes of one identified region.
@@ -207,7 +208,10 @@ fn capture_storage<D: Domain, T: DType>(
         Buffer::Dense(data) if cfg!(target_endian = "little") => {
             (Layout::Dense, ImmutableRegion(data.clone()))
         }
-        Buffer::Uniform(x) => (Layout::Uniform, ImmutableRegion(Arc::new(vec![*x]))),
+        Buffer::Uniform(x) => (
+            Layout::Uniform,
+            ImmutableRegion(Arc::new(Allocation::from_vec(vec![*x])?)),
+        ),
         Buffer::Sparse(bg, entries) => {
             let width = size_of::<Scalar<D, T>>();
             let n = entries
@@ -217,7 +221,7 @@ fn capture_storage<D: Domain, T: DType>(
                 .ok_or_else(|| Error::capacity("serialize"))?;
             let mut bytes = buffer(n)?;
             bytes.extend_from_slice(bg.as_bytes());
-            for &(i, x) in entries {
+            for &(i, x) in entries.iter() {
                 bytes.extend_from_slice(&(i as u64).to_le_bytes());
                 bytes.extend_from_slice(x.as_bytes());
             }
@@ -244,7 +248,7 @@ fn capture_storage<D: Domain, T: DType>(
 impl<D: Domain, T: DType> Capture for Scalar<D, T> {
     fn capture(&self) -> Result<Captured> {
         capture_storage(
-            &Storage::dense(ObjectId::fresh(), vec![*self]),
+            &Storage::dense(ObjectId::fresh(), vec![*self])?,
             &[],
             Form::Scalar,
             0,
@@ -295,7 +299,7 @@ impl<D: Domain, T: DType, const N: usize> Capture for View<'_, D, T, N> {
         let mut data = buffer(n)?;
         data.extend((0..n).map(|i| self.get(i)));
         capture_storage(
-            &Storage::dense(ObjectId::fresh(), data),
+            &Storage::dense(ObjectId::fresh(), data)?,
             &self.plan.axes,
             Form::Tensor,
             0,
@@ -663,14 +667,14 @@ impl Entry {
             Layout::Uniform => Buffer::Uniform(scalar(bytes)?),
             Layout::Dense => {
                 let region: Arc<dyn Any + Send + Sync> = self.region.0.clone();
-                if let Ok(existing) = region.downcast::<Vec<Scalar<D, T>>>() {
+                if let Ok(existing) = region.downcast::<Allocation<Scalar<D, T>>>() {
                     Buffer::Dense(existing)
                 } else {
                     let mut values = buffer(spec.entries)?;
                     for word in bytes.chunks_exact(width) {
                         values.push(scalar(word)?)
                     }
-                    Buffer::Dense(Arc::new(values))
+                    Buffer::Dense(Arc::new(Allocation::from_vec(values)?))
                 }
             }
             Layout::Sparse => {
@@ -679,7 +683,10 @@ impl Entry {
                     let index = u64::from_le_bytes(item[..8].try_into().unwrap()) as usize;
                     entries.push((index, scalar(&item[8..])?));
                 }
-                Buffer::Sparse(scalar(&bytes[..width])?, entries)
+                Buffer::Sparse(
+                    scalar(&bytes[..width])?,
+                    Box::new(Allocation::from_vec(entries)?),
+                )
             }
         };
         Ok(Storage {

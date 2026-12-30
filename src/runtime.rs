@@ -80,6 +80,10 @@ pub struct Record {
     pub entries: u128,
     /// Total time spent inside the operation.
     pub elapsed: Duration,
+    /// Time inside capacity waits for independent workspace.
+    pub memory_wait: Duration,
+    /// Total numerical payload bytes reserved by these calls.
+    pub reserved_bytes: u128,
 }
 /// One completed request. Timestamps are relative to runtime setup.
 #[derive(Debug, Clone)]
@@ -96,6 +100,8 @@ pub struct Event {
     pub start: Duration,
     /// Elapsed request time.
     pub elapsed: Duration,
+    /// Time included in elapsed time while waiting for memory.
+    pub memory_wait: Duration,
     /// Checked failure when applicable.
     pub failure: Option<Reason>,
     sequence: u64,
@@ -162,6 +168,8 @@ impl Statistics {
                 v.failures -= old.failures;
                 v.entries -= old.entries;
                 v.elapsed -= old.elapsed;
+                v.memory_wait -= old.memory_wait;
+                v.reserved_bytes -= old.reserved_bytes;
             }
             v.calls != 0
         });
@@ -179,6 +187,7 @@ impl Statistics {
 #[derive(Debug)]
 pub struct Runtime {
     origin: Instant,
+    pub(crate) budget: crate::memory::Budget,
     observations: Mutex<Statistics>,
 }
 static PROCESS: OnceLock<Runtime> = OnceLock::new();
@@ -201,6 +210,7 @@ impl Runtime {
         PROCESS
             .set(Self {
                 origin: Instant::now(),
+                budget: crate::memory::Budget::new(config.memory_budget),
                 observations: Mutex::new(Statistics {
                     sequence: 1,
                     start: 0,
@@ -234,11 +244,16 @@ impl Runtime {
     pub fn configure(&self, config: RuntimeConfig) -> Result<()> {
         config.validate("configure")?;
         let mut s = self.state();
+        self.budget.configure(config.memory_budget)?;
         s.sequence += 1;
         s.gaps += u64::from(config.collection == Collection::DISABLED);
         s.config = config;
         s.trim();
         Ok(())
+    }
+    /// Currently reserved and peak numerical payload bytes, counting shared allocations once.
+    pub fn memory_usage(&self) -> (usize, usize) {
+        self.budget.usage()
     }
     /// Take a consistent snapshot without observing this query.
     pub fn statistics(&self) -> Statistics {
@@ -269,9 +284,12 @@ pub(crate) fn run<T>(
     if collection == Collection::DISABLED {
         return work().map_err(|e| e.during(operation));
     }
+    let (wait_before, reserved_before) = crate::memory::counters();
     let started = Instant::now();
     let result = work().map_err(|e| e.during(operation));
     let elapsed = started.elapsed();
+    let (wait_after, reserved_after) = crate::memory::counters();
+    let memory_wait = wait_after - wait_before;
     let mut s = rt.state();
     s.sequence += 1;
     let totals = s.totals.entry((object, operation, dtype)).or_default();
@@ -279,6 +297,8 @@ pub(crate) fn run<T>(
     totals.failures += u64::from(result.is_err());
     totals.entries += entries as u128;
     totals.elapsed += elapsed;
+    totals.memory_wait += memory_wait;
+    totals.reserved_bytes += reserved_after - reserved_before;
     if collection == Collection::TRACE {
         let sequence = s.sequence;
         s.trace.push_back(Event {
@@ -288,6 +308,7 @@ pub(crate) fn run<T>(
             entries,
             start: started.duration_since(rt.origin),
             elapsed,
+            memory_wait,
             failure: result.as_ref().err().map(|e| e.reason),
             sequence,
         });
