@@ -36,19 +36,16 @@ fn diagonal<D: Domain, T: DType, const N: usize, const L: usize>(
             if crate::accelerator::required() {
                 use crate::accelerator as gpu;
                 let n = length(&axes)?;
-                let data = if pairs.direct {
-                    gpu::values(&v)?
-                } else {
-                    std::borrow::Cow::Owned(cpu::generate(length(&v.plan.axes)?, 1, |i| {
-                        Ok(v.get(i / width * width + pairs.offset(&rows, &cols, i % width)))
-                    })?)
-                };
-                let values = gpu::dispatch(
+                let data = gpu::operand(&v, pairs.direct, length(&v.plan.axes)?, |i| {
+                    i / width * width + pairs.offset(&rows, &cols, i % width)
+                })?;
+                let values = gpu::cached(
                     gpu::Op::Diagonal,
                     [width, width, 1, length(&axes[..N - 2])?],
-                    &data,
+                    &data.data,
                     &[],
                     n,
+                    [data.key, None],
                 )?;
                 return Ok(Tensor {
                     axes,
@@ -118,11 +115,18 @@ fn cross<D: Domain, T: DType, const N: usize, const K: usize>(
     if crate::accelerator::required() {
         use crate::accelerator as gpu;
         let n = length(x)?;
-        let rhs = cpu::generate(n, 1, |i| {
-            Ok(b.get(3 * members.offset(i / 3) + positions[i % 3]))
+        let rhs = gpu::operand(&b, members.direct(N - 1) && pairs.direct, n, |i| {
+            3 * members.offset(i / 3) + positions[i % 3]
         })?;
-        return gpu::dispatch(gpu::Op::Cross, [n / 3, 3, 1, 1], &gpu::values(a)?, &rhs, n)
-            .map_err(|e| gpu::result_position(e, &[], x));
+        return gpu::cached(
+            gpu::Op::Cross,
+            [n / 3, 3, 1, 1],
+            &gpu::values(a)?,
+            &rhs.data,
+            n,
+            [gpu::key(a), rhs.key],
+        )
+        .map_err(|e| gpu::result_position(e, &[], x));
     }
     cpu::generate(length(x)?, 2, |i| {
         let m = i / 3;

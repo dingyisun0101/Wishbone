@@ -100,6 +100,7 @@ fn cuda_conformance() -> Result<()> {
     check_reduction_locations(rt)?;
     check_contraction_locations()?;
     check_shared_matrix(rt)?;
+    check_member_products(rt)?;
     check_determinants()?;
     check_short(rt)?;
     check_storage_encodings()?;
@@ -1008,5 +1009,96 @@ fn check_shared_matrix(rt: &Runtime) -> Result<()> {
         (Reason::Overflow, vec![2, 2])
     );
     assert_eq!(vectors.read(Address::flat(1))?, hi);
+    Ok(())
+}
+
+fn check_member_products(rt: &Runtime) -> Result<()> {
+    let set = IndexSet::new(["a", "b"])?;
+    let members = Axis::new(2, Some((&set, set.members().to_vec())), None)?;
+    let xyz = Axis::new(3, None, None)?;
+    let [z, one, two, three] = [
+        scalar!(Real, F64, 0.0)?,
+        scalar!(Real, F64, 1.0)?,
+        scalar!(Real, F64, 2.0)?,
+        scalar!(Real, F64, 3.0)?,
+    ];
+    let a: Family<Vector<Real, F64>> =
+        Family::new(members.clone(), xyz.clone(), Values([one, z, z, z, one, z]))?;
+    let mut b: Family<Vector<Real, F64>> = Family::new(
+        members.clone(),
+        xyz.clone(),
+        Values([one, two, z, z, z, three]),
+    )?;
+    let upload = || rt.statistics().events().last().unwrap().upload_bytes;
+    for pass in 0..3 {
+        if pass == 2 {
+            b.write(Address::flat(1), three)?;
+        }
+        let dots: Family<Scalar<Real, F64>, 1> = (&a)
+            .result_in(NEW_OBJ)
+            .inner_product(&b, ALIGNED, InnerProduct::EUCLIDEAN)?
+            .finish();
+        assert_eq!(upload(), [96, 0, 48][pass]);
+        assert_eq!(
+            dots.read(Address::flat(1))?,
+            if pass == 2 { three } else { one }
+        );
+        assert_eq!(dots.read(Address::flat(2))?, z);
+        let cross = (&a).result_in(NEW_OBJ).cross_product(&b, ALIGNED)?.finish();
+        assert_eq!(upload(), 0);
+        assert_eq!(cross.read(Address::flat(3))?, two);
+        assert_eq!(cross.read(Address::flat(4))?, three);
+        let outer: Family<Matrix<Real, F64>, 3> = (&a)
+            .result_in(NEW_OBJ)
+            .outer_product(&b, Conjugation::NEITHER)?
+            .finish();
+        assert_eq!(upload(), 0);
+        assert_eq!(outer.read(Address::canonical([2, 2, 3]))?, three);
+        if pass == 2 {
+            for repeat in 0..2 {
+                let product: Family<Vector<Real, F64>> =
+                    (&outer).result_in(NEW_OBJ).multiply(&b, ALIGNED)?.finish();
+                if repeat == 1 {
+                    assert_eq!(upload(), 0);
+                }
+                assert_eq!(
+                    product.read(Address::canonical([2, 2]))?,
+                    scalar!(Real, F64, 9.0)?
+                );
+            }
+        }
+    }
+    // Identical dimensions can conceal a different member order. A
+    // materialized gather cannot be cached under the original generation.
+    let reversed = Axis::new(
+        2,
+        Some((&set, set.members().iter().rev().cloned().collect())),
+        None,
+    )?;
+    let time = Axis::new(2, None, None)?;
+    let rows: Family<Vector<Real, F64>, 3> = Family::new(
+        [time, members],
+        xyz.clone(),
+        Values([one, z, z, z, one, z, z, z, one, one, z, z]),
+    )?;
+    let alternate: Family<Vector<Real, F64>> =
+        Family::new(reversed, xyz, Values([z, three, z, two, z, one]))?;
+    for placement in [Execution::from(CPU), Execution::from(GPU)] {
+        let dots: Family<Scalar<Real, F64>, 2> = (&rows)
+            .result_in(NEW_OBJ)
+            .execute_on(placement)
+            .inner_product(&alternate, ALIGNED, InnerProduct::EUCLIDEAN)?
+            .finish();
+        for (i, x) in [two, three, one, z].into_iter().enumerate() {
+            assert_eq!(dots.read(Address::flat(i + 1))?, x);
+        }
+        let cross = (&rows)
+            .result_in(NEW_OBJ)
+            .execute_on(placement)
+            .cross_product(&alternate, ALIGNED)?
+            .finish();
+        assert_eq!(cross.read(Address::canonical([2, 1, 2]))?, two);
+        assert_eq!(cross.read(Address::canonical([2, 2, 3]))?, three);
+    }
     Ok(())
 }

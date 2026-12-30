@@ -779,24 +779,17 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
                     || (alignment.direct && crate::accelerator::prefer(&a, &b, [1, n, 1]))
                 {
                     use crate::accelerator as gpu;
-                    let right = if alignment.direct {
-                        gpu::values(&b)?
-                    } else {
-                        std::borrow::Cow::Owned(crate::cpu::generate(n, 1, |i| {
-                            Ok(b.get(alignment.offset(&a.plan.axes, &b.plan.axes, i)))
-                        })?)
-                    };
+                    let right = gpu::operand(&b, alignment.direct, n, |i| {
+                        alignment.offset(&a.plan.axes, &b.plan.axes, i)
+                    })?;
                     return Ok(Output::ready(
                         gpu::cached(
                             gpu::inner(convention),
                             [1, n, 1, 1],
                             &gpu::values(&a)?,
-                            &right,
+                            &right.data,
                             1,
-                            [
-                                gpu::key(&a),
-                                if alignment.direct { gpu::key(&b) } else { None },
-                            ],
+                            [gpu::key(&a), right.key],
                         )?[0],
                     ));
                 }
@@ -842,13 +835,15 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
                 #[cfg(feature = "cuda")]
                 if crate::accelerator::required() {
                     use crate::accelerator as gpu;
-                    let data = gpu::dispatch(
+                    let data = gpu::cached(
                         gpu::outer(conjugation),
                         [axes[0].len, 1, axes[1].len, 1],
                         &gpu::values(&a)?,
                         &gpu::values(&b)?,
                         n,
-                    )?;
+                        [gpu::key(&a), gpu::key(&b)],
+                    )
+                    .map_err(|e| gpu::result_position(e, &[], &axes))?;
                     return Ok(Output::ready(Matrix::wrap(
                         Tensor {
                             lineage: None,

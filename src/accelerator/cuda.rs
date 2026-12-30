@@ -392,6 +392,32 @@ pub(crate) fn values<'a, D: Domain, T: DType, const N: usize>(
     out.extend((0..n).map(|i| v.get(i)));
     Ok(Cow::Owned(out))
 }
+/// A gathered argument must never reuse the generation of an input in
+/// a different logical order. Keep the key next to the actual payload.
+pub(crate) struct Operand<'a, D: Domain, T: DType> {
+    pub(crate) data: Cow<'a, [Scalar<D, T>]>,
+    pub(crate) key: Option<wishbone_cuda::InputId>,
+}
+
+pub(crate) fn operand<'a, D: Domain, T: DType, const N: usize>(
+    view: &View<'a, D, T, N>,
+    direct: bool,
+    len: usize,
+    offset: impl Fn(usize) -> usize + Sync,
+) -> Result<Operand<'a, D, T>> {
+    if direct {
+        return Ok(Operand {
+            data: values(view)?,
+            key: key(view),
+        });
+    }
+    let data = crate::cpu::generate(len, 1, |i| Ok(view.get(offset(i))))?;
+    Ok(Operand {
+        data: Cow::Owned(data),
+        key: None,
+    })
+}
+
 pub(crate) fn binary_op(op: dtype::Op) -> Op {
     match op {
         dtype::Op::Add => Op::Add,

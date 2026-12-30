@@ -817,41 +817,33 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
         let n = length(&axes)?;
         let shared = K == 2;
         let direct = shared || matches.direct(N - 1);
-        let x = if direct {
-            gpu::values(&matrices)?
+        let matrix_len = if shared {
+            length(rhs)?
         } else {
-            std::borrow::Cow::Owned(crate::cpu::generate(
-                n.checked_mul(cols)
-                    .ok_or_else(|| crate::Error::capacity("apply_matrix"))?,
-                1,
-                |i| {
-                    let width = rows.len * cols;
-                    Ok(matrices.get(matches.offset(i / width) * width + i % width))
-                },
-            )?)
+            n.checked_mul(cols)
+                .ok_or_else(|| crate::Error::capacity("apply_matrix"))?
         };
-        let y = if aligned.direct {
-            gpu::values(input)?
-        } else {
-            std::borrow::Cow::Owned(crate::cpu::generate(length(source)?, 1, |i| {
-                Ok(input.get(i / cols * cols + aligned.offset(&left, &right, i % cols)))
-            })?)
-        };
+        let x = gpu::operand(&matrices, direct, matrix_len, |i| {
+            let width = rows.len * cols;
+            matches.offset(i / width) * width + i % width
+        })?;
+        let y = gpu::operand(input, aligned.direct, length(source)?, |i| {
+            i / cols * cols + aligned.offset(&left, &right, i % cols)
+        })?;
         let op = if shared {
             gpu::Op::SharedMatrix
         } else {
             gpu::Op::Product
         };
-        let keys = [
-            if direct { gpu::key(&matrices) } else { None },
-            if aligned.direct {
-                gpu::key(input)
-            } else {
-                None
-            },
-        ];
-        let data = gpu::cached(op, [rows.len, cols, 1, batch], &x, &y, n, keys)
-            .map_err(|e| gpu::result_position(e, &[], &axes))?;
+        let data = gpu::cached(
+            op,
+            [rows.len, cols, 1, batch],
+            &x.data,
+            &y.data,
+            n,
+            [x.key, y.key],
+        )
+        .map_err(|e| gpu::result_position(e, &[], &axes))?;
         let id = if same {
             input.storage.id.clone()
         } else {

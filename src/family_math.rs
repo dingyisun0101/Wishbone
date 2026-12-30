@@ -152,15 +152,19 @@ impl<
                 if crate::accelerator::required() {
                     use crate::accelerator as gpu;
                     let batch = length(members)?;
-                    let y = crate::cpu::generate(length(&a.plan.axes)?, 1, |i| {
-                        Ok(b.get(align.offset(i / n) * n + axes.offset(&left, &right, i % n)))
-                    })?;
-                    let values = gpu::dispatch(
+                    let y = gpu::operand(
+                        &b,
+                        align.direct(members.len()) && axes.direct,
+                        length(&a.plan.axes)?,
+                        |i| align.offset(i / n) * n + axes.offset(&left, &right, i % n),
+                    )?;
+                    let values = gpu::cached(
                         gpu::inner(convention),
                         [batch, n, 1, 1],
                         &gpu::values(&a)?,
-                        &y,
+                        &y.data,
                         batch,
+                        [gpu::key(&a), y.key],
                     )
                     .map_err(|e| gpu::result_position(e, members, &[]))?;
                     return assembled(members, &[], values).map(Output::ready);
@@ -214,15 +218,16 @@ impl<
                     let n = width
                         .checked_mul(rows)
                         .ok_or_else(|| crate::Error::capacity("outer_product"))?;
-                    let y = crate::cpu::generate(width, 1, |i| {
-                        Ok(b.get(align.offset(i / cols) * cols + i % cols))
+                    let y = gpu::operand(&b, align.direct(members.len()), width, |i| {
+                        align.offset(i / cols) * cols + i % cols
                     })?;
-                    let values = gpu::dispatch(
+                    let values = gpu::cached(
                         gpu::outer(conjugation),
                         [rows, 1, cols, batch],
                         &gpu::values(&a)?,
-                        &y,
+                        &y.data,
                         n,
+                        [gpu::key(&a), y.key],
                     )
                     .map_err(|e| gpu::result_position(e, members, &axes))?;
                     return assembled(members, &axes, values).map(Output::ready);
@@ -292,17 +297,23 @@ fn products<
                 let rhs_len = width
                     .checked_mul(n)
                     .ok_or_else(|| crate::Error::capacity("multiply"))?;
-                let y = crate::cpu::generate(rhs_len, 1, |i| {
-                    let c = i % cols;
-                    let other = align.offset(i / cols / n);
-                    Ok(b.get((other * n + paired.offset(&left, &right, i / cols % n)) * cols + c))
-                })?;
-                let values = gpu::dispatch(
+                let y = gpu::operand(
+                    &b,
+                    align.direct(members.len()) && paired.direct,
+                    rhs_len,
+                    |i| {
+                        let c = i % cols;
+                        let other = align.offset(i / cols / n);
+                        (other * n + paired.offset(&left, &right, i / cols % n)) * cols + c
+                    },
+                )?;
+                let values = gpu::cached(
                     gpu::Op::Product,
                     [rows, n, cols, batch],
                     &gpu::values(&a)?,
-                    &y,
+                    &y.data,
                     count,
+                    [gpu::key(&a), y.key],
                 )
                 .map_err(|e| gpu::result_position(e, members, &axes))?;
                 return assembled(members, &axes, values);
