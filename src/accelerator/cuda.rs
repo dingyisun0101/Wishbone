@@ -241,7 +241,8 @@ fn pointwise<D: Domain, T: DType>(
     op: Op,
     x: &[Scalar<D, T>],
     y: &[Scalar<D, T>],
-    keys: [Option<wishbone_cuda::InputId>; 2],
+    mut keys: [Option<wishbone_cuda::InputId>; 2],
+    mut rows: Option<&std::sync::Arc<[usize]>>,
 ) -> Result<Pointwise<D, T>> {
     let mut out = buffer(x.len())?;
     if x.is_empty() {
@@ -252,14 +253,31 @@ fn pointwise<D: Domain, T: DType>(
     }
     out.resize(x.len(), Scalar::zero());
     let (card, plan) = request::<D, T>(op, [x.len(), 1, 1, 1])?;
+    // A compact host gather is also legal under a tight device ceiling.
+    // Release the engine before acquiring host workspace.
+    let mut packed;
+    let mut right = y;
+    if let Some(map) = rows
+        && !card.lock()?.fits_alignment(size_of_val(x), map.len())
+    {
+        let width = x.len() / map.len();
+        packed = buffer(x.len())?;
+        for &i in map.iter() {
+            packed.extend_from_slice(&y[i * width..(i + 1) * width]);
+        }
+        right = &packed;
+        rows = None;
+        keys[1] = None;
+    }
     let (used, upload, key) = card
         .lock()?
-        .run_retained(
+        .run_aligned(
             plan,
             x.as_bytes(),
-            y.as_bytes(),
+            right.as_bytes(),
             out.as_mut_slice().as_mut_bytes(),
             keys,
+            rows,
         )
         .map_err(error)?;
     crate::runtime::used_gpu(card.info, used, upload, size_of_val(out.as_slice()));
@@ -387,18 +405,10 @@ pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
 ) -> Result<Pointwise<D, T>> {
     let xdata = values(x)?;
     let n = xdata.len();
-    let ydata = if align.direct {
+    let rows = align.leading_map();
+    let natural = align.direct || rows.is_some();
+    let ydata = if natural {
         values(y)?
-    } else if let Some(map) = align.leading()
-        && n > 0
-        && let Some(data) = y.dense()
-    {
-        let width = n / map.len();
-        let mut packed = buffer(n)?;
-        for &i in map {
-            packed.extend_from_slice(&data[i * width..(i + 1) * width]);
-        }
-        Cow::Owned(packed)
     } else {
         let mut packed = buffer(n)?;
         packed.extend((0..n).map(|i| y.get(align.offset(&x.plan.axes, &y.plan.axes, i))));
@@ -408,7 +418,8 @@ pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
         binary_op(op),
         &xdata,
         &ydata,
-        [key(x), if align.direct { key(y) } else { None }],
+        [key(x), if natural { key(y) } else { None }],
+        rows,
     )
     .map_err(|e| locate(x, e))
 }
@@ -432,10 +443,10 @@ pub(crate) fn unary_view<D: Domain, T: DType, const N: usize>(
     let x = values(v)?;
     let keys = [key(v), None];
     match op {
-        Unary::Scale(f) => pointwise(Op::Multiply, &x, &[f], keys),
-        Unary::Divide(f) => pointwise(Op::Divide, &x, &[f], keys),
-        Unary::Negate => pointwise(Op::Negate, &x, &[], keys),
-        Unary::Conjugate => pointwise(Op::Conjugate, &x, &[], keys),
+        Unary::Scale(f) => pointwise(Op::Multiply, &x, &[f], keys, None),
+        Unary::Divide(f) => pointwise(Op::Divide, &x, &[f], keys, None),
+        Unary::Negate => pointwise(Op::Negate, &x, &[], keys, None),
+        Unary::Conjugate => pointwise(Op::Conjugate, &x, &[], keys, None),
     }
     .map_err(|e| locate(v, e))
 }

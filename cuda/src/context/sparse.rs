@@ -296,8 +296,7 @@ impl Engine {
                         continue;
                     }
                 }
-                self.inputs = [None, None];
-                self.output = None;
+                self.dense = Default::default();
                 let mut stored = std::mem::take(&mut self.sparse.operators);
                 if !paired || !self.sparse.paired || !opposite {
                     stored[1 - slot] = None;

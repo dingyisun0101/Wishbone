@@ -140,7 +140,7 @@ pub struct Record {
     pub faer: u64,
     /// Requests using cuBLAS or cuSPARSE under the current numerical policy.
     pub blas: u64,
-    /// Numerical payload sent from the host.
+    /// Bytes of numerical data and index tables sent from the host.
     pub upload_bytes: u128,
     /// Numerical payload returned to the host.
     pub download_bytes: u128,

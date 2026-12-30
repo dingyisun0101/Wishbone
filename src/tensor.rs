@@ -102,6 +102,11 @@ impl<const N: usize> Alignment<N> {
         }
         None
     }
+    #[cfg(feature = "cuda")]
+    pub(crate) fn leading_map(&self) -> Option<&std::sync::Arc<[usize]>> {
+        self.leading()?;
+        self.maps[0].as_ref()
+    }
     pub(crate) fn offset(&self, left: &[Axis; N], right: &[Axis; N], i: usize) -> usize {
         if self.direct {
             return i;

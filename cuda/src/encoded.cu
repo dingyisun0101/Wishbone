@@ -13,7 +13,7 @@ __device__ bool less(W a,W b){
     return ka<kb;
 }
 extern "C" __global__ void calculate(Value* a,const Value*,Value* out,Error* fail,
-    U n,U,U rows,U k,U,U op,const Axes axes){
+    U n,U,U rows,U k,U,U op,const Axes axes,const Error*,U){
     U i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=n)return;
     if(op==12 || op==13 || op==212 || op==213){

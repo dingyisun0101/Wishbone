@@ -73,6 +73,15 @@ impl Drop for Binding {
         }
     }
 }
+mod cache;
+use cache::{Cache, Key};
+use std::sync::Arc;
+#[derive(Default)]
+struct Options<'a> {
+    axes: Option<&'a Axes>,
+    rows: Option<&'a Arc<[usize]>>,
+    result: Option<&'a crate::InputId>,
+}
 mod conversion;
 mod sparse;
 pub use conversion::{Encoding, Gather};
@@ -86,9 +95,7 @@ pub struct Engine {
     blas: blas::cublasHandle_t,
     sparse: sparse::Sparse,
     workspace: dr::CUdeviceptr,
-    inputs: [Option<(crate::InputId, usize, usize)>; 2],
-    // Last host-visible output, disjoint from both input regions.
-    output: Option<(crate::InputId, usize, usize)>,
+    dense: Cache,
     allocated: usize,
     capacity: usize,
     units: usize,
@@ -115,8 +122,7 @@ impl Engine {
             blas: null_mut(),
             sparse: Default::default(),
             workspace: 0,
-            inputs: [None, None],
-            output: None,
+            dense: Cache::default(),
             allocated: 0,
             capacity,
             units: info.units,
@@ -259,8 +265,7 @@ impl Engine {
         // Release the old scratch allocation before growing to respect the cap.
         unsafe {
             self.sparse.operators = [None, None];
-            self.inputs = [None, None];
-            self.output = None;
+            self.dense = Cache::default();
             if self.workspace != 0 {
                 check(dr::cuMemFree_v2(self.workspace))?;
                 self.workspace = 0;
@@ -363,15 +368,9 @@ impl Engine {
     }
     /// Both exact generations and the device byte regions must still agree.
     pub fn has_inputs(&self, keys: [&crate::InputId; 2], sizes: [usize; 2]) -> bool {
-        let Ok(offset) = align(sizes[0]) else {
-            return false;
-        };
-        let offsets = [0, offset];
-        self.inputs.iter().enumerate().all(|(i, entry)| {
-            entry.as_ref().is_some_and(|(id, start, len)| {
-                id == keys[i] && *start == offsets[i] && *len == sizes[i]
-            })
-        })
+        keys.into_iter()
+            .zip(sizes)
+            .all(|(id, n)| self.dense.contains(&Key::data(id), n))
     }
     fn blas(&mut self) -> Result<bool> {
         if !self.blas.is_null() {
@@ -415,8 +414,15 @@ impl Engine {
         output: &mut [u8],
         ids: [Option<crate::InputId>; 2],
     ) -> Result<(bool, usize)> {
-        self.submit(plan, Some((x, y)), [x.len(), y.len()], output, ids, None)?
-            .ok_or(Failure::Invalid)
+        self.submit(
+            plan,
+            Some((x, y)),
+            [x.len(), y.len()],
+            output,
+            ids,
+            Options::default(),
+        )?
+        .ok_or(Failure::Invalid)
     }
 
     /// Publish a fresh generation for the returned data. A following call
@@ -430,15 +436,43 @@ impl Engine {
         output: &mut [u8],
         ids: [Option<crate::InputId>; 2],
     ) -> Result<(bool, usize, crate::InputId)> {
-        let (used, upload) = self.run_cached(plan, x, y, output, ids)?;
-        let offset = align(x.len())?
-            .checked_add(align(y.len())?)
-            .ok_or(Failure::Capacity)?;
+        self.run_aligned(plan, x, y, output, ids, None)
+    }
+
+    /// Whether an additional row lookup table fits alongside three
+    /// equally sized numerical buffers and the device status word.
+    pub fn fits_alignment(&self, bytes: usize, rows: usize) -> bool {
+        size_of::<usize>() == 8
+            && align(bytes)
+                .ok()
+                .and_then(|s| s.checked_mul(3))
+                .and_then(|s| s.checked_add(align(rows.checked_mul(8)?).ok()?))
+                .and_then(|s| s.checked_add(8))
+                .is_some_and(|s| s <= self.capacity)
+    }
+    /// The right operand can stay in its own order. A leading member map
+    /// lives in the same bounded allocation as the numerical operands.
+    pub fn run_aligned(
+        &mut self,
+        plan: Plan,
+        x: &[u8],
+        y: &[u8],
+        output: &mut [u8],
+        ids: [Option<crate::InputId>; 2],
+        rows: Option<&Arc<[usize]>>,
+    ) -> Result<(bool, usize, crate::InputId)> {
         let id = crate::InputId {
-            generation: std::sync::Arc::new(()),
+            generation: Arc::new(()),
             region: [0; 4],
         };
-        self.output = Some((id.clone(), offset, output.len()));
+        let options = Options {
+            axes: None,
+            rows,
+            result: Some(&id),
+        };
+        let (used, upload) = self
+            .submit(plan, Some((x, y)), [x.len(), y.len()], output, ids, options)?
+            .ok_or(Failure::Invalid)?;
         Ok((used, upload, id))
     }
 
@@ -451,7 +485,7 @@ impl Engine {
         output: &mut [u8],
         ids: [Option<crate::InputId>; 2],
     ) -> Result<Option<bool>> {
-        self.submit(plan, None, lengths, output, ids, None)
+        self.submit(plan, None, lengths, output, ids, Options::default())
             .map(|result| result.map(|(used, _)| used))
     }
 
@@ -472,7 +506,10 @@ impl Engine {
             [x.len(), 0],
             output,
             [id, None],
-            Some(&axes),
+            Options {
+                axes: Some(&axes),
+                ..Default::default()
+            },
         )?
         .map(|(_, upload)| upload)
         .ok_or(Failure::Invalid)
@@ -485,15 +522,30 @@ impl Engine {
         [nx, ny]: [usize; 2],
         output: &mut [u8],
         ids: [Option<crate::InputId>; 2],
-        axes: Option<&Axes>,
+        options: Options<'_>,
     ) -> Result<Option<(bool, usize)>> {
         let shape = plan.check(nx, ny, output.len())?;
+        let Options { axes, rows, result } = options;
+        let row_bytes = rows.map_or(0, |map| size_of_val(map.as_ref()));
+        let row_width = if let Some(map) = rows {
+            if !matches!(plan.op, Op::Add | Op::Subtract | Op::Multiply | Op::Divide)
+                || size_of::<usize>() != 8
+                || nx != ny
+                || map.is_empty()
+                || !(shape.n as usize).is_multiple_of(map.len())
+            {
+                return Err(Failure::Invalid);
+            }
+            shape.n / map.len() as u32
+        } else {
+            0
+        };
         let _bound = self.bind()?;
-        let yoff = align(nx)?;
-        let zoff = yoff.checked_add(align(ny)?).ok_or(Failure::Capacity)?;
-        let status = zoff
-            .checked_add(align(output.len())?)
-            .ok_or(Failure::Capacity)?;
+        let status = [nx, ny, row_bytes, output.len()]
+            .into_iter()
+            .try_fold(0usize, |total, len| {
+                total.checked_add(align(len)?).ok_or(Failure::Capacity)
+            })?;
         let extra = 4 * 1024 * 1024;
         let checked = matches!(plan.format.component, Precision::Integer { .. });
         let dot = matches!(plan.op, Op::Inner | Op::InnerLeft | Op::InnerRight)
@@ -504,49 +556,64 @@ impl Engine {
             && matches!(plan.format.component, Precision::F32 | Precision::F64)
             && status.saturating_add(extra) <= self.capacity
             && self.blas()?;
-        self.reserve(
-            status
-                .checked_add(if use_blas { extra } else { 8 })
-                .ok_or(Failure::Capacity)?,
+        let scratch = if use_blas { extra } else { 8 };
+        let need = status.checked_add(scratch).ok_or(Failure::Capacity)?;
+        // A remapped binary update often follows a scaling operation.
+        // Leave space for one further input and two small scratch regions
+        // when affordable. A failed optional reservation cannot prevent
+        // the compact plan from running.
+        if need > self.allocated {
+            let spare = if rows.is_some() {
+                align(nx)?.min(64 << 20) + 512
+            } else {
+                0
+            };
+            let goal = need.saturating_add(spare);
+            if goal > self.capacity || goal == need {
+                self.reserve(need)?;
+            } else {
+                match self.reserve(goal) {
+                    Err(Failure::Capacity) => self.reserve(need)?,
+                    other => other?,
+                }
+            }
+        }
+        let keys = [
+            ids[0].as_ref().map(Key::data),
+            ids[1].as_ref().map(Key::data),
+            rows.map(|v| Key::Rows(Arc::downgrade(v))),
+        ];
+        let layout = self.dense.plan(
+            keys,
+            [nx, ny, row_bytes, output.len(), scratch],
+            self.allocated,
         )?;
-        let (a, b, z, err) = (
-            self.workspace,
-            self.workspace + yoff as u64,
-            self.workspace + zoff as u64,
-            self.workspace + status as u64,
-        );
-        let [left, right] = ids;
-        let next = [left.map(|id| (id, 0, nx)), right.map(|id| (id, yoff, ny))];
-        // Invalidate before submitting any copy. A partially completed or
-        // failed request must never leave a reusable entry.
-        self.sparse.operators = [None, None];
-        let old = std::mem::take(&mut self.inputs);
-        let retained = self.output.as_ref().and_then(|(id, offset, len)| {
-            (next[0].as_ref().is_some_and(|(x, _, _)| x == id) && *len == nx && *offset >= nx)
-                .then_some(*offset)
-        });
-        let send_x = retained.is_none() && (next[0].is_none() || next[0] != old[0]);
-        let send_y = ny != 0 && (next[1].is_none() || next[1] != old[1]);
-        let upload = usize::from(send_x) * nx + usize::from(send_y) * ny;
-
-        if host.is_none() && (send_x || send_y) {
-            self.inputs = old;
+        let [send_x, send_y, send_map] = layout.send;
+        let upload = layout.upload();
+        if host.is_none() && upload != 0 {
             return Ok(None);
         }
-        self.output = None;
-        // SAFETY: each region is disjoint and contained in the allocation
-        // checked above. Enqueue both inputs and initialization on the same
-        // nonblocking stream as the kernel. Drain before any borrow can end,
-        // including an early exit during compilation or argument setup.
+        // Each immutable map is checked before its first device transfer.
+        // A weak reference prevents address reuse after the host drops it.
+        if send_map
+            && let Some(map) = rows
+            && map.iter().any(|&i| i >= map.len())
+        {
+            return Err(Failure::Invalid);
+        }
+        let [a, b, indices, z, err] = layout.offsets().map(|off| self.workspace + off as u64);
+        self.sparse.operators = [None, None];
+        self.dense.begin(&layout);
+        // SAFETY: Cache::plan assigns disjoint, aligned intervals fully
+        // contained in the allocation. All borrowed slices live until the
+        // exclusive stream drains, including on early exits.
         unsafe {
             let mut pending = Pending(Some(self.stream));
-            if let Some(offset) = retained {
-                // The prior result lies beyond the new left input. Move it
-                // before any upload or scratch write could overwrite it.
-                check(dr::cuMemcpyDtoDAsync_v2(
-                    a,
-                    self.workspace + offset as u64,
-                    nx,
+            if send_map && let Some(map) = rows {
+                check(dr::cuMemcpyHtoDAsync_v2(
+                    indices,
+                    map.as_ptr().cast(),
+                    row_bytes,
                     self.stream,
                 ))?;
             }
@@ -741,6 +808,8 @@ impl Engine {
                     arg!(shape.cols),
                     arg!(op),
                     arg!(*axes),
+                    arg!(indices),
+                    arg!(row_width),
                 ];
                 let count = if plan.op == Op::Normalize {
                     shape.n / shape.inner
@@ -797,7 +866,7 @@ impl Engine {
         // Elimination writes to the input workspace, so its original
         // generation cannot be reused by a subsequent operation.
         if plan.op != Op::Determinant || shape.inner < 3 {
-            self.inputs = next;
+            self.dense.publish(layout, result);
         }
         Ok(Some((use_blas, upload)))
     }

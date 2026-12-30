@@ -97,7 +97,7 @@ __device__ Value divide(Value a,Value b) {
 #endif
 #include "determinant.cu"
 extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error* fail,
-                                    U n, U ny, U rows, U k, U cols, U op, const Axes axes) {
+                                    U n, U ny, U rows, U k, U cols, U op, const Axes axes, const Error* row_map, U width) {
 #if INTEGER
     Arithmetic ar;
 #else
@@ -125,7 +125,9 @@ extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error
     U i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=n)return;
     if(op<=3) {
-        Value x=a[i],y=b[ny==1?0:i];
+        U j=ny==1?0:i;
+        if(width)j=U(row_map[i/width])*width+(i%width);
+        Value x=a[i],y=b[j];
         out[i]=op==0?add(x,y):op==1?sub(x,y):op==2?mul(x,y):divide(x,y);
     }else if(op<=6) {
         out[i]=op==4?neg(a[i]):op==5?conjv(a[i]):a[i];

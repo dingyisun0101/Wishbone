@@ -147,6 +147,50 @@ fn driver() {
         .unwrap();
     assert_eq!(uploaded, 56);
     assert_eq!(scaled, [4., 8., 12., 16., 20., 24.]);
+    p.op = Op::Add;
+    let left = InputId {
+        generation: std::sync::Arc::new(()),
+        region: [0; 4],
+    };
+    let mut order: std::sync::Arc<[usize]> = [2, 0, 1].into();
+    let (_, upload, right) = e
+        .run_aligned(
+            p,
+            a.as_bytes(),
+            b.as_bytes(),
+            result.as_mut_bytes(),
+            [Some(left.clone()), None],
+            Some(&order),
+        )
+        .unwrap();
+    assert_eq!(upload, 96 + 24);
+    assert_eq!(result, [4., 6., 2., 4., 6., 8.]);
+    let (_, upload, _) = e
+        .run_aligned(
+            p,
+            a.as_bytes(),
+            result.as_bytes(),
+            scaled.as_mut_bytes(),
+            [Some(left.clone()), Some(right.clone())],
+            Some(&order),
+        )
+        .unwrap();
+    assert_eq!(upload, 0);
+    assert_eq!(scaled, [7., 10., 7., 10., 7., 10.]);
+    // Copy-on-write changes the identity of a shared correspondence.
+    std::sync::Arc::make_mut(&mut order)[1] = 3;
+    assert!(matches!(
+        e.run_aligned(
+            p,
+            a.as_bytes(),
+            result.as_bytes(),
+            scaled.as_mut_bytes(),
+            [Some(left), Some(right)],
+            Some(&order)
+        ),
+        Err(Failure::Invalid)
+    ));
+    assert_eq!(scaled, [7., 10., 7., 10., 7., 10.]);
     let mut bad = [0f64; 3];
     assert!(matches!(
         e.run(p, a.as_bytes(), b.as_bytes(), bad.as_mut_bytes()),
