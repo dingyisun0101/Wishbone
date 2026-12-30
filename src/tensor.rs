@@ -723,12 +723,12 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
     if n > 0
         && values.len() > 0
         && (crate::accelerator::required()
-            || (n == 1
-                && crate::accelerator::prefer_reduction(
-                    crate::accelerator::reduction_op(reduction),
-                    view,
-                    values.len(),
-                )))
+            || crate::accelerator::prefer_reduction(
+                crate::accelerator::reduction_op(reduction),
+                view,
+                values.len(),
+                n,
+            ))
     {
         return crate::accelerator::reduce(view, selected, reduction, n, free).map_err(|e| {
             if let [index] = e.coordinate[..] {

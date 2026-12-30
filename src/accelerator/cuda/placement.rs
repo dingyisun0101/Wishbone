@@ -1,4 +1,4 @@
-//! Projection for host-visible products and scalar reductions. A prior on compute time and
+//! Projection for host-visible products and reductions. A prior on compute time and
 //! transfer bandwidth avoids running synthetic work in an application.
 //! Repeated inputs can amortize one upload over successive operations.
 use super::*;
@@ -7,7 +7,7 @@ use wishbone_cuda::InputId;
 #[derive(PartialEq)]
 enum Work {
     Product([InputId; 2], [usize; 3]),
-    Reduction(Op, InputId, usize),
+    Reduction(Op, InputId, [usize; 2]),
 }
 #[derive(Default)]
 pub(super) struct History {
@@ -200,12 +200,48 @@ fn scalar_estimate(
     (gpu + upload / horizon) * 1.08 < cpu
 }
 
-/// Only native, contiguous inputs producing a single scalar qualify. The
-/// device may already hold an immutable operand from a different operation.
+/// Partial reductions return a full host array. Short sequences expose
+/// parallelism across outputs. Longer ones benefit from a reduction tree
+/// once there are enough terms to split each output across lanes.
+fn partial_estimate(
+    op: Op,
+    bytes: usize,
+    returned: usize,
+    workers: usize,
+    units: usize,
+    horizon: f64,
+    hit: bool,
+) -> bool {
+    let terms = bytes / returned;
+    if terms < 8 {
+        return false;
+    }
+    let rate = match op {
+        Op::Sum | Op::ReduceProduct if terms >= 256 => 850.,
+        Op::Sum | Op::ReduceProduct => (1100. / (terms as f64 / 8.).sqrt()).max(185.),
+        Op::Min | Op::Max => 280.,
+        _ => return false,
+    };
+    let bytes = bytes as f64;
+    let returned = returned as f64;
+    let cpu = if workers == 1 {
+        bytes / 56.
+    } else {
+        18000. + bytes / (45. * workers.min(10) as f64) + returned / 64.
+    };
+    let lanes = (units as f64 / 50.).clamp(0.05, 3.);
+    let upload = if hit { 0. } else { bytes / 11. };
+    let gpu = 9000. + bytes / (rate * lanes) + returned / 14.;
+    (gpu + upload / horizon) * 1.08 < cpu
+}
+
+/// Only native, contiguous inputs qualify. The device may already hold
+/// an immutable operand from a different operation.
 pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
     op: Op,
     x: &View<'_, D, T, N>,
     len: usize,
+    outputs: usize,
 ) -> bool {
     if crate::policy::selection() != Some(AUTOMATIC)
         || D::COUNT != 1
@@ -229,19 +265,36 @@ pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
         return false;
     };
     let bytes = len.saturating_mul(size_of::<Scalar<D, T>>());
-    if bytes.saturating_add(1 << 16) > engine.capacity() {
+    let returned = outputs.saturating_mul(size_of::<Scalar<D, T>>());
+    let extra = if outputs == 1 {
+        0
+    } else {
+        bytes / 8 + returned.saturating_mul(2)
+    };
+    if bytes.saturating_add(1 << 16).saturating_add(extra) > engine.capacity() {
         return false;
     }
     let hit = engine.has_inputs([&id], [bytes]);
     let (horizon, repetitions) = if crate::runtime::observing() {
         let mut history = card.history.lock().unwrap();
         (
-            history.horizon(Work::Reduction(op, id, len)),
+            history.horizon(Work::Reduction(op, id, [len, outputs])),
             history.repetitions,
         )
     } else {
         (1., 1)
     };
+    if outputs > 1 {
+        return partial_estimate(
+            op,
+            bytes,
+            returned,
+            rt.cpu_threads(),
+            engine.units(),
+            horizon,
+            hit,
+        );
+    }
     scalar_estimate(
         op,
         bytes,
@@ -303,10 +356,26 @@ mod tests {
             region: [0; 4],
         };
         let mut history = History::default();
-        let mut horizon = |op| history.horizon(Work::Reduction(op, id.clone(), size));
+        let mut horizon = |op| history.horizon(Work::Reduction(op, id.clone(), [size, 1]));
         assert_eq!(horizon(Op::Sum), 1.);
         assert_eq!(horizon(Op::Sum), 16.);
         assert_eq!(horizon(Op::Norm), 1.);
+    }
+    #[test]
+    fn partial_outputs_pay_for_every_readback() {
+        let n = 131075 * 8;
+        for op in [Op::Sum, Op::ReduceProduct, Op::Min, Op::Max] {
+            assert!(!partial_estimate(op, n * 12, n, 1, 50, 1., false));
+            assert!(partial_estimate(op, n * 12, n, 1, 50, 64., false));
+            assert!(partial_estimate(op, n * 12, n, 2, 50, 64., false));
+            assert!(!partial_estimate(op, n * 12, n, 12, 50, 1024., true));
+            assert!(!partial_estimate(op, n * 4, n, 1, 50, 1024., true));
+        }
+        let n = 16 * 521 * 8;
+        assert!(!partial_estimate(Op::Sum, n * 168, n, 4, 50, 16., false));
+        assert!(partial_estimate(Op::Sum, n * 168, n, 4, 50, 256., false));
+        assert!(!partial_estimate(Op::Sum, n * 168, n, 4, 12, 64., false));
+        assert!(!partial_estimate(Op::Sum, n * 168, n, 12, 50, 64., true));
     }
     #[test]
     fn fused_products_charge_transfers_and_follow_available_workers() {

@@ -191,8 +191,17 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         .into(),
                 );
             }
-            if backend != Backend::Wishbone && workers != 1 {
-                return Err("direct references are single-threaded".into());
+            let partitioned = backend == Backend::Rust
+                && matches!(
+                    case,
+                    Case::AxisSum
+                        | Case::AxisProduct
+                        | Case::AxisMin
+                        | Case::AxisMax
+                        | Case::MixedSum
+                );
+            if backend != Backend::Wishbone && !partitioned && workers != 1 {
+                return Err("this direct reference is single-threaded".into());
             }
             let collection = match *stats {
                 "summary" if backend == Backend::Wishbone => Collection::SUMMARY,

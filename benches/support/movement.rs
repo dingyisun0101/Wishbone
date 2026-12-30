@@ -1,6 +1,7 @@
 //! Explicit precision changes, strided selection and interleaved reductions.
 use crate::runner::*;
 use ndarray::{Array1, Array2, Array3, s};
+use rayon::prelude::*;
 use wishbone::prelude::*;
 use zerocopy::IntoBytes;
 
@@ -136,24 +137,40 @@ pub fn outer_axes(t: &Trial) -> Result<()> {
             |x| {
                 let (a, bc) = x.as_chunks::<4>().0.split_at(n);
                 let (b, c) = bc.split_at(n);
+                // Independent scalar implementation with the same ceiling.
+                // For extrema a balanced comparison tree reduces dependencies.
                 macro_rules! direct {
-                    ($op:expr) => {
-                        (0..n)
-                            .map(|i| {
-                                a[i].iter()
-                                    .chain(&b[i])
-                                    .chain(&c[i])
-                                    .copied()
-                                    .fold(seed, $op)
-                            })
-                            .collect::<Vec<_>>()
-                    };
+                    ($value:expr) => {{
+                        if rayon::current_num_threads() == 1 {
+                            (0..n).map($value).collect::<Vec<_>>()
+                        } else {
+                            (0..n)
+                                .into_par_iter()
+                                .with_min_len(512)
+                                .map($value)
+                                .collect()
+                        }
+                    }};
+                }
+                macro_rules! extreme {
+                    ($op:tt)=>{{
+                        let take=|a:f64,b:f64|if b $op a {b}else{a};
+                        let row=|[a,b,c,d]:[f64;4]|take(take(a,b),take(c,d));
+                        direct!(|i:usize|take(take(row(a[i]),row(b[i])),row(c[i])))
+                    }}
                 }
                 Ok(match reduction {
-                    Reduction::SUM => direct!(std::ops::Add::add),
-                    Reduction::PRODUCT => direct!(std::ops::Mul::mul),
-                    Reduction::MINIMUM => direct!(f64::min),
-                    Reduction::MAXIMUM => direct!(f64::max),
+                    Reduction::SUM => {
+                        direct!(|i: usize| a[i].iter().chain(&b[i]).chain(&c[i]).sum::<f64>())
+                    }
+                    Reduction::PRODUCT => direct!(|i: usize| a[i]
+                        .iter()
+                        .chain(&b[i])
+                        .chain(&c[i])
+                        .copied()
+                        .product::<f64>()),
+                    Reduction::MINIMUM => extreme!(<),
+                    Reduction::MAXIMUM => extreme!(>),
                 })
             },
             |_, z, _| {
@@ -214,8 +231,9 @@ pub fn mixed_sum(t: &Trial) -> Result<()> {
             || Ok(native(count)),
             |x| {
                 let mut out = vec![0.; 16 * n];
-                for slab in x.chunks_exact(16 * 7 * n * 8) {
-                    for (block, dst) in slab.chunks_exact(7 * n * 8).zip(out.chunks_exact_mut(n)) {
+                let fill = |(i, dst): (usize, &mut [f64])| {
+                    for slab in x.chunks_exact(16 * 7 * n * 8) {
+                        let block = &slab[i * 7 * n * 8..][..7 * n * 8];
                         for group in block.chunks_exact(n * 8) {
                             for (result, row) in dst.iter_mut().zip(group.as_chunks::<8>().0) {
                                 for &v in row {
@@ -224,6 +242,11 @@ pub fn mixed_sum(t: &Trial) -> Result<()> {
                             }
                         }
                     }
+                };
+                if rayon::current_num_threads() == 1 {
+                    out.chunks_exact_mut(n).enumerate().for_each(fill);
+                } else {
+                    out.par_chunks_exact_mut(n).enumerate().for_each(fill);
                 }
                 Ok(out)
             },

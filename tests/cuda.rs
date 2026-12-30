@@ -491,6 +491,7 @@ fn cuda_conformance() -> Result<()> {
     check_pinned_outputs(rt)?;
     check_mixed_sparse(rt)?;
     check_zero_operator(rt)?;
+    check_partial_placement(rt)?;
     // Automatic placement may change between calculations, and never
     // replays one request. A cold dot pays more to upload than to run locally.
     let axis = Axis::new(1 << 20, None, None)?;
@@ -1700,5 +1701,56 @@ fn check_long_norms(rt: &Runtime) -> Result<()> {
         vectors.read(Address::flat(2 * n + 1))?,
         scalar!(Real, F64, 1.0)?
     );
+    Ok(())
+}
+
+fn check_partial_placement(rt: &Runtime) -> Result<()> {
+    let one = scalar!(Real, F64, 1.0)?;
+    let mut x = Tensor::new(
+        [
+            Axis::new(16, None, None)?,
+            Axis::new(8193, None, None)?,
+            Axis::new(16, None, None)?,
+        ],
+        Values(vec![one; 16 * 8193 * 16]),
+    )?;
+    let calculate = |x: &Tensor<Real, F64, 3>| -> Result<Tensor<Real, F64, 1>> {
+        Ok(x.result_in(NEW_OBJ)
+            .execute_on(AUTOMATIC)
+            .reduce(Reduction::SUM, [3, 1])?
+            .finish())
+    };
+    let mut moved = false;
+    for step in 0..9 {
+        let y = calculate(&x)?;
+        let log = rt.statistics();
+        let event = log.events().last().unwrap();
+        if step == 0 {
+            assert!(event.device.is_none());
+        }
+        if event.device.is_some() {
+            assert_eq!(
+                event.upload_bytes,
+                if moved { 0 } else { 16 * 8193 * 16 * 8 }
+            );
+            moved = true;
+            assert_eq!(event.download_bytes, 8193 * 8);
+        }
+        assert_eq!(y.read(Address::flat(8193))?, scalar!(Real, F64, 256.0)?);
+    }
+    if rt.gpu_usage()?[0].units >= 24 {
+        assert!(moved);
+    }
+    x.write(Address::flat(1), scalar!(Real, F64, 2.0)?)?;
+    let changed = calculate(&x)?;
+    assert!(rt.statistics().events().last().unwrap().device.is_none());
+    assert_eq!(changed.read(Address::flat(1))?, scalar!(Real, F64, 257.0)?);
+    let config = rt.statistics().config();
+    rt.configure(config.bitwise(true))?;
+    for _ in 0..9 {
+        let _result = calculate(&x)?;
+        assert!(rt.statistics().events().last().unwrap().device.is_none());
+    }
+    rt.configure(config)?;
     Ok(())
 }
