@@ -17,7 +17,8 @@ fn compare_downloads() {
     const MAX: usize = 8 << 20;
     let units = devices().unwrap()[0].units;
     let mut engine = Engine::new(0, units * 2 / 5, MAX).unwrap();
-    let _binding = engine.bind().unwrap();
+    let context = engine.context.clone();
+    let _binding = context.bind().unwrap();
     engine.reserve(MAX).unwrap();
     let mut plain = vec![0u8; MAX];
     let mut ptr = std::ptr::null_mut();

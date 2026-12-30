@@ -258,6 +258,7 @@ fn driver() {
     drop(half);
     check_tiny_tree(device.units * 2 / 5);
     check_windows(device.units * 2 / 5);
+    check_host_result(device.units * 2 / 5);
     check_paired_sparse(device.units * 2 / 5, format);
     // Five 256-byte aligned regions plus one status word fit exactly one
     // orientation of this CSR but cannot retain the other one as well.
@@ -324,6 +325,66 @@ fn driver() {
         Err(Failure::Invalid)
     ));
     assert_eq!(out, [3., 8.]);
+}
+
+fn check_host_result(units: usize) {
+    let mut engine = Engine::new(0, units, 4096).unwrap();
+    assert!(matches!(engine.pinned(0), Err(Failure::Invalid)));
+    assert!(matches!(
+        engine.pinned(9).unwrap().typed::<f64>(),
+        Err(Failure::Invalid)
+    ));
+    let mut output = engine.pinned(16).unwrap().typed::<f64>().unwrap();
+    let x = [2f64, 5.];
+    let y = [4f64, -1.];
+    let plan = Plan {
+        op: Op::Multiply,
+        format: Format {
+            component: Precision::F64,
+            complex: false,
+        },
+        rows: 2,
+        inner: 1,
+        cols: 1,
+        batches: 1,
+        library: false,
+    };
+    assert!(matches!(
+        engine.run_cached(
+            Plan { rows: 1, ..plan },
+            x[..1].as_bytes(),
+            y[..1].as_bytes(),
+            Target::Locked(&mut output),
+            [None, None]
+        ),
+        Err(Failure::Invalid)
+    ));
+    assert!(output.is_empty());
+    engine
+        .run_cached(
+            plan,
+            x.as_bytes(),
+            y.as_bytes(),
+            Target::Locked(&mut output),
+            [None, None],
+        )
+        .unwrap();
+    assert_eq!(&*output, &[8., -5.]);
+    assert!(matches!(
+        engine.zero(Target::Locked(&mut output)),
+        Err(Failure::Invalid)
+    ));
+    let mut output = output.recycle().typed::<u32>().unwrap();
+    assert!(output.is_empty());
+    engine.zero(Target::Locked(&mut output)).unwrap();
+    drop(engine);
+    std::thread::spawn(move || {
+        assert_eq!(&*output, &[0u32; 4]);
+        output[1] = 3;
+        assert_eq!(output[1], 3);
+    })
+    .join()
+    .unwrap();
 }
 
 fn check_paired_sparse(units: usize, format: Format) {

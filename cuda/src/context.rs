@@ -63,8 +63,48 @@ impl Drop for Pending {
         }
     }
 }
-struct Binding;
-impl Drop for Binding {
+/// A host result can outlive its stream. Arc retains the allocating context
+/// until both the engine and all its pages are gone. Serialize binding that
+/// context on different threads, including while releasing host memory.
+#[derive(Debug)]
+struct Context {
+    device: dr::CUdevice,
+    handle: dr::CUcontext,
+    green: dr::CUgreenCtx,
+    bound: std::sync::Mutex<()>,
+}
+// SAFETY: handles are immutable after initialization. Binding requires the
+// mutex. Only the final owner can destroy the context.
+unsafe impl Send for Context {}
+unsafe impl Sync for Context {}
+
+impl Context {
+    fn bind(&self) -> Result<Binding<'_>> {
+        let locked = self.bound.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: the binding holds exclusive access and borrows this context.
+        unsafe {
+            check(dr::cuCtxPushCurrent_v2(self.handle))?;
+        }
+        Ok(Binding { _locked: locked })
+    }
+}
+impl Drop for Context {
+    fn drop(&mut self) {
+        // SAFETY: the final owner releases its matching resource, including
+        // a partially constructed green context on initialization failure.
+        unsafe {
+            if !self.green.is_null() {
+                dr::cuGreenCtxDestroy(self.green);
+            } else if !self.handle.is_null() {
+                dr::cuDevicePrimaryCtxRelease_v2(self.device);
+            }
+        }
+    }
+}
+struct Binding<'a> {
+    _locked: std::sync::MutexGuard<'a, ()>,
+}
+impl Drop for Binding<'_> {
     fn drop(&mut self) {
         // SAFETY: every Binding follows exactly one successful push.
         let mut ctx = null_mut();
@@ -86,16 +126,14 @@ struct Options<'a> {
 }
 mod conversion;
 mod download;
-pub use download::Destination;
+pub use download::{Destination, HostBlock, Pinned, Target};
 mod norm;
 mod sparse;
 pub use conversion::{Encoding, Gather};
 pub use sparse::{Csr, Operator, SparseMode};
 pub struct Engine {
     modules: std::collections::HashMap<Option<Format>, (dr::CUmodule, dr::CUfunction)>,
-    device: dr::CUdevice,
-    context: dr::CUcontext,
-    green: dr::CUgreenCtx,
+    context: Arc<Context>,
     stream: dr::CUstream,
     blas: blas::cublasHandle_t,
     sparse: sparse::Sparse,
@@ -120,9 +158,12 @@ impl Engine {
         }
         let mut e = Self {
             modules: Default::default(),
-            device: 0,
-            context: null_mut(),
-            green: null_mut(),
+            context: Arc::new(Context {
+                device: 0,
+                handle: null_mut(),
+                green: null_mut(),
+                bound: std::sync::Mutex::new(()),
+            }),
             stream: null_mut(),
             blas: null_mut(),
             sparse: Default::default(),
@@ -135,9 +176,10 @@ impl Engine {
         // SAFETY: use handles returned by the same driver and the matching
         // resource tag. The partial engine owns each successfully created handle.
         unsafe {
-            check(dr::cuDeviceGet(&mut e.device, ordinal as i32))?;
+            let ctx = Arc::get_mut(&mut e.context).expect("private context");
+            check(dr::cuDeviceGet(&mut ctx.device, ordinal as i32))?;
             if limit == info.units {
-                check(dr::cuDevicePrimaryCtxRetain(&mut e.context, e.device))?;
+                check(dr::cuDevicePrimaryCtxRetain(&mut ctx.handle, ctx.device))?;
             } else {
                 let mut version = 0;
                 check(dr::cuDriverGetVersion(&mut version))?;
@@ -148,7 +190,7 @@ impl Engine {
                 }
                 let mut input: dr::CUdevResource = std::mem::zeroed();
                 check(dr::cuDeviceGetDevResource(
-                    e.device,
+                    ctx.device,
                     &mut input,
                     dr::CUdevResourceType::CU_DEV_RESOURCE_TYPE_SM,
                 ))?;
@@ -182,24 +224,17 @@ impl Engine {
                 }
                 let mut desc = null_mut();
                 check(dr::cuDevResourceGenerateDesc(&mut desc, &mut group, 1))?;
-                check(dr::cuGreenCtxCreate(&mut e.green, desc, e.device, 1))?;
-                check(dr::cuCtxFromGreenCtx(&mut e.context, e.green))?;
+                check(dr::cuGreenCtxCreate(&mut ctx.green, desc, ctx.device, 1))?;
+                check(dr::cuCtxFromGreenCtx(&mut ctx.handle, ctx.green))?;
             }
-            let _bound = e.bind()?;
-            if e.green.is_null() {
+            let _bound = ctx.bind()?;
+            if ctx.green.is_null() {
                 check(dr::cuStreamCreate(&mut e.stream, 1))?;
             } else {
-                check(dr::cuGreenCtxStreamCreate(&mut e.stream, e.green, 1, 0))?;
+                check(dr::cuGreenCtxStreamCreate(&mut e.stream, ctx.green, 1, 0))?;
             }
         }
         Ok(e)
-    }
-    fn bind(&self) -> Result<Binding> {
-        // SAFETY: caller owns the context until the matching pop.
-        unsafe {
-            check(dr::cuCtxPushCurrent_v2(self.context))?;
-        }
-        Ok(Binding)
     }
     pub fn units(&self) -> usize {
         self.units
@@ -216,8 +251,8 @@ impl Drop for Engine {
         // SAFETY: the engine owns each live resource exactly once and has no
         // outstanding host borrows. Release child handles before the context.
         unsafe {
-            if !self.context.is_null()
-                && let Ok(_binding) = self.bind()
+            if !self.context.handle.is_null()
+                && let Ok(_binding) = self.context.bind()
             {
                 if !self.stream.is_null() {
                     dr::cuStreamSynchronize(self.stream);
@@ -237,11 +272,6 @@ impl Drop for Engine {
                 if !self.stream.is_null() {
                     dr::cuStreamDestroy_v2(self.stream);
                 }
-            }
-            if !self.green.is_null() {
-                dr::cuGreenCtxDestroy(self.green);
-            } else if !self.context.is_null() {
-                dr::cuDevicePrimaryCtxRelease_v2(self.device);
             }
         }
     }
@@ -457,7 +487,8 @@ impl Engine {
         if bytes == 0 {
             return Ok(());
         }
-        let _bound = self.bind()?;
+        let context = self.context.clone();
+        let _bound = context.bind()?;
         self.reserve(bytes)?;
         let layout = self
             .dense
@@ -655,7 +686,8 @@ impl Engine {
         } else {
             0
         };
-        let _bound = self.bind()?;
+        let context = self.context.clone();
+        let _bound = context.bind()?;
         let status = [nx, ny, row_bytes, output_bytes]
             .into_iter()
             .try_fold(0usize, |total, len| {

@@ -2,7 +2,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 mod context;
 pub use context::{
-    Csr, Destination, Device, Encoding, Engine, Gather, Operator, SparseMode, devices,
+    Csr, Destination, Device, Encoding, Engine, Gather, HostBlock, Operator, Pinned, SparseMode,
+    Target, devices,
 };
 
 #[derive(Debug, Clone)]

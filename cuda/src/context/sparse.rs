@@ -150,7 +150,8 @@ impl Engine {
         } else if !self.has_operator(&matrix, mode) {
             return Err(Failure::Invalid);
         }
-        let _bound = self.bind()?;
+        let context = self.context.clone();
+        let _bound = context.bind()?;
         let library = ty
             .map(|ty| self.sparse_handle().map(|h| (ty, h)))
             .transpose()?;

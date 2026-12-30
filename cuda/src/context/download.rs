@@ -2,6 +2,8 @@
 //! to the driver. No slice of initialized bytes aliases that capacity.
 use super::{Failure, Result, check, dr};
 use zerocopy::FromBytes;
+mod pinned;
+pub use pinned::{HostBlock, Pinned, Target};
 
 /// Accept preinitialized bytes or an empty allocation plus an element count.
 /// The private supertrait prevents foreign implementations from changing the

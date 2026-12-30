@@ -121,7 +121,8 @@ impl Engine {
             return Err(Failure::Invalid);
         }
         let count = entries as u32;
-        let _bound = self.bind()?;
+        let context = self.context.clone();
+        let _bound = context.bind()?;
         let offset = align(input.len())?;
         let table = offset
             .checked_add(align(output_bytes)?)
