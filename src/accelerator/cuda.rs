@@ -6,7 +6,7 @@ mod queue;
 pub(crate) use queue::Lease;
 mod sparse;
 use super::*;
-use crate::{Category, Error, Reason, policy::invalid};
+use crate::{Category, Error, Reason, memory::Allocation, policy::invalid};
 pub(crate) use convert::{convert, convert_view, map_storage};
 pub(crate) use placement::{prefer, prefer_reduction};
 pub(crate) use sparse::sparse_vector;
@@ -249,24 +249,28 @@ pub(crate) fn key<D: Domain, T: DType, const N: usize>(
 /// A pointwise output is either scattered into an existing view or
 /// published as a new immutable generation shared with a device copy.
 pub(crate) struct Pointwise<D: Domain, T: DType> {
-    pub(crate) values: Vec<Scalar<D, T>>,
-    generation: Option<std::sync::Arc<()>>,
+    pub(crate) values: Allocation<Scalar<D, T>>,
 }
 impl<D: Domain, T: DType> Pointwise<D, T> {
     pub(crate) fn storage(self, id: Owner) -> Result<Storage<D, T>> {
-        let Some(token) = self.generation else {
-            return Storage::dense(id, self.values);
-        };
-        let len = self.values.len();
-        let allocation = crate::memory::Allocation::from_device(self.values, token)?;
         Ok(Storage {
             id,
-            len,
-            buffer: Buffer::Dense(std::sync::Arc::new(allocation)),
+            len: self.values.len(),
+            buffer: Buffer::Dense(std::sync::Arc::new(self.values)),
         })
     }
 }
-
+impl Card {
+    fn download<D: Domain, T: DType>(&self, n: usize) -> Result<Allocation<Scalar<D, T>>> {
+        Allocation::download(self.info.ordinal(), n, |bytes| {
+            match self.lock()?.pinned(bytes) {
+                Ok(block) => Ok(Some(block)),
+                Err(Failure::Capacity) => Ok(None),
+                Err(e) => Err(error(e)),
+            }
+        })
+    }
+}
 fn pointwise<D: Domain, T: DType>(
     op: Op,
     x: &[Scalar<D, T>],
@@ -274,11 +278,9 @@ fn pointwise<D: Domain, T: DType>(
     mut keys: [Option<wishbone_cuda::InputId>; 2],
     mut rows: Option<&std::sync::Arc<[usize]>>,
 ) -> Result<Pointwise<D, T>> {
-    let mut out = buffer(x.len())?;
     if x.is_empty() {
         return Ok(Pointwise {
-            values: out,
-            generation: None,
+            values: Allocation::from_vec(Vec::new())?,
         });
     }
     let (card, plan) = request::<D, T>(op, [x.len(), 1, 1, 1])?;
@@ -298,22 +300,21 @@ fn pointwise<D: Domain, T: DType>(
         rows = None;
         keys[1] = None;
     }
+    let mut out = card.download(x.len())?;
     let (used, upload, key) = card
         .lock()?
         .run_aligned(
             plan,
             x.as_bytes(),
             right.as_bytes(),
-            (&mut out, x.len()),
+            out.destination(x.len()),
             keys,
             rows,
         )
         .map_err(error)?;
-    crate::runtime::used_gpu(card.info, used, upload, size_of_val(out.as_slice()));
-    Ok(Pointwise {
-        values: out,
-        generation: Some(key.generation),
-    })
+    crate::runtime::used_gpu(card.info, used, upload, size_of_val(&out[..]));
+    out.received(key.generation);
+    Ok(Pointwise { values: out })
 }
 pub(crate) fn cached<D: Domain, T: DType, O: Domain>(
     op: Op,
@@ -472,8 +473,8 @@ pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
         let lo = a.start.min(b.start);
         let hi = a.end.max(b.end);
         let n = a.len();
-        let mut out = buffer(n)?;
         let (card, plan) = request::<D, T>(binary_op(op), [n, 1, 1, 1])?;
+        let mut out = card.download(n)?;
         let id = wishbone_cuda::InputId {
             generation: left.generation(),
             region: [lo, 0, 0, 0],
@@ -484,16 +485,14 @@ pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
                 plan,
                 left[lo..hi].as_bytes(),
                 [a.start - lo, b.start - lo],
-                (&mut out, n),
+                out.destination(n),
                 id,
                 left.copied(lo..hi),
             )
             .map_err(|e| locate(x, error(e)))?;
-        crate::runtime::used_gpu(card.info, used, upload, size_of_val(out.as_slice()));
-        return Ok(Pointwise {
-            values: out,
-            generation: Some(key.generation),
-        });
+        crate::runtime::used_gpu(card.info, used, upload, size_of_val(&out[..]));
+        out.received(key.generation);
+        return Ok(Pointwise { values: out });
     }
     let xdata = values(x)?;
     let n = xdata.len();

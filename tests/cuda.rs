@@ -448,6 +448,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
     assert_eq!(next.read(Address::flat(3))?, two);
     check_sparse(rt)?;
+    check_pinned_outputs(rt)?;
     check_mixed_sparse(rt)?;
     check_zero_operator(rt)?;
     // Automatic placement may change between calculations, and never
@@ -795,6 +796,79 @@ fn check_zero_operator(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
+fn check_pinned_outputs(rt: &Runtime) -> Result<()> {
+    let config = rt.statistics().config();
+    rt.configure(config.limit(RAM, mib(64)))?;
+    let n = 8193;
+    let size = n * 8;
+    let one = scalar!(Real, F64, 1.0)?;
+    let two = scalar!(Real, F64, 2.0)?;
+    let x = Tensor::new([Axis::new(n, None, None)?], Values(vec![one; n]))?;
+    let base = rt.memory_usage().0;
+    let mut y = (&x).result_in(NEW_OBJ).scale(&two)?.finish();
+    assert_eq!(rt.memory_usage().0, base + size);
+    let snapshot = Dataset::new([("y", &y)], Metadata::new())?.serialize(Purpose::CHECKPOINT)?;
+    y.write(Address::flat(n), one)?;
+    assert_eq!(y.read(Address::flat(n))?, one);
+    drop(y);
+    for _ in 0..5 {
+        let mut z = (&x).result_in(NEW_OBJ).scale(&one)?.finish();
+        z.write(Address::flat(1), two)?;
+        assert_eq!(z.read(Address::flat(1))?, two);
+        drop(z);
+        // One idle allocation and one live in the snapshot.
+        assert_eq!(rt.memory_usage().0, base + 2 * size);
+    }
+    rt.configure(config.limit(RAM, bytes(base + size)))?;
+    assert_eq!(rt.memory_usage().0, base + size);
+    assert!(
+        rt.configure(config.limit(RAM, bytes(base + size - 1)))
+            .is_err()
+    );
+    rt.configure(config)?;
+    let restored = snapshot.deserialize(Roots::ALL, Restore::READ)?;
+    let old = restored.get::<Tensor<Real, F64, 1>>("y")?;
+    assert_eq!(old.read(Address::flat(n))?, two);
+    assert_eq!(old.read(Address::flat(1))?, two);
+    drop(restored);
+    drop(snapshot);
+    rt.configure(config.limit(RAM, bytes(base)))?;
+    assert_eq!(rt.memory_usage().0, base);
+    rt.configure(config.limit(RAM, bytes(base + size)))?;
+    let regular = (&x).result_in(NEW_OBJ).scale(&two)?.finish();
+    assert_eq!(regular.read(Address::flat(n))?, two);
+    drop(regular);
+    assert_eq!(rt.memory_usage().0, base);
+    rt.configure(config)?;
+    // Keep the newest four sizes, including a repeated size, then
+    // reclaim them all when a normal host allocation needs the space.
+    let mut recent = Vec::new();
+    for count in [n, n + 1, n + 2, n + 3, n + 1, n + 4, n + 5] {
+        let input = Tensor::new([Axis::new(count, None, None)?], Values(vec![one; count]))?;
+        let out = (&input).result_in(NEW_OBJ).scale(&two)?.finish();
+        assert_eq!(out.read(Address::flat(count))?, two);
+        drop((out, input));
+        recent.retain(|&i| i != count);
+        recent.push(count);
+        if recent.len() > 4 {
+            recent.remove(0);
+        }
+        assert_eq!(rt.memory_usage().0, base + recent.iter().sum::<usize>() * 8);
+    }
+    rt.configure(config.limit(RAM, mib(32)))?;
+    // Trigger reclamation through an ordinary claim without changing policy.
+    let current = rt.memory_usage().0;
+    drop((&x).result_in(NEW_OBJ).scale(&one)?.finish());
+    assert_eq!(rt.memory_usage().0, current + size);
+    let extra = (32 * 1024 * 1024 - current) / 8;
+    let host = Tensor::new([Axis::new(extra, None, None)?], Values(vec![one; extra]))?;
+    assert_eq!(rt.memory_usage().0, current + extra * 8);
+    drop(host);
+    assert_eq!(rt.memory_usage().0, current);
+    rt.configure(config)?;
+    Ok(())
+}
+
 fn check_mixed_sparse(rt: &Runtime) -> Result<()> {
     let n = 8193;
     let z = scalar!(Real, F64, 0.0)?;
@@ -831,6 +905,9 @@ fn check_mixed_sparse(rt: &Runtime) -> Result<()> {
         assert_eq!(reverse.read(Address::flat(2))?, two);
         Ok(())
     };
+    // Clear idle host pages from unrelated earlier operations.
+    rt.configure(config.limit(RAM, mib(64)))?;
+    rt.configure(config)?;
     let base = rt.memory_usage().0;
     run(CPU.into())?;
     let cached = rt.memory_usage().0;

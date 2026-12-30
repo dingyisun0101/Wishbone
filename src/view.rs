@@ -602,7 +602,8 @@ impl<D: Domain, T: DType, const N: usize>
                     commit(
                         v.storage,
                         data.values
-                            .into_iter()
+                            .iter()
+                            .copied()
                             .enumerate()
                             .map(|(i, x)| (v.plan.resolve(i), x)),
                     )
@@ -636,7 +637,8 @@ impl<D: Domain, T: DType, const N: usize>
                     commit(
                         v.storage,
                         data.values
-                            .into_iter()
+                            .iter()
+                            .copied()
                             .enumerate()
                             .map(|(i, x)| (v.plan.resolve(i), x)),
                     )

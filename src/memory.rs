@@ -1,4 +1,6 @@
 //! Heap payload accounting. Only scratch space with an independent release can justify waiting.
+#[cfg(feature = "cuda")]
+mod pinned;
 use crate::{Category, Error, Reason, Result, Runtime};
 use std::{
     cell::Cell,
@@ -14,6 +16,8 @@ struct State {
     workspace: usize,
     peak: usize,
     reclaimable: Vec<Weak<dyn Reclaim>>,
+    #[cfg(feature = "cuda")]
+    pages: pinned::Pool,
 }
 #[derive(Debug)]
 pub(crate) struct Budget {
@@ -37,6 +41,8 @@ impl Budget {
                 workspace: 0,
                 peak: 0,
                 reclaimable: Vec::new(),
+                #[cfg(feature = "cuda")]
+                pages: Default::default(),
             }),
             changed: Condvar::new(),
         }
@@ -51,6 +57,10 @@ impl Budget {
     }
     pub(crate) fn configure(&self, limit: usize) -> Result<()> {
         let mut s = self.state.lock().unwrap();
+        #[cfg(feature = "cuda")]
+        if s.live <= limit && limit < s.limit {
+            s.release_pages();
+        }
         if s.live <= limit && s.live + s.workspace > limit && !s.reclaimable.is_empty() {
             let potential = limit - s.live;
             let pending = std::mem::take(&mut s.reclaimable);
@@ -78,6 +88,13 @@ impl Budget {
             }
             if bytes <= s.limit - s.live - s.workspace {
                 break;
+            }
+            #[cfg(feature = "cuda")]
+            {
+                s.release_pages();
+                if bytes <= s.limit - s.live - s.workspace {
+                    break;
+                }
             }
             if !s.reclaimable.is_empty() {
                 let potential = s.limit - s.live;
@@ -223,17 +240,25 @@ impl Drop for Claim {
     }
 }
 
+#[derive(Debug)]
+enum Payload<T> {
+    Vector {
+        data: Vec<T>,
+        _claim: Claim,
+    },
+    #[cfg(feature = "cuda")]
+    Locked(Box<pinned::Loan<T>>),
+}
 /// A numerical vector with fixed capacity until explicitly replaced.
 #[derive(Debug)]
 pub(crate) struct Allocation<T> {
-    data: Vec<T>,
+    data: Payload<T>,
     // A complete dense operand can participate in many sparse products.
     finite: std::sync::OnceLock<bool>,
     #[cfg(feature = "cuda")]
     generation: std::sync::OnceLock<std::sync::Arc<()>>,
     #[cfg(feature = "cuda")]
     copied: Option<Box<wishbone_cuda::Copied>>,
-    _claim: Claim,
 }
 impl<T> Allocation<T> {
     pub(crate) fn from_vec(data: Vec<T>) -> Result<Self> {
@@ -242,15 +267,20 @@ impl<T> Allocation<T> {
             .checked_mul(size_of::<T>())
             .ok_or_else(|| Error::capacity("allocate"))?;
         let claim = Runtime::current()?.budget.claim(bytes, false)?;
-        Ok(Self {
+        Ok(Self::new(Payload::Vector {
+            data,
+            _claim: claim,
+        }))
+    }
+    fn new(data: Payload<T>) -> Self {
+        Self {
             data,
             finite: Default::default(),
             #[cfg(feature = "cuda")]
             generation: Default::default(),
             #[cfg(feature = "cuda")]
             copied: None,
-            _claim: claim,
-        })
+        }
     }
     // A mirror identifies exactly one immutable generation. The device may
     // retain this token after the host allocation has been released or reused.
@@ -259,14 +289,6 @@ impl<T> Allocation<T> {
         self.generation
             .get_or_init(|| std::sync::Arc::new(()))
             .clone()
-    }
-    /// Bind a newly created host allocation to the exact bytes returned by
-    /// the device. This token is cleared on the first writable access.
-    #[cfg(feature = "cuda")]
-    pub(crate) fn from_device(data: Vec<T>, generation: std::sync::Arc<()>) -> Result<Self> {
-        let mut allocation = Self::from_vec(data)?;
-        allocation.generation = std::sync::OnceLock::from(generation);
-        Ok(allocation)
     }
     // Keep just the last direct assignment. Neither the source allocation
     // nor a chain of earlier copies is retained by the destination.
@@ -308,24 +330,36 @@ impl<T> Allocation<T> {
         }
     }
     pub(crate) fn capacity(&self) -> usize {
-        self.data.capacity()
+        match &self.data {
+            Payload::Vector { data, .. } => data.capacity(),
+            #[cfg(feature = "cuda")]
+            Payload::Locked(loan) => loan.values().len(),
+        }
+    }
+    // Only the canonical sparse exception list supports insertion and removal.
+    fn exceptions(&mut self) -> &mut Vec<T> {
+        match &mut self.data {
+            Payload::Vector { data, .. } => data,
+            #[cfg(feature = "cuda")]
+            Payload::Locked(_) => unreachable!("fixed-length result"),
+        }
     }
     pub(crate) fn remove(&mut self, k: usize) {
         self.invalidate();
-        self.data.remove(k);
+        self.exceptions().remove(k);
     }
     pub(crate) fn insert(&mut self, k: usize, value: T) -> Result<()>
     where
         T: Copy,
     {
-        if self.data.len() == self.capacity() {
-            let mut next = crate::storage::buffer(self.data.len() + 1)?;
-            next.extend_from_slice(&self.data);
+        if self.len() == self.capacity() {
+            let mut next = crate::storage::buffer(self.len() + 1)?;
+            next.extend_from_slice(self);
             next.insert(k, value);
             *self = Self::from_vec(next)?;
         } else {
             self.invalidate();
-            self.data.insert(k, value);
+            self.exceptions().insert(k, value);
         }
         Ok(())
     }
@@ -342,13 +376,21 @@ impl<D: crate::Domain, T: crate::DType> Allocation<crate::Scalar<D, T>> {
 impl<T> Deref for Allocation<T> {
     type Target = [T];
     fn deref(&self) -> &[T] {
-        &self.data
+        match &self.data {
+            Payload::Vector { data, .. } => data,
+            #[cfg(feature = "cuda")]
+            Payload::Locked(loan) => loan.values(),
+        }
     }
 }
 impl<T> DerefMut for Allocation<T> {
     fn deref_mut(&mut self) -> &mut [T] {
         self.invalidate();
-        &mut self.data
+        match &mut self.data {
+            Payload::Vector { data, .. } => data,
+            #[cfg(feature = "cuda")]
+            Payload::Locked(loan) => loan.values_mut(),
+        }
     }
 }
 
