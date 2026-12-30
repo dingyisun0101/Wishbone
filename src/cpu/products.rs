@@ -173,14 +173,25 @@ pub(crate) fn cross<D: Domain, T: DType>(
 /// Use the application's pool unless the runtime allocated its own. A
 /// competing serial request can hold one of the permits. In that case the
 /// caller already owns one permit and runs the library sequentially.
-fn library(rt: &Runtime, work: usize, mut compute: impl FnMut(faer::Par) + Send) -> Result<()> {
+fn library(
+    rt: &Runtime,
+    work: usize,
+    mut compute: impl FnMut(faer::Par) -> Result<()> + Send,
+) -> Result<()> {
     let threads = rt.cpu_threads();
     let parallel = threads > 1 && work >= 1 << 19;
     if parallel {
-        let mut run = || {
-            compute(faer::Par::rayon(threads));
-            Ok(())
+        // A caller outside the runtime pool resumes between submissions.
+        // Leave room for this handoff on wide teams doing short products.
+        let lanes = if rt.workers.as_ref().is_some_and(|pool| pool.saturates_host)
+            && threads >= 8
+            && work < 1 << 27
+        {
+            threads - 1
+        } else {
+            threads
         };
+        let mut run = || compute(faer::Par::rayon(lanes));
         let result = if let Some(pool) = &rt.workers {
             pool.parallel(run)
         } else {
@@ -194,7 +205,7 @@ fn library(rt: &Runtime, work: usize, mut compute: impl FnMut(faer::Par) + Send)
             return done;
         }
     }
-    compute(faer::Par::Seq);
+    compute(faer::Par::Seq)?;
     crate::runtime::used_faer();
     Ok(())
 }
@@ -218,14 +229,24 @@ pub(crate) fn product<D: Domain, T: DType>(
             let (Some(x), Some(y)) = (a.typed::<$f>(rows, k), b.typed::<$f>(k, cols)) else {
                 return Ok(None);
             };
-            let mut out = buffer(rows * cols)?;
-            out.resize(rows * cols, Scalar::zero());
-            let dst: &mut [$f] = bytemuck::try_cast_slice_mut(out.as_mut_slice().as_mut_bytes())
-                .expect("matching component layout");
+            let mut out = Vec::new();
+            // Initialize a large destination on the same team that fills
+            // it. Keep only the validated views across a pool handoff.
+            let initialize = |out: &mut Vec<Scalar<D, T>>| -> Result<()> {
+                *out = buffer(rows * cols)?;
+                out.resize(rows * cols, Scalar::zero());
+                Ok(())
+            };
+            fn components<D: Domain, T: DType>(values: &mut [Scalar<D, T>]) -> &mut [$f] {
+                bytemuck::try_cast_slice_mut(values.as_mut_bytes())
+                    .expect("matching component layout")
+            }
             if D::COUNT == 1
                 && cols == 1
                 && let (Some(x), Some(y)) = (x.as_slice(), y.as_slice())
             {
+                initialize(&mut out)?;
+                let dst = components(&mut out);
                 let grain = (super::GRAIN / k).max(1);
                 super::blocks(dst, grain, k, |start, chunk| {
                     let input = &x[start * k..(start + chunk.len()) * k];
@@ -242,7 +263,9 @@ pub(crate) fn product<D: Domain, T: DType>(
             } else {
                 let (left, right) = (x.into_faer(), y.into_faer());
                 library(rt, (rows * cols).saturating_mul(k), |par| {
-                    let target = faer::MatMut::from_row_major_slice_mut(dst, rows, cols);
+                    initialize(&mut out)?;
+                    let target =
+                        faer::MatMut::from_row_major_slice_mut(components(&mut out), rows, cols);
                     faer::linalg::matmul::matmul(
                         target,
                         faer::Accum::Replace,
@@ -251,6 +274,7 @@ pub(crate) fn product<D: Domain, T: DType>(
                         $one,
                         par,
                     );
+                    Ok(())
                 })?;
             }
             Ok(Some(out))

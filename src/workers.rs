@@ -10,6 +10,7 @@ use std::{
 #[derive(Debug)]
 pub(crate) struct Workers {
     pool: rayon::ThreadPool,
+    pub(crate) saturates_host: bool,
     free: Mutex<usize>,
     available: Condvar,
 }
@@ -31,11 +32,10 @@ impl Drop for Permit<'_> {
 }
 impl Workers {
     pub(crate) fn new(quota: Quota) -> Result<Self> {
-        let n = quota.resolve(
-            std::thread::available_parallelism()
-                .map_err(|_| Error::capacity("threads"))?
-                .get(),
-        )?;
+        let available = std::thread::available_parallelism()
+            .map_err(|_| Error::capacity("threads"))?
+            .get();
+        let n = quota.resolve(available)?;
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(n)
             .thread_name(|i| format!("wishbone-{i}"))
@@ -43,6 +43,7 @@ impl Workers {
             .map_err(|_| Error::capacity("threads"))?;
         Ok(Self {
             pool,
+            saturates_host: n == available,
             free: Mutex::new(n),
             available: Condvar::new(),
         })
