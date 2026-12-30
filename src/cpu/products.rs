@@ -78,8 +78,8 @@ fn small_apply<D: Domain, T: DType, const WIDTH: usize, const ROWS: usize>(
             if !super::parallel(vectors.len(), super::GRAIN, 1) {
                 let mut out = buffer::<[Scalar<D, T>; ROWS]>(inputs.len())?;
                 if shared {
-                    let a = &rows[0];
-                    out.extend(inputs.iter().map(|x| transform(x, a)));
+                    let a = rows[0];
+                    out.extend(inputs.iter().map(move |x| transform(x, &a)));
                 } else {
                     out.extend(inputs.iter().zip(rows).map(|(x, a)| transform(x, a)));
                 }
