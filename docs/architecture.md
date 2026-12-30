@@ -13,8 +13,8 @@ Wishbone owns each numerical object. A backend borrows the data needed for an op
 | [Concepts](objects.md#concepts-module-contract) | Mathematical form, [axis roles](api/objects.md#construction-and-access) and [graph semantics](graphs.md) | Validated properties, permitted operations and affected entries, plus the identities needed for reconstruction |
 | [Kernels](backends.md#kernels-module-contract) | Numerical implementations and their capabilities | Supported operations, types, layouts, precision and reproducibility, required access and workspace, and execution on compatible data |
 | [Planner](runtime.md#planner-module-contract) | Choice of eligible layouts and kernels, including bounded exploration on real requests | A reusable execution choice with its conditions for reuse |
-| [Runtime](runtime.md#runtime-module-contract) | Process policy, scheduling, resource accounting and observation | Shared memory reservations, [waiting rules](runtime.md#temporary-memory-pressure), operation history and access to execution and I/O services |
-| [I/O](serialization.md) | Snapshot capture, encoding, [integrity](integrity.md), publication and restoration | Verified revisions and the outcome of each transfer |
+| [Runtime](runtime.md#runtime-module-contract) | Process policy, scheduling, resource accounting and observation | Shared memory reservations, [waiting rules](runtime.md#temporary-memory-pressure), operation history and scheduling for numerical work and serialization |
+| [Serialization](serialization.md#serialization-module-contract) | Consistent capture, encoding, [integrity checks](integrity.md) and deserialization | Immutable manifest and payload regions, or reconstructed objects from supplied data |
 
 ## Dependencies
 
@@ -26,7 +26,7 @@ The caller [declares mathematical properties](api/objects.md#declaring-matrix-pr
 
 Storage performs approved layout changes. Kernels receive compatible access to operands, a permitted destination and bounded workspace. Backend-specific types stay within their adapters. Changing the planner leaves these access rules and kernel behavior intact.
 
-For a checkpoint, the object supplies its meaning and relationships. Storage secures the corresponding buffer revisions. I/O encodes and verifies that state under the runtime's scheduling and memory policy. A background writer can retain immutable revisions through publication without borrowing the caller's live object.
+For serialization, each object supplies its meaning and relationships. Storage retains the required buffer revisions. Serialization produces an immutable snapshot under the runtime's memory policy. Deserialization reconstructs verified objects from caller-supplied data. The application controls all external I/O, including any synchronous or background saving.
 
 ## Check a backend replacement
 

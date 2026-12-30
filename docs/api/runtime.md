@@ -11,12 +11,11 @@
 | `Runtime::setup` | Initial `RuntimeConfig` | Install the complete process policy once and return a handle to the shared runtime. |
 | `Runtime::current()` | — | Return a handle to the existing runtime or report `NotInitialized`. |
 | `configure` | Policy settings to change | Apply the requested process-wide settings together or report an error and preserve the previous policy. |
-| `io` | — | Access [native I/O](#io-access) on this runtime. |
 | `statistics` | — | Return a read-only snapshot of cumulative measurements, effective policy and observation point. |
 
 With default settings, the proposed startup call is `let runtime = Runtime::setup(RuntimeConfig::default())?;`. A library that needs a handle uses `Runtime::current()?`. The application may discard its handle after setup.
 
-Missing setup and duplicate setup are `Configuration` errors with distinct reasons, `NotInitialized` and `AlreadyInitialized`. Invalid initial settings leave the application free to retry. Once setup succeeds, repeating it cannot change policy, clear measurements or disturb pending saves.
+Missing setup and duplicate setup are `Configuration` errors with distinct reasons, `NotInitialized` and `AlreadyInitialized`. Invalid initial settings leave the application free to retry. Once setup succeeds, repeating it cannot change policy, clear measurements or disturb ongoing operations.
 
 Wishbone manages planning, reuse and shutdown. In `Summary` and `Trace` modes the planner may [try an eligible alternative](../runtime.md#bounded-active-exploration) on a recurring request. Each request runs once and returns its own result or error. `Disabled` turns off these trials. No caller action is needed to manage exploration. An unsupported request fails at the affected operation before it changes the target. Earlier successful steps retain their [usual effects](README.md#where-a-result-goes).
 
@@ -32,19 +31,9 @@ The application supplies its initial policy in `RuntimeConfig`. Later `configure
 
 **Agreed for 0.0.1.** If no compatible plan fits now, the request waits automatically when work already in progress can independently release enough memory. If no compatible plan can fit after those releases or the runtime cannot establish that progress is possible, the call returns `Resources` immediately, before mutation. The caller need not retry temporary shortages. See the [shared memory rules](../runtime.md#temporary-memory-pressure).
 
-## I/O access
+## Serialization
 
-Use `runtime.io()` for [native saves, verification and restoration](datasets.md#io-interface). It shares the runtime's memory budget. The application selects `CheckpointMode::Synchronous` (default) or `CheckpointMode::Background` in the runtime configuration. Libraries issue the same save request under either setting.
-
-In background mode, learn separately for each destination and recurring workload. Observe simulation pauses, throughput, time to publication, bytes copied, memory retained and time waiting for earlier writes. Adjust the amount of work in flight, transfer sizes and automatic compression only when observed savings justify the cost. For example, if extra concurrent writes increase the simulation pause without improving completed throughput, reduce concurrency.
-
-Apply the [same memory rules](#waiting-for-memory) to a checkpoint before accepting it. A background submission can pause while earlier writes release capacity. Never skip a requested checkpoint, combine different steps, relax integrity checks or change the selected mode. Honor explicit encoding choices. With collection disabled, use conservative settings without collecting new performance measurements.
-
-### Background errors
-
-The runtime must report a failed [background save](datasets.md#checkpoint-completion) as soon as it knows the outcome, including when the handle has been dropped. Identify the submission, failed operation and cause. Keep this independent of the statistics mode and unrelated numerical calls.
-
-**Agreed for 0.0.1.** If a caller is already waiting, deliver the error directly through `wait`. Otherwise notify the application's error handler once, using the configuration captured at submission. Use standard error by default if no handler is configured. Retain the error for any later `wait` on a live handle. A race between completion, waiting and dropping the handle must never lose the error or count the failure twice.
+The runtime budgets memory and measures [conversion between Rust objects and serialized data](datasets.md). A call reports its own errors directly. A returned snapshot can keep shared buffers alive. The runtime cannot assume that an external component will release them. It has no role in choosing a source or destination, scheduling transfers or reporting their outcomes.
 
 ## Statistics
 
@@ -62,7 +51,7 @@ Subjects are `Operations`, `Layouts`, `Workspace`, `Serialization` and `Events`.
 | Operations | Counts, elapsed times, time waiting for memory, failures, computation dtype, native or emulated execution and allocations |
 | Layouts | Initial choice, conversions, triggering requirements, old and new layouts, time, bytes moved and failures |
 | Workspace | Bytes packed, peak concurrent working memory and measurable packing cost |
-| Serialization | Mode, outcome, logical and transferred bytes, reuse, copies, hashing, verification failures, retained and temporary memory, capacity wait, simulation pause and time to publication |
+| Serialization | Encoding and decoding time, logical and encoded bytes, region reuse, copies, hashing, verification failures, retained and temporary memory and time waiting for memory |
 | Events | Trace entries with timestamps, dependencies, shapes, types and execution details, including a dropped-event count |
 
 Use [the statistics contract](../runtime.md) for counting, timing and scope. Mark gaps in collection explicitly, including intervals when collection was disabled. Summary has no individual event history. Distinguish missing information from a measured zero. The caller can compare snapshots without resetting any other observer's totals.

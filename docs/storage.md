@@ -14,7 +14,7 @@ A tensor retains its mathematical identity while Wishbone manages its representa
 | Planner | Selects a compatible layout and an eligible kernel for each required calculation using the [observed workload](runtime.md#optimization). |
 | Runtime | Accounts for live and temporary memory, coordinates access and records the outcome and cost. |
 
-Storage supplies the selected access for the duration of the operation. A kernel can traverse a compatible region directly without a storage call for every element. An adapter constructs any backend-specific views within that lifetime. [Checkpoint capture](serialization.md#checkpoint-completion) can retain immutable buffer revisions beyond a calculation. Later writes must preserve the captured state.
+Storage supplies the selected access for the duration of the operation. A kernel can traverse a compatible region directly without a storage call for every element. An adapter constructs any backend-specific views within that lifetime. [Serialization](serialization.md#snapshot-capture) can retain immutable buffer revisions beyond a calculation. Later writes must preserve the captured state.
 
 ### What the planner retains
 
@@ -117,6 +117,6 @@ Start with the [initial particle positions](implementation-plan.md#first-working
 
 Next, allow layout changes and explicitly request contiguous columns in order $x,y,z$. Expect $(1,4,2,5,3,6)$ in the requested buffer. Release access and repeat the sum. Both kernels can now read $x$ directly. The result must still be 5. Check the [alternating workload](runtime.md#checking-that-alternating-operations-reuse-one-layout) independently from each starting layout.
 
-Test a required conversion with enough space for the final representation but insufficient space for the old buffers and conversion workspace to coexist with it. If no safe conversion fits even after independent work releases its buffers, expect `Resources` immediately. Confirm that the old values, identity and previously supported operations remain available. Repeat with a pending save that can independently release enough space. Expect one conversion after the wait.
+Test a required conversion with enough space for the final representation but insufficient space for the old buffers and conversion workspace to coexist with it. If no safe conversion fits even after independent work releases its buffers, expect `Resources` immediately. Confirm that the old values, identity and previously supported operations remain available. Repeat with a concurrent operation that can independently release enough temporary space. Expect one conversion after the wait.
 
 Use [runtime statistics](runtime.md#investigating-layout-changes) to separate initial allocation, preparation and conversions from recurring costs. Include allocation and movement in the cost of the request that triggers them. Compare the same repeated calculation against a suitable fixed layout using the same numerical contract and memory budget. Check throughput and peak memory alongside the count of conversions. A stable layout can still have expensive access patterns.

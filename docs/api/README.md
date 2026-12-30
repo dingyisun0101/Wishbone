@@ -19,7 +19,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Declare matrix properties](objects.md#declaring-matrix-properties) | `Matrix.new`, `Matrix.borrow`, `Matrix.declare_properties`, `Matrix.describe` |
 | [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit` |
 | [Work with graphs and numerical representations](graphs.md) | `Graph<Direction, Arity>`, `GraphRecords`, `Representation`, `Projection` |
-| [Save, verify and restore objects](datasets.md) | `runtime.io()`, `Store`, `Dataset`, `SaveHandle`, `Snapshot`, `Receipt` |
+| [Serialize, verify and deserialize objects](datasets.md) | `Dataset`, `Snapshot` |
 | [Follow a complete calculation](workloads.md) | Caller walkthroughs for the seven release workloads |
 
 The proposed import path is the crate root, `wishbone`. Each section names the type that owns an operation. A name such as `Tensor.new` identifies the owner and method in this reference. Argument columns give the order of inputs after any required destination selection. A dash means the operation takes no additional input.
@@ -38,7 +38,7 @@ The proposed import path is the crate root, `wishbone`. Each section names the t
 
 Infer either parameter only when typed inputs or the expected result determine it unambiguously. Require the caller to specify any unresolved parameter. `F64` alone leaves the domain open. `Real` alone leaves the component precision open. Conflicting declarations fail without converting the inputs.
 
-Tensor views and numerical families retain the domain and dtype of their entries. A `Matrix<Real, F64>` keeps that type when an [edit breaks symmetry](objects.md#editing-a-matrix). A [graph](graphs.md#graph-types) declares its structure separately. Its numerical attributes can have different domains and dtypes. Callers can inspect a saved object's type before requesting it. The public API exposes no kernel handles or backend-specific array types.
+Tensor views and numerical families retain the domain and dtype of their entries. A `Matrix<Real, F64>` keeps that type when an [edit breaks symmetry](objects.md#editing-a-matrix). A [graph](graphs.md#graph-types) declares its structure separately. Its numerical attributes can have different domains and dtypes. Callers can inspect a serialized object's type before requesting it. The public API exposes no kernel handles or backend-specific array types.
 
 ## Rules shared by the API
 
@@ -47,7 +47,7 @@ Tensor views and numerical families retain the domain and dtype of their entries
 - Every scalar input and result is a [`Scalar`](values.md#scalars), including factors, tolerances, weights, individual entries and reductions. Raw Rust numeric types cannot substitute for Wishbone types, even when their bit patterns match. Values of different types require an explicit conversion. A shape never selects a mathematical interpretation.
 - Observations and mathematical inputs borrow their arguments unless an entry explicitly transfers ownership. An owned result is independent of the input. A view retains the identity of its source, and a writable view requires exclusive access to the affected data.
 - Every fallible call returns a [checked result](#failure-information), including commands whose success carries no value. A failed consuming interpretation returns the original input with the error. A failed update leaves the receiver at the last successful step.
-- Numerical calls execute immediately. The runtime handles execution planning, backend selection and physical layout. [Checkpoint saves](datasets.md#checkpoint-completion) are synchronous by default and can explicitly use background publication.
+- Numerical calls execute immediately. The runtime handles execution planning, backend selection and physical layout. [Serialization](datasets.md#serialization) returns immutable data to the caller. External I/O belongs to the application.
 
 Infer the result type when the operands and operation determine it locally. If the number of free indices depends on a choice made at run time, the caller specifies the expected result type and Wishbone checks it. Reject a mismatch. No operation returns a tensor whose order can vary.
 
@@ -68,7 +68,7 @@ Each successful step takes effect immediately and lets the caller continue the c
 
 If a step fails, it returns the error and ends the chain. The caller skips `finish()` on that path. New leaves the source unchanged and returns no partial result. Self preserves all previous successful updates. For example, if addition succeeds and division by zero then fails on a signed integer, Self retains the sum. Dropping a chain neither finishes it nor reverses completed steps.
 
-Constructing an object from inputs, reading an entry, borrowing a view, editing specified entries, declaring matrix properties, transferring ownership and publishing a snapshot are direct actions. They do not start a calculation. For example, `write` stores an already wrapped value while `add` computes a result and requires a destination.
+Constructing an object from inputs, reading an entry, borrowing a view, editing specified entries, declaring matrix properties, transferring ownership and converting to or from a serialized representation are direct actions. They do not start a calculation. For example, `write` stores an already wrapped value while `add` computes a result and requires a destination.
 
 ## Failure information
 
@@ -86,10 +86,10 @@ For example, if a second `scale` overflows, that `scale` returns `Err` with cate
 | `Unsupported`, `Access`, `Resources` | Unsupported operation and dtype, incompatible access requests or unavailable resources |
 | `Configuration` | Missing setup (`NotInitialized`), repeated setup (`AlreadyInitialized`) or an invalid policy setting |
 | `Statistics` | Incompatible snapshots or unavailable measurement |
-| `Format`, `Integrity`, `Publication`, `Io` | Snapshot, object and part when known, and the failed validation or storage action |
+| `Format`, `Integrity` | Snapshot, object and part when known, and the failed encoding or validation step |
 
 One [grouped membership edit](objects.md#independent-and-grouped-edits) is a single operation. On failure, every participant retains its state from before the call. The error identifies the affected family and index when known. Separate calls have separate outcomes.
 
 Choosing a compatible layout or emulation during planning is normal. Once execution begins, propagate a failed kernel or [layout change](../runtime.md#safe-replacement) to the invoking call. Never mask the failure by returning success from a different execution path.
 
-For a [background save](datasets.md#checkpoint-completion), acceptance confirms capture only. Report a later failure against that same submission as soon as it occurs, even if the caller drops the handle. A failed publication leaves previously published snapshots intact.
+Encoding and decoding failures return directly from the corresponding call. A failed serialization preserves the sources. A failed deserialization exposes no partial group. Subsequent failures in external storage belong to the component performing the transfer.

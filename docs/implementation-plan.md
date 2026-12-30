@@ -2,7 +2,7 @@
 
 **Status** — Implementation is pending authorization. This plan describes how to build and evaluate Wishbone. The [public API](api/README.md) defines names and call patterns. No Rust implementation, backend selection or performance results exist yet.
 
-The first release should let a scientific application construct typed, indexed objects, update them repeatedly, inspect execution costs, save a verified checkpoint and resume from it. Start with CPU execution in one Rust library. Follow the [internal module boundaries](architecture.md) and keep the four [layers](../README.md#planned-layers) independently usable from the bottom up. A standalone caller should be able to exercise the entire release without NSwan.
+The first release should let a scientific application construct typed, indexed objects, update them repeatedly, inspect execution costs, serialize a consistent state and resume from its verified representation in memory. Start with CPU execution in one Rust library. Follow the [internal module boundaries](architecture.md) and keep the four [layers](../README.md#planned-layers) independently usable from the bottom up. A standalone caller should be able to exercise the entire release without NSwan.
 
 ## First working calculation
 
@@ -17,7 +17,7 @@ For each particle $a$, compute $\mathbf r'(a)=\mathbf r(a)+\Delta t\,\mathbf v(a
 
 Check each particle by identity and then check the component sums $(6,6,10)$. Pairing the rows by position would produce the same sums with incorrect individual positions. Repeat with both tensors in the same order, and reject pairing with an unrelated index set carrying the same labels.
 
-Keep this example as a regression check. As each capability arrives, repeat it with indexed vector families, different physical layouts and a checkpoint between steps. After restoring the first step, the second step must yield $(3,2,1)$ for A and $(4,3,10)$ for B, matching uninterrupted execution.
+Keep this example as a regression check. As each capability arrives, repeat it with indexed vector families, different physical layouts and an in-memory checkpoint between steps. After deserializing the first step, the second step must yield $(3,2,1)$ for A and $(4,3,10)$ for B, matching uninterrupted execution.
 
 ## Development order
 
@@ -30,7 +30,7 @@ Start each correctness check with the capability it exercises. Keep the calculat
 | Storage and runtime | Add uniform storage, background values with sparse exceptions, sparse operators and alternative dense layouts. Add automatic execution planning and per-tensor profiles in the shared runtime. | Check concurrent callers, [temporary memory pressure](runtime.md#checking-temporary-memory-pressure), independent profiles, [bounded exploration](runtime.md#checking-bounded-exploration), required and rejected conversions and a stable alternating workload from different starting layouts. |
 | Tensor operations and mathematical objects | Complete structural operations, broadcasting and contraction. Add owned and borrowed vectors, matrices and families with explicit axis roles. Validate [matrix declarations](api/objects.md#declaring-matrix-properties) independently of [automatic layout selection](runtime.md#optimization). | Reordered axes, singleton selections and reshapes preserve the specified identities. Check [family and matrix results](objects.md#one-shape-two-calculations), [products after symmetry breaks](api/workloads.md#breaking-symmetry) and [independent matrix edits](objects.md#checking-a-matrix-edit) across layouts. Verify [stable storage across repeated declarations](runtime.md#checking-symmetry-changes). |
 | Graph representations | Build vertex, edge and incidence identities on the same indexed storage. Support reversible conversions and explicitly requested projections. | Pass the [graph round trips](graphs.md#round-trip-checks) without requiring a dense adjacency tensor. Distinguish zero weight from absence. Check [topology and attribute edits](api/workloads.md#graph-computation) together. |
-| Native archives and checkpoints | Connect object descriptions to reusable buffers, immutable revisions, authenticated manifests and verified reads. Include a destination that enforces the no-edit rule. | Resume the particle calculation, reuse unchanged parts and pass the [integrity cases](integrity.md#verification-cases). Demonstrate zero intermediate payload copies on [compatible paths](serialization.md#performance-checks). |
+| Serialization and deserialization | Convert named Rust objects into a manifest and immutable regions. Reconstruct verified objects from those parts without any external service. | Resume the particle calculation, reuse unchanged parts and pass the [integrity cases](integrity.md#verification-cases). Demonstrate zero intermediate payload copies on [compatible paths](serialization.md#performance-checks). |
 | Backend comparison and release evaluation | Compare direct Rust and eligible ndarray routines with fixed and automatic Wishbone plans. Evaluate the hybrid only with kernels that satisfy the same contracts. | Record correctness, overhead, memory and sustained time for every designated case. Apply the [release criteria](release.md) individually. |
 
 ## Minimum coverage for 0.0.1
@@ -38,7 +38,7 @@ Start each correctness check with the capability it exercises. Keep the calculat
 - **Numerical coverage.** Start the dense calculation with `Tensor<Real, F64, 2>`. Exercise the [scalar checks](scalar.md#checks-for-alternative-implementations), including changes to each parameter independently, signed and unsigned arithmetic and complex values. Cover storage and bitwise round trips for the [full component table](../README.md#component-dtypes). Publish support by operation, domain and dtype, including [automatic emulation](../README.md#automatic-software-emulation) where a compatible implementation exists. Never widen silently to fill a gap.
 - **Access and computation.** Cover canonical, flat and custom indexing, [structural operations](indexing.md#selection-and-reshaping), [tensor arithmetic](tensor-arithmetic.md#operations), axis roles and graph conversion. Share the same numerical kernels across equivalent operations. Implement physical layouts as needed to satisfy the workload and memory requirements.
 - **Execution.** Exercise missing, invalid, duplicate and concurrent setup, repeated calls from multiple libraries, all three statistics modes, safe replacement of storage and [bounded working blocks](storage.md#working-blocks). Verify that observation never repeats a calculation. Keep readiness checks and timing outside per-element loops.
-- **Persistence.** Support both purposes in the [native data contract](serialization.md#purposes) at `v0.1`. Establish one complete protected write and restore path. Keep third-party format tools separate. Apply the [pre-1.0 policy](../README.md#pre-10-policy) throughout.
+- **Serialization.** Support both [representation purposes](serialization.md#purposes) at `v0.1`. Exercise a complete in-memory round trip. Keep persistence, transport and third-party format tools outside the crate. Apply the [pre-1.0 policy](../README.md#pre-10-policy) throughout.
 
 ## Small correctness cases
 
@@ -52,7 +52,7 @@ These cases give each workload a result that can be checked by hand. Keep the sm
 | Field evolution | Start with $(0,0,4,0,0)$, fix the endpoints at zero and update each interior site to the mean of its two previous neighbors. Expect $(0,2,0,2,0)$ after one step and $(0,0,2,0,0)$ after two. |
 | Graph computation | Use the [three-edge example](graphs.md#round-trip-checks). Recover the two parallel edges, the loop, all six incidences and the isolated vertex even though the summed weight matrix vanishes. |
 | Tensor contraction | Contract a $2\times2$ array with rows $(1,2)$ and $(3,4)$ against a second copy over both indices. Reverse the logical row order of the second copy while preserving labels. The sum of paired products must remain 30. |
-| Simulation checkpointing | [Save the first particle step in both modes](api/workloads.md#simulation-checkpointing). Advance the simulation during a pending write. Verify each restored state, a failed background publication and rejection of a changed data chunk. |
+| Simulation checkpointing | [Serialize the first particle step](api/workloads.md#simulation-checkpointing), advance the simulation and reconstruct the original state. Verify restart from supplied parts and rejection of a changed data chunk. |
 
 ## Release evidence
 

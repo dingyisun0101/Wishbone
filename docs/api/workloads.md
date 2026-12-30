@@ -102,24 +102,22 @@ Repeat from the same initial records declared as `Graph<Directed, Hyper>`. The e
 
 ## Simulation checkpointing
 
-Use [`runtime.io()`](runtime.md#io-access) to `open` a store with publication authority. After the first particle update, use `Dataset.new` to name positions, velocities and the step size. Call `save` with that store, the dataset and `Checkpoint`. The synchronous default completes publication before returning. Call `wait` to obtain the first receipt.
+Exercise the entire [serialization round trip](datasets.md) in memory. After the first particle update, use `Dataset.new` to name positions, velocities and the step size. Call `serialize` with `Checkpoint`. Keep the resulting snapshot and advance the live simulation one more step.
 
-On the same runtime, call `runtime.configure(CheckpointMode::Background)?`. Make a new save description for the same state and repeat the same `save` call. Advance the live simulation one more step while publication is pending. Call `wait` for the second receipt. Open each checkpoint with `open_snapshot` and use `restore` for all roots with `Working` access.
+Call `deserialize` on the snapshot with `All` and `Working`. Repeat using the representation returned by `parts` and reconstructed with `Snapshot.from_parts`. Neither path needs a file or a destination.
 
 | Observation | Position of $A$ | Position of $B$ |
 | --- | --- | --- |
 | Live state after step two | $(3,2,1)$ | $(4,3,10)$ |
-| Restored synchronous checkpoint | $(2,2,2)$ | $(4,4,8)$ |
-| Restored background checkpoint | $(2,2,2)$ | $(4,4,8)$ |
+| Reconstructed step one from the snapshot | $(2,2,2)$ | $(4,4,8)$ |
+| Reconstructed step one from the supplied parts | $(2,2,2)$ | $(4,4,8)$ |
 
-For each restored dataset, take the position family with `take` and borrow the other two roots with `get`. Obtain $B$ from the restored position axis. The same index must resolve to position row 2 and velocity row 1. Repeat the update once and check that both recoveries match the live state at step two.
+For each reconstructed dataset, take the position family with `take` and borrow the other two roots with `get`. Obtain $B$ from the position axis. The same index must resolve to position row 2 and velocity row 1. Repeat the update once and check that both results match the live state at step two. The original snapshot must still reproduce step one.
 
-Repeat with a background write that fails verification after capture. A waiting caller must receive `Err` with category `Integrity`. Repeat with no waiter and then with a handle dropped before failure. In both cases check that the [runtime](runtime.md#background-errors) immediately sends the submission and cause to the configured handler once. Without a configured handler, check standard error. A later `wait` on a retained handle must return the same failure without a second notification. Repeat with statistics disabled.
-
-In every case the first receipt must still open the synchronous checkpoint. A copied snapshot containing an altered particle chunk must fail verification before any requested object is returned.
+In a separate fixture, supply a copy with a changed particle chunk and the original manifest. Require `Integrity` before exposing any requested object. Repeat with an absent required region and check that the error identifies it. Verify both cases with statistics disabled.
 
 ## Observing any workload
 
 Use the handle from setup or retrieve the [shared runtime](runtime.md) with `Runtime::current()?`. To measure an interval, take `runtime.statistics()` snapshots before and after the calculation. Apply `since` to the later snapshot with the earlier one. Filter by tensor identity if other simulations run in the same process.
 
-For the particle example, inspect `Operations` after the first update to identify the computation dtype and any emulation. The first update must put $A$ at $(2,2,2)$. Observation must leave it there until the application requests the next step. Once the workload stabilizes, measure the next interval separately. Request a `Layouts` report ordered by total time, `Workspace` for packing costs and `Serialization` for checkpoint costs.
+For the particle example, inspect `Operations` after the first update to identify the computation dtype and any emulation. The first update must put $A$ at $(2,2,2)$. Observation must leave it there until the application requests the next step. Once the workload stabilizes, measure the next interval separately. Request a `Layouts` report ordered by total time, `Workspace` for packing costs and `Serialization` for encoding and decoding costs.

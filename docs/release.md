@@ -15,8 +15,8 @@ For each case, specify the reference result, numerical precision, error bounds a
 - Preserve component bits through storage changes and [native serialization](serialization.md), including signed zeros and NaN payloads.
 - Preserve index identities, axis roles and object relationships. Check [matrix edits](objects.md#checking-a-matrix-edit) across dense and packed layouts, including [products after symmetry breaks](api/workloads.md#breaking-symmetry).
 - Reject unsupported operations and implicit changes of domain or dtype. Never silently discard numerical information.
-- Check [direct error reporting](api/README.md#failure-information) with statistics enabled and disabled. Verify both the error and the preserved state for a [failed tensor step](tensor-arithmetic.md#checking-a-writable-view), an attempted layout replacement that fails and a [failed background save](api/workloads.md#simulation-checkpointing) with and without a waiting caller.
-- Verify the [export integrity cases](integrity.md#verification-cases), including rejection of unauthorized changes.
+- Check [direct error reporting](api/README.md#failure-information) with statistics enabled and disabled. Verify both the error and the preserved state for a [failed tensor step](tensor-arithmetic.md#checking-a-writable-view), a failed layout replacement and [invalid serialized input](api/workloads.md#simulation-checkpointing).
+- Verify the [snapshot integrity cases](integrity.md#verification-cases), including rejection of a changed payload and a mismatched manifest digest.
 - For opt-in bitwise execution, [compare output bits across worker counts and schedules](backends.md#checking-worker-independence) on the same hardware and software build. Record the numerical settings, actual worker counts and kernel paths. Check accuracy separately and confirm unsupported requests fail before mutation.
 
 ## Sustained performance
@@ -29,9 +29,9 @@ Apply all three limits independently to each representative sustained case in th
 | Runtime dispatch and management | Wishbone executing a fixed plan with collection Disabled | Direct execution of the same kernels on the same layout | 1.05 |
 | Summary statistics | Fixed plan with Summary enabled | Identical fixed plan with collection Disabled | 1.02 |
 
-Compare direct custom Rust, direct ndarray where applicable, fixed-plan Wishbone and automatic Wishbone. Select the fastest eligible fixed reference that runs the **entire** workload under the same numerical, reproducibility, hardware, worker and memory constraints. A sum of the best times from separately tuned operations is ineligible. For checkpoints, match the integrity protections and completion conditions.
+Compare direct custom Rust, direct ndarray where applicable, fixed-plan Wishbone and automatic Wishbone. Select the fastest eligible fixed reference that runs the **entire** workload under the same numerical, reproducibility, hardware, worker and memory constraints. A sum of the best times from separately tuned operations is ineligible. For serialization, match the representation, verification requirements and reconstructed result.
 
-Compare synchronous and background checkpointing separately at the same save frequency. Include completion of all requested publications in the timed workload. Report simulation pauses separately from end-to-end time and account for [outstanding writes](runtime.md#serialization-costs) in peak memory.
+Measure [encoding and decoding](runtime.md#serialization-costs) on in-memory data. Include validation, hashing and any copies needed for a stable representation. Record peak live memory for retained snapshots and report the first calculation after deserialization separately. External transfer and durability costs are outside the release comparison.
 
 Include [exploration](runtime.md#bounded-active-exploration) in automatic execution. Report the trial limits, observed costs and any overruns. Separate initial trials from sustained work. Charge every recurring trial to the measured interval. The overall performance limit includes these costs.
 

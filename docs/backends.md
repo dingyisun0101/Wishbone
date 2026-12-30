@@ -58,6 +58,6 @@ Exercise all seven families at small, medium and large sizes. Designate the repr
 | Field evolution | Stencil updates, boundary handling, repeated neighbor access and temporary storage |
 | Graph computation | Traversal and incidence operations preserving isolated vertices, parallel edges and zero-weight edges |
 | Tensor contraction | Contractions over multiple indices, index alignment across different orders and execution cost |
-| Simulation checkpointing | Simulation pause, integrity verification, bytes copied and restart time under the [serialization contract](serialization.md) |
+| Simulation checkpointing | [In-memory serialization](serialization.md), verification, payload copies, time to reconstruct and first computation after reconstruction |
 
 For the working block check, hold block sizes and worker count fixed and increase operand sizes beyond a single block. Compare the measured peak packing workspace with the declared bound. Count the caller's result separately. Check that repeated calls neither replace the source storage nor stage a complete alternate copy.

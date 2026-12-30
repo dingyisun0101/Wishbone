@@ -115,7 +115,7 @@ Reuse a prepared mapping only while its source and target still satisfy the assu
 | Reverse the logical row order of one operand | Resolve the correspondence for the new order before use. |
 | Exchange one active member for another at the same extent | Recheck the identities. Reject whole-axis pairing if the active sets differ. |
 | Reject a grouped family edit | The original axes and their correspondence remain valid. |
-| Restore a checkpoint | Recover shared set identities and each axis's saved order. Validate mappings against the restored axes before use. |
+| Deserialize a snapshot | Recover shared set identities and each axis's encoded order. Validate mappings against the reconstructed axes before use. |
 
 An explicit custom indexer follows its declared rule. For example, a rule that always selects the first row keeps selecting row 1 after a reorder. Use `ByIndex` to follow a particle through the change. Reject an incompatible supplied mapping before accessing data.
 

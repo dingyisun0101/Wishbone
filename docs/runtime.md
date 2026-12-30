@@ -4,11 +4,11 @@ The runtime uses operation frequencies to guide [Wishbone's automatic layout cha
 
 ## Lifetime and scope
 
-The application must call [`Runtime::setup(config)`](api/runtime.md#runtime-access) once at startup, before any Wishbone workload. Even an application using all defaults must do this explicitly. This gives the application control of memory, measurement and checkpoint policy before a library or worker can begin work.
+The application must call [`Runtime::setup(config)`](api/runtime.md#runtime-access) once at startup, before any Wishbone workload. Even an application using all defaults must do this explicitly. This gives the application control of memory, measurement and numerical policy before a library or worker can begin work.
 
 The process permits one successful setup. Validate the initial configuration and make the complete runtime available atomically. A failed attempt leaves no partial runtime and permits a corrected retry. Concurrent setup attempts must serialize. Once one succeeds, reject every other attempt, even with identical settings. No caller can replace or reset the runtime.
 
-Preparing the configuration requires no runtime. Until setup succeeds, runtime lookup and workload requests, including object construction, numerical work and I/O, fail with `Configuration` before they have any effect. Neither access nor observation can start Wishbone. Check readiness at the public operation boundary, outside numerical loops.
+Preparing the configuration requires no runtime. Until setup succeeds, runtime lookup and workload requests, including object construction, numerical work and serialization, fail with `Configuration` before they have any effect. Neither access nor observation can start Wishbone. Check readiness at the public operation boundary, outside numerical loops.
 
 All four layers, libraries and parallel workers share the same runtime. Ordinary calculations need no runtime argument. The process can execute independent operations concurrently. Dropping any or all handles leaves the runtime available until process exit.
 
@@ -18,19 +18,19 @@ Release an object's active optimization state when its lifetime ends. Keep cumul
 
 ## Runtime module contract
 
-**Agreed for 0.0.1.** One process runtime coordinates numerical work, storage changes and I/O under a shared memory budget. The [planner](#planner-module-contract) supplies eligible plans and their resource needs. The runtime checks capacity before starting work and accounts for reservations across concurrent calls.
+**Agreed for 0.0.1.** One process runtime coordinates numerical work, storage changes and serialization under a shared memory budget. The [planner](#planner-module-contract) supplies eligible plans and their resource needs. The runtime checks capacity before starting work and accounts for reservations across concurrent calls.
 
 ### Temporary memory pressure
 
-Compare the request's peak additional memory with the budget remaining after live allocations and existing reservations. Include the result, workspace, overlapping buffers during conversion and any private copies needed to protect snapshots. Count shared allocations once. A buffer still needed by another owner stays live even after a writer releases its reference.
+Compare the request's peak additional memory with the budget remaining after live allocations and existing reservations. Include the result, workspace, overlapping buffers during conversion and any private copies needed to protect snapshots. Count shared allocations once. A buffer still needed by another owner stays live even after an operation releases its reference.
 
 1. **Proceed** when a compatible plan fits. Reserve the required capacity atomically so competing requests cannot spend it twice. Skip an optional trial or layout change if it alone would cause a wait.
 2. **Wait automatically** if capacity is temporarily occupied and already running work can independently release enough memory. Leave the workers, locks and memory needed for that work available. Recheck capacity and eligibility when outstanding work releases resources, finishes or fails. Start the requested operation once, only after capacity is secured.
-3. **Return [`Resources`](api/README.md#failure-information) immediately** when no eligible plan can fit after those releases, or when the runtime cannot establish independent progress. Never count on a caller dropping a live object, a later configuration change or work that depends on the waiting call. Preserve the destination and any published checkpoint. Other errors, including incompatible borrows, retain their own categories.
+3. **Return [`Resources`](api/README.md#failure-information) immediately** when no eligible plan can fit after those releases, or when the runtime cannot establish independent progress. Never count on a caller dropping a live object, a later configuration change or work that depends on the waiting call. Preserve the destination and any existing snapshots. Other errors, including incompatible borrows, retain their own categories.
 
-A [background save](api/datasets.md#checkpoint-completion) can wait for capacity before acceptance. It must still capture a consistent state before returning success. An earlier save that fails reports its own [background error](api/runtime.md#background-errors). Releasing its buffers can allow an unrelated waiting calculation to proceed.
+A [serialization request](api/datasets.md#serialization) can wait for workspace held by an independently progressing operation. After it returns, buffers retained by the caller remain live. The runtime cannot rely on a file write completing, a remote service responding or the caller dropping a snapshot to meet a memory reservation.
 
-In Summary and Trace, report aggregate memory wait time by operation, including waits that end in failure. Trace also records individual waits. Include that time once in elapsed time. For a checkpoint submission the same interval contributes to the simulation pause. Exclude capacity waits from kernel timing comparisons. Disabled collection keeps the same waiting and failure behavior without recording timings.
+In Summary and Trace, report aggregate memory wait time by operation, including waits that end in failure. Trace also records individual waits. Include that time once in elapsed time. Exclude capacity waits from kernel timing comparisons. Disabled collection keeps the same waiting and failure behavior without recording timings.
 
 ## Collection modes
 
@@ -127,9 +127,9 @@ Sort by count to find frequent conversions, by total time to find the largest cu
 
 ### Checking the shared runtime
 
-In a fresh process, try `Runtime::current()` and object creation before setup. Both must report `NotInitialized`. Reject an invalid configuration, confirm the runtime remains unavailable and retry with valid settings. Repeat setup with identical settings and then different settings. Both must report `AlreadyInitialized` and preserve the original policy, measurements and pending writes.
+In a fresh process, try `Runtime::current()` and object creation before setup. Both must report `NotInitialized`. Reject an invalid configuration, confirm the runtime remains unavailable and retry with valid settings. Repeat setup with identical settings and then different settings. Both must report `AlreadyInitialized` and preserve the original policy, measurements and ongoing operations.
 
-In another fresh process, race two valid setup calls with different checkpoint modes. Exactly one must succeed. Check that callers see the winner's complete configuration. Drop all handles and retrieve the same runtime again.
+In another fresh process, race two valid setup calls with different statistics modes. Exactly one must succeed. Check that callers see the winner's complete configuration. Drop all handles and retrieve the same runtime again.
 
 After setup, have two workers call through different libraries. Both must observe the same runtime and policy. Under Summary, one update from each worker must produce two updates in the process totals. Each target must reflect exactly one update. Dropping one caller's handle must leave the other caller's observations intact.
 
@@ -139,13 +139,13 @@ Use controlled reservations and a clock in the test fixture. These quantities de
 
 | Case under an 8 GiB budget | Expected outcome |
 | --- | --- |
-| A background checkpoint has exclusive use of 3 GiB. A calculation needs 6 GiB more. No other bytes are charged. | Wait. After the checkpoint releases its buffers, run the calculation once. If capacity was unavailable for 5 ms, report 5 ms of waiting on the calculation. |
-| The same 3 GiB will remain live because the application also owns it. | Return `Resources` immediately. The checkpoint cannot release enough memory. |
+| A concurrent encoding operation holds 3 GiB of temporary workspace. A calculation needs 6 GiB more. No other bytes are charged. | Wait. After encoding releases its workspace, run the calculation once. If capacity was unavailable for 5 ms, report 5 ms of waiting on the calculation. |
+| A snapshot held by the application retains 3 GiB after encoding. The calculation still needs 6 GiB more. | Return `Resources` immediately. Releasing the temporary workspace cannot free the retained data. |
 | A request needs 9 GiB even after all temporary work finishes. | Return `Resources` immediately without waiting or mutating data. |
 | Two competing calculations each need 6 GiB of temporary workspace. | Only one can reserve it at a time. The other waits if the first can finish independently. |
 | Releasing enough memory requires the waiting call itself to run. | Return `Resources` without entering a circular wait. |
 
-Repeat the first case with the writer failing and releasing its buffers. Verify direct delivery of the writer's failure and independent completion of the calculation. Repeat with collection disabled to check that measurement never controls progress.
+Repeat the first case with encoding failing and releasing its workspace. Verify that the serialization call returns its error directly and the waiting calculation completes independently. Repeat with collection disabled to check that measurement never controls progress.
 
 ### Checking independent profiles
 
@@ -194,13 +194,11 @@ Report cumulative bytes packed, peak live workspace across workers and packing t
 
 ## Serialization costs
 
-For [native serialization](serialization.md), report the logical payload size, bytes reused from earlier snapshots, bytes transferred, payload bytes copied inside Wishbone and peak temporary memory. Identify the reason for each fallback from direct access. Track metadata preparation, validation, conversion, compression and transfer time separately where measurable. Include work performed by a deferred copy in the operation that actually incurs it.
+For [native serialization](serialization.md), report logical and encoded sizes, reuse of earlier immutable regions, payload bytes copied inside Wishbone, retained memory and peak temporary memory. Measure encoding and decoding separately. Account for deferred copies in the operation that incurs them.
 
-Track [integrity verification](integrity.md) separately within serialization costs. Report bytes hashed, bytes whose prior verification was reused, time spent hashing and authenticating manifests, and failed checks. Reading bytes to compute a checksum incurs work even on a zero-copy path. Disabling statistics never disables integrity checks.
+Track [integrity checking](integrity.md) within conversion costs. Report bytes hashed, reuse of verified regions, hashing and verification time and failed checks. Zero-copy paths still perform integrity checks, even with statistics disabled.
 
-For [both checkpoint modes](serialization.md#checkpoint-completion), distinguish one-time setup, the pause until the simulation can continue and the time from submission to verified publication or failure. Include delays waiting for capacity in the simulation pause. Account for memory held across outstanding saves and record the outcome of each accepted submission once. Observing a completed result adds no second save.
-
-Measure sustained checkpoint throughput through completion of the final write. Count only published checkpoints as successes. On restore, distinguish time to obtain a view from time through the first representative computation. A memory mapping can defer much of the input cost until that computation.
+Measure from the conversion request through the return of a complete snapshot or reconstructed objects. Separate one-time setup, time waiting for memory and recurring work. Record the first computation after deserialization separately to expose deferred costs. Exclude transfers, external queues and persistence latency.
 
 ## Timing rules
 

@@ -2,13 +2,13 @@
 
 Wishbone is a Rust project for storing and operating on typed numerical data, including tensors and graphs. It is designed for independent use and as the numerical backend for NSwan.
 
-**Status** — The architectural review is complete. The [0.0.1 public API](docs/api/README.md) is the current review draft. Implementation and benchmarking have not started.
+**Status** — The [0.0.1 public API](docs/api/README.md) is under review. Implementation and benchmarking have not started.
 
 [`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
 
 Start with the [caller walkthroughs](docs/api/workloads.md) to see how the proposed operations fit together. The separate [implementation plan](docs/implementation-plan.md) describes future work.
 
-**No silent failures.** The failing operation [returns its error directly](docs/api/README.md#failure-information), even when statistics are disabled. A failed update preserves the last successful state. [Background saves](docs/api/datasets.md#checkpoint-completion) report failures as soon as they are known.
+**No silent failures.** Each operation [returns its own error directly](docs/api/README.md#failure-information), even when statistics are disabled. A failed update preserves the last successful state.
 
 > [!IMPORTANT]
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check [operation statistics](docs/api/runtime.md#statistics) after the first representative steps of a long run.
@@ -113,22 +113,19 @@ See [Storage over a tensor's lifetime](docs/storage.md) for the selection rules,
 
 ## Native serialization
 
-Wishbone aims to save and restore objects **without intermediate copies of their numerical data**. A writer can borrow several existing buffers directly. A reader can validate compatible buffers and use them in place. When conversion is necessary, process only the affected data and keep temporary memory bounded.
+**Wishbone converts Rust objects to a serialized representation and back.** The [serialization API](docs/api/datasets.md) has no source or destination settings. An application may keep the result in memory, pass it to another component or save it independently.
 
-Wishbone defines its own [lossless serialization contract](docs/serialization.md). The complete dataset can span several files. An archive or checkpoint can share immutable data with other snapshots while retaining everything needed to reconstruct its objects and their relationships. Separate tools can later translate restored objects into external formats.
+A [snapshot](docs/serialization.md) contains a manifest and immutable payload regions. It preserves component bits, index identities and relationships across objects. Compatible regions can be shared without an intermediate copy. A checkpoint can carry hints for restarting a computation without tying its data to a particular store.
 
-[Checkpoint saves](docs/serialization.md#checkpoint-completion) are synchronous by default. Background saving lets a simulation continue once Wishbone has captured a consistent state. Both modes issue a receipt only after verification and publication. The [runtime I/O interface](docs/api/runtime.md#io-access) keeps the save call identical across modes.
-
-> [!IMPORTANT]
-> **No manual edits to published exports.** This includes manifests, metadata and shared data. Wishbone requires [immutable storage and built-in integrity verification](docs/integrity.md) for native snapshots. To correct a value, restore the verified object, change it through Wishbone and publish a new revision.
+**No manual edits.** Wishbone checks the supplied representation and exposes immutable snapshots. Make corrections on a working object and serialize a new revision. [External protection](docs/integrity.md#external-responsibilities) is the responsibility of the component holding the data.
 
 ## Runtime setup and statistics
 
-**Set up Wishbone once at application startup.** Call `Runtime::setup(config)?` before creating numerical objects, computing or performing I/O. Use `RuntimeConfig::default()` to accept the defaults. Libraries and workers automatically share that process-wide runtime across all four layers. Ordinary calculations require no runtime argument.
+**Set up Wishbone once at application startup.** Call `Runtime::setup(config)?` before creating numerical objects, computing or serializing data. Use `RuntimeConfig::default()` to accept the defaults. Libraries and workers automatically share that process-wide runtime across all four layers. Ordinary calculations require no runtime argument.
 
 Use the returned handle or retrieve it with [`Runtime::current()?`](docs/api/runtime.md#runtime-access). Wishbone observes actual calls and optimizes each tensor independently. During [bounded exploration](docs/runtime.md#bounded-active-exploration) it may try a different eligible kernel on a recurring request. It never replays a simulation step. The default **Summary** mode shows which operations triggered layout changes, how often they occurred and how much time they took. Applications can compare snapshots over an interval and filter by object identity.
 
-Calculations and checkpoints share a memory budget. Wishbone [waits for memory](docs/api/runtime.md#waiting-for-memory) when outstanding work can independently free enough space. If the request cannot fit and no such release is assured, Wishbone returns `Resources` immediately. Summary reports total wait time by operation. Trace also shows individual waits.
+Calculations and serialization share a memory budget. Wishbone [waits for memory](docs/api/runtime.md#waiting-for-memory) when outstanding work can independently free enough space. If the request cannot fit and no such release is assured, Wishbone returns `Resources` immediately. Summary reports total wait time by operation. Trace also shows individual waits.
 
 Enable [bitwise reproducibility](docs/api/runtime.md#configuration) to repeat a calculation with a different number of worker threads and obtain identical result bits on the same hardware and software build. Keep the logical inputs and numerical settings fixed. By default, Wishbone optimizes for sustained performance within the numerical contract.
 
@@ -136,12 +133,12 @@ See [Runtime statistics and layout selection](docs/runtime.md) for collection mo
 
 ## Planned layers
 
-Each layer can be used independently of the layers above it. The [internal module boundaries](docs/architecture.md) describe how these layers share execution and I/O services.
+Each layer can be used independently of the layers above it. The [internal module boundaries](docs/architecture.md) describe how these layers share execution and serialization services.
 
 | Layer | Responsibility |
 | --- | --- |
 | 0 · Scalar | Concrete machine dtypes, scalar operations and explicit conversions |
-| 1 · Storage | Allocation, automatic layout selection, lossless compression and validated serialization |
+| 1 · Storage | Allocation, automatic layout selection, lossless compression and stable buffer access |
 | 2 · Tensor | Standalone indices, reusable indexers, logical shape, views and operations over multidimensional data |
 | 3 · Tensor-based concepts | Vectors, matrices, graphs, indexed families and their operations |
 

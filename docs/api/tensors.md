@@ -20,7 +20,7 @@ An `IndexSet` gives keys a shared mathematical identity. A key can be an integer
 
 For a particle set $A,B,C$, `members` lists all three. An axis can use only $B,A$ and have extent two. The index for $C$ remains valid in the set, but addressing that axis by $C$ fails. See the [index module contract](../indexing.md#index-module-contract).
 
-An indexer can use an arithmetic rule, lookup table or caller-supplied function. Arithmetic rules include translation, reversal, permutation and explicit periodicity. A functional mapping must provide a reconstructible rule or a complete mapping for a lossless save. Identity, domain, extents and available inverse information are visible through `describe` on an axis or indexer.
+An indexer can use an arithmetic rule, lookup table or caller-supplied function. Arithmetic rules include translation, reversal, permutation and explicit periodicity. A functional mapping must provide a reconstructible rule or a complete mapping for lossless serialization. Identity, domain, extents and available inverse information are visible through `describe` on an axis or indexer.
 
 An `Address` is one of the following explicit forms. Several forms can be used on the same tensor.
 

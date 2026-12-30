@@ -1,53 +1,56 @@
 # Native serialization
 
-**Wishbone defines its own lossless contract. The complete dataset is the unit of reconstruction.** A dataset may occupy one file or share immutable parts across many files. Individual files can depend on other parts of the dataset.
+**Wishbone converts numerical objects to and from a lossless, immutable representation in memory.** A complete dataset contains everything needed to reconstruct its objects. Its parts can share buffers. The caller decides whether and how to persist or transmit them.
 
-Optimize the time to save an object and the time to resume useful work after loading it. Prefer direct access to existing data on both paths. The storage layer transfers buffers and describes their encoding. Each mathematical object supplies the information needed to restore and validate its interpretation.
+## Serialization module contract
+
+**Agreed for 0.0.1.** The module owns conversion between Rust objects and their serialized representation in both directions. It has no knowledge of the producer or consumer. The [API draft](api/datasets.md) accepts named roots and metadata. Serialization produces a snapshot with a manifest and identified payload regions. Deserialization takes an existing snapshot or caller-supplied parts, validates the requested data and returns usable Wishbone objects. Both directions operate on data alone. The API accepts no path, stream, storage handle or callback for fetching or delivering bytes.
+
+| Responsibility | Owner |
+| --- | --- |
+| Mathematical meaning, identities, declarations and relationships | Source objects |
+| Stable buffers, lifetime and memory reservations | Storage and Runtime |
+| Consistent capture, encoding, compression, [integrity checks](integrity.md) and reconstruction | Serialization |
+| Locating, reading, writing and protecting external data, scheduling transfers, retries, publication and durability | Caller or external persistence service |
 
 ## Data contract during development
 
-Until Wishbone 1.0, every native archive and checkpoint carries the data contract label `v0.1`. Revise the contract in place even for breaking changes. Only the current definition is supported. Snapshot identities and object revisions distinguish saved data independently of this label.
+Until Wishbone 1.0, every native archive and checkpoint carries the data contract label `v0.1`. Revise the contract in place even for breaking changes. Only the current definition is supported. Snapshot identities and object revisions distinguish encoded data independently of this label.
 
-Lossless round trips apply to the current contract. Readers must validate the actual structure, meanings of declared fields and required encodings before exposing an object. Reject incompatible input without trying older interpretations or migrating the data. A valid integrity check and a matching `v0.1` label do not establish compatibility across releases. Published snapshots remain immutable.
+Lossless round trips apply to the current contract. Readers must validate the actual structure, meanings of declared fields and required encodings before exposing an object. Reject incompatible input without trying older interpretations or migrating the data. A valid integrity check and a matching `v0.1` label do not establish compatibility across releases. Serialized snapshots remain immutable.
 
 ## Purposes
 
 | Purpose | Contract |
 | --- | --- |
-| Archive (default) | Preserve the complete mathematical object in a portable, lossless representation. The destination may choose a different working layout. |
-| Checkpoint | Preserve the same information and allow reuse of a compatible layout and performance profile for fast restart. Retain any recorded hints as data even if the destination needs a new execution plan. |
+| Archive (default) | Preserve the complete mathematical object in a portable, lossless representation. The runtime may choose a different working layout during reconstruction. |
+| Checkpoint | Preserve the same information and allow reuse of a compatible layout and performance profile for fast restart. Retain any recorded hints as data even if the runtime needs a new execution plan. |
 
 Support individual objects and collections. Report unsupported contracts or encodings explicitly.
 
-Restoring a checkpoint uses the [destination process's runtime](runtime.md#lifetime-and-scope). Validate saved layout and performance hints against the restored objects, available resources and current numerical policy before reuse. The planner chooses the working layout automatically. Decode the payload using its verified encoding. Restoration leaves process settings, live object profiles and existing measurement history intact. Account for the restoration itself as work in the destination process.
+During deserialization, validate any encoded layout and performance hints against the reconstructed objects, available resources and current numerical policy before reuse. The [runtime](runtime.md#lifetime-and-scope) selects a working layout automatically. Deserialization preserves process settings, live object profiles and existing measurement history.
 
-## Checkpoint completion
+## Snapshot capture
 
-**Synchronous saving is the default.** The call completes publication or reports the failure before returning. The caller can explicitly choose [background checkpointing](api/datasets.md#checkpoint-completion) to overlap publication with later simulation steps.
+Both purposes capture one consistent state across all selected roots, shared indices, metadata and buffer revisions. `Checkpoint` describes the information useful for a restart. It carries no scheduling or durability policy.
 
-Both modes capture one consistent state across all selected roots, shared indices, metadata and buffer revisions. In background mode Wishbone secures that state before returning control. The simulation can then modify or release its working objects. A membership edit at step 101, for example, must leave the positions, velocities and particle identities captured at step 100 intact.
-
-The writer may retain compatible immutable regions directly. Account for any retained buffers, private copies and temporary space across all outstanding saves under the memory budget. Apply the [runtime's memory policy](runtime.md#temporary-memory-pressure) before acceptance. Wait if independent work can release sufficient capacity. Otherwise, if capture cannot fit, return `Resources` immediately. Never fall back silently to a synchronous save or weaken snapshot isolation.
-
-Both modes apply the same [publication rules](integrity.md#publishing-a-snapshot). Only a fully published revision can yield a receipt, serve as a restart point or supply shared parts to a later save. A failed or interrupted write leaves earlier published revisions available. Report [background errors](api/runtime.md#background-errors) immediately, including after handle release. Waiting retrieves the outcome and never initiates another capture.
+A successful `serialize` returns a complete snapshot whose parts remain usable independently of later edits or release of the source objects. Share compatible immutable buffers. When a live object changes, keep its earlier revision intact and make only the affected regions private as needed. Include retained memory and temporary space in the [runtime budget](runtime.md#temporary-memory-pressure). On failure return the error directly, preserve all sources and expose no incomplete result.
 
 ## Reconstructing a dataset
 
-A manifest describes a saved snapshot. It identifies the root objects and the exact revisions of the objects, index sets, mappings and data buffers they reference. The manifest can reside with the data or separately. The contract leaves file boundaries and physical placement open.
+1. Give each shared object or index set a persistent identity. Distinguish it from the revision of its contents and the location of its bytes.
+2. Describe every dependency by identity and exact revision. Reuse unchanged immutable parts across snapshots. Keep all referenced parts alive, including after an earlier snapshot is dropped.
+3. Bind the encoded regions to their manifest under the [integrity contract](integrity.md). Keep paths, credentials and retrieval instructions outside the representation.
+4. For the selected roots, verify all required parts, identities, revisions and relationships before exposing any object. Identify a missing or mismatched dependency directly. Never substitute a newer revision, invent missing values or silently ignore an unknown required field.
 
-1. Give each shared object or index set a persistent identity. Distinguish that identity from the revision of its contents and from the location of its bytes.
-2. Reuse immutable parts across snapshots. When values change, write a new revision for the affected parts and retain every revision still referenced by a saved snapshot.
-3. Apply the [export integrity policy](integrity.md) to the manifest and every referenced part before publishing the snapshot as complete. An interrupted save must leave the previous completed snapshot usable.
-4. Authenticate the manifest and verify the exact data required by the requested objects. Check identities, revisions and consistency before exposing an object. Report a missing or mismatched dependency with the affected object and reference. Never substitute a newer revision, invent missing values or silently ignore an unknown required field.
-
-For example, a simulation stores a mesh, particle identities and masses once. Each checkpoint adds the positions and velocities for its time step and references the exact shared data it uses. If the mesh changes at step 101, step 100 must still resolve to the previous mesh. Restoring step 100 requires its manifest and all data reachable from it. No other time step needs to be replayed. An export of the complete native snapshot must include all those dependencies.
+For example, two checkpoints can share an unmodified mesh while holding different particle positions. A later mesh edit leaves both snapshots intact. To reconstruct either step the caller supplies its manifest and the parts reachable from that manifest. No earlier simulation step is replayed.
 
 ## What must survive a round trip
 
 - Preserve logical shape and component grouping. Record the [mathematical domain and component dtype](api/README.md#domain-and-dtype) independently, even for an empty object. Preserve the [exact encoding](../README.md#component-dtypes), including the original width of pointer-sized integers. Record byte order. Preserve component bits, including signed zeros and NaN payloads.
-- Preserve [index sets, identities and mappings](indexing.md). For a custom indexer, store a reconstructible rule or an equivalent complete mapping. If neither is available, report that a lossless save is unavailable.
+- Preserve [index sets, identities and mappings](indexing.md). For a custom indexer, store a reconstructible rule or an equivalent complete mapping. If neither is available, report that lossless serialization is unavailable.
 - Preserve the mathematical form, axis roles and required index correspondences independently of layout and compression. For each family, preserve its membership axes, active indices in logical order and member type, including when empty. Families sharing an index set can have different active members.
-- Preserve the matrix's [active declarations](api/objects.md#declaring-matrix-properties) at capture time independently of the encoding. Validate them against the restored values and axes before exposing the matrix. Reject an inconsistent declaration. Keep `General` when no special properties were declared, even for a matrix saved as one triangle.
+- Preserve the matrix's [active declarations](api/objects.md#declaring-matrix-properties) at capture time independently of the encoding. Validate them against the restored values and axes before exposing the matrix. Reject an inconsistent declaration. Keep `General` when no special properties were declared, even for a matrix encoded as one triangle.
 - Record [how to reconstruct omitted entries](storage.md#reconstructing-omitted-entries) as part of the encoding. Reject a packed payload with a missing or inconsistent reconstruction rule. Never guess the rule from a mathematical declaration or the shape. Future edits to a writable copy follow the usual [matrix rules](api/objects.md#editing-a-matrix).
 - Preserve [declared graph directionality and arity](graphs.md#graph-type) even when there are no edges. Retain identities, incidences, roles, attributes, isolated vertices and zero-weight edges. Preserve all declared metadata and relationships between objects.
 - Record shared identities once and refer to them from related objects. Never merge independent sets merely because their labels match. Memory addresses, live borrows and executable callbacks have no persistent meaning.
@@ -56,47 +59,46 @@ For example, masses in particle order $A,B$ and velocities in order $B,A$ share 
 
 ## Direct buffer access
 
-**Zero-copy** means Wishbone uses compatible payload bytes in place without an intermediate payload copy. Count numerical values and bulk index data as payload. Measure metadata work, validation and bytes transferred to or from the destination separately. The guarantee covers Wishbone's own data path. The operating system and storage device can incur additional transfer costs.
+**Zero-copy** means Wishbone uses compatible payload regions in place without an intermediate payload copy. Numerical values and bulk index data count as payload. Measure metadata preparation, integrity checks and any conversion separately. External transfer costs belong to the caller.
 
-### Saving
+### Encoding
 
-1. Describe the object and its buffer regions with lengths, offsets, alignment, encodings and logical mappings. Use a stable description independent of the in-memory layout of Rust objects.
-2. Borrow each compatible region directly for output. A writer can submit several regions together using [vectored writes](https://doc.rust-lang.org/std/io/trait.Write.html#method.write_vectored). Keep sparse indices, values and separate component arrays in their existing buffers when the encoding supports them. Avoid flattening the object into a second contiguous allocation.
-3. Hold a consistent snapshot until the writer finishes consuming the bytes. A concurrent edit must never change the contents of a pending save. If retaining the original bytes is impossible, account for the snapshot copy.
-4. Write only the selected data. A view must never expose unrelated elements, unused capacity or uninitialized padding. Report incomplete writes as failures.
+1. Describe each region by its length, offset, alignment, encoding and logical mapping. Keep the representation independent of Rust's in-memory object layout.
+2. Retain compatible immutable buffers directly. Sparse indices, values and separate components can remain in distinct regions. Never require a second contiguous allocation for the entire dataset.
+3. Expose only the selected data. A view must never expose unrelated entries, unused capacity, uninitialized padding or live process addresses. Pack only the affected regions if necessary.
 
-For repeated checkpoints, reuse the transfer plan while its assumptions hold. Recheck bindings after storage replacement and refresh changed lengths or mappings. Saving a tensor must preserve its working layout and the validity of existing views. Include recurring checkpoint costs in the [layout cost estimate](runtime.md#optimization).
+For repeated serialization, reuse compatible metadata and unchanged verified regions. Recheck lengths and mappings after storage replacement. Preserve the working layout and existing views. Include recurring serialization costs in the [layout cost estimate](runtime.md#optimization).
 
-### Restoring
+### Decoding
 
-Validate the schema, object relationships, dimensions, byte ranges, alignment, encoding, axis correspondences and structural consistency before granting the corresponding access. Reject truncated or inconsistent data. A verified, compatible immutable buffer or stable read-only file mapping can back a borrowed tensor directly. Keep the verified bytes alive and protected from changes for the entire borrow.
+Validate the schema, object relationships, dimensions, byte ranges, alignment, encoding, axis correspondences and structural consistency before returning the requested objects. Reject truncated or inconsistent data. A compatible verified region can back a read-only object directly if its bytes remain protected and alive for the entire access.
 
-Published bytes are always read-only. For mutation, obtain independent writable storage for the affected data before the first edit. Unchanged regions may continue sharing verified immutable storage. Report deferred copies where they occur.
+Keep the snapshot immutable. Obtain independent writable storage for the affected data before the first edit. Unchanged regions may continue sharing verified immutable storage. Report deferred copies where they occur.
 
 ### When conversion is necessary
 
 Handle each buffer independently. Byte-order changes, unsuitable alignment, compressed bytes or a different working layout can require conversion. Decode directly into the destination where possible. Otherwise use bounded chunks and reuse temporary space. Leave unaffected buffers on the direct path. Never silently convert dtype or precision.
 
-Preserve [structural compression](storage.md#sparse-and-structured-layouts) when the encoding supports it. Choose additional lossless byte compression automatically when its expected transfer savings justify its encoding and decoding costs. Native saves must preserve every component bit. A caller seeking a lossy representation must explicitly request a separate transformation with a numerical error policy.
+Preserve [structural compression](storage.md#sparse-and-structured-layouts) when the encoding supports it. Choose additional lossless byte compression automatically when the expected savings in size and memory justify the encoding and decoding costs. Native encodings must preserve every component bit. A caller seeking a lossy representation must explicitly request a separate transformation with a numerical error policy.
 
 ## Performance checks
 
-Use [runtime statistics](runtime.md#serialization-costs) to compare compatible direct transfers, conversion and compression under the same completion conditions. Separate preparation from recurring checkpoint costs.
+Use [runtime statistics](runtime.md#serialization-costs) to compare direct access, conversion and compression on the same input. Separate preparation from recurring checkpoint costs.
 
 | Case | Expected behavior |
 | --- | --- |
-| One million three-component vectors with 64-bit components in three compatible buffers | Write the 24,000,000 value bytes directly from the three buffers. Reuse all three on a compatible read-only restore. Expect zero payload bytes copied by Wishbone in either direction. |
+| One million three-component vectors with 64-bit components in three compatible buffers | Expose the 24,000,000 value bytes directly in three regions. Reuse all three on a compatible read-only restore. Expect zero payload bytes copied by Wishbone in either direction. |
 | A compatible sparse tensor | Preserve the background, indices and exceptional values without expanding to dense storage. |
 | [Two matrices with identical packed entries](storage.md#reconstructing-omitted-entries) and different reconstruction rules | Restore each in full. Check that the lower entries are 2 and 0 respectively, even when both were declared `General`. |
-| The same symmetric matrix saved in full and as one triangle | Restore both for writing. Verify that `Symmetric` survives either encoding. Repeat the [matrix edits](objects.md#checking-a-matrix-edit) and check that a symmetry-breaking edit clears the declaration in both. Reopen each original snapshot and verify the original entries and declaration. |
+| The same symmetric matrix encoded in full and as one triangle | Restore both for writing. Verify that `Symmetric` survives either encoding. Repeat the [matrix edits](objects.md#checking-a-matrix-edit) and check that a symmetry-breaking edit clears the declaration in both. Deserialize each original snapshot again and verify the original entries and declaration. |
 | One buffer requires conversion | Convert that buffer alone. Verify the remaining buffers stay on the direct path. |
-| Repeated checkpoints during a stable simulation | Check both completion modes. Preserve the working layout. Measure simulation pause, time to verified publication, copied bytes and peak live memory including outstanding saves. |
-| Background write still pending when the next step changes membership and values in several families | Restore the captured step with the original identities and values across all roots. Verify that the live simulation kept its edits. |
-| Earlier independent work temporarily holds memory needed for a background checkpoint | Wait for capacity before acceptance. Verify one consistent capture, no skipped submission and the delay included once in the simulation pause. |
-| A background checkpoint cannot fit even after independent releases | Return `Resources` immediately without accepting pending work, mutating the sources or changing a published revision. |
-| Two checkpoints share an unchanged mesh | Write the mesh once and restore either snapshot by its own manifest. Changing the mesh later leaves both snapshots intact. |
-| A referenced part is missing or has the wrong revision | Identify the failed reference. Do not expose an incomplete object as a successful restoration. |
+| Repeated serialization during a stable simulation | Preserve the working layout. Measure capture, verification, reconstruction, copied bytes and peak live memory including retained snapshots. |
+| The next step changes membership and values in several families | Deserialize the earlier step with the original identities and values across all roots. Verify the live simulation kept its edits. |
+| Independent work temporarily holds memory needed for encoding | Wait for capacity and include the delay once in elapsed time. |
+| A snapshot cannot fit even after independent releases | Return `Resources` immediately. Preserve the sources and all earlier snapshots. |
+| Two checkpoints share an unchanged mesh | Share its encoded regions and reconstruct either snapshot independently. Drop the first snapshot and check the second still resolves every dependency. |
+| A referenced part is missing or has the wrong revision | Identify the failed reference. Never return a partial group. |
 
 ## External tools
 
-Wishbone's core saves and restores its own objects. Conversion to third-party formats belongs in optional tools built on the native reader. Those tools can translate the information their destination supports and must disclose any loss before conversion. Publish each derived export separately under the same no-edit rule. A derived file cannot replace a part of the original snapshot. Native reconstruction remains independent of external format libraries.
+The serialized regions can be kept together or separately. A consumer can use them in memory, transmit them or save them. A producer supplies the representation for decoding. [Protecting external copies](integrity.md#external-responsibilities) and converting to third-party formats are separate responsibilities.
