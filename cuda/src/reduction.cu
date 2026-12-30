@@ -42,3 +42,41 @@ extern "C" __global__ void mapped_tree(const Value* a,const Value* b,Value* out,
     Error* fail,U,U,U rows,U k,U cols,U op,const Axes axes) {
     reduction_tree(a,b,out,fail,rows,k,cols,op,&axes);
 }
+
+// A short mapped reduction fits in a single thread. Each complete run
+// advances by step. A gap contributes only when its period expires.
+template<int KIND>
+__device__ __forceinline__ Value serial_axis(const Value* a,Error* fail,U i,U k,const Axes& axes) {
+    const Counter& c=axes.term;
+    const U base=offset(axes.group,i);
+    U p=base, next=c.gaps[0][0], outer=c.gaps[1][0];
+    Value v=scalar(KIND==11?1:0);
+    for (U j=0;j<k;j++) {
+        const Value x=a[p];
+        if(KIND==10) v=add(v,x);
+        else if(KIND==11) v=mul(v,x);
+        else if(!j) v=x;
+        else if(isnan(x.re)||isnan(v.re)) {
+            atomicMin(fail,(Error(p)<<8)|4);
+            return v;
+        }else if(KIND==12?x.re<v.re:x.re>v.re) v=x;
+        if (c.gaps[2][0]) {
+            p=base+offset(c,j+1);
+        } else {
+            p+=c.step;
+            if(j+1==next) {p+=c.gaps[0][1];next+=c.gaps[0][0];}
+            if(j+1==outer) {p+=c.gaps[1][1];outer+=c.gaps[1][0];}
+        }
+    }
+    return v;
+}
+
+extern "C" __global__ void mapped_serial(const Value* a,const Value*,Value* out,
+    Error* fail,U n,U,U,U k,U,U op,const Axes axes) {
+    const U i=blockIdx.x*blockDim.x+threadIdx.x;
+    if (i>=n) return;
+    if (op==210) out[i]=serial_axis<10>(a,fail,i,k,axes);
+    else if (op==211) out[i]=serial_axis<11>(a,fail,i,k,axes);
+    else if (op==212) out[i]=serial_axis<12>(a,fail,i,k,axes);
+    else out[i]=serial_axis<13>(a,fail,i,k,axes);
+}

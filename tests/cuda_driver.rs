@@ -675,7 +675,74 @@ fn check_fused_products(engine: &mut Engine) {
     exercise!(f64, F64, 27);
 }
 
+fn check_mapped_lanes(engine: &mut Engine) {
+    // Each octal digit contributes its two low bits to the group, and
+    // its high bit to the term. This exercises three independent gaps.
+    let axes = [(2, true), (4, false)].repeat(4);
+    let plan = Plan {
+        format: Format {
+            component: Precision::F32,
+            complex: false,
+        },
+        op: Op::Sum,
+        rows: 256,
+        inner: 16,
+        cols: 1,
+        batches: 1,
+        library: false,
+    };
+    let mut data = (0..4096).map(|i| (i % 23) as f32 - 7.).collect::<Vec<_>>();
+    let mut expected = [0f32; 256];
+    for (i, &x) in data.iter().enumerate() {
+        let g = (0..4).rev().fold(0, |g, d| 4 * g + ((i >> (3 * d)) & 3));
+        expected[g] += x;
+    }
+    let mut out = [0f32; 256];
+    engine
+        .reduce_axes(plan, data.as_bytes(), out.as_mut_bytes(), None, &axes)
+        .unwrap();
+    assert_eq!(out, expected);
+    for op in [Op::Min, Op::Max] {
+        data.fill(0.);
+        data[0] = -0.;
+        data[5] = -0.;
+        let p = Plan { op, ..plan };
+        engine
+            .reduce_axes(p, data.as_bytes(), out.as_mut_bytes(), None, &axes)
+            .unwrap();
+        assert_eq!(out[0].to_bits(), (-0f32).to_bits());
+        assert_eq!(out[1].to_bits(), 0);
+        data[0] = f32::NAN;
+        data[6] = f32::NAN;
+        out.fill(5.);
+        assert!(matches!(
+            engine.reduce_axes(p, data.as_bytes(), out.as_mut_bytes(), None, &axes),
+            Err(Failure::Arithmetic { index: 4, code: 4 })
+        ));
+        assert_eq!(out, [5.; 256]);
+    }
+    let mut values = vec![[1f32, 0.]; 4096];
+    values[0] = [0., 1.];
+    let mut z = [[0f32; 2]; 256];
+    for op in [Op::Sum, Op::ReduceProduct] {
+        let p = Plan {
+            op,
+            format: Format {
+                complex: true,
+                ..plan.format
+            },
+            ..plan
+        };
+        engine
+            .reduce_axes(p, values.as_bytes(), z.as_mut_bytes(), None, &axes)
+            .unwrap();
+        assert_eq!(z[0], if op == Op::Sum { [15., 1.] } else { [0., 1.] });
+        assert_eq!(z[255], if op == Op::Sum { [16., 0.] } else { [1., 0.] });
+    }
+}
+
 fn check_mapped_trees(engine: &mut Engine) -> [u64; 3] {
+    check_mapped_lanes(engine);
     // More than two gaps for both counters takes the general index loop.
     // In each octal digit the high bit belongs to the output index.
     let alternating = [(2, false), (4, true)].repeat(4);

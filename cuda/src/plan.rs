@@ -114,7 +114,7 @@ pub struct Plan {
     pub inner: usize,
     pub cols: usize,
     pub batches: usize,
-    /// Allow the library product where the requested numerical contract permits it.
+    /// Allow library products and device-dependent reduction grouping.
     pub library: bool,
 }
 /// Each counter walks contiguous runs of its own axes. At each run
@@ -138,6 +138,50 @@ impl Axes {
             gaps: [[0; 2]; 15],
         }; 2],
     );
+    /// Estimate when parallelism across independent outputs can hide the
+    /// latency of a serial scan. Otherwise assign a block to each output.
+    pub(crate) fn use_tree(&self, plan: Plan, units: usize) -> bool {
+        // Complex arithmetic uses the original fixed crossover. Only real
+        // inputs participated in the device schedule sweep.
+        let k = plan.inner;
+        if plan.format.complex {
+            return k >= 256;
+        }
+        if k < 32 {
+            return false;
+        }
+        if k > 1024 {
+            return true;
+        }
+        // In reproducible mode use a fixed reference width so changing
+        // device allocation cannot change the arithmetic grouping.
+        let scale = if plan.library { units } else { 32 };
+        let c = &self.0[1];
+        let width = if c.step != 1 {
+            1
+        } else if c.gaps[0][0] == 0 {
+            k
+        } else {
+            c.gaps[0][0] as usize
+        };
+        let single = plan.format.component == Precision::F32;
+        let extrema = matches!(plan.op, Op::Min | Op::Max);
+        // The innermost run also separates adjacent lanes' reads. The
+        // schedule sweep found a larger stride penalty for aligned runs.
+        let expensive = if extrema {
+            width == 1 || width > 16
+        } else {
+            width > 16 && width.is_multiple_of(16)
+        };
+        let groups_per_unit = if single && expensive {
+            16 + k / 2
+        } else if (single && extrema) || (width.is_multiple_of(8) && !extrema) {
+            (16 + k / 3).min(128)
+        } else {
+            (16 + k / 6).min(80)
+        };
+        plan.rows < scale.saturating_mul(groups_per_unit)
+    }
     pub(crate) fn new(plan: Plan, axes: &[(usize, bool)]) -> Result<Self> {
         if !matches!(plan.op, Op::Sum | Op::ReduceProduct | Op::Min | Op::Max) || plan.batches != 1
         {
@@ -253,6 +297,30 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mapped_policy_keeps_bitwise_grouping_fixed() {
+        let p = Plan {
+            format: Format {
+                component: Precision::F64,
+                complex: false,
+            },
+            op: Op::Sum,
+            rows: 2049,
+            inner: 256,
+            cols: 1,
+            batches: 1,
+            library: true,
+        };
+        let axes = Axes::new(p, &[(64, true), (2049, false), (4, true)]).unwrap();
+        assert!(!axes.use_tree(p, 24));
+        assert!(axes.use_tree(p, 50));
+        let ordered = Plan {
+            library: false,
+            ..p
+        };
+        assert_eq!(axes.use_tree(ordered, 24), axes.use_tree(ordered, 50));
+    }
 
     #[test]
     fn alternating_runs_reconstruct_every_offset() {

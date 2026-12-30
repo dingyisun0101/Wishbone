@@ -217,9 +217,10 @@ fn partial_estimate(
         return false;
     }
     let rate = match op {
-        Op::Sum | Op::ReduceProduct if terms >= 256 => 850.,
-        Op::Sum | Op::ReduceProduct => (1100. / (terms as f64 / 8.).sqrt()).max(185.),
-        Op::Min | Op::Max => 280.,
+        // Mapped lanes advance through consecutive runs with counters.
+        // Short reductions no longer decode coordinates per element.
+        Op::Sum | Op::ReduceProduct => 850.,
+        Op::Min | Op::Max => 350.,
         _ => return false,
     };
     let bytes = bytes as f64;
@@ -375,7 +376,9 @@ mod tests {
         assert!(!partial_estimate(Op::Sum, n * 168, n, 4, 50, 16., false));
         assert!(partial_estimate(Op::Sum, n * 168, n, 4, 50, 256., false));
         assert!(!partial_estimate(Op::Sum, n * 168, n, 4, 12, 64., false));
-        assert!(!partial_estimate(Op::Sum, n * 168, n, 12, 50, 64., true));
+        assert!(!partial_estimate(Op::Sum, n * 168, n, 12, 50, 1., false));
+        assert!(partial_estimate(Op::Sum, n * 168, n, 12, 50, 256., false));
+        assert!(partial_estimate(Op::Sum, n * 168, n, 12, 50, 1., true));
     }
     #[test]
     fn fused_products_charge_transfers_and_follow_available_workers() {

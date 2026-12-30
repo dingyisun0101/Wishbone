@@ -150,6 +150,8 @@ pub struct Engine {
     force_gemm: bool,
     #[cfg(test)]
     force_tiles: Option<bool>,
+    #[cfg(test)]
+    force_mapped_tree: Option<bool>,
     sparse: sparse::Sparse,
     workspace: dr::CUdeviceptr,
     dense: Cache,
@@ -184,6 +186,8 @@ impl Engine {
             force_gemm: false,
             #[cfg(test)]
             force_tiles: None,
+            #[cfg(test)]
+            force_mapped_tree: None,
             sparse: Default::default(),
             workspace: 0,
             dense: Cache::default(),
@@ -752,9 +756,8 @@ impl Engine {
             && matches!(plan.format.component, Precision::F32 | Precision::F64)
             && status.saturating_add(extra) <= self.capacity
             && self.blas()?;
-        // The grouping depends only on the shape and the fixed device
-        // ceiling. Worker count, stream scheduling and cache state cannot
-        // affect which terms meet at a node of the reduction tree.
+        // Mapped reductions can choose a lane per output or a tree.
+        // Resource allocation affects this choice only in ordinary mode.
         let tree = !use_blas
             && matches!(plan.format.component, Precision::F32 | Precision::F64)
             && matches!(
@@ -768,7 +771,14 @@ impl Engine {
                     | Op::Min
                     | Op::Max
             )
-            && shape.inner >= 256;
+            && axes.map_or(shape.inner >= 256, |a| a.use_tree(plan, self.units));
+        #[cfg(test)]
+        let tree =
+            if axes.is_some() && matches!(plan.format.component, Precision::F32 | Precision::F64) {
+                self.force_mapped_tree.unwrap_or(tree)
+            } else {
+                tree
+            };
         let extrema = tree && matches!(reduction, Op::Min | Op::Max);
         let mut tiles = if tree && shape.n <= 128 {
             shape.inner.div_ceil(4096).min(256)
@@ -1137,7 +1147,8 @@ impl Engine {
                     && plan.cols > 1
                     && !plan.format.complex
                     && matches!(plan.format.component, Precision::F32 | Precision::F64);
-                let mapped = tree && axes.is_some();
+                let mapped = axes.is_some()
+                    && matches!(plan.format.component, Precision::F32 | Precision::F64);
                 if tiled || mapped {
                     let module = self
                         .modules
@@ -1149,8 +1160,10 @@ impl Engine {
                     // Plan::check validates all sizes and batch offsets.
                     let entry = if tiled {
                         c"ordered_tiles"
-                    } else {
+                    } else if tree {
                         c"mapped_tree"
+                    } else {
+                        c"mapped_serial"
                     };
                     check(dr::cuModuleGetFunction(
                         &mut function,
