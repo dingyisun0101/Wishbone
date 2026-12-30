@@ -74,7 +74,7 @@ pub(crate) fn product<D: Domain, T: DType>(
         ($f:ty,$one:expr) => {{
             let a = bytemuck::cast_slice::<u8, $f>(left.as_bytes());
             let b = bytemuck::cast_slice::<u8, $f>(right.as_bytes());
-            if cols == 1 && (k <= 16 || rt.bitwise_policy()) {
+            if cols == 1 && (k <= 12 || rt.bitwise_policy()) {
                 return dots(a, b, rows, k, &member);
             }
             if rows == cols && cols == k {

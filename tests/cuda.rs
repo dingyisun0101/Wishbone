@@ -308,6 +308,7 @@ fn cuda_conformance() -> Result<()> {
     check_complex_dot_placement(rt)?;
     check_batched_placement(rt)?;
     check_matrix_vectors(rt)?;
+    check_vector_reuse(rt)?;
     let reference = (&b)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
@@ -1884,6 +1885,61 @@ fn check_complex_dot_placement(rt: &Runtime) -> Result<()> {
         scalar!(Complex, F64, 1048589.0, -786438.0)?
     );
     assert!(rt.statistics().events().last().unwrap().device.is_none());
+    Ok(())
+}
+
+fn check_vector_reuse(rt: &Runtime) -> Result<()> {
+    let count = 65;
+    let side = 128;
+    let members = Axis::new(count, None, None)?;
+    let axis = Axis::new(side, None, None)?;
+    let a = scalar!(Complex, F32, 1.0, 2.0)?;
+    let b = scalar!(Complex, F32, 2.0, 1.0)?;
+    let expected = scalar!(Complex, F32, 0.0, 640.0)?;
+    let x: Family<Matrix<Complex, F32>, 3> = Family::new(
+        members.clone(),
+        [axis.clone(), axis.clone()],
+        Values(vec![a; count * side * side]),
+    )?;
+    let y: Family<Vector<Complex, F32>> =
+        Family::new(members, axis, Values(vec![b; count * side]))?;
+    let mut moved = false;
+    for i in 0..66 {
+        let z = if i % 2 == 0 {
+            (&x).result_in(NEW_OBJ)
+                .execute_on(AUTOMATIC)
+                .multiply::<_, 2, 2>(&y, ALIGNED)?
+                .finish()
+        } else {
+            (&y).result_in(NEW_OBJ)
+                .execute_on(AUTOMATIC)
+                .apply_matrix(&x, ALIGNED)?
+                .finish()
+        };
+        let event = rt.statistics().events().last().unwrap().clone();
+        if i == 0 {
+            assert!(event.faer && event.device.is_none());
+        }
+        if event.device.is_some() {
+            assert!(event.blas);
+            assert_eq!(
+                event.upload_bytes,
+                if moved {
+                    0
+                } else {
+                    (count * (side + 1) * side * 8) as u128
+                }
+            );
+            assert_eq!(event.download_bytes, (count * side * 8) as u128);
+            moved = true;
+        } else {
+            assert!(!moved);
+        }
+        assert_eq!(z.read(Address::canonical([count, side]))?, expected);
+    }
+    if rt.gpu_usage()?[0].units >= 24 {
+        assert!(moved);
+    }
     Ok(())
 }
 

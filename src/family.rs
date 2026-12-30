@@ -811,7 +811,17 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
     }
     let cols = left[0].len;
     #[cfg(feature = "cuda")]
-    if crate::accelerator::required() {
+    if crate::accelerator::required()
+        || (K > 2
+            && aligned.direct
+            && matches.direct(N - 1)
+            && crate::accelerator::prefer(
+                crate::accelerator::Op::Product,
+                &matrices,
+                input,
+                [rows.len, cols, 1, length(&source[..N - 1])?],
+            ))
+    {
         use crate::accelerator as gpu;
         let batch = length(&source[..N - 1])?;
         let n = length(&axes)?;

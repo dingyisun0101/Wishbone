@@ -28,6 +28,7 @@ fn indexed_matrix_pairs() -> Result<()> {
                 (5, 9, 7),
                 (3, 4, 1),
                 (7, 11, 1),
+                (16, 16, 1),
                 (17, 19, 1),
             ] {
                 let r = Axis::new(rows, None, None)?;
@@ -57,7 +58,7 @@ fn indexed_matrix_pairs() -> Result<()> {
                     let z: Family<Matrix<$domain, $dtype>, 4> =
                         (&x).result_in(NEW_OBJ).multiply(&y, ALIGNED)?.finish();
                     let event = rt.statistics().events().last().unwrap().clone();
-                    assert_eq!(event.faer, !bitwise && rows > 4 && (cols > 1 || k > 16));
+                    assert_eq!(event.faer, !bitwise && rows > 4 && (cols > 1 || k > 12));
                     assert_eq!(z.describe().axes[..2], [time.clone(), site.clone()]);
                     for (i, v) in z.into_tensor().into_storage().0.iter().enumerate() {
                         let j = i % cols;

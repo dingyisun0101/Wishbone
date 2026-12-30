@@ -65,6 +65,16 @@ fn estimate(
             input / (cpu_rate * streams) + if streams > 1. { 12000. } else { 0. },
             input / (device_rate * lanes),
         )
+    } else if n == 1 && batches > 1 {
+        // A matrix paired with a single vector streams each coefficient
+        // just once. Charge the two inputs and allow for the CPU working
+        // set to saturate before all workers have been used.
+        let cpu_rate = if format.complex { 42. } else { 58. };
+        let streams = workers.min(7) as f64;
+        (
+            input / (cpu_rate * streams) + if workers > 1 { 12000. } else { 0. },
+            input / (1100. * lanes),
+        )
     } else {
         // One complex multiply-add performs four component
         // multiplications and four additions. Charge each component
@@ -123,15 +133,21 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
         || k == 0
         || m == 0
         || n == 0
-        || (m == 1 && n == 1 && k < 131072 * D::COUNT)
-        || ((batches > 1 || m != 1 || n != 1)
-            && (m < 32
-                || n < 32
-                || k < 32
-                || m.saturating_mul(k)
-                    .saturating_mul(n)
-                    .saturating_mul(batches)
-                    < 2_000_000))
+        || match (m, n, batches) {
+            (1, 1, 1) => k < 131072 * D::COUNT,
+            (_, 1, b) if b > 1 => {
+                m < 2 || k < 24 || m.saturating_mul(k).saturating_mul(b) < 262_144
+            }
+            _ => {
+                m < 32
+                    || n < 32
+                    || k < 32
+                    || m.saturating_mul(k)
+                        .saturating_mul(n)
+                        .saturating_mul(batches)
+                        < 2_000_000
+            }
+        }
     {
         return false;
     }
@@ -619,6 +635,14 @@ mod tests {
         assert!(estimate(medium, COMPLEX32, false, 12, 50, 64., [false; 2]));
         assert!(estimate(medium, COMPLEX64, true, 2, 50, 16., [false; 2]));
         assert!(!estimate(medium, COMPLEX64, true, 4, 50, 1024., [true; 2]));
+    }
+    #[test]
+    fn matrix_vector_pairs_consider_bandwidth_and_input_reuse() {
+        let dims = [128, 128, 1, 65];
+        assert!(!estimate(dims, COMPLEX32, false, 4, 50, 1., [false; 2]));
+        assert!(estimate(dims, COMPLEX32, false, 4, 50, 64., [false; 2]));
+        assert!(estimate(dims, REAL64, false, 4, 50, 1., [true; 2]));
+        assert!(!estimate(dims, REAL64, false, 12, 12, 1., [true; 2]));
     }
     #[test]
     fn family_cost_includes_all_transfers_and_product_work() {

@@ -300,7 +300,6 @@ fn products<
             if crate::accelerator::required()
                 || (paired.direct
                     && align.direct(members.len())
-                    && cols > 1
                     && crate::accelerator::prefer(
                         crate::accelerator::Op::Product,
                         &a,
