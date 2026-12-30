@@ -10,6 +10,8 @@ mod axis_probe;
 mod product_probe;
 #[cfg(test)]
 mod transpose_probe;
+#[cfg(test)]
+mod tree_probe;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Device {
@@ -154,6 +156,8 @@ pub struct Engine {
     force_tiles: Option<bool>,
     #[cfg(test)]
     force_mapped_tree: Option<bool>,
+    #[cfg(test)]
+    force_scalar_tree: Option<bool>,
     sparse: sparse::Sparse,
     workspace: dr::CUdeviceptr,
     dense: Cache,
@@ -190,6 +194,8 @@ impl Engine {
             force_tiles: None,
             #[cfg(test)]
             force_mapped_tree: None,
+            #[cfg(test)]
+            force_scalar_tree: None,
             sparse: Default::default(),
             workspace: 0,
             dense: Cache::default(),
@@ -1157,19 +1163,29 @@ impl Engine {
                     && matches!(plan.format.component, Precision::F32 | Precision::F64);
                 let mapped = axes.is_some()
                     && matches!(plan.format.component, Precision::F32 | Precision::F64);
-                if tiled || transposed || mapped {
+                // Keep the generic kernel for long F64 sums and inner
+                // products. At that width the shuffles stop paying back.
+                let shuffle = plan.format.component == Precision::F32
+                    || reduction == Op::ReduceProduct
+                    || shape.inner <= 262_144;
+                #[cfg(test)]
+                let shuffle = self.force_scalar_tree.unwrap_or(shuffle);
+                let scalar = shuffle && tree && !extrema && shape.n == 1 && !mapped;
+                if tiled || transposed || mapped || scalar {
                     let module = self
                         .modules
                         .get(&Some(plan.format))
                         .ok_or(Failure::Invalid)?
                         .0;
-                    // The product, transpose and mapped reduction entry points
-                    // take the first nine, ten and eleven arguments of calculate.
+                    // The specialized kernels take a prefix of calculate's
+                    // arguments. A flat scalar reduction needs no axis map.
                     // Plan::check validates all sizes and batch offsets.
                     let entry = if transposed {
                         c"transpose_tiles"
                     } else if tiled {
                         c"ordered_tiles"
+                    } else if scalar {
+                        c"scalar_tree"
                     } else if tree {
                         c"mapped_tree"
                     } else {

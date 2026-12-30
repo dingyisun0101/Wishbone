@@ -38,6 +38,58 @@ __device__ __forceinline__ void reduction_tree(const Value* a,const Value* b,Val
     }
 }
 
+// A single dense output has no coordinate remapping. The last 32
+// lanes can finish the original 128,64,...,1 tree with warp shuffles.
+// The product skips absent terms, including the final partial tile.
+template<bool PRODUCT>
+__device__ __forceinline__ void scalar_fold(Value v,Value* out,U k,U first) {
+    __shared__ Value partial[256];
+    const U lane=threadIdx.x;
+    #pragma unroll
+    for(U step=128;step>=32;step>>=1) {
+        if(lane>=step && lane<2*step) partial[lane]=v;
+        __syncthreads();
+        if(lane<step && (!PRODUCT || first+step<k)) {
+            const Value other=partial[lane+step];
+            v=PRODUCT?mul(v,other):add(v,other);
+        }
+    }
+    if(lane<32) {
+        #pragma unroll
+        for(U step=16;step;step>>=1) {
+            Value other;
+            other.re=__shfl_down_sync(0xffffffffU,v.re,step);
+#if COMPLEX
+            other.im=__shfl_down_sync(0xffffffffU,v.im,step);
+#endif
+            if(!PRODUCT || first+step<k)
+                v=PRODUCT?mul(v,other):add(v,other);
+        }
+        if(!lane) out[blockIdx.x]=v;
+    }
+}
+
+extern "C" __global__ void scalar_tree(const Value* a,const Value* b,Value* out,
+    Error*,U,U,U,U k,U tiles,U op) {
+    const U first=blockIdx.x*256+threadIdx.x, step=tiles*256;
+    Value v=scalar(0);
+    if(op==111) {
+        if(first<k) v=a[first];
+        for(U j=first+step;j<k;j+=step) v=mul(v,a[j]);
+        scalar_fold<true>(v,out,k,first);
+    } else {
+        if(op>=116 && op<=118) {
+            for(U j=first;j<k;j+=step) {
+                const Value x=a[j],y=b[j];
+                v=add(v,mul(op==117?conjv(x):x,op==118?conjv(y):y));
+            }
+        } else {
+            for(U j=first;j<k;j+=step) v=add(v,a[j]);
+        }
+        scalar_fold<false>(v,out,k,first);
+    }
+}
+
 extern "C" __global__ void mapped_tree(const Value* a,const Value* b,Value* out,
     Error* fail,U,U,U rows,U k,U cols,U op,const Axes axes) {
     reduction_tree(a,b,out,fail,rows,k,cols,op,&axes);
