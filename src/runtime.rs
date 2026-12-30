@@ -74,6 +74,8 @@ impl RuntimeConfig {
 pub struct Record {
     /// Number of requests, including failures.
     pub calls: u64,
+    /// Requests using a software arithmetic kernel for the requested encoding.
+    pub emulated: u64,
     /// Requests that returned errors.
     pub failures: u64,
     /// Logical elements presented to the operation.
@@ -102,6 +104,8 @@ pub struct Event {
     pub elapsed: Duration,
     /// Time included in elapsed time while waiting for memory.
     pub memory_wait: Duration,
+    /// A software arithmetic kernel served this operation.
+    pub emulated: bool,
     /// Checked failure when applicable.
     pub failure: Option<Reason>,
     sequence: u64,
@@ -166,6 +170,7 @@ impl Statistics {
             if let Some(old) = earlier.totals.get(k) {
                 v.calls -= old.calls;
                 v.failures -= old.failures;
+                v.emulated -= old.emulated;
                 v.entries -= old.entries;
                 v.elapsed -= old.elapsed;
                 v.memory_wait -= old.memory_wait;
@@ -271,6 +276,12 @@ impl Runtime {
     }
 }
 
+// Record actual kernel use rather than predicting it from a request name. No locks or
+// timing calls occur inside the component loop. Nested observations restore the outer flag.
+thread_local! {static EMULATED:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+pub(crate) fn used_emulation() {
+    EMULATED.set(true)
+}
 /// Observe a complete operation exactly once. No per-entry dispatch or timing.
 pub(crate) fn run<T>(
     operation: &'static str,
@@ -285,6 +296,7 @@ pub(crate) fn run<T>(
         return work().map_err(|e| e.during(operation));
     }
     let (wait_before, reserved_before) = crate::memory::counters();
+    let previous = EMULATED.replace(false);
     let started = Instant::now();
     let result = work().map_err(|e| e.during(operation));
     let elapsed = started.elapsed();
@@ -293,6 +305,8 @@ pub(crate) fn run<T>(
     let mut s = rt.state();
     s.sequence += 1;
     let totals = s.totals.entry((object, operation, dtype)).or_default();
+    let emulated = EMULATED.replace(previous);
+    totals.emulated += u64::from(emulated);
     totals.calls += 1;
     totals.failures += u64::from(result.is_err());
     totals.entries += entries as u128;
@@ -309,6 +323,7 @@ pub(crate) fn run<T>(
             start: started.duration_since(rt.origin),
             elapsed,
             memory_wait,
+            emulated,
             failure: result.as_ref().err().map(|e| e.reason),
             sequence,
         });

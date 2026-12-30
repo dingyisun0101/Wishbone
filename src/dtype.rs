@@ -116,6 +116,38 @@ macro_rules! floating {
 floating!(F32, f32, u32, 8, 23);
 floating!(F64, f64, u64, 11, 52);
 
+/// Emulate one elementary operation on the short IEEE formats. Their largest significand
+/// has 11 bits and their exponent range fits binary64 even for products of subnormals.
+/// Decode exactly, compute one operation, then round back before the next operation.
+/// This kernel is never used for binary128 or a finite-only format.
+fn short_float(format: Format, op: Op, x: u128, y: u128) -> Result<u128> {
+    use crate::encoding::convert;
+    crate::runtime::used_emulation();
+    let unpack = |bits| convert(bits, format, F64::FORMAT).map(|n| f64::from_bits(n as u64));
+    let result = F64::apply(op, unpack(x)?, unpack(y)?)?;
+    let Format::Binary {
+        exponent, fraction, ..
+    } = format
+    else {
+        unreachable!()
+    };
+    let inf = ((1u128 << exponent) - 1) << fraction;
+    let maximum = unpack(inf - 1)?;
+    if result.is_finite() && result.abs() > maximum {
+        // Arithmetic overflows to infinity at the upper midpoint. Explicit conversion
+        // instead rejects every out-of-range finite source before rounding.
+        let spacing = maximum - unpack(inf - 2)?;
+        let sign = u128::from(result.is_sign_negative()) << (format.bits() - 1);
+        return Ok(sign
+            | if result.abs() - maximum < spacing * 0.5 {
+                inf - 1
+            } else {
+                inf
+            });
+    }
+    convert(result.to_bits() as u128, F64::FORMAT, format)
+}
+
 // These encodings always allow bit-exact storage. Unsupported arithmetic fails explicitly.
 macro_rules! encoded {
     ($name:ident,$raw:ty,$e:literal,$f:literal,$finite:literal) => {
@@ -136,7 +168,11 @@ macro_rules! encoded {
             fn decode(v: u128) -> $raw {
                 v as $raw
             }
-            fn apply(op: Op, _: $raw, _: $raw) -> Result<$raw> {
+            fn apply(op: Op, x: $raw, y: $raw) -> Result<$raw> {
+                if !$finite && $e <= 8 {
+                    return short_float(Self::FORMAT, op, Self::bits(x), Self::bits(y))
+                        .map(Self::decode);
+                }
                 Err(Error::new(
                     op.name(),
                     Category::Unsupported,

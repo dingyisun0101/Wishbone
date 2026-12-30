@@ -69,9 +69,19 @@ impl Domain for Complex {
 
 /// A value with static domain and component encoding. Arithmetic requires a destination.
 #[repr(transparent)]
-#[derive(Debug, Clone, Copy, PartialEq, zerocopy::IntoBytes, zerocopy::Immutable)]
+#[derive(Debug, Clone, Copy, zerocopy::IntoBytes, zerocopy::Immutable)]
 pub struct Scalar<D: Domain, T: DType> {
     parts: D::Parts<T::Word>,
+}
+impl<D: Domain, T: DType> PartialEq for Scalar<D, T> {
+    fn eq(&self, other: &Self) -> bool {
+        if matches!(T::FORMAT, crate::Format::Binary { .. }) && !matches!(T::NAME, "F32" | "F64") {
+            return self.bits().zip(other.bits()).all(|(a, b)| {
+                crate::encoding::compare_float(T::FORMAT, a, b) == Some(std::cmp::Ordering::Equal)
+            });
+        }
+        self.parts == other.parts
+    }
 }
 impl<D: Domain, T: DType> Scalar<D, T> {
     /// Assemble existing real components in mathematical order.
@@ -150,14 +160,16 @@ impl<D: Domain, T: DType> Scalar<D, T> {
         Ok(out)
     }
     pub(crate) fn compare(&self, rhs: &Self) -> Result<std::cmp::Ordering> {
-        if D::COUNT == 1
-            && (matches!(
-                T::FORMAT,
-                crate::Format::Signed(_) | crate::Format::Unsigned(_)
-            ) || matches!(T::NAME, "F32" | "F64"))
-            && let Some(o) = self.parts.as_ref()[0].partial_cmp(&rhs.parts.as_ref()[0])
-        {
-            return Ok(o);
+        if D::COUNT == 1 {
+            let (a, b) = (self.parts.as_ref()[0], rhs.parts.as_ref()[0]);
+            let cmp = if matches!(T::FORMAT, crate::Format::Binary { .. }) {
+                crate::encoding::compare_float(T::FORMAT, T::bits(a), T::bits(b))
+            } else {
+                a.partial_cmp(&b)
+            };
+            if let Some(order) = cmp {
+                return Ok(order);
+            }
         }
         Err(Error::new(
             "compare",

@@ -75,6 +75,26 @@ fn split(format: Format, bits: u128) -> (bool, Magnitude) {
         }
     }
 }
+/// Compare binary encodings without a conversion through a smaller machine dtype.
+pub(crate) fn compare_float(format: Format, a: u128, b: u128) -> Option<std::cmp::Ordering> {
+    let (_, x) = split(format, a);
+    let (_, y) = split(format, b);
+    if matches!(x, Magnitude::Nan) || matches!(y, Magnitude::Nan) {
+        return None;
+    }
+    if matches!((x, y), (Magnitude::Finite(0, _), Magnitude::Finite(0, _))) {
+        return Some(std::cmp::Ordering::Equal);
+    }
+    let sign = 1u128 << (format.bits() - 1);
+    let key = |bits: u128| {
+        if bits & sign == 0 {
+            bits | sign
+        } else {
+            (!bits) & (sign - 1)
+        }
+    };
+    Some(key(a).cmp(&key(b)))
+}
 /// Compare magnitudes exactly before rounding. Aligned significands fit in 128 bits.
 fn above(x: u128, p: i32, y: u128, q: i32) -> bool {
     let a = 127 - x.leading_zeros() as i32 + p;
