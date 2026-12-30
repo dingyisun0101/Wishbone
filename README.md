@@ -25,6 +25,7 @@ Run `cargo bench --locked --bench compare -- --check` for 56 small comparisons. 
 | --- | --- |
 | [GPU transfers and narrow products](docs/measurements/0484b66/README.md) | GPU readback costs, direct cuBLAS and cuSPARSE comparisons and kernel selection by shape |
 | [Contractions, conversions and selections](docs/measurements/b2373fc/README.md) | CPU scaling, GPU transfer reuse, partial sums and vector families |
+| [Ordered GPU products and automatic placement](docs/measurements/2857d26/README.md) | Fused products, shared tiles and device selection across CPU limits |
 | [Field updates and sparse operators](docs/measurements/44b66d0/README.md) | Reusing GPU inputs, compressed rows and the cost of returning both results |
 | [Extrema and products](docs/measurements/eee2ffd/README.md) | SIMD comparisons, GPU reduction trees and choosing a device for repeated inputs |
 | [Sums and particle updates](docs/measurements/1a12319/README.md) | CPU reduction order, scaling and the cost of moving to a GPU |
