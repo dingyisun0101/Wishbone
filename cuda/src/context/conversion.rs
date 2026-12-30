@@ -74,6 +74,7 @@ impl Engine {
         let z = x + offset as u64;
         let flag = x + status as u64;
         self.inputs = [None, None];
+        self.sparse.operator = None;
         // SAFETY: verified layouts and disjoint ranges above. The arguments
         // match convert.cu, the stream is drained before any borrow expires.
         unsafe {

@@ -80,7 +80,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 name => (Backend::parse(name)?, Profile::Ordered),
             };
             if matches!(profile, Profile::Gpu | Profile::GpuOrdered)
-                && matches!(case, Case::Graph | Case::Checkpoint | Case::Sparse)
+                && matches!(case, Case::Graph | Case::Checkpoint)
             {
                 return Err("no equivalent GPU implementation in the harness".into());
             }

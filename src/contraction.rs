@@ -129,13 +129,57 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
             return Ok(None);
         }
         let mask = (1u128 << exponent) - 1;
-        if (0..k).any(|i| b.get(i).bits().any(|x| (x >> fraction) & mask == mask)) {
+        let nonfinite = if let Some(data) = b.dense() {
+            data.iter().fold(false, |bad, v| {
+                bad | (((T::bits(v.parts.as_ref()[0]) >> fraction) & mask) == mask)
+            })
+        } else {
+            (0..k).any(|i| b.get(i).bits().any(|x| (x >> fraction) & mask == mask))
+        };
+        if nonfinite {
             return Ok(None);
         }
     }
     let mut values = buffer(n)?;
     values.resize(n, Scalar::zero());
     if n == 0 || k == 0 {
+        return Ok(Some(values));
+    }
+    #[cfg(feature = "cuda")]
+    if crate::accelerator::required() {
+        if !T::INFALLIBLE || crate::Runtime::current()?.bitwise_policy() {
+            return Ok(None);
+        }
+        let x = if pair.map.direct {
+            crate::accelerator::values(b)?
+        } else {
+            std::borrow::Cow::Owned(crate::cpu::generate(k, 1, |i| Ok(b.get(pair.matched(i))))?)
+        };
+        let key = if pair.map.direct {
+            crate::accelerator::key(b)
+        } else {
+            None
+        };
+        crate::accelerator::sparse_vector(entries, &x, &mut values, transposed, key)?;
+        return Ok(Some(values));
+    }
+    if T::INFALLIBLE
+        && pair.map.direct
+        && let Some(x) = b.dense()
+    {
+        // Visit each stored coefficient once. Both orientations preserve the
+        // summation order because entries are stored by ascending position.
+        if transposed {
+            for &(p, a) in entries.iter() {
+                let y = &mut values[p % n];
+                *y = y.binary(Op::Add, a.binary(Op::Multiply, x[p / n])?)?;
+            }
+        } else {
+            for &(p, a) in entries.iter() {
+                let y = &mut values[p / k];
+                *y = y.binary(Op::Add, a.binary(Op::Multiply, x[p % k])?)?;
+            }
+        }
         return Ok(Some(values));
     }
     // A transposed traversal interleaves rows. Keep the first error in logical
@@ -259,6 +303,15 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
     }
     let n = length(&free)?;
     let k = length(&sum_axes)?;
+    if L == 2
+        && R == 1
+        && let [pair] = contracted.as_slice()
+        && pair.i == 1
+        && pair.j == 0
+        && let Some(values) = sparse_vector(left, right, pair)?
+    {
+        return O::assemble(free, values);
+    }
     #[cfg(feature = "cuda")]
     if crate::accelerator::required()
         || (!tensor_product
@@ -362,11 +415,6 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
         {
             let packed = crate::cpu::generate(length(b)?, 1, |i| Ok(right.get(i)))?;
             return O::assemble(free, dense_rows(left, &packed, pair, b[1].len, n)?);
-        }
-        if R == 1
-            && let Some(values) = sparse_vector(left, right, pair)?
-        {
-            return O::assemble(free, values);
         }
     }
     let values = crate::cpu::generate(n, k, |index| {

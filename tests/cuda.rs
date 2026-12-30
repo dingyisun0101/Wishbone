@@ -334,6 +334,40 @@ fn cuda_conformance() -> Result<()> {
         scalar!(Real, I16, 999)?
     );
     assert_eq!(compact.read(Address::flat(63))?, scalar!(Real, I16, 5)?);
+    let r = Axis::new(2, None, None)?;
+    let col = Axis::new(3, None, None)?;
+    let sparse = Matrix::new(
+        r.clone(),
+        col.clone(),
+        Exceptions(z, vec![(1, one), (3, two), (5, three)]),
+        Property::GENERAL,
+    )?;
+    let right = Vector::new(col, Values([one, two, three]))?;
+    let left = Vector::new(r, Values([two, four]))?;
+    let y = (&sparse)
+        .result_in(NEW_OBJ)
+        .multiply(&right, ALIGNED)?
+        .finish();
+    assert_eq!(y.read(Address::flat(1))?, scalar!(Real, F64, 7.0)?);
+    assert_eq!(y.read(Address::flat(2))?, scalar!(Real, F64, 6.0)?);
+    let tr = Matrix::borrow(
+        sparse.as_tensor(),
+        [Role::COLUMN, Role::ROW],
+        Property::GENERAL,
+    )?;
+    let z = (&tr).result_in(NEW_OBJ).multiply(&left, ALIGNED)?.finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
+    assert_eq!(z.read(Address::flat(1))?, two);
+    assert_eq!(z.read(Address::flat(2))?, scalar!(Real, F64, 12.0)?);
+    assert_eq!(z.read(Address::flat(3))?, four);
+    let again = (&tr).result_in(NEW_OBJ).multiply(&left, ALIGNED)?.finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+    assert_eq!(again.read(Address::flat(2))?, scalar!(Real, F64, 12.0)?);
+    let mut left = left;
+    left.write(Address::flat(1), one)?;
+    let next = (&tr).result_in(NEW_OBJ).multiply(&left, ALIGNED)?.finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
+    assert_eq!(next.read(Address::flat(3))?, two);
     // Automatic placement may change between calculations, and never
     // replays one request. A cold dot pays more to upload than to run locally.
     let axis = Axis::new(1 << 20, None, None)?;

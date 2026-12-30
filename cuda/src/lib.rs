@@ -1,7 +1,7 @@
 //! Internal driver boundary. No public Rust data types depend on CUDA handles.
 #![deny(unsafe_op_in_unsafe_fn)]
 mod context;
-pub use context::{Device, Encoding, Engine, devices};
+pub use context::{Csr, Device, Encoding, Engine, Operator, devices};
 
 #[derive(Debug, Clone)]
 pub enum Failure {

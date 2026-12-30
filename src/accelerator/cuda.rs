@@ -2,10 +2,12 @@
 //! serialized independently, including workspace growth and library calls.
 mod convert;
 mod placement;
+mod sparse;
 use super::*;
 use crate::{Category, Error, Reason, policy::invalid};
 pub(crate) use convert::{convert, convert_view, map_storage};
 pub(crate) use placement::prefer;
+pub(crate) use sparse::sparse_vector;
 use std::sync::{Mutex, MutexGuard};
 use wishbone_cuda::{Engine, Failure};
 

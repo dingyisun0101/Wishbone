@@ -74,7 +74,9 @@ impl Drop for Binding {
     }
 }
 mod conversion;
+mod sparse;
 pub use conversion::Encoding;
+pub use sparse::{Csr, Operator};
 pub struct Engine {
     modules: std::collections::HashMap<Option<Format>, (dr::CUmodule, dr::CUfunction)>,
     device: dr::CUdevice,
@@ -82,6 +84,7 @@ pub struct Engine {
     green: dr::CUgreenCtx,
     stream: dr::CUstream,
     blas: blas::cublasHandle_t,
+    sparse: sparse::Sparse,
     workspace: dr::CUdeviceptr,
     inputs: [Option<(crate::InputId, usize, usize)>; 2],
     allocated: usize,
@@ -108,6 +111,7 @@ impl Engine {
             green: null_mut(),
             stream: null_mut(),
             blas: null_mut(),
+            sparse: Default::default(),
             workspace: 0,
             inputs: [None, None],
             allocated: 0,
@@ -204,6 +208,9 @@ impl Drop for Engine {
                 if !self.stream.is_null() {
                     dr::cuStreamSynchronize(self.stream);
                 }
+                if !self.sparse.handle.is_null() {
+                    cudarc::cusparse::sys::cusparseDestroy(self.sparse.handle);
+                }
                 if !self.blas.is_null() {
                     blas::cublasDestroy_v2(self.blas);
                 }
@@ -248,6 +255,7 @@ impl Engine {
         // SAFETY: all prior launches on the exclusive stream have completed.
         // Release the old scratch allocation before growing to respect the cap.
         unsafe {
+            self.sparse.operator = None;
             self.inputs = [None, None];
             if self.workspace != 0 {
                 check(dr::cuMemFree_v2(self.workspace))?;
@@ -446,6 +454,7 @@ impl Engine {
         let next = [left.map(|id| (id, 0, nx)), right.map(|id| (id, yoff, ny))];
         // Invalidate before submitting any copy. A partially completed or
         // failed request must never leave a reusable entry.
+        self.sparse.operator = None;
         let old = std::mem::take(&mut self.inputs);
         let send_x = next[0].is_none() || next[0] != old[0];
         let send_y = ny != 0 && (next[1].is_none() || next[1] != old[1]);
