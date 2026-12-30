@@ -614,6 +614,19 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
     ) -> Result<Next<D, T, N, S>> {
         self.binary(rhs, pairing, Op::Divide, "componentwise_division")
     }
+    crate::local::methods!(D, T, N, Result<Next<D, T, N, S>>);
+    pub(crate) fn local(
+        self,
+        name: &'static str,
+        build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<D, T, N>>,
+    ) -> Result<Next<D, T, N, S>> {
+        self.dispatch(
+            name,
+            build,
+            |x, b| crate::local::create(crate::TensorSource::as_view(x), name, b),
+            |x, b| x.update_local(name, b),
+        )
+    }
     crate::unary::methods!(Scalar<D,T>,Result<Next<D, T, N, S>>);
     pub(crate) fn unary(self, op: crate::unary::Unary<D, T>) -> Result<Next<D, T, N, S>> {
         self.dispatch(
@@ -833,6 +846,14 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         self.transfer("convert", |t| {
             t.observed("convert", || t.converted(t.storage.id.clone()))
         })
+    }
+    crate::local::methods!(D, T, N, Recovery<Tensor<D, T, N>, Tensor<D, T, N>>);
+    pub(crate) fn local(
+        self,
+        name: &'static str,
+        build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<D, T, N>>,
+    ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
+        self.update_owner(name, |x| x.update_local(name, build))
     }
     crate::unary::methods!(Scalar<D,T>,Recovery<Tensor<D, T, N>, Tensor<D, T, N>>);
     pub(crate) fn unary(

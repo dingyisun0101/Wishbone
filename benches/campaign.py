@@ -13,7 +13,8 @@ from pathlib import Path
 
 # Use the same step count across all profiles within a case.
 STEPS = dict(dense=53, strided=53, sparse=101, particles=101, field=401,
-             graph=501, contract=151, checkpoint=31)
+             graph=501, contract=151, checkpoint=31,
+             map=401, stencil=401, convolution=401, sum=101)
 
 
 def profiles(case, workers):
@@ -26,6 +27,9 @@ def profiles(case, workers):
         yield "rust", 1, "disabled"
     if case not in ("graph", "sparse", "checkpoint"):
         yield "ndarray", 1, "disabled"
+    if case in ("field", "stencil", "convolution", "map") and workers > 1:
+        yield "cpu", 1, "summary"
+        yield "rust", workers, "disabled"
     if case == "sparse":
         yield "rust-csr", workers, "disabled"
         yield "rust-stencil", workers, "disabled"
@@ -68,7 +72,7 @@ def main():
                     sys.exit(f"Inconsistent sample for {cmd}")
                 data["arguments"] = cmd
                 print(json.dumps(data, separators=(",", ":")), file=out, flush=True)
-                print(case, backend, stats, f"{statistics.median(times)/STEPS[case]/1000:.2f} µs",
+                print(case, backend, count, stats, f"{statistics.median(times)/STEPS[case]/1000:.2f} µs",
                       flush=True)
 
 

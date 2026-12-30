@@ -132,12 +132,15 @@ use cache::{Cache, Key};
 use std::sync::Arc;
 #[derive(Default)]
 struct Options<'a> {
+    local: bool,
     axes: Option<&'a Axes>,
     rows: Option<&'a Arc<[usize]>>,
     windows: Option<[usize; 2]>,
     copied: Option<crate::Copied>,
     result: Option<&'a crate::InputId>,
 }
+mod local;
+pub use local::{Border, Formula, Instruction};
 mod conversion;
 mod download;
 pub use download::{Destination, HostBlock, Pinned, Target};
@@ -373,6 +376,7 @@ impl Engine {
             };
             let encoded = u32::from(fmt.component.storage_only());
             let body = include_str!("kernels.cu")
+                .replace("#include \"local.cu\"", include_str!("local.cu"))
                 .replace("#include \"transpose.cu\"", include_str!("transpose.cu"))
                 .replace("#include \"product.cu\"", include_str!("product.cu"))
                 .replace("#include \"extrema.cu\"", include_str!("extrema.cu"))
@@ -690,7 +694,11 @@ impl Engine {
             result,
             windows,
             copied,
+            local,
         } = options;
+        if local != (plan.op == Op::Local) {
+            return Err(Failure::Invalid);
+        }
         if let Some(copy) = &copied
             && (windows.is_none()
                 || copy.len == 0
@@ -1177,7 +1185,7 @@ impl Engine {
                 #[cfg(test)]
                 let shuffle = self.force_scalar_tree.unwrap_or(shuffle);
                 let scalar = shuffle && tree && !extrema && shape.n == 1 && !mapped;
-                if tiled || transposed || mapped || scalar {
+                if local || tiled || transposed || mapped || scalar {
                     let module = self
                         .modules
                         .get(&Some(plan.format))
@@ -1186,7 +1194,9 @@ impl Engine {
                     // The specialized kernels take a prefix of calculate's
                     // arguments. A flat scalar reduction needs no axis map.
                     // Plan::check validates all sizes and batch offsets.
-                    let entry = if transposed {
+                    let entry = if local {
+                        c"local_formula"
+                    } else if transposed {
                         c"transpose_tiles"
                     } else if tiled {
                         c"ordered_tiles"

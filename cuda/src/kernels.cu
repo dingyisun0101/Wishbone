@@ -121,6 +121,7 @@ __device__ Value divide(Value a,Value b) {
 #endif
 }
 #endif
+#include "local.cu"
 #include "determinant.cu"
 #include "norm.cu"
 #if !INTEGER && !EXPONENT

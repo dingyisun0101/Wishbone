@@ -131,6 +131,9 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 | `tensor_product` | Other tensor | `NEW_OBJ` only. Tensor with the left axes followed by the right axes. |
 | `tensor_contraction` | Other tensor, ordered pairs of axes and any needed correspondence | `NEW_OBJ` or [`SAME_OBJ` when the result preserves the receiver's axes](#contraction-destinations). Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
 | `trace` | Pair of axes, correspondence | `NEW_OBJ` only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
+| `map` | Scalar formula | Evaluate at each position |
+| `stencil` | Boundary, neighborhood formula | Evaluate signed displacements from each position |
+| `convolution` | Kernel, axes, boundary | Apply centered weights along selected axes |
 | `reduce` | Reduction, selected axes | `NEW_OBJ` only. Apply `Reduction::SUM`, `Reduction::PRODUCT`, `Reduction::MINIMUM` or `Reduction::MAXIMUM` over those axes. Keep the remaining axes in order. |
 
 For a contraction, each pair can be written as `("component", "input")` for aligned members or `("component", "input", pairing)` for an explicit correspondence. Resolve each name against its own operand.
@@ -138,6 +141,39 @@ For a contraction, each pair can be written as `("component", "input")` for alig
 Each contracted axis participates in one pair at most. Contraction never introduces complex conjugation. Sum and product use their additive and multiplicative identities for empty ranges where defined. Extrema require an ordered scalar type and a nonempty range.
 
 For `Reduction::SUM` and `Reduction::PRODUCT`, [integer reductions](../tensor-arithmetic.md#integer-reductions) check overflow in canonical order. [Floating-point reductions](../tensor-arithmetic.md#floating-point-reductions) can group terms for parallel execution. To obtain identical result bits across worker counts and schedules for the same inputs, numerical settings, hardware and build, enable [bitwise reproducibility](runtime.md#configuration) in the runtime configuration. The `reduce` call stays the same.
+
+### Local arithmetic
+
+Use these operations on a tensor, vector, matrix, family or view. All keep the visible axes, domain and dtype. Choose `NEW_OBJ` to produce an independent result or `SAME_OBJ` to replace the visible entries. A mutable view writes only its selected positions. Offsets follow the visible order of positions, even on a reversed, labelled or permuted axis. A family includes its membership axes. An offset of zero on those axes keeps each member independent.
+
+`map` gives the formula its current scalar. `stencil` gives it a neighborhood. The closure runs **once** to build the formula, so a side effect in the closure happens once. The operands are scalar expressions or references to Wishbone scalars of the same domain and dtype. The vocabulary is `scalar_addition`, `scalar_subtraction`, `scalar_multiplication`, `scalar_division`, `additive_inverse` and `complex_conjugate`. Each operation keeps the declared precision and the written grouping. There is no implicit widening.
+
+```rust
+let shifted_squares = (&field)
+    .result_in(NEW_OBJ)
+    .map(|x| x.scalar_multiplication(&x).scalar_addition(&bias))?
+    .finish();
+
+(&mut field)
+    .result_in(SAME_OBJ)
+    .stencil(Boundary::PERIODIC, |x| {
+        x.offset([-1]).scalar_multiplication(x.offset([1]))
+            .scalar_subtraction(x.offset([0]))
+    })?
+    .finish();
+```
+
+All reads within a step use the input as it stood at the start of that step. A failed step publishes nothing. Earlier successful steps in the chain remain committed. Arithmetic errors report the first failing output position in canonical order.
+
+| Boundary | If a neighbor is outside the visible domain |
+| --- | --- |
+| `Boundary::PRESERVE` | Keep the original entry without evaluating the formula there |
+| `Boundary::PERIODIC` | Wrap each displaced position along its axis, including offsets larger than one period |
+| `Boundary::ZERO` | Use a typed zero for that sample and evaluate the formula |
+
+`convolution` accepts a kernel tensor or view and one distinct input axis per kernel axis. Give one-based positions or role names in kernel order. Each extent must be positive and odd. The middle position is displacement zero. Unselected axes index independent slices. In two dimensions, `convolution(&kernel, [2, 1], Boundary::ZERO)` maps the first kernel axis to the second input axis and the second kernel axis to the first input axis.
+
+For displacement $j$, the term is $x_{i-j} h_j$. Visit the weights in canonical kernel order without conjugation. Skip zero weights, take the first product as the initial sum and add each later product in turn. All-zero weights give zero where the convolution is evaluated. The full declared extent determines the preserved border even when its outer weights vanish. See [field evolution](workloads.md#field-evolution) for the rounding consequences.
 
 ### Result order and dtype
 

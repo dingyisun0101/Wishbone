@@ -103,6 +103,8 @@ pub enum Op {
     Determinant,
     /// One row-major matrix applied to each of batches column vectors.
     SharedMatrix,
+    /// Host-validated local expression with packed operands.
+    Local,
 }
 #[derive(Debug, Clone, Copy)]
 pub struct Plan {
@@ -256,6 +258,7 @@ impl Plan {
         let left = mul(if self.op == SharedMatrix { r } else { group }, k)?;
         let (len_x, len_y, len_out) = match self.op {
             Add | Subtract | Multiply | Divide => (left, if y == width { 1 } else { left }, left),
+            Local if k == 1 && b == 1 => (r, c, r),
             Copy | Negate | Conjugate => (left, 0, left),
             Product => (left, mul(mul(b, k)?, c)?, mul(group, c)?),
             SharedMatrix if c == 1 => (left, mul(b, k)?, group),

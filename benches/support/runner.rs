@@ -47,6 +47,9 @@ pub enum Case {
     Sparse,
     Particles,
     Field,
+    Stencil,
+    Convolution,
+    Map,
     Contract,
     Convert,
     Gather,
@@ -91,7 +94,7 @@ pub enum Size {
     Matrix(usize, usize),
 }
 impl Case {
-    pub const ALL: [Self; 50] = [
+    pub const ALL: [Self; 53] = [
         Self::Add,
         Self::Dot,
         Self::ComplexDotF32,
@@ -132,6 +135,9 @@ impl Case {
         Self::Sparse,
         Self::Particles,
         Self::Field,
+        Self::Stencil,
+        Self::Convolution,
+        Self::Map,
         Self::Contract,
         Self::Convert,
         Self::Gather,
@@ -191,6 +197,9 @@ impl Case {
             | Self::Cross
             | Self::Particles
             | Self::Field
+            | Self::Stencil
+            | Self::Convolution
+            | Self::Map
             | Self::Convert
             | Self::Gather
             | Self::AxisSum

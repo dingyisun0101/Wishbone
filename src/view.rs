@@ -655,6 +655,26 @@ impl<D: Domain, T: DType, const N: usize>
         )?;
         Ok(self)
     }
+    crate::local::methods!(D, T, N, Result<Self>);
+    pub(crate) fn local(
+        self,
+        name: &'static str,
+        build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<D, T, N>>,
+    ) -> Result<Self> {
+        let _scope = self.enter(name)?;
+        let v = &mut *self.slot;
+        run(
+            name,
+            Some(v.storage.id.observe()),
+            T::NAME,
+            length(&v.plan.axes)?,
+            || {
+                let data = build(&v.plan.axes)?.evaluate(&v.as_view())?;
+                commit_allocated(v.storage, &v.plan, data)
+            },
+        )?;
+        Ok(self)
+    }
     crate::unary::methods!(Scalar<D,T>,Result<Self>);
     pub(crate) fn unary(self, op: crate::unary::Unary<D, T>) -> Result<Self> {
         let _scope = self.enter(op.name())?;
@@ -854,6 +874,15 @@ macro_rules! view_math {
                 })
             }
             independent_structure!();
+            crate::local::methods!(D,T,N,Result<Output<Tensor<D,T,N>>>);
+            pub(crate) fn local(
+                self,
+                name: &'static str,
+                build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<D, T, N>>,
+            ) -> Result<Output<Tensor<D, T, N>>> {
+                let _scope = self.enter(name)?;
+                crate::local::create(self.slot.as_view(), name, build).map(Output::ready)
+            }
             crate::unary::methods!(Scalar<D,T>,Result<Output<Tensor<D, T, N>>>);
             pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Output<Tensor<D, T, N>>> {
                 let _placement=self.enter(op.name())?;

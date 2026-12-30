@@ -947,6 +947,17 @@ macro_rules! borrowed_read {
                     .finish();
                 Ok(Output::ready(self.slot.replacing(data)))
             }
+            crate::local::methods!(D,T,$n,Result<Output<$object<D,T>>>);
+            pub(crate) fn local(
+                self,
+                name: &'static str,
+                build: impl FnOnce(&[crate::Axis; $n]) -> Result<crate::local::Program<D, T, $n>>,
+            ) -> Result<Output<$object<D, T>>> {
+                let _scope = self.enter(name)?;
+                let x = self.slot;
+                let data = crate::local::create(x.data.as_view(), name, build)?;
+                Ok(Output::ready(x.replacing(data)))
+            }
             crate::unary::methods!(Scalar<D,T>,Result<Output<$object<D, T>>>);
             pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Output<$object<D, T>>> {
                 let _placement=self.enter(op.name())?;
@@ -988,6 +999,26 @@ macro_rules! componentwise {
                             .result_in(SAME_OBJ)
                             .binary(&rhs.data, p, op, name)?
                             .finish();
+                        x.refresh();
+                        Ok(())
+                    },
+                )
+            }
+            crate::local::methods!(D,T,$n,Result<Calculation<$object<D,T>,S::Next>>);
+            pub(crate) fn local(
+                self,
+                name: &'static str,
+                build: impl FnOnce(&[crate::Axis; $n]) -> Result<crate::local::Program<D, T, $n>>,
+            ) -> Result<Calculation<$object<D, T>, S::Next>> {
+                self.dispatch(
+                    name,
+                    build,
+                    |x, b| {
+                        let data = crate::local::create(x.data.as_view(), name, b)?;
+                        Ok(x.replacing(data))
+                    },
+                    |x, b| {
+                        x.data.update_local(name, b)?;
                         x.refresh();
                         Ok(())
                     },
@@ -1042,6 +1073,21 @@ macro_rules! componentwise {
                     .paired(&rhs.data, pairing, op, name)?
                     .finish();
                 self.slot.refresh();
+                Ok(self)
+            }
+            crate::local::methods!(D,T,$n,Result<Self>);
+            pub(crate) fn local(
+                self,
+                name: &'static str,
+                build: impl FnOnce(&[crate::Axis; $n]) -> Result<crate::local::Program<D, T, $n>>,
+            ) -> Result<Self> {
+                let _scope = self.enter(name)?;
+                let x = &mut *self.slot;
+                (&mut x.data)
+                    .result_in(SAME_OBJ)
+                    .local(name, build)?
+                    .finish();
+                x.refresh();
                 Ok(self)
             }
             crate::unary::methods!(Scalar<D,T>,Result<Self>);

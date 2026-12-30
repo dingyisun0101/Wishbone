@@ -131,27 +131,41 @@ Use `Matrix::new(rows, columns, exceptions, Property::GENERAL)?` for a $3\times3
 
 ## Field evolution
 
-Use `Tensor::new` with positional indices for $(0,0,4,0,0)$. Borrow the left and right neighbors using `select` with read access and inclusive ranges $1$ through $3$ and $3$ through $5$. These two unlabelled views pair by local position.
-
-With `half` holding the wrapped factor $1/2$, compute the interior in two steps.
+Start with a one-dimensional tensor $x=(0,0,4,0,0)$ and a wrapped scalar `half` of the same dtype. The update $y_i=(x_{i-1}+x_{i+1})/2$ leaves the endpoints fixed.
 
 ```rust
-let interior = (&left)
-    .result_in(NEW_OBJ)
-    .componentwise_addition(&right, Pairing::ALIGNED)?
-    .scalar_multiplication(&half)?
+(&mut field)
+    .result_in(SAME_OBJ)
+    .stencil(Boundary::PRESERVE, |x| {
+        x.offset([-1])
+            .scalar_addition(x.offset([1]))
+            .scalar_multiplication(&half)
+    })?
     .finish();
 ```
 
-Release the read views. Use `assign` with `Conflict::REJECT` on the interior range $2$ through $4$. The endpoints stay zero. The first two steps yield $(0,2,0,2,0)$ and $(0,0,2,0,0)$.
+The first two steps yield $(0,2,0,2,0)$ and $(0,0,2,0,0)$. Each step reads both neighbors from the same input. The equivalent explicit chain selects two shifted views, adds them componentwise, multiplies the sum by `half` and assigns the result to the interior. The stencil expresses the entire step in one operation.
 
 ### Convolution on the interior
 
-In exact arithmetic this update is a one-dimensional discrete convolution $y_i = \sum_{j=-1}^{1} h_j x_{i-j}$ with $h_{-1}=h_1=1/2$ and $h_0=0$. The radius is one, the kernel spans three sites and two weights are nonzero. A centered kernel of length one would give only $h_0 x_i$. The boundary rule keeps the endpoints fixed and applies the convolution only to the interior.
+With `zero` of the same dtype, build a reusable kernel.
 
-This interpretation describes the mathematics of the example. The two calls above round the neighbor sum before multiplying by one half. Multiplying each neighbor first can change floating-point results. For example, the sum of two maximum finite positive F64 values overflows, while adding their halves gives a finite value. The update skips the center. Evaluating a zero weight times an infinite center value would introduce a NaN.
+```rust
+let kernel = Tensor::new(
+    [Axis::new(3, None, None)?],
+    Values([half, zero, half]),
+)?;
+let weighted = (&field)
+    .result_in(NEW_OBJ)
+    .convolution(&kernel, [1], Boundary::PRESERVE)?
+    .finish();
+```
 
-A stencil describes which neighbors a local rule uses. Fixed linear weights shared across all interior sites give a convolution. A rule such as $y_i=\max(x_{i-1},x_{i+1})$ uses the same neighbors and is nonlinear. A single fixed convolution cannot represent it.
+In exact arithmetic this computes the same interior update. The radius is one, the kernel spans three sites and two weights are nonzero. A centered length-one kernel would use only the current site.
+
+The stencil rounds the neighbor sum before multiplying by one half. The convolution rounds each product before addition. Two maximum finite positive F64 neighbors overflow when summed first, while adding their halves gives a finite value. The zero center weight is skipped, so an infinite center does not contribute a NaN through multiplication by zero.
+
+A [nonlinear stencil](tensors.md#local-arithmetic) can multiply two neighboring samples together. A fixed convolution is linear in its samples and cannot express that rule.
 
 ## Tensor contraction
 

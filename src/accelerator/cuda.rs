@@ -331,6 +331,54 @@ fn pointwise<D: Domain, T: DType>(
     out.received(key.generation);
     Ok(Pointwise { values: out })
 }
+pub(crate) fn local<D: Domain, T: DType, const N: usize>(
+    v: &View<'_, D, T, N>,
+    p: &crate::local::Program<D, T, N>,
+    n: usize,
+) -> Result<Allocation<Scalar<D, T>>> {
+    use crate::{Boundary, local::Step};
+    use wishbone_cuda::{Border, Formula, Instruction};
+    let (card, plan) = request::<D, T>(Op::Local, [n, 1, 1, 1])?;
+    if n == 0 {
+        return Allocation::from_vec(Vec::new());
+    }
+    let input = values(v)?;
+    let axes: [_; N] = std::array::from_fn(|i| (v.plan.axes[i].len, p.before[i], p.after[i]));
+    let boundary = match p.boundary {
+        Boundary::PRESERVE => Border::Preserve,
+        Boundary::PERIODIC => Border::Periodic,
+        Boundary::ZERO => Border::Zero,
+    };
+    let steps: Vec<_> = p
+        .code
+        .iter()
+        .map(|s| match s {
+            Step::Sample(d) => Instruction::Sample(d),
+            Step::Constant(c) => Instruction::Constant(c.as_bytes()),
+            Step::Binary(op) => Instruction::Operation(binary_op(*op)),
+            Step::Negate => Instruction::Operation(Op::Negate),
+            Step::Conjugate => Instruction::Operation(Op::Conjugate),
+        })
+        .collect();
+    let mut out = card.download(n)?;
+    let (upload, result) = card
+        .lock()?
+        .run_local(
+            plan,
+            input.as_bytes(),
+            out.destination(n),
+            key(v),
+            Formula {
+                axes: &axes,
+                boundary,
+                steps: &steps,
+            },
+        )
+        .map_err(|e| locate(v, error(e)))?;
+    crate::runtime::used_gpu(card.info, false, upload, size_of_val(&out[..]));
+    out.received(result.generation);
+    Ok(out)
+}
 fn empty_result(op: Op, dimensions: [usize; 4], n: usize) -> bool {
     n == 0
         || (dimensions[1] == 0

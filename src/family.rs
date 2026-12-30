@@ -561,6 +561,17 @@ macro_rules! view_ops {
                 let result = a.result_in(NEW_OBJ).paired(&b, p, op, name)?.finish();
                 Ok(Output::ready(Family::wrap(result)))
             }
+            crate::local::methods!(M::D,M::T,N,Result<Output<Family<M,N>>>);
+            pub(crate) fn local(
+                self,
+                name: &'static str,
+                build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<M::D, M::T, N>>,
+            ) -> Result<Output<Family<M, N>>> {
+                let _scope = self.enter(name)?;
+                let x = self.slot;
+                let data = crate::local::create(x.data.as_view(), name, build)?;
+                Ok(Output::ready(Family::wrap(data)))
+            }
             crate::unary::methods!(Value<M>, Result<Output<Family<M, N>>>);
             pub(crate) fn unary(
                 self,
@@ -596,6 +607,21 @@ impl<M: MemberType, const N: usize>
         a.result_in(SAME_OBJ).paired(&b, p, op, name)?.finish();
         Ok(self)
     }
+    crate::local::methods!(M::D, M::T, N, Result<Self>);
+    pub(crate) fn local(
+        self,
+        name: &'static str,
+        build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<M::D, M::T, N>>,
+    ) -> Result<Self> {
+        let _scope = self.enter(name)?;
+        let x = &mut *self.slot;
+        (&mut x.data)
+            .result_in(SAME_OBJ)
+            .local(name, build)?
+            .finish();
+
+        Ok(self)
+    }
     crate::unary::methods!(Value<M>, Result<Self>);
     pub(crate) fn unary(self, op: crate::unary::Unary<M::D, M::T>) -> Result<Self> {
         let _placement = self.enter(op.name())?;
@@ -609,6 +635,26 @@ impl<M: MemberType, const N: usize>
 
 type Next<M, const N: usize, S> = Calculation<Family<M, N>, <S as Slot<Family<M, N>>>::Next>;
 impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M, N>, S> {
+    crate::local::methods!(M::D, M::T, N, Result<Next<M, N, S>>);
+    pub(crate) fn local(
+        self,
+        name: &'static str,
+        build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<M::D, M::T, N>>,
+    ) -> Result<Next<M, N, S>> {
+        self.dispatch(
+            name,
+            build,
+            |x, b| {
+                let data = crate::local::create(x.data.as_view(), name, b)?;
+                Ok(Family::wrap(data))
+            },
+            |x, b| {
+                x.data.update_local(name, b)?;
+
+                Ok(())
+            },
+        )
+    }
     crate::unary::methods!(Value<M>, Result<Next<M, N, S>>);
     pub(crate) fn unary(self, op: crate::unary::Unary<M::D, M::T>) -> Result<Next<M, N, S>> {
         self.dispatch(

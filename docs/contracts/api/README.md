@@ -15,6 +15,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Create indices and address data](tensors.md#indices-and-axes) | `IndexSet`, `Index`, `Indexer`, `Axis`, `Address` |
 | [Construct, inspect and transform tensors](tensors.md#tensors) | `Tensor`, `View`, `ViewMut`, `Selection` |
 | [Calculate with tensors](tensors.md#arithmetic) | Explicit arithmetic methods, axis pairs, reductions and result destinations |
+| [Evaluate a local formula](tensors.md#local-arithmetic) | `map`, `stencil`, `convolution`, `Boundary` |
 | [Construct vectors and matrices](objects.md#construction-and-access) | `Vector.new`, `Matrix.new`, `Vector.from_tensor`, `Matrix.from_tensor`, `Vector.borrow`, `Matrix.borrow` |
 | [Construct an indexed family](objects.md#constructing-a-family) | `Family.new`, `Family.from_members`, `Family.from_tensor`, `Family.borrow` |
 | [Declare matrix properties](objects.md#declaring-matrix-properties) | `Matrix.new`, `Matrix.from_tensor`, `Matrix.borrow`, `Matrix.declare_properties`, `Matrix.describe` |

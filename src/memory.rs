@@ -16,6 +16,9 @@ struct State {
     workspace: usize,
     peak: usize,
     reclaimable: Vec<Weak<dyn Reclaim>>,
+    // One retired, uniquely owned scalar vector. Its bytes remain charged
+    // to workspace until borrowed again or released under pressure.
+    spare: Option<Spare>,
     #[cfg(feature = "cuda")]
     pages: pinned::Pool,
 }
@@ -32,6 +35,19 @@ pub(crate) fn counters() -> (Duration, u128) {
     (WAITED.get(), RESERVED.get())
 }
 
+#[derive(Debug)]
+struct Spare {
+    bytes: usize,
+    data: Box<dyn std::any::Any + Send>,
+}
+impl State {
+    fn release_spare(&mut self) {
+        if let Some(spare) = self.spare.take() {
+            self.workspace -= spare.bytes;
+        }
+    }
+}
+
 impl Budget {
     pub(crate) fn new(limit: usize) -> Self {
         Self {
@@ -41,6 +57,7 @@ impl Budget {
                 workspace: 0,
                 peak: 0,
                 reclaimable: Vec::new(),
+                spare: None,
                 #[cfg(feature = "cuda")]
                 pages: Default::default(),
             }),
@@ -60,6 +77,9 @@ impl Budget {
         #[cfg(feature = "cuda")]
         if s.live <= limit && limit < s.limit {
             s.release_pages();
+        }
+        if s.live + s.workspace > limit {
+            s.release_spare();
         }
         if s.live <= limit && s.live + s.workspace > limit && !s.reclaimable.is_empty() {
             let potential = limit - s.live;
@@ -88,6 +108,10 @@ impl Budget {
             }
             if bytes <= s.limit - s.live - s.workspace {
                 break;
+            }
+            if s.spare.is_some() {
+                s.release_spare();
+                continue;
             }
             #[cfg(feature = "cuda")]
             {
@@ -365,6 +389,61 @@ impl<T> Allocation<T> {
     }
 }
 impl<D: crate::Domain, T: crate::DType> Allocation<crate::Scalar<D, T>> {
+    /// Scratch output is completely overwritten before publication. A reused
+    /// vector starts with fresh generation and finiteness metadata.
+    pub(crate) fn output(n: usize) -> Result<Self> {
+        let budget = &Runtime::current()?.budget;
+        let mut s = budget.state.lock().unwrap();
+        if s.spare.as_ref().is_some_and(|p| {
+            p.data
+                .downcast_ref::<Vec<crate::Scalar<D, T>>>()
+                .is_some_and(|v| v.len() == n)
+        }) {
+            let Spare { bytes, data } = s.spare.take().unwrap();
+            s.workspace -= bytes;
+            s.live += bytes;
+            return Ok(Self::new(Payload::Vector {
+                data: *data.downcast().unwrap(),
+                _claim: Claim {
+                    budget,
+                    bytes,
+                    temporary: false,
+                },
+            }));
+        }
+        drop(s);
+        let bytes = n
+            .checked_mul(size_of::<crate::Scalar<D, T>>())
+            .ok_or_else(|| Error::capacity("allocate"))?;
+        let claim = budget.claim(bytes, false)?;
+        let mut data = crate::storage::buffer(n)?;
+        data.resize(n, crate::Scalar::zero());
+        Ok(Self::new(Payload::Vector {
+            data,
+            _claim: claim,
+        }))
+    }
+    pub(crate) fn retire(self) {
+        let (data, mut claim) = match self.data {
+            Payload::Vector { data, _claim } => (data, _claim),
+            #[cfg(feature = "cuda")]
+            Payload::Locked(_) => return,
+        };
+        if data.is_empty() {
+            return;
+        }
+        let mut s = claim.budget.state.lock().unwrap();
+        s.release_spare();
+        let bytes = std::mem::take(&mut claim.bytes);
+        s.live -= bytes;
+        s.workspace += bytes;
+        s.spare = Some(Spare {
+            data: Box::new(data),
+            bytes,
+        });
+        // Drop the disarmed claim after releasing the budget lock.
+        drop(s);
+    }
     /// Check all components of this allocation. Any writable access
     /// invalidates both positive and negative answers.
     pub(crate) fn all_finite(&self) -> bool {

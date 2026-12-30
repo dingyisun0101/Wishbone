@@ -63,7 +63,8 @@ fn execute(trial: &Trial) -> Result<()> {
         }
         Case::MixedSum => movement::mixed_sum(trial),
         Case::Particles => models::particles(trial),
-        Case::Field => models::field(trial),
+        Case::Field | Case::Stencil | Case::Convolution => models::field(trial),
+        Case::Map => models::map(trial),
         Case::Graph => models::graph(trial),
         Case::Checkpoint => models::checkpoint(trial),
     }
@@ -290,7 +291,11 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 && !matches!(profile, Profile::Transpose)
                 && matches!(
                     case,
-                    Case::ComplexDotF32
+                    Case::Map
+                        | Case::Field
+                        | Case::Stencil
+                        | Case::Convolution
+                        | Case::ComplexDotF32
                         | Case::ComplexDotF64
                         | Case::ComplexSumF32
                         | Case::ComplexSumF64

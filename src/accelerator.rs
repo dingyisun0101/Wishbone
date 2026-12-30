@@ -94,6 +94,9 @@ pub(crate) fn enter(
                 | "frobenius_normalization"
                 | "memberwise_l2_norm"
                 | "memberwise_l2_normalization"
+                | "map"
+                | "stencil"
+                | "convolution"
                 | "reduce"
         ) {
             return Runtime::current()?.gpu_scope(target);

@@ -2,6 +2,7 @@
 //! Reference evaluation and result inspection happen outside the timed work.
 use crate::runner::*;
 use ndarray::{Array1, Array2, Axis as NdAxis, s};
+use rayon::prelude::*;
 use wishbone::*;
 
 type Particles = Family<Vector<Real, F64>>;
@@ -106,6 +107,13 @@ pub fn particles(t: &Trial) -> Result<()> {
 
 /// Synchronous one-dimensional stencil with endpoints held at zero.
 pub fn field(t: &Trial) -> Result<()> {
+    let combine = |a: f64, b: f64| {
+        if t.case == Case::Convolution {
+            b * 0.5 + a * 0.5
+        } else {
+            (a + b) * 0.5
+        }
+    };
     let n = t.extent([9, 8195, 131_075]);
     let initial = || {
         let mut x = native(n);
@@ -118,7 +126,7 @@ pub fn field(t: &Trial) -> Result<()> {
         for _ in 0..step {
             let mut old = x[0];
             for i in 1..n - 1 {
-                let next = 0.5 * (old + x[i + 1]);
+                let next = combine(old, x[i + 1]);
                 old = x[i];
                 x[i] = next;
             }
@@ -130,8 +138,21 @@ pub fn field(t: &Trial) -> Result<()> {
             &[n],
             || Ok((initial(), vec![0.; n])),
             |(x, next)| {
-                for i in 1..n - 1 {
-                    next[i] = 0.5 * (x[i - 1] + x[i + 1]);
+                let fill = |(j, out): (usize, &mut [f64])| {
+                    let start = j * 4096;
+                    let left = &x[start..][..out.len()];
+                    let right = &x[start + 2..][..out.len()];
+                    for ((dst, &a), &b) in out.iter_mut().zip(left).zip(right) {
+                        *dst = combine(a, b);
+                    }
+                };
+                if rayon::current_num_threads() > 1 {
+                    next[1..n - 1]
+                        .par_chunks_mut(4096)
+                        .enumerate()
+                        .for_each(fill);
+                } else {
+                    fill((0, &mut next[1..n - 1]));
                 }
                 std::mem::swap(x, next);
                 Ok(())
@@ -148,7 +169,7 @@ pub fn field(t: &Trial) -> Result<()> {
                 ndarray::Zip::from(next.slice_mut(s![1..n - 1]))
                     .and(x.slice(s![..n - 2]))
                     .and(x.slice(s![2..]))
-                    .for_each(|a, &l, &r| *a = 0.5 * (l + r));
+                    .for_each(|a, &l, &r| *a = combine(l, r));
                 std::mem::swap(x, next);
                 Ok(())
             },
@@ -163,12 +184,33 @@ pub fn field(t: &Trial) -> Result<()> {
                 let mut v = numbers(n)?;
                 v[0] = scalar!(Real, F64, 0.0)?;
                 v[n - 1] = v[0];
-                Ok((
-                    Tensor::new([axis(n)?], Values(v))?,
-                    scalar!(Real, F64, 0.5)?,
-                ))
+                let half = scalar!(Real, F64, 0.5)?;
+                let kernel = if t.case == Case::Convolution {
+                    Some(Tensor::new([axis(3)?], Values([half, v[0], half]))?)
+                } else {
+                    None
+                };
+                Ok((Tensor::new([axis(n)?], Values(v))?, half, kernel))
             },
-            |(x, half)| {
+            |(x, half, kernel)| {
+                if t.case == Case::Stencil {
+                    (&mut *x)
+                        .result_in(SAME_OBJ)
+                        .stencil(Boundary::PRESERVE, |x| {
+                            x.offset([-1])
+                                .scalar_addition(x.offset([1]))
+                                .scalar_multiplication(&*half)
+                        })?
+                        .finish();
+                    return Ok(());
+                }
+                if let Some(k) = kernel {
+                    (&mut *x)
+                        .result_in(SAME_OBJ)
+                        .convolution(k, [1], Boundary::PRESERVE)?
+                        .finish();
+                    return Ok(());
+                }
                 let range = |start| Selection([AxisSelection::range(start, start + n - 3, 1)]);
                 let a: View<_, _, 1> = (&*x).select(range(1), Access::READ)?;
                 let b: View<_, _, 1> = (&*x).select(range(3), Access::READ)?;
@@ -179,10 +221,81 @@ pub fn field(t: &Trial) -> Result<()> {
                     .finish();
                 x.assign(range(2), &out, Conflict::REJECT)
             },
-            |(x, _), (), i| {
+            |(x, _, _), (), i| {
                 verify(
                     x.result_in(NEW_OBJ).execute_on(CPU).copy()?.finish(),
                     &reference(i),
+                );
+                Ok(())
+            },
+        ),
+    }
+}
+
+/// A reflection is an involution. Both odd and even trajectories have
+/// independent, exact references without convergence to a constant.
+pub fn map(t: &Trial) -> Result<()> {
+    let n = t.extent([9, 8195, 131_075]);
+    let expected = |i: usize| {
+        native(n)
+            .into_iter()
+            .map(|v| if i % 2 == 1 { 0.25 - v } else { v })
+            .collect::<Vec<_>>()
+    };
+    match t.backend {
+        Backend::Rust => t.run(
+            &[n],
+            || Ok(native(n)),
+            |x| {
+                let fill = |chunk: &mut [f64]| {
+                    for v in chunk {
+                        *v = 0.25 - *v;
+                    }
+                };
+                if rayon::current_num_threads() > 1 {
+                    x.par_chunks_mut(4096).for_each(fill);
+                } else {
+                    fill(x);
+                }
+                Ok(())
+            },
+            |x, (), i| {
+                assert_eq!(*x, expected(i));
+                Ok(())
+            },
+        ),
+        Backend::Ndarray => t.run(
+            &[n],
+            || Ok(Array1::from(native(n))),
+            |x| {
+                x.mapv_inplace(|v| 0.25 - v);
+                Ok(())
+            },
+            |x, (), i| {
+                assert!(x.iter().copied().eq(expected(i)));
+                Ok(())
+            },
+        ),
+        Backend::Wishbone => t.run(
+            &[n],
+            || {
+                Ok((
+                    Tensor::new([axis(n)?], Values(numbers(n)?))?,
+                    scalar!(Real, F64, -1.0)?,
+                    scalar!(Real, F64, 0.25)?,
+                ))
+            },
+            |(x, k, b)| {
+                (&mut *x)
+                    .result_in(SAME_OBJ)
+                    .map(|v| v.scalar_multiplication(&*k).scalar_addition(&*b))?
+                    .finish();
+                Ok(())
+            },
+            |(x, _, _), (), i| {
+                verify(
+                    x.result_in(NEW_OBJ).execute_on(CPU).copy()?.finish(),
+                    &expected(i),
                 );
                 Ok(())
             },
