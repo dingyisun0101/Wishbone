@@ -12,7 +12,7 @@ fn transformations_and_recovery() -> Result<()> {
     let other = Tensor::new([p.clone(), xy.clone()], Values([a, b, a, a]))?;
     let err = (&mut x)
         .result_in(SAME_OBJ)
-        .componentwise_divide(&other, Pairing::ALIGNED)
+        .componentwise_division(&other, Pairing::ALIGNED)
         .unwrap_err();
     assert_eq!(err.reason, Reason::NonIntegral);
     assert_eq!(err.coordinate, [1, 2]);
@@ -23,14 +23,18 @@ fn transformations_and_recovery() -> Result<()> {
     )?;
     (&mut row)
         .result_in(SAME_OBJ)
-        .divide(&a)?
-        .negate()?
-        .conjugate()?
+        .scalar_division(&a)?
+        .additive_inverse()?
+        .complex_conjugate()?
         .finish();
     assert_eq!(x.read(Address::flat(1))?, scalar!(Real, I16, -2)?);
     let unsigned = scalar!(Real, U8, 1)?;
     assert_eq!(
-        (&unsigned).result_in(NEW_OBJ).negate().unwrap_err().reason,
+        (&unsigned)
+            .result_in(NEW_OBJ)
+            .additive_inverse()
+            .unwrap_err()
+            .reason,
         Reason::Overflow
     );
     let v = Vector::new(xy.clone(), Values([a, b]))?;
@@ -38,7 +42,7 @@ fn transformations_and_recovery() -> Result<()> {
     let failed = v
         .result_in(SAME_OBJ)
         .convert(I8)?
-        .divide(&scalar!(Real, I8, 0)?)
+        .scalar_division(&scalar!(Real, I8, 0)?)
         .unwrap_err();
     assert_eq!(failed.error.reason, Reason::DivisionByZero);
     assert_eq!(failed.input.describe().storage.id, id);
@@ -46,7 +50,7 @@ fn transformations_and_recovery() -> Result<()> {
         .input
         .result_in(SAME_OBJ)
         .convert(I16)?
-        .divide(&a)?
+        .scalar_division(&a)?
         .finish();
     assert_eq!(v.read(Address::flat(2))?, a);
     let matrix = Matrix::new(
@@ -59,7 +63,7 @@ fn transformations_and_recovery() -> Result<()> {
     let new = (&matrix)
         .result_in(NEW_OBJ)
         .convert(F32)?
-        .negate()?
+        .additive_inverse()?
         .finish();
     assert_eq!(new.describe().properties, Property::DIAGONAL);
     assert_ne!(new.describe().tensor.storage.id, mid);
@@ -67,7 +71,7 @@ fn transformations_and_recovery() -> Result<()> {
     assert_eq!(old.describe().tensor.storage.id, mid);
     let m = (&old)
         .result_in(NEW_OBJ)
-        .divide(&scalar!(Real, F64, 2.0)?)?
+        .scalar_division(&scalar!(Real, F64, 2.0)?)?
         .finish();
     assert_eq!(m.read(Address::flat(4))?, scalar!(Real, F64, 2.0)?);
     let mut f: Family<Vector<Real, I16>> = Family::new(p, xy, Values([a, b, b, a]))?;
@@ -75,13 +79,20 @@ fn transformations_and_recovery() -> Result<()> {
     let mut member = (&mut f).member(1, Access::WRITE)?;
     let converted: Vector<Real, F64> = (&member).result_in(NEW_OBJ).convert(F64)?.finish();
     assert_eq!(converted.read(Address::flat(1))?, scalar!(Real, F64, 2.0)?);
-    (&mut member).result_in(SAME_OBJ).divide(&a)?.finish();
+    (&mut member)
+        .result_in(SAME_OBJ)
+        .scalar_division(&a)?
+        .finish();
     let ratios = (&f)
         .result_in(NEW_OBJ)
-        .componentwise_divide(&f, Pairing::ALIGNED)?
+        .componentwise_division(&f, Pairing::ALIGNED)?
         .finish();
     assert_eq!(ratios.read(Address::flat(1))?, scalar!(Real, I16, 1)?);
-    let f: Family<Vector<Real, I8>> = f.result_in(SAME_OBJ).convert(I8)?.negate()?.finish();
+    let f: Family<Vector<Real, I8>> = f
+        .result_in(SAME_OBJ)
+        .convert(I8)?
+        .additive_inverse()?
+        .finish();
     assert_eq!(f.describe().storage.id, fid);
     let original = f.result_in(SAME_OBJ).convert(U8).unwrap_err().input;
     assert_eq!(original.read(Address::flat(1))?, scalar!(Real, I8, -1)?);
@@ -90,18 +101,21 @@ fn transformations_and_recovery() -> Result<()> {
     // The numerator and denominator may both occupy the subnormal range.
     let least = scalar!(Complex,F64,bits 1,0)?;
     let pair = scalar!(Complex,F64,bits 1,1)?;
-    let half = (&least).result_in(NEW_OBJ).divide(&pair)?.finish();
+    let half = (&least).result_in(NEW_OBJ).scalar_division(&pair)?.finish();
     assert_eq!(half, scalar!(Complex, F64, 0.5, -0.5)?);
     let least32 = scalar!(Complex,F32,bits 1,0)?;
     let pair32 = scalar!(Complex,F32,bits 2,1)?;
-    let part = (&least32).result_in(NEW_OBJ).divide(&pair32)?.finish();
+    let part = (&least32)
+        .result_in(NEW_OBJ)
+        .scalar_division(&pair32)?
+        .finish();
     assert_eq!(part, scalar!(Complex, F32, 0.4, -0.2)?);
     for value in [big, tiny, pair] {
         let unity = (&value)
             .result_in(NEW_OBJ)
-            .conjugate()?
-            .conjugate()?
-            .divide(&value)?
+            .complex_conjugate()?
+            .complex_conjugate()?
+            .scalar_division(&value)?
             .finish();
         assert_eq!(unity, scalar!(Complex, F64, 1.0, 0.0)?);
     }

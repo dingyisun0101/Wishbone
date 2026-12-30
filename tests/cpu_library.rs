@@ -16,7 +16,10 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
     let y = scalar!(Complex, F64, 2.0, 0.0)?;
     let z = scalar!(Complex, F64, 0.0, 0.0)?;
     let m = Matrix::new(a.clone(), a, Values([x, i, z, y]), Property::GENERAL)?;
-    let doubled = (&m).result_in(NEW_OBJ).multiply(&m, ALIGNED)?.finish();
+    let doubled = (&m)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&m, ALIGNED)?
+        .finish();
     assert!(rt.statistics().events().last().unwrap().faer);
     assert_eq!(doubled.read(Address::flat(1))?, x);
     assert_eq!(
@@ -39,7 +42,10 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
         Property::GENERAL,
     )?;
     let before = rt.statistics();
-    let out = (&b).result_in(NEW_OBJ).multiply(&b, ALIGNED)?.finish();
+    let out = (&b)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&b, ALIGNED)?
+        .finish();
     let delta = rt.statistics().since(&before)?;
     assert_eq!(
         delta.operations().map(|(_, _, _, r)| r.faer).sum::<u64>(),
@@ -57,7 +63,10 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
         bitwise: true,
         ..rt.statistics().config()
     })?;
-    let ordered = (&b).result_in(NEW_OBJ).multiply(&b, ALIGNED)?.finish();
+    let ordered = (&b)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&b, ALIGNED)?
+        .finish();
     assert!(!rt.statistics().events().last().unwrap().faer);
     for p in [1, 35, width * width] {
         assert_eq!(ordered.read(Address::flat(p))?, out.read(Address::flat(p))?);
@@ -87,7 +96,7 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
                 let column = Tensor::new([axis], Values(vec![small; k]))?;
                 let result: Tensor<Real, $dtype, 1> = (&matrix)
                     .result_in(NEW_OBJ)
-                    .contract(&column, [(2, 1)])?
+                    .tensor_contraction(&column, [(2, 1)])?
                     .finish();
                 let last = rt.statistics().events().last().unwrap().clone();
                 assert!(!last.faer);

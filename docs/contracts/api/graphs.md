@@ -95,7 +95,7 @@ let before = graph.attribute(edges, weight, Access::READ)?
 let mut weights = (&mut graph).attribute(edges, weight, Access::WRITE)?;
 (&mut weights)
     .result_in(SAME_OBJ)
-    .scale(&factor)?
+    .scalar_multiplication(&factor)?
     .finish();
 ```
 

@@ -13,10 +13,10 @@ pub enum Op {
 impl Op {
     pub(crate) fn name(self) -> &'static str {
         match self {
-            Self::Add => "add",
-            Self::Subtract => "subtract",
-            Self::Multiply => "multiply",
-            Self::Divide => "divide",
+            Self::Add => "scalar_addition",
+            Self::Subtract => "scalar_subtraction",
+            Self::Multiply => "scalar_multiplication",
+            Self::Divide => "scalar_division",
         }
     }
 }

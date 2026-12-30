@@ -76,7 +76,7 @@ fn named_axes_and_reordered_roles() -> Result<()> {
     )?;
     let paired: Scalar<_, _> = (&lhs)
         .result_in(NEW_OBJ)
-        .contract(
+        .tensor_contraction(
             &other,
             [(
                 "component",

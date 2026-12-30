@@ -63,7 +63,10 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
                         [Role::ROW, Role::COLUMN]
                     };
                     let a = Matrix::borrow(m.as_tensor(), roles, Property::GENERAL)?;
-                    let y = (&a).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+                    let y = (&a)
+                        .result_in(NEW_OBJ)
+                        .matrix_multiplication(&v, ALIGNED)?
+                        .finish();
                     assert_eq!(rt.statistics().events().last().unwrap().simd, !edited);
                     let mut expected = vec![0.0 as $native; n];
                     for &(p, weight) in &terms {
@@ -117,7 +120,10 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
             Exceptions(zero, terms),
             Property::GENERAL,
         )?;
-        let y = (&a).result_in(NEW_OBJ).multiply(&x, ALIGNED)?.finish();
+        let y = (&a)
+            .result_in(NEW_OBJ)
+            .matrix_multiplication(&x, ALIGNED)?
+            .finish();
         assert_eq!(rt.statistics().events().last().unwrap().simd, shift == 0);
         for i in 0..m {
             let want = if pos(i).is_multiple_of(2) {

@@ -62,13 +62,35 @@ Tensor views and numerical families retain the domain and dtype of their entries
 ## Rules shared by the API
 
 - The application must call [`Runtime::setup(config)?`](runtime.md#runtime-access) once before the first workload. Libraries and workers share the runtime automatically. Each layer can be used independently of the layers above it.
-- Use methods for mathematical operations. Name the product, reduction, conversion or contraction. No arithmetic operator chooses an interpretation for the caller.
+- Use [mathematical operation names](#mathematical-operation-names) that identify the arithmetic, product, reduction, conversion or contraction. No arithmetic operator chooses an interpretation for the caller.
 - Every scalar input and result is a [`Scalar`](values.md#scalars), including factors, tolerances, weights, individual entries and reductions. Raw Rust numeric types cannot substitute for Wishbone types, even when their bit patterns match. Values of different types require an explicit conversion. A shape never selects a mathematical interpretation.
 - Observations and mathematical inputs borrow their arguments unless an entry explicitly transfers ownership. A view retains the identity of its source, and a writable view requires exclusive access to the affected data.
 - Every fallible call returns a [checked result](#failure-information), including commands whose success carries no value. A failed consuming interpretation or `SAME_OBJ` conversion returns its input with the error. A failed update leaves the receiver at the last successful step.
 - Numerical calls execute immediately. The runtime handles execution planning, backend selection and physical layout. [Serialization](datasets.md#serialization) returns immutable data to the caller. External I/O belongs to the application.
 
 Infer the result type when the operands and operation determine it locally. If the number of free indices depends on a choice made at run time, the caller specifies the expected result type and Wishbone checks it. Reject a mismatch. No operation returns a tensor whose order can vary.
+
+## Mathematical operation names
+
+Choose the method from the mathematical operands. Storage layout and execution policy do not select a different interpretation. The same names appear in operation statistics and arithmetic errors.
+
+| Intended calculation | Method on the receiver | Argument |
+| --- | --- | --- |
+| $x+y$ or $x-y$ for two scalars | `scalar_addition`, `scalar_subtraction` | A scalar |
+| $xk$ or $x/k$ for a scalar, tensor, vector, matrix or family | `scalar_multiplication`, `scalar_division` | One scalar factor or divisor |
+| $A_i+B_i$ or $A_i-B_i$ | `componentwise_addition`, `componentwise_subtraction` | An object with corresponding entries and a pairing |
+| $A_i B_i$ or $A_i/B_i$ | `componentwise_multiplication`, `componentwise_division` | An object with corresponding entries and a pairing |
+| $AB$ or $Av$ with matrix receiver $A$ | `matrix_multiplication` | A matrix or vector and a pairing of the contracted axes |
+| $Av$ with vector receiver $v$ | `matrix_vector_product` | A matrix acting from the left and a pairing |
+| $-x$ or $\overline{x}$ | `additive_inverse`, `complex_conjugate` | None |
+
+Here $i$ denotes the complete entry index after pairing. A componentwise product of complex entries uses complex multiplication at each index. The real and imaginary parts of a single scalar are never paired as separate entries.
+
+For a $2 \times 2$ matrix of ones, the componentwise square is another matrix of ones. The matrix square has a two in every entry. Both requests are valid for the same shapes. The caller chooses which product to form.
+
+For a [vector or matrix](objects.md#products-and-reductions), `euclidean_norm` measures vector length and `frobenius_norm` measures the combined magnitude of the matrix entries. A [tensor or view](tensors.md#arithmetic) uses the Frobenius norm over all visible entries. A [family](objects.md#member-arithmetic) uses `memberwise_l2_norm` for one length per member. The corresponding methods ending in `_normalization` divide by those lengths.
+
+Use `tensor_contraction` for an explicit set of paired axes. Use `reduce` with a `Reduction` argument to specify a sum, product, minimum or maximum over selected axes. Methods such as `inner_product` and `transpose` take explicit arguments for conventions that vary with the application.
 
 ## Where a result goes
 
@@ -88,7 +110,7 @@ Each successful step takes effect immediately and lets the caller continue the c
 
 If a step fails, it returns the error and ends the chain. The caller skips `finish()` on that path. `NEW_OBJ` leaves the source unchanged and returns no partial result. `SAME_OBJ` preserves all previous successful updates. If the chain took ownership of the object, return it with the error in its state immediately before the failed step. Dropping a chain neither finishes it nor reverses completed steps.
 
-Constructing an object from inputs, reading an entry, borrowing a view, editing specified entries, declaring matrix properties, transferring ownership and converting to or from a serialized representation are direct actions. They do not start a calculation. For example, `write` stores an already wrapped value while `add` computes a result and requires a destination.
+Constructing an object from inputs, reading an entry, borrowing a view, editing specified entries, declaring matrix properties, transferring ownership and converting to or from a serialized representation are direct actions. They do not start a calculation. For example, `write` stores an already wrapped value while `componentwise_addition` computes a result and requires a destination.
 
 ### Ownership and independent copies
 
@@ -104,7 +126,7 @@ Return `Err` from the call that fails, even when the receiver is unchanged. Neve
 
 An `Error` identifies the operation, category, specific reason and relevant input details. Preserve the underlying cause across module and worker boundaries. Callers can branch on the category and reason without parsing text. For a failed tensor entry, include the logical coordinate when known. A storage offset alone cannot identify an entry across layouts.
 
-For example, if a second `scale` overflows, that `scale` returns `Err` with category `Arithmetic` and reason `Overflow`. The chain ends there. The first `scale` still took effect under `SAME_OBJ`. See the [writable view check](../tensor-arithmetic.md#checking-a-writable-view).
+For example, if the second `scalar_multiplication` overflows, it returns `Err` with category `Arithmetic` and reason `Overflow`. The chain ends there. The first multiplication still took effect under `SAME_OBJ`. See the [writable view check](../tensor-arithmetic.md#checking-a-writable-view).
 
 | Category | Information for the caller |
 | --- | --- |

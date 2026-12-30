@@ -124,7 +124,10 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
         scale
     );
     let mut w = (&mut g).attribute(Entity::Edges, weights, Access::WRITE)?;
-    (&mut w).result_in(SAME_OBJ).scale(&scale)?.finish();
+    (&mut w)
+        .result_in(SAME_OBJ)
+        .scalar_multiplication(&scale)?
+        .finish();
     assert_eq!(w.read(Address::flat(1))?, scalar!(Real, I16, 4)?);
     assert_eq!(
         g.attribute(Entity::Edges, phases, Access::READ)?

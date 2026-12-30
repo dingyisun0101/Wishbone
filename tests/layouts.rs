@@ -50,7 +50,10 @@ fn observed_layouts_are_committed_and_costs_are_separate() -> Result<()> {
         [Axis::new(16, None, None)?],
         Exceptions(zero, vec![(1, one)]),
     )?;
-    (&mut t).result_in(SAME_OBJ).scale(&zero)?.finish();
+    (&mut t)
+        .result_in(SAME_OBJ)
+        .scalar_multiplication(&zero)?
+        .finish();
     let fused = rt.statistics().events().last().unwrap().layouts.unwrap();
     assert_eq!((fused.from, fused.to), (Layout::Sparse, Layout::Uniform));
     assert_eq!((fused.count, fused.fused), (1, 1));

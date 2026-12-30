@@ -17,7 +17,11 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
         Category::Resources
     );
     assert_eq!(
-        (&mut t).result_in(SAME_OBJ).scale(&x).unwrap_err().category,
+        (&mut t)
+            .result_in(SAME_OBJ)
+            .scalar_multiplication(&x)
+            .unwrap_err()
+            .category,
         Category::Resources
     );
     assert_eq!(t.read(Address::flat(1))?, x);
@@ -35,9 +39,9 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
     let start = rt.statistics();
     (&mut t)
         .result_in(SAME_OBJ)
-        .scale(&x)?
-        .subtract(&rhs, Pairing::ALIGNED)?
-        .componentwise_multiply(&rhs, Pairing::ALIGNED)?
+        .scalar_multiplication(&x)?
+        .componentwise_subtraction(&rhs, Pairing::ALIGNED)?
+        .componentwise_multiplication(&rhs, Pairing::ALIGNED)?
         .finish();
     let period = rt.statistics().since(&start)?;
     assert_eq!(period.operations().count(), 3);
@@ -59,7 +63,10 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
     })?;
     {
         let odd = Tensor::new([Axis::new(5, None, None)?], Values([x; 5]))?;
-        let scaled = (&odd).result_in(NEW_OBJ).scale(&x)?.finish();
+        let scaled = (&odd)
+            .result_in(NEW_OBJ)
+            .scalar_multiplication(&x)?
+            .finish();
         assert_eq!(rt.memory_usage().0, 80);
         assert_eq!(scaled.read(Address::flat(5))?, scalar!(Real, F64, 4.0)?);
     }
@@ -71,19 +78,22 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
     let zero = scalar!(Real, F64, 0.0)?;
     let a = Tensor::new([large.clone()], Fill(x))?;
     let b = Tensor::new([large], Exceptions(zero, vec![(4000, x)]))?;
-    let wide = (&a).result_in(NEW_OBJ).scale(&x)?.finish();
+    let wide = (&a).result_in(NEW_OBJ).scalar_multiplication(&x)?.finish();
     assert_eq!(wide.describe().storage.layout, Layout::Uniform);
-    let sparse = (&b).result_in(NEW_OBJ).scale(&x)?.finish();
+    let sparse = (&b).result_in(NEW_OBJ).scalar_multiplication(&x)?.finish();
     assert_eq!(sparse.describe().storage.layout, Layout::Sparse);
     assert_eq!(sparse.read(Address::flat(4000))?, scalar!(Real, F64, 4.0)?);
     assert!(rt.memory_usage().0 <= 64);
-    let sum = (&b).result_in(NEW_OBJ).add(&b, Pairing::ALIGNED)?.finish();
+    let sum = (&b)
+        .result_in(NEW_OBJ)
+        .componentwise_addition(&b, Pairing::ALIGNED)?
+        .finish();
     assert_eq!(sum.describe().storage.layout, Layout::Sparse);
     assert_eq!(sum.read(Address::flat(4000))?, scalar!(Real, F64, 4.0)?);
     assert_eq!(sum.read(Address::flat(3999))?, zero);
     let diff = (&b)
         .result_in(NEW_OBJ)
-        .subtract(&b, Pairing::ALIGNED)?
+        .componentwise_subtraction(&b, Pairing::ALIGNED)?
         .finish();
     assert_eq!(diff.describe().storage.layout, Layout::Uniform);
     assert_eq!(rt.memory_usage().0, 64);

@@ -36,8 +36,14 @@ fn storage_and_tensor_errors() -> Result<()> {
         .finish();
     assert_eq!(wide, scalar!(Real, I64, 120)?);
     let id = values.describe().storage.id;
-    let e = (&mut values).result_in(SAME_OBJ).scale(&two).unwrap_err();
-    assert_eq!((e.operation, e.coordinate), ("scale", vec![1]));
+    let e = (&mut values)
+        .result_in(SAME_OBJ)
+        .scalar_multiplication(&two)
+        .unwrap_err();
+    assert_eq!(
+        (e.operation, e.coordinate),
+        ("scalar_multiplication", vec![1])
+    );
     let failed = values.result_in(SAME_OBJ).convert(U8).unwrap_err();
     assert_eq!(failed.error.coordinate, [3]);
     assert_eq!(

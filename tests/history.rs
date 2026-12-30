@@ -17,7 +17,10 @@ fn only_recent_completed_owners_keep_detail() -> Result<()> {
         let t = Storage::new(1, Fill(x))?;
         t.read(1)?;
     }
-    (&mut live).result_in(SAME_OBJ).scale(&x)?.finish();
+    (&mut live)
+        .result_in(SAME_OBJ)
+        .scalar_multiplication(&x)?
+        .finish();
     live.read(Address::flat(1))?;
     let after = rt.statistics();
     let delta = after.since(&before)?;
@@ -47,11 +50,9 @@ fn only_recent_completed_owners_keep_detail() -> Result<()> {
             .operations()
             .any(|(id, op, _, r)| id == Some(live_id) && op == "read" && r.calls == 2)
     );
-    assert!(
-        after
-            .operations()
-            .any(|(id, op, _, r)| id == Some(live_id) && op == "scale" && r.calls == 1)
-    );
+    assert!(after.operations().any(|(id, op, _, r)| id == Some(live_id)
+        && op == "scalar_multiplication"
+        && r.calls == 1));
     // Dropping the live owner may fold another record but adds no operation.
     drop(live);
     let empty = rt.statistics().since(&after)?;

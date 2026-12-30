@@ -38,6 +38,7 @@ impl<T, S> Calculation<T, S> {
     }
     pub(crate) fn enter(&self, operation: &'static str) -> Result<crate::policy::Scope> {
         crate::accelerator::enter(self.placement, operation)
+            .map_err(|error| error.during(operation))
     }
     pub(crate) fn new(slot: S) -> Self {
         Self {
@@ -79,10 +80,11 @@ impl<T> Calculation<T, Transfer<T>> {
     /// Reuse an atomic in-place step and recover the last successful owner on error.
     pub(crate) fn update_owner(
         mut self,
+        operation: &'static str,
         work: impl FnOnce(&mut T) -> Result<()>,
     ) -> Recovery<T, T> {
         match self
-            .enter("update")
+            .enter(operation)
             .and_then(|_scope| work(&mut self.slot.0))
         {
             Ok(()) => Ok(self),
@@ -213,20 +215,22 @@ impl<T> Slot<T> for &mut T {
 impl<T, S: Slot<T>> Calculation<T, S> {
     pub(crate) fn dispatch<A>(
         self,
+        operation: &'static str,
         arg: A,
         create: impl FnOnce(&T, A) -> Result<T>,
         update: impl FnOnce(&mut T, A) -> Result<()>,
     ) -> Result<Calculation<T, S::Next>> {
-        let _scope = self.enter("entrywise")?;
+        let _scope = self.enter(operation)?;
         self.slot
             .dispatch(arg, create, update)
             .map(Calculation::new)
     }
     pub(crate) fn step(
         self,
+        operation: &'static str,
         work: impl FnOnce(&T) -> Result<T>,
     ) -> Result<Calculation<T, S::Next>> {
-        let _scope = self.enter("step")?;
+        let _scope = self.enter(operation)?;
         let value = work(self.slot.get())?;
         Ok(Calculation::new(self.slot.commit(value)))
     }

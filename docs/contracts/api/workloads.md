@@ -19,8 +19,8 @@ Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same pa
 | Create positions | Use `Tensor.new` with the position axes and `Values` in order $(1,2,3,4,5,6)$. | Positions $A=(1,2,3)$ and $B=(4,5,6)$ |
 | Create velocities | Use `Tensor.new` with the reversed particle axis and `Values` in order $(0,-2,4,2,0,-2)$. | Velocities $B=(0,-2,4)$ and $A=(2,0,-2)$ |
 | Interpret | Use `Family::from_tensor(data, roles)?` on each tensor with the particle axis for membership and the component axis for each vector. | Two owned families of vectors |
-| Compute displacement | `(&velocities).result_in(NEW_OBJ).scale(&step)?.finish()` | A new displacement family. Velocities are unchanged. |
-| Advance positions | `(&mut positions).result_in(SAME_OBJ).add(&displacements, Pairing::ALIGNED)?.finish()` | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
+| Compute displacement | `(&velocities).result_in(NEW_OBJ).scalar_multiplication(&step)?.finish()` | A new displacement family. Velocities are unchanged. |
+| Advance positions | `(&mut positions).result_in(SAME_OBJ).componentwise_addition(&displacements, Pairing::ALIGNED)?.finish()` | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
 | Inspect | Read each `member` by identity. Use `result_in(NEW_OBJ)`, `reduce` with `Reduction::SUM` on the particle axis and `finish()`. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
 
 Replacing the velocity particle set with an independently created set containing the same labels must fail at alignment. The position family must retain its original entries.
@@ -56,7 +56,7 @@ Use `NEW_OBJ` to add the existing displacements in order $B,A$ to the view with 
 
 Start each trial with the original velocities in order $B,A$. Let $R$ turn a vector through a quarter turn about the positive $z$ axis, taking $(x,y,z)$ to $(-y,x,z)$. Its inverse takes $(x,y,z)$ to $(y,-x,z)$. Both use the original component indices.
 
-Use [`apply_matrix` on the velocity family](objects.md#applying-a-matrix-to-a-family-of-vectors) with `Pairing::ALIGNED`. Check the following results in the receiver's order.
+Use [`matrix_vector_product` on the velocity family](objects.md#applying-a-matrix-to-a-family-of-vectors) with `Pairing::ALIGNED`. Check the following results in the receiver's order.
 
 | Argument | Expected result |
 | --- | --- |
@@ -73,7 +73,7 @@ Give `velocities` two membership axes, times $t_1,t_2$ and particles $B,A$. Use 
 ```rust
 let rotated = (&velocities)
     .result_in(NEW_OBJ)
-    .apply_matrix(&rotations, Pairing::ALIGNED)?
+    .matrix_vector_product(&rotations, Pairing::ALIGNED)?
     .finish();
 ```
 
@@ -109,7 +109,7 @@ Removing $C$ from those same three families in one call restores their original 
 
 ## Dense linear algebra
 
-Create a matrix directly with `Matrix::new(rows, columns, values, Property::GENERAL)?`. Supply two row indices, three column indices and `Values` in the order $3,4,0,0,1,0$. This gives rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW_OBJ)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix::from_tensor(data, roles, Property::GENERAL)?` on an owned tensor of the same entries and with `Matrix::borrow(view, roles, Property::GENERAL)?` over a strided selection. Check that all three products agree.
+Create a matrix directly with `Matrix::new(rows, columns, values, Property::GENERAL)?`. Supply two row indices, three column indices and `Values` in the order $3,4,0,0,1,0$. This gives rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW_OBJ)` and pass that view to `matrix_multiplication`. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix::from_tensor(data, roles, Property::GENERAL)?` on an owned tensor of the same entries and with `Matrix::borrow(view, roles, Property::GENERAL)?` over a strided selection. Check that all three products agree.
 
 Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family::borrow(view, roles)?` with particles selecting members and spatial components forming vectors. Choose `result_in(NEW_OBJ)` and take the `InnerProduct::EUCLIDEAN` inner product of each vector with itself. The result contains only the two values $25,1$. Both interpretations share the original entries.
 
@@ -127,17 +127,35 @@ Use the [two matrices with the same upper triangle](../storage.md#reconstructing
 
 ## Sparse linear algebra
 
-Use `Matrix::new(rows, columns, exceptions, Property::GENERAL)?` for a $3\times3$ matrix $M$. Supply `Exceptions` over a background of zero with 2 at $(1,2)$ and 3 at $(3,1)$. Use `Vector::new(components, values)?` for $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW_OBJ)`. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. Applying `multiply` to a borrowed transposed view gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
+Use `Matrix::new(rows, columns, exceptions, Property::GENERAL)?` for a $3\times3$ matrix $M$. Supply `Exceptions` over a background of zero with 2 at $(1,2)$ and 3 at $(3,1)$. Use `Vector::new(components, values)?` for $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW_OBJ)`. With positional pairing, `matrix_multiplication` gives $(4,0,3)^{\mathsf T}$. Applying `matrix_multiplication` to a borrowed transposed view gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
 
 ## Field evolution
 
-Use `Tensor.new` with positional indices for $(0,0,4,0,0)$. Borrow the left and right neighbors using `select` with read access and inclusive ranges $1$ through $3$ and $3$ through $5$. These two unlabelled views pair by local position.
+Use `Tensor::new` with positional indices for $(0,0,4,0,0)$. Borrow the left and right neighbors using `select` with read access and inclusive ranges $1$ through $3$ and $3$ through $5$. These two unlabelled views pair by local position.
 
-With `half` holding the wrapped factor $1/2$, compute the interior with `(&left).result_in(NEW_OBJ).add(&right, Pairing::ALIGNED)?.scale(&half)?.finish()`. Release the read views. Use `assign` with `Conflict::REJECT` on the interior range $2$ through $4$. The endpoints stay zero. The first two steps yield $(0,2,0,2,0)$ and $(0,0,2,0,0)$.
+With `half` holding the wrapped factor $1/2$, compute the interior in two steps.
+
+```rust
+let interior = (&left)
+    .result_in(NEW_OBJ)
+    .componentwise_addition(&right, Pairing::ALIGNED)?
+    .scalar_multiplication(&half)?
+    .finish();
+```
+
+Release the read views. Use `assign` with `Conflict::REJECT` on the interior range $2$ through $4$. The endpoints stay zero. The first two steps yield $(0,2,0,2,0)$ and $(0,0,2,0,0)$.
+
+### Convolution on the interior
+
+In exact arithmetic this update is a one-dimensional discrete convolution $y_i = \sum_{j=-1}^{1} h_j x_{i-j}$ with $h_{-1}=h_1=1/2$ and $h_0=0$. The radius is one, the kernel spans three sites and two weights are nonzero. A centered kernel of length one would give only $h_0 x_i$. The boundary rule keeps the endpoints fixed and applies the convolution only to the interior.
+
+This interpretation describes the mathematics of the example. The two calls above round the neighbor sum before multiplying by one half. Multiplying each neighbor first can change floating-point results. For example, the sum of two maximum finite positive F64 values overflows, while adding their halves gives a finite value. The update skips the center. Evaluating a zero weight times an infinite center value would introduce a NaN.
+
+A stencil describes which neighbors a local rule uses. Fixed linear weights shared across all interior sites give a convolution. A rule such as $y_i=\max(x_{i-1},x_{i+1})$ uses the same neighbors and is nonlinear. A single fixed convolution cannot represent it.
 
 ## Tensor contraction
 
-Create the array with rows $(1,2)$ and $(3,4)$ and labelled axes. Use `select` with `AxisSelection::members` to read the rows in reverse order, keeping both columns. Use `result_in(NEW_OBJ)` on the original tensor and `contract` with this view, pairing rows with rows and columns with columns by identity. The result is the `Scalar` $1^2+2^2+3^2+4^2=30$.
+Create the array with rows $(1,2)$ and $(3,4)$ and labelled axes. Use `select` with `AxisSelection::members` to read the rows in reverse order, keeping both columns. Use `result_in(NEW_OBJ)` on the original tensor and pass this view to `tensor_contraction`, pairing rows with rows and columns with columns by identity. The result is the `Scalar` $1^2+2^2+3^2+4^2=30$.
 
 ## Graph computation
 
@@ -167,9 +185,9 @@ Use the [original binary graph](../graphs.md#round-trip-checks) with `Scalar<Rea
 
 | Request | Expected outcome |
 | --- | --- |
-| Read the weights with `Access::READ` and scale by 3 with `NEW_OBJ` | The result holds $(6,-6,0)$. The graph still holds $(2,-2,0)$. |
-| Request `Access::WRITE` and scale by 3 with `SAME_OBJ` | Reading the graph again gives $(6,-6,0)$. A new lossless occurrence representation carries those values by edge identity. |
-| Request `Access::WRITE` and scale by $-64$ with `SAME_OBJ` | The first product $-128$ fits. The second is 128, so `scale` reports `Arithmetic` with reason `Overflow` at $e_2$. All three weights remain $(2,-2,0)$. |
+| Read the weights with `Access::READ` and multiply by 3 with `NEW_OBJ` | The result holds $(6,-6,0)$. The graph still holds $(2,-2,0)$. |
+| Request `Access::WRITE` and multiply by 3 with `SAME_OBJ` | Reading the graph again gives $(6,-6,0)$. A new lossless occurrence representation carries those values by edge identity. |
+| Request `Access::WRITE` and multiply by $-64$ with `SAME_OBJ` | The first product $-128$ fits. The second is 128, so `scalar_multiplication` reports `Arithmetic` with reason `Overflow` at $e_2$. All three weights remain $(2,-2,0)$. |
 | Set the weight of $e_1$ to zero through a writable view | Only $e_1$ changes. Both parallel edges from $A$ to $B$ still exist and $e_2$ retains weight $-2$. |
 
 In every trial, verify the original three edge identities, all six incidences, the loop at $B$ and the isolated vertex $C$. Repeat the successful update on one time slice of an edge-by-time attribute with an order-two key. Check that other times stay unchanged.

@@ -34,13 +34,16 @@ fn sharing_selection_and_observables() -> Result<()> {
     )?;
     let w: Family<Vector<Real, I16>> =
         Family::new(rev.clone(), xy.clone(), Values([z, one, three, four]))?;
-    let mut shared = (&v).result_in(NEW_OBJ).add(&w, Pairing::ALIGNED)?.finish();
+    let mut shared = (&v)
+        .result_in(NEW_OBJ)
+        .componentwise_addition(&w, Pairing::ALIGNED)?
+        .finish();
     assert_eq!(shared.read(Address::canonical([2, 1, 2]))?, four);
     assert_eq!(shared.read(Address::canonical([2, 2, 2]))?, four);
     (&mut shared)
         .result_in(SAME_OBJ)
-        .subtract(&w, Pairing::ALIGNED)?
-        .componentwise_multiply(&w, Pairing::ALIGNED)?
+        .componentwise_subtraction(&w, Pairing::ALIGNED)?
+        .componentwise_multiplication(&w, Pairing::ALIGNED)?
         .finish();
     assert_eq!(
         shared.read(Address::canonical([1, 1, 1]))?,
@@ -52,7 +55,7 @@ fn sharing_selection_and_observables() -> Result<()> {
     assert_eq!(
         (&mut ambiguous)
             .result_in(SAME_OBJ)
-            .add(&w, Pairing::ALIGNED)
+            .componentwise_addition(&w, Pairing::ALIGNED)
             .unwrap_err()
             .reason,
         Reason::Duplicate
@@ -114,7 +117,7 @@ fn sharing_selection_and_observables() -> Result<()> {
     assert_eq!(det.member(b.clone(), Access::READ)?, two);
     let mut gram: Family<Matrix<Real, I16>, 3> = (&matrices)
         .result_in(NEW_OBJ)
-        .multiply(&transposed, Pairing::ALIGNED)?
+        .matrix_multiplication(&transposed, Pairing::ALIGNED)?
         .finish();
     let traces: Family<Scalar<Real, I16>, 1> =
         (&gram).result_in(NEW_OBJ).trace(Pairing::ALIGNED)?.finish();
@@ -127,14 +130,14 @@ fn sharing_selection_and_observables() -> Result<()> {
     assert_eq!(sum.read(Address::canonical([1, 1]))?, five);
     (&mut gram)
         .result_in(SAME_OBJ)
-        .multiply(&matrices, Pairing::ALIGNED)?
+        .matrix_multiplication(&matrices, Pairing::ALIGNED)?
         .finish();
     let mut member = (&mut gram).member(a.clone(), Access::WRITE)?;
     member.write(Address::flat(1), two)?;
     assert_eq!(gram.read(Address::canonical([2, 1, 1]))?, two);
     let products: Family<Vector<Real, I16>> = (&matrices)
         .result_in(NEW_OBJ)
-        .multiply(&w, Pairing::ALIGNED)?
+        .matrix_multiplication(&w, Pairing::ALIGNED)?
         .finish();
     assert_eq!(
         products
@@ -164,25 +167,28 @@ fn sharing_selection_and_observables() -> Result<()> {
     let copy = (&first).result_in(NEW_OBJ).copy()?.finish();
     let inc = (&first)
         .result_in(NEW_OBJ)
-        .add(&w, Pairing::ALIGNED)?
+        .componentwise_addition(&w, Pairing::ALIGNED)?
         .finish();
     assert_eq!(inc.read(Address::canonical([1, 1]))?, four);
     let matrix_view: Family<Matrix<Real, I16>, 3, View<'_, _, _, 3>> =
         matrices.select(Selection([AxisSelection::ALL]), Access::READ)?;
     let changed = (&first)
         .result_in(NEW_OBJ)
-        .apply_matrix(&matrix_view, Pairing::ALIGNED)?
+        .matrix_vector_product(&matrix_view, Pairing::ALIGNED)?
         .finish();
     assert_eq!(changed.read(Address::flat(1))?, scalar!(Real, I16, -4)?);
     let factor = scalar!(Real, I16, 10_000)?;
-    let err = (&mut first).result_in(SAME_OBJ).scale(&factor).unwrap_err();
+    let err = (&mut first)
+        .result_in(SAME_OBJ)
+        .scalar_multiplication(&factor)
+        .unwrap_err();
     assert_eq!(err.owner_coordinate, [1, 1, 2]);
     assert_eq!(first.read(Address::flat(1))?, one);
     (&mut first)
         .result_in(SAME_OBJ)
-        .add(&w, Pairing::ALIGNED)?
-        .subtract(&w, Pairing::ALIGNED)?
-        .apply_matrix(&matrix_view, Pairing::ALIGNED)?
+        .componentwise_addition(&w, Pairing::ALIGNED)?
+        .componentwise_subtraction(&w, Pairing::ALIGNED)?
+        .matrix_vector_product(&matrix_view, Pairing::ALIGNED)?
         .finish();
     assert_eq!(first.read(Address::flat(1))?, scalar!(Real, I16, -4)?);
     assert_eq!(first.read(Address::flat(2))?, one);
@@ -198,7 +204,7 @@ fn sharing_selection_and_observables() -> Result<()> {
         (&mut selected).select(Selection([AxisSelection::members([2, 1])]), Access::WRITE)?;
     (&mut m)
         .result_in(SAME_OBJ)
-        .multiply(&matrix_view, Pairing::ALIGNED)?
+        .matrix_multiplication(&matrix_view, Pairing::ALIGNED)?
         .finish();
     assert_eq!(selected.read(Address::canonical([1, 1, 1]))?, four);
     assert_eq!(selected.read(Address::canonical([2, 1, 1]))?, minus);

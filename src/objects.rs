@@ -504,15 +504,15 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
     Calculation<Matrix<D, T, B>, S>
 {
     /// Multiply a vector or matrix, explicitly pairing the inside axes.
-    pub fn multiply<R: MatrixFactor<D, T>>(
+    pub fn matrix_multiplication<R: MatrixFactor<D, T>>(
         self,
         rhs: &R,
         pairing: Pairing,
     ) -> Result<Output<R::Product>> {
-        let _placement = self.enter("multiply")?;
+        let _placement = self.enter("matrix_multiplication")?;
         let m = self.slot.get().as_tensor();
         run(
-            "multiply",
+            "matrix_multiplication",
             Some(m.storage.id.observe()),
             T::NAME,
             m.storage.len,
@@ -617,13 +617,13 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
 }
 impl<D: Domain, T: DType> Calculation<Matrix<D, T>, &mut Matrix<D, T>> {
     /// Compute from the original entries. Both free axes must match the receiver.
-    pub fn multiply<B: TensorSource<D, T, 2>>(
+    pub fn matrix_multiplication<B: TensorSource<D, T, 2>>(
         self,
         rhs: &Matrix<D, T, B>,
         pairing: Pairing,
     ) -> Result<Self> {
-        self.step(|m| {
-            m.data.observed("multiply", || {
+        self.step("matrix_multiplication", |m| {
+            m.data.observed("matrix_multiplication", || {
                 let mut next: Tensor<D, T, 2> = product(
                     &m.as_tensor(),
                     &rhs.as_tensor(),
@@ -672,13 +672,13 @@ impl<D: Domain, T: DType>
     Calculation<Matrix<D, T, ViewMut<'_, D, T, 2>>, &mut Matrix<D, T, ViewMut<'_, D, T, 2>>>
 {
     /// Replace the selected matrix by its product, retaining its rows and columns.
-    pub fn multiply<B: TensorSource<D, T, 2>>(
+    pub fn matrix_multiplication<B: TensorSource<D, T, 2>>(
         self,
         rhs: &Matrix<D, T, B>,
         pairing: Pairing,
     ) -> Result<Self> {
-        let _placement = self.enter("multiply")?;
-        update_product(&mut self.slot.data, "multiply", |m| {
+        let _placement = self.enter("matrix_multiplication")?;
+        update_product(&mut self.slot.data, "matrix_multiplication", |m| {
             product(m, &rhs.as_tensor(), [(2, 1, pairing)], false, true)
         })?;
         self.slot.refresh();
@@ -690,13 +690,13 @@ impl<D: Domain, T: DType>
     Calculation<Vector<D, T, ViewMut<'_, D, T, 1>>, &mut Vector<D, T, ViewMut<'_, D, T, 1>>>
 {
     /// Apply a matrix to this selection without changing its component axis.
-    pub fn apply_matrix<B: TensorSource<D, T, 2>>(
+    pub fn matrix_vector_product<B: TensorSource<D, T, 2>>(
         self,
         m: &Matrix<D, T, B>,
         pairing: Pairing,
     ) -> Result<Self> {
-        let _placement = self.enter("apply_matrix")?;
-        update_product(&mut self.slot.data, "apply_matrix", |v| {
+        let _placement = self.enter("matrix_vector_product")?;
+        update_product(&mut self.slot.data, "matrix_vector_product", |v| {
             product(&m.as_tensor(), v, [(2, 1, pairing)], false, false)
         })?;
         Ok(self)
@@ -709,15 +709,15 @@ macro_rules! apply_borrowed {
             Calculation<Vector<D, T, $view<'_, D, T, 1>>, &Vector<D, T, $view<'_, D, T, 1>>>
         {
             /// Apply a matrix to the visible components, producing an independent vector.
-            pub fn apply_matrix<B: TensorSource<D, T, 2>>(
+            pub fn matrix_vector_product<B: TensorSource<D, T, 2>>(
                 self,
                 m: &Matrix<D, T, B>,
                 pairing: Pairing,
             ) -> Result<Output<Vector<D, T>>> {
-                let _placement = self.enter("apply_matrix")?;
+                let _placement = self.enter("matrix_vector_product")?;
                 let v = self.slot;
                 run(
-                    "apply_matrix",
+                    "matrix_vector_product",
                     Some(v.data.storage.id.observe()),
                     T::NAME,
                     v.data.plan.axes[0].len,
@@ -733,13 +733,13 @@ apply_borrowed!(ViewMut);
 type VectorStep<D, T, S> = Calculation<Vector<D, T>, <S as Slot<Vector<D, T>>>::Next>;
 impl<D: Domain, T: DType, S: Slot<Vector<D, T>>> Calculation<Vector<D, T>, S> {
     /// Compute A v. A same-object update requires the original component axis.
-    pub fn apply_matrix<B: TensorSource<D, T, 2>>(
+    pub fn matrix_vector_product<B: TensorSource<D, T, 2>>(
         self,
         m: &Matrix<D, T, B>,
         pairing: Pairing,
     ) -> Result<VectorStep<D, T, S>> {
-        self.step(|v| {
-            v.data.observed("apply_matrix", || {
+        self.step("matrix_vector_product", |v| {
+            v.data.observed("matrix_vector_product", || {
                 let mut out = v.multiply_left(&m.as_tensor(), pairing)?;
                 if S::SAME {
                     if S::FIXED && out.data.axes != v.data.axes {
@@ -894,36 +894,36 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
 macro_rules! component_pairs {
     ($object:ident,$n:literal,$out:ty) => {
         /// Add after validating the component correspondences.
-        pub fn add(
+        pub fn componentwise_addition(
             self,
             rhs: &$object<D, T, impl TensorSource<D, T, $n>>,
             pairing: Pairing,
         ) -> Result<$out> {
-            self.entrywise(rhs, pairing, Op::Add, "add")
+            self.entrywise(rhs, pairing, Op::Add, "componentwise_addition")
         }
         /// Subtract corresponding entries.
-        pub fn subtract(
+        pub fn componentwise_subtraction(
             self,
             rhs: &$object<D, T, impl TensorSource<D, T, $n>>,
             pairing: Pairing,
         ) -> Result<$out> {
-            self.entrywise(rhs, pairing, Op::Subtract, "subtract")
+            self.entrywise(rhs, pairing, Op::Subtract, "componentwise_subtraction")
         }
         /// Multiply corresponding entries without contraction.
-        pub fn componentwise_multiply(
+        pub fn componentwise_multiplication(
             self,
             rhs: &$object<D, T, impl TensorSource<D, T, $n>>,
             pairing: Pairing,
         ) -> Result<$out> {
-            self.entrywise(rhs, pairing, Op::Multiply, "componentwise_multiply")
+            self.entrywise(rhs, pairing, Op::Multiply, "componentwise_multiplication")
         }
         /// Divide corresponding entries. Integer quotients must be exact.
-        pub fn componentwise_divide(
+        pub fn componentwise_division(
             self,
             rhs: &$object<D, T, impl TensorSource<D, T, $n>>,
             pairing: Pairing,
         ) -> Result<$out> {
-            self.entrywise(rhs, pairing, Op::Divide, "componentwise_divide")
+            self.entrywise(rhs, pairing, Op::Divide, "componentwise_division")
         }
     };
 }
@@ -940,7 +940,7 @@ macro_rules! borrowed_read {
                 op: Op,
                 name: &'static str,
             ) -> Result<Output<$object<D, T>>> {
-                let _placement=self.enter("entrywise")?;
+                let _placement=self.enter(name)?;
                 let data = (&self.slot.data)
                     .result_in(NEW_OBJ)
                     .paired(&rhs.data, pairing, op, name)?
@@ -949,7 +949,7 @@ macro_rules! borrowed_read {
             }
             crate::unary::methods!(Scalar<D,T>,Result<Output<$object<D, T>>>);
             pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Output<$object<D, T>>> {
-                let _placement=self.enter("unary")?;
+                let _placement=self.enter(op.name())?;
                 let data = (&self.slot.data).result_in(NEW_OBJ).unary(op)?.finish();
                 Ok(Output::ready(self.slot.replacing(data)))
             }
@@ -974,6 +974,7 @@ macro_rules! componentwise {
                 name: &'static str,
             ) -> Result<Calculation<$object<D, T>, S::Next>> {
                 self.dispatch(
+                    name,
                     pairing,
                     |x, p| {
                         let data = (&x.data)
@@ -995,6 +996,7 @@ macro_rules! componentwise {
             crate::unary::methods!(Scalar<D,T>,Result<Calculation<$object<D, T>, S::Next>>);
             pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Calculation<$object<D, T>, S::Next>> {
                 self.dispatch(
+                    op.name(),
                     op,
                     |x, f| {
                         x.data
@@ -1034,7 +1036,7 @@ macro_rules! componentwise {
                 op: Op,
                 name: &'static str,
             ) -> Result<Self> {
-                let _placement=self.enter("entrywise")?;
+                let _placement=self.enter(name)?;
                 (&mut self.slot.data)
                     .result_in(SAME_OBJ)
                     .paired(&rhs.data, pairing, op, name)?
@@ -1044,7 +1046,7 @@ macro_rules! componentwise {
             }
             crate::unary::methods!(Scalar<D,T>,Result<Self>);
             pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Self> {
-                let _placement=self.enter("unary")?;
+                let _placement=self.enter(op.name())?;
                 (&mut self.slot.data)
                     .result_in(SAME_OBJ)
                     .unary(op)?

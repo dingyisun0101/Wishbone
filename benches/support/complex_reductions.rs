@@ -145,7 +145,7 @@ pub fn run(t: &Trial) -> Result<()> {
                 t.run(
                     &[n],
                     init,
-                    |x| Ok((&*x).result_in(NEW_OBJ).norm()?.finish()),
+                    |x| Ok((&*x).result_in(NEW_OBJ).euclidean_norm()?.finish()),
                     |_, v, _| {
                         check(Z::new(bytemuck::pod_read_unaligned(v.as_bytes()), 0.));
                         Ok(())

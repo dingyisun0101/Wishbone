@@ -11,7 +11,7 @@ The examples below illustrate the [Wishbone 0.0.1 API](../contracts/api/README.m
 ```rust
 let candidate = (&positions)
     .result_in(NEW_OBJ)
-    .add(&displacements, Pairing::ALIGNED)?
+    .componentwise_addition(&displacements, Pairing::ALIGNED)?
     .finish();
 ```
 
@@ -20,7 +20,7 @@ let candidate = (&positions)
 ```rust
 (&mut positions)
     .result_in(SAME_OBJ)
-    .add(&displacements, Pairing::ALIGNED)?
+    .componentwise_addition(&displacements, Pairing::ALIGNED)?
     .finish();
 ```
 
@@ -31,16 +31,24 @@ With `NEW_OBJ`, the candidate and the original positions describe the same parti
 Consider the scalar calculation $(x+y)z$. All three inputs are wrapped scalars with the same domain and dtype.
 
 ```rust
-let w = (&x).result_in(NEW_OBJ).add(&y)?.multiply(&z)?.finish();
+let w = (&x)
+    .result_in(NEW_OBJ)
+    .scalar_addition(&y)?
+    .scalar_multiplication(&z)?
+    .finish();
 
-(&mut x).result_in(SAME_OBJ).add(&y)?.multiply(&z)?.finish();
+(&mut x)
+    .result_in(SAME_OBJ)
+    .scalar_addition(&y)?
+    .scalar_multiplication(&z)?
+    .finish();
 ```
 
-You can read either line from left to right. The first call tells you whether `x` can change. Each subsequent method acts on the previous result. The same method names and argument order work in both cases, and you never repeat the destination. Additional operands such as `y` and `z` stay read-only.
+Both chains apply the operations in the order shown. The first call tells you whether `x` can change. Each subsequent method acts on the previous result. The same method names and argument order work in both cases, and you never repeat the destination. Additional operands such as `y` and `z` stay read-only.
 
-There is no default. A bare `add` would force you to remember whether it modifies its receiver. Wishbone executes each step immediately, so it needs the destination before the first addition. You cannot redirect the chain to an unrelated object halfway through.
+There is no default. A bare `scalar_addition` would force you to remember whether it modifies its receiver. Wishbone executes each step immediately, so it needs the destination before the first addition. You cannot redirect the chain to an unrelated object halfway through.
 
-In both lines, `finish()` marks the end of the calculation. In the first it returns the independent result. In the second it ends the mutable borrow and returns `()`. All arithmetic and error checks have already happened.
+In both chains, `finish()` marks the end of the calculation. In the first it returns the independent result. In the second it ends the mutable borrow and returns `()`. All arithmetic and error checks have already happened.
 
 ## Borrowing and copying
 
@@ -91,14 +99,20 @@ The same choice applies to `select`, `reshape`, `flatten` and `broadcast`. A bor
 No. Use the shared reference `a` from the previous example to calculate a candidate directly. Both inputs stay unchanged.
 
 ```rust
-let next = a.result_in(NEW_OBJ).add(&displacements, Pairing::ALIGNED)?.finish();
+let next = a
+    .result_in(NEW_OBJ)
+    .componentwise_addition(&displacements, Pairing::ALIGNED)?
+    .finish();
 ```
 
 Use `copy()` when the copy itself is the result. For example, you might keep the positions at the start of a time step so you can compare them with the same simulation object after several updates.
 
 ```rust
 let initial = (&positions).result_in(NEW_OBJ).copy()?.finish();
-(&mut positions).result_in(SAME_OBJ).add(&displacements, Pairing::ALIGNED)?.finish();
+(&mut positions)
+    .result_in(SAME_OBJ)
+    .componentwise_addition(&displacements, Pairing::ALIGNED)?
+    .finish();
 ```
 
 Owned [storage and tensors](../contracts/api/README.md#ownership-and-independent-copies) implement neither `Copy` nor `Clone`. The explicit `copy()?` lets you handle a failure to allocate the duplicate. An eager copy before addition could also cost a full extra read and write of a large tensor.
@@ -173,7 +187,7 @@ Start with a signed 8-bit scalar equal to 120. Add 5, then add 3. The first addi
 | `SAME_OBJ` | The original scalar now holds 125. The first step succeeded. |
 | `NEW_OBJ` | The original scalar still holds 120. No partial result is returned. |
 
-The second `add` reports the error directly. Skip `finish()` on that path. For tensors, [one step covers every affected entry](../contracts/tensor-arithmetic.md#one-calculation-step). One failing entry prevents the entire step from taking effect.
+The second `scalar_addition` reports the error directly. Skip `finish()` on that path. For tensors, [one step covers every affected entry](../contracts/tensor-arithmetic.md#one-calculation-step). One failing entry prevents the entire step from taking effect.
 
 If a `SAME_OBJ` conversion takes ownership and fails, the error carries the object as it was immediately before that step. To recover it locally, handle the error where you call `convert`. The `?` in the examples propagates the error to your caller.
 
@@ -186,7 +200,7 @@ Let `pairs` pair the second axis of `positions` with the first axis of `rotation
 ```rust
 let rotated = (&positions)
     .result_in(NEW_OBJ)
-    .contract(&rotation, pairs)?
+    .tensor_contraction(&rotation, pairs)?
     .finish();
 ```
 
@@ -195,7 +209,7 @@ This gives `rotated` the rows $(-2,1)$ and $(-4,3)$ and leaves `positions` uncha
 ```rust
 (&mut positions)
     .result_in(SAME_OBJ)
-    .contract(&rotation, pairs)?
+    .tensor_contraction(&rotation, pairs)?
     .finish();
 ```
 
@@ -208,8 +222,14 @@ Suppose `v` is a vector with components $(1,2)^{\mathsf T}$ and `a` has rows $(0
 To keep the original vector, start with either operand. Both expressions calculate $A v$ and give an independent vector with components $(-2,1)^{\mathsf T}$.
 
 ```rust
-let first = (&a).result_in(NEW_OBJ).multiply(&v, Pairing::ALIGNED)?.finish();
-let second = (&v).result_in(NEW_OBJ).apply_matrix(&a, Pairing::ALIGNED)?.finish();
+let first = (&a)
+    .result_in(NEW_OBJ)
+    .matrix_multiplication(&v, Pairing::ALIGNED)?
+    .finish();
+let second = (&v)
+    .result_in(NEW_OBJ)
+    .matrix_vector_product(&a, Pairing::ALIGNED)?
+    .finish();
 ```
 
 To keep tracking the same vector as it rotates, make the vector the receiver.
@@ -217,7 +237,7 @@ To keep tracking the same vector as it rotates, make the vector the receiver.
 ```rust
 (&mut v)
     .result_in(SAME_OBJ)
-    .apply_matrix(&a, Pairing::ALIGNED)?
+    .matrix_vector_product(&a, Pairing::ALIGNED)?
     .finish();
 ```
 

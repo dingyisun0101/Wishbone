@@ -26,8 +26,8 @@ fn update_borrowed_members_and_compute_independent_results() -> Result<()> {
     let second = family.member(2, Access::READ)?;
     let independent = (&first)
         .result_in(NEW_OBJ)
-        .apply_matrix(&rotation, Pairing::ALIGNED)?
-        .add(&second, Pairing::ALIGNED)?
+        .matrix_vector_product(&rotation, Pairing::ALIGNED)?
+        .componentwise_addition(&second, Pairing::ALIGNED)?
         .finish();
     assert_eq!(independent.read(Address::flat(1))?, m);
     assert_ne!(independent.describe().storage.id, id);
@@ -35,9 +35,9 @@ fn update_borrowed_members_and_compute_independent_results() -> Result<()> {
     let mut changed = (&mut family).member(1, Access::WRITE)?;
     (&mut changed)
         .result_in(SAME_OBJ)
-        .apply_matrix(&rotation, Pairing::ALIGNED)?
-        .add(&increment, Pairing::ALIGNED)?
-        .scale(&b)?
+        .matrix_vector_product(&rotation, Pairing::ALIGNED)?
+        .componentwise_addition(&increment, Pairing::ALIGNED)?
+        .scalar_multiplication(&b)?
         .finish();
     assert_eq!(changed.read(Address::flat(1))?, z);
     assert_eq!(changed.read(Address::flat(2))?, scalar!(Real, I8, 8)?);
@@ -50,13 +50,13 @@ fn update_borrowed_members_and_compute_independent_results() -> Result<()> {
     assert!(
         (&mut changed)
             .result_in(SAME_OBJ)
-            .apply_matrix(&wrong_axis, Pairing::ALIGNED)
+            .matrix_vector_product(&wrong_axis, Pairing::ALIGNED)
             .is_err()
     );
     let mut second = (&mut family).member(2, Access::WRITE)?;
     let err = (&mut second)
         .result_in(SAME_OBJ)
-        .componentwise_multiply(&increment, Pairing::ALIGNED)
+        .componentwise_multiplication(&increment, Pairing::ALIGNED)
         .unwrap_err();
     assert_eq!(err.coordinate, [2]);
     assert_eq!(err.owner_coordinate, [2, 2]);
@@ -71,7 +71,10 @@ fn update_borrowed_members_and_compute_independent_results() -> Result<()> {
         Family::new(member, [xy.clone(), xy], Values([z, z, z, z, a, z, z, a]))?;
     let mut matrix = (&mut matrices).member(2, Access::WRITE)?;
     matrix.declare_properties(Property::SYMMETRIC)?;
-    let independent = (&matrix).result_in(NEW_OBJ).scale(&b)?.finish();
+    let independent = (&matrix)
+        .result_in(NEW_OBJ)
+        .scalar_multiplication(&b)?
+        .finish();
     assert!(
         independent
             .describe()
@@ -80,7 +83,7 @@ fn update_borrowed_members_and_compute_independent_results() -> Result<()> {
     );
     (&mut matrix)
         .result_in(SAME_OBJ)
-        .multiply(&rotation, Pairing::ALIGNED)?
+        .matrix_multiplication(&rotation, Pairing::ALIGNED)?
         .finish();
     assert_eq!(matrix.describe().properties, Property::GENERAL);
     assert_eq!(matrix.read(Address::flat(2))?, m);

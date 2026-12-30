@@ -585,28 +585,36 @@ impl<D: Domain, T: DType, const N: usize> ViewMut<'_, D, T, N> {
 macro_rules! entrywise {
     ($out:ty) => {
         /// Add corresponding logical entries.
-        pub fn add(self, rhs: &impl TensorSource<D, T, N>, pairing: Pairing) -> Result<$out> {
-            self.paired(rhs, pairing, Op::Add, "add")
+        pub fn componentwise_addition(
+            self,
+            rhs: &impl TensorSource<D, T, N>,
+            pairing: Pairing,
+        ) -> Result<$out> {
+            self.paired(rhs, pairing, Op::Add, "componentwise_addition")
         }
         /// Subtract corresponding logical entries.
-        pub fn subtract(self, rhs: &impl TensorSource<D, T, N>, pairing: Pairing) -> Result<$out> {
-            self.paired(rhs, pairing, Op::Subtract, "subtract")
+        pub fn componentwise_subtraction(
+            self,
+            rhs: &impl TensorSource<D, T, N>,
+            pairing: Pairing,
+        ) -> Result<$out> {
+            self.paired(rhs, pairing, Op::Subtract, "componentwise_subtraction")
         }
         /// Multiply paired entries without contraction.
-        pub fn componentwise_multiply(
+        pub fn componentwise_multiplication(
             self,
             rhs: &impl TensorSource<D, T, N>,
             pairing: Pairing,
         ) -> Result<$out> {
-            self.paired(rhs, pairing, Op::Multiply, "componentwise_multiply")
+            self.paired(rhs, pairing, Op::Multiply, "componentwise_multiplication")
         }
         /// Divide corresponding entries. Integer quotients must be exact.
-        pub fn componentwise_divide(
+        pub fn componentwise_division(
             self,
             rhs: &impl TensorSource<D, T, N>,
             pairing: Pairing,
         ) -> Result<$out> {
-            self.paired(rhs, pairing, Op::Divide, "componentwise_divide")
+            self.paired(rhs, pairing, Op::Divide, "componentwise_division")
         }
     };
 }
@@ -619,7 +627,7 @@ impl<D: Domain, T: DType, const N: usize>
         name: &'static str,
         f: impl Fn(usize, Scalar<D, T>) -> Result<Scalar<D, T>> + Sync,
     ) -> Result<Self> {
-        let _placement = self.enter("update")?;
+        let _placement = self.enter(name)?;
         let v = &mut *self.slot;
         run(
             name,
@@ -649,7 +657,7 @@ impl<D: Domain, T: DType, const N: usize>
     }
     crate::unary::methods!(Scalar<D,T>,Result<Self>);
     pub(crate) fn unary(self, op: crate::unary::Unary<D, T>) -> Result<Self> {
-        let _scope = self.enter("unary")?;
+        let _scope = self.enter(op.name())?;
         #[cfg(feature = "cuda")]
         if crate::accelerator::required() {
             let v = &mut *self.slot;
@@ -674,10 +682,10 @@ impl<D: Domain, T: DType, const N: usize>
         op: Op,
         name: &'static str,
     ) -> Result<Self> {
-        let _placement = self.enter("paired")?;
+        let _placement = self.enter(name)?;
         let axes = self.slot.plan.axes.clone();
         let b = rhs.as_view();
-        let align = Alignment::new(&axes, &b.plan.axes, pairing)?;
+        let align = Alignment::new(&axes, &b.plan.axes, pairing).map_err(|e| e.during(name))?;
         #[cfg(feature = "cuda")]
         if crate::accelerator::required() {
             let v = &mut *self.slot;
@@ -799,10 +807,10 @@ macro_rules! view_math {
                 op: Op,
                 name: &'static str,
             ) -> Result<Output<Tensor<D, T, N>>> {
-                let _placement=self.enter("paired")?;
+                let _placement=self.enter(name)?;
                 let a = self.slot.as_view();
                 let b = rhs.as_view();
-                let map = Alignment::new(&a.plan.axes, &b.plan.axes, pairing)?;
+                let map = Alignment::new(&a.plan.axes, &b.plan.axes, pairing).map_err(|e| e.during(name))?;
                 #[cfg(feature="cuda")]
                 if crate::accelerator::required(){
                     return run(name,Some(a.storage.id.observe()),T::NAME,length(&a.plan.axes)?,||{
@@ -848,7 +856,7 @@ macro_rules! view_math {
             independent_structure!();
             crate::unary::methods!(Scalar<D,T>,Result<Output<Tensor<D, T, N>>>);
             pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Output<Tensor<D, T, N>>> {
-                let _placement=self.enter("unary")?;
+                let _placement=self.enter(op.name())?;
                 #[cfg(feature="cuda")]
                 if crate::accelerator::required(){
                     let v=self.slot.as_view();

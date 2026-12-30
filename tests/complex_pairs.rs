@@ -54,11 +54,11 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
                     }
                 }};
             }
-            check!(add, add, true);
-            check!(subtract, subtract, true);
-            check!(componentwise_multiply, multiply, true);
-            check!(componentwise_divide, divide, false);
-            let fresh = (&x).result_in(NEW_OBJ).scale(&a)?.finish();
+            check!(componentwise_addition, scalar_addition, true);
+            check!(componentwise_subtraction, scalar_subtraction, true);
+            check!(componentwise_multiplication, scalar_multiplication, true);
+            check!(componentwise_division, scalar_division, false);
+            let fresh = (&x).result_in(NEW_OBJ).scalar_multiplication(&a)?.finish();
             let serial = rayon::ThreadPoolBuilder::new()
                 .num_threads(1)
                 .build()
@@ -68,16 +68,16 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
             let (product, scaled_once) = serial.install(|| -> Result<_> {
                 Ok((
                     (&x).result_in(NEW_OBJ)
-                        .componentwise_multiply(&y, ALIGNED)?
+                        .componentwise_multiplication(&y, ALIGNED)?
                         .finish(),
-                    (&x).result_in(NEW_OBJ).scale(&a)?.finish(),
+                    (&x).result_in(NEW_OBJ).scalar_multiplication(&a)?.finish(),
                 ))
             })?;
             let paired = (&x)
                 .result_in(NEW_OBJ)
-                .componentwise_multiply(&y, ALIGNED)?
+                .componentwise_multiplication(&y, ALIGNED)?
                 .finish();
-            let scaled_parallel = (&x).result_in(NEW_OBJ).scale(&a)?.finish();
+            let scaled_parallel = (&x).result_in(NEW_OBJ).scalar_multiplication(&a)?.finish();
             rt.configure(policy)?;
             for (left, right) in [(product, paired), (scaled_once, scaled_parallel)] {
                 let left = left.into_storage().0;
@@ -87,10 +87,13 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
                 }
             }
             let mut scaled = tensor(data)?;
-            (&mut scaled).result_in(SAME_OBJ).scale(&a)?.finish();
+            (&mut scaled)
+                .result_in(SAME_OBJ)
+                .scalar_multiplication(&a)?
+                .finish();
             let reference = data
                 .iter()
-                .map(|x| Ok(x.result_in(NEW_OBJ).multiply(&a)?.finish()))
+                .map(|x| Ok(x.result_in(NEW_OBJ).scalar_multiplication(&a)?.finish()))
                 .collect::<Result<Vec<_>>>()?;
             for (i, (u, v)) in fresh
                 .into_storage()
@@ -124,9 +127,12 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
                 for (i, x) in data.iter().enumerate() {
                     let term = x
                         .result_in(NEW_OBJ)
-                        .multiply(&right[(i * 19 + j) % 5])?
+                        .scalar_multiplication(&right[(i * 19 + j) % 5])?
                         .finish();
-                    (&mut sum).result_in(SAME_OBJ).add(&term)?.finish();
+                    (&mut sum)
+                        .result_in(SAME_OBJ)
+                        .scalar_addition(&term)?
+                        .finish();
                 }
                 expected.push(sum);
             }
@@ -136,7 +142,10 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
                     .build()
                     .unwrap();
                 let result = pool.install(|| -> Result<_> {
-                    Ok((&lhs).result_in(NEW_OBJ).multiply(&rhs, ALIGNED)?.finish())
+                    Ok((&lhs)
+                        .result_in(NEW_OBJ)
+                        .matrix_multiplication(&rhs, ALIGNED)?
+                        .finish())
                 })?;
                 let event = rt.statistics().events().last().unwrap().clone();
                 assert!(event.simd && !event.faer);
@@ -170,7 +179,7 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
             let x = vector([a,b,unit])?;
             let y = vector([b,unit,a])?;
             let evaluate = |p: &rayon::ThreadPool| p.install(|| -> Result<_> {
-                Ok([(&x).result_in(NEW_OBJ).componentwise_multiply(&y, ALIGNED)?.finish(), (&x).result_in(NEW_OBJ).scale(&b)?.finish()])
+                Ok([(&x).result_in(NEW_OBJ).componentwise_multiplication(&y, ALIGNED)?.finish(), (&x).result_in(NEW_OBJ).scalar_multiplication(&b)?.finish()])
             });
             for (left,right) in evaluate(&pools[0])?.into_iter().zip(evaluate(&pools[1])?) {
                 let left = left.into_storage().0;

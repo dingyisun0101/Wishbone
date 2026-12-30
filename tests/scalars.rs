@@ -6,7 +6,7 @@ fn scalar_contract() -> Result<()> {
     let z = Scalar::<Complex, F64>::new([scalar!(Real, F64, 3.0)?, scalar!(Real, F64, 4.0)?])?;
     let w = scalar!(Complex, F64, 1.0, 2.0)?;
     assert_eq!(
-        (&z).result_in(NEW_OBJ).multiply(&w)?.finish(),
+        (&z).result_in(NEW_OBJ).scalar_multiplication(&w)?.finish(),
         scalar!(Complex, F64, -5.0, 10.0)?
     );
     assert_eq!(
@@ -18,21 +18,21 @@ fn scalar_contract() -> Result<()> {
     let failed = scalar!(Real, I32, 120)?
         .result_in(SAME_OBJ)
         .convert(I8)?
-        .add(&scalar!(Real, I8, 5)?)?
-        .add(&scalar!(Real, I8, 3)?)
+        .scalar_addition(&scalar!(Real, I8, 5)?)?
+        .scalar_addition(&scalar!(Real, I8, 3)?)
         .unwrap_err();
     assert_eq!(failed.input, scalar!(Real, I8, 125)?);
     let x = scalar!(Real, I8, -128)?;
     assert_eq!(
         (&x).result_in(NEW_OBJ)
-            .divide(&scalar!(Real, I8, -1)?)
+            .scalar_division(&scalar!(Real, I8, -1)?)
             .unwrap_err()
             .reason,
         Reason::Overflow
     );
     assert_eq!(
         (&x).result_in(NEW_OBJ)
-            .divide(&scalar!(Real, I8, 3)?)
+            .scalar_division(&scalar!(Real, I8, 3)?)
             .unwrap_err()
             .reason,
         Reason::NonIntegral
@@ -97,7 +97,10 @@ fn scalar_contract() -> Result<()> {
     );
     let f = scalar!(Real,F128,bits 7)?;
     assert_eq!(
-        (&f).result_in(NEW_OBJ).multiply(&f).unwrap_err().category,
+        (&f).result_in(NEW_OBJ)
+            .scalar_multiplication(&f)
+            .unwrap_err()
+            .category,
         Category::Unsupported
     );
     let s = scalar!(Real,F32,bits 0x80000000)?;

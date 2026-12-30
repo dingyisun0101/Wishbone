@@ -63,7 +63,9 @@ Apply the same [working block rules](storage.md#working-blocks) to every backend
 
 ## Running the comparison harness
 
-Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 156 small checks runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
+Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each small check runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
+
+The command uses stable case identifiers for the [archived measurements](../../README.md#performance-measurements). For example, `add` exercises `componentwise_addition`, `scale` exercises `scalar_multiplication` and `contract` exercises `tensor_contraction`. Runtime events use the [mathematical method names](api/README.md#mathematical-operation-names).
 
 | Case | One step | Small / medium / large | Backends |
 | --- | --- | --- | --- |

@@ -46,14 +46,14 @@ fn shared_and_member_transforms() -> Result<()> {
                 let (same, different, reverse, dots, cross) = pool.install(|| -> Result<_> {
                     Ok((
                         (&v).result_in(NEW_OBJ)
-                            .apply_matrix(&shared, ALIGNED)?
+                            .matrix_vector_product(&shared, ALIGNED)?
                             .finish(),
                         (&v).result_in(NEW_OBJ)
-                            .apply_matrix(&each, ALIGNED)?
+                            .matrix_vector_product(&each, ALIGNED)?
                             .finish(),
                         (&each)
                             .result_in(NEW_OBJ)
-                            .multiply::<_, 2, 2>(&v, ALIGNED)?
+                            .matrix_multiplication::<_, 2, 2>(&v, ALIGNED)?
                             .finish(),
                         (&v).result_in(NEW_OBJ)
                             .inner_product::<_, 1>(&other, ALIGNED, InnerProduct::EUCLIDEAN)?
@@ -73,12 +73,15 @@ fn shared_and_member_transforms() -> Result<()> {
                     let term = |i: usize, j: usize| -> Result<Scalar<Real, F32>> {
                         Ok((&components[p * n + i])
                             .result_in(NEW_OBJ)
-                            .multiply(&table[p * n + j])?
+                            .scalar_multiplication(&table[p * n + j])?
                             .finish())
                     };
                     let mut sum = scalar!(Real, F32, 0.0)?;
                     for j in 0..n {
-                        (&mut sum).result_in(SAME_OBJ).add(&term(j, j)?)?.finish();
+                        (&mut sum)
+                            .result_in(SAME_OBJ)
+                            .scalar_addition(&term(j, j)?)?
+                            .finish();
                     }
                     assert_eq!(dots.read(Address::flat(p + 1))?, sum);
                     if let Some(t) = &cross {
@@ -86,7 +89,7 @@ fn shared_and_member_transforms() -> Result<()> {
                             let (j, k) = ((i + 1) % 3, (i + 2) % 3);
                             let element = (&term(j, k)?)
                                 .result_in(NEW_OBJ)
-                                .subtract(&term(k, j)?)?
+                                .scalar_subtraction(&term(k, j)?)?
                                 .finish();
                             assert_eq!(t.read(Address::canonical([p + 1, i + 1]))?, element);
                         }
@@ -99,9 +102,12 @@ fn shared_and_member_transforms() -> Result<()> {
                             for j in 0..n {
                                 let term = (&table[(i * p * m + r) * n + j])
                                     .result_in(NEW_OBJ)
-                                    .multiply(&components[p * n + j])?
+                                    .scalar_multiplication(&components[p * n + j])?
                                     .finish();
-                                (&mut expected).result_in(SAME_OBJ).add(&term)?.finish();
+                                (&mut expected)
+                                    .result_in(SAME_OBJ)
+                                    .scalar_addition(&term)?
+                                    .finish();
                             }
                             assert_eq!(t.read(Address::flat(p * m + r + 1))?, expected);
                         }

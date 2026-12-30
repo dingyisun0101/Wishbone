@@ -57,10 +57,10 @@ fn reordered_and_aligned_particle_steps() -> Result<()> {
         let v = Tensor::new([axis, c.clone()], Values(v))?;
         let id = r.describe().storage.id;
         let start = rt.statistics();
-        let dr = (&v).result_in(NEW_OBJ).scale(&dt)?.finish();
+        let dr = (&v).result_in(NEW_OBJ).scalar_multiplication(&dt)?.finish();
         (&mut r)
             .result_in(SAME_OBJ)
-            .add(&dr, Pairing::ALIGNED)?
+            .componentwise_addition(&dr, Pairing::ALIGNED)?
             .finish();
         let sums: Tensor<Real, F64, 1> = (&r)
             .result_in(NEW_OBJ)
@@ -75,7 +75,7 @@ fn reordered_and_aligned_particle_steps() -> Result<()> {
         );
         let (_, _, _, add) = period
             .operations()
-            .find(|(owner, op, _, _)| *owner == Some(id) && *op == "add")
+            .find(|(owner, op, _, _)| *owner == Some(id) && *op == "componentwise_addition")
             .unwrap();
         assert_eq!(add.reserved_bytes, 0);
         assert_eq!(id, r.describe().storage.id);
@@ -114,13 +114,13 @@ fn reordered_and_aligned_particle_steps() -> Result<()> {
         )?;
         let err = (&mut r)
             .result_in(SAME_OBJ)
-            .add(&fake, Pairing::ALIGNED)
+            .componentwise_addition(&fake, Pairing::ALIGNED)
             .unwrap_err();
         assert_eq!(err.category, Category::Index);
         assert_eq!(r.read(Address::canonical([2, 1]))?, four);
         (&mut r)
             .result_in(SAME_OBJ)
-            .add(&dr, Pairing::ALIGNED)?
+            .componentwise_addition(&dr, Pairing::ALIGNED)?
             .finish();
         assert_eq!(
             r.into_storage().0.iter().collect::<Vec<_>>(),

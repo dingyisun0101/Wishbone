@@ -12,10 +12,10 @@ pub(crate) enum Unary<D: Domain, T: DType> {
 impl<D: Domain, T: DType> Unary<D, T> {
     pub(crate) fn name(self) -> &'static str {
         match self {
-            Self::Scale(_) => "scale",
-            Self::Divide(_) => "divide",
-            Self::Negate => "negate",
-            Self::Conjugate => "conjugate",
+            Self::Scale(_) => "scalar_multiplication",
+            Self::Divide(_) => "scalar_division",
+            Self::Negate => "additive_inverse",
+            Self::Conjugate => "complex_conjugate",
         }
     }
     pub(crate) fn binary(self) -> Option<(Op, Scalar<D, T>)> {
@@ -38,19 +38,19 @@ impl<D: Domain, T: DType> Unary<D, T> {
 macro_rules! methods {
     ($value:ty,$result:ty) => {
         /// Multiply each entry by one scalar of the same domain and dtype.
-        pub fn scale(self, factor: &$value) -> $result {
+        pub fn scalar_multiplication(self, factor: &$value) -> $result {
             self.unary(crate::unary::Unary::Scale(*factor))
         }
         /// Divide every entry by a scalar. Integer quotients must be exact.
-        pub fn divide(self, divisor: &$value) -> $result {
+        pub fn scalar_division(self, divisor: &$value) -> $result {
             self.unary(crate::unary::Unary::Divide(*divisor))
         }
         /// Negate every component, reporting any unrepresentable integer.
-        pub fn negate(self) -> $result {
+        pub fn additive_inverse(self) -> $result {
             self.unary(crate::unary::Unary::Negate)
         }
         /// Conjugate complex entries. Real entries keep their bits.
-        pub fn conjugate(self) -> $result {
+        pub fn complex_conjugate(self) -> $result {
             self.unary(crate::unary::Unary::Conjugate)
         }
     };

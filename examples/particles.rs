@@ -48,10 +48,13 @@ fn main() -> Result<()> {
     let dt = scalar!(Real, F64, 0.5)?;
 
     let start = runtime.statistics();
-    let displacement = (&velocities).result_in(NEW_OBJ).scale(&dt)?.finish();
+    let displacement = (&velocities)
+        .result_in(NEW_OBJ)
+        .scalar_multiplication(&dt)?
+        .finish();
     (&mut positions)
         .result_in(SAME_OBJ)
-        .add(&displacement, Pairing::ALIGNED)?
+        .componentwise_addition(&displacement, Pairing::ALIGNED)?
         .finish();
     let step = runtime.statistics().since(&start)?;
 

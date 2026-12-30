@@ -20,7 +20,7 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
     )?;
     let sum: Scalar<Real, I16> = (&t)
         .result_in(NEW_OBJ)
-        .contract(&rev, [(1, 1), (2, 2)])?
+        .tensor_contraction(&rev, [(1, 1), (2, 2)])?
         .finish();
     assert_eq!(sum, scalar!(Real, I16, 30)?);
     let trace: Scalar<Real, I16> = (&t)
@@ -29,7 +29,10 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
         .finish();
     assert_eq!(trace, scalar!(Real, I16, 5)?);
     let rot = Tensor::new([axis.clone(), axis.clone()], Values([z, a, m, z]))?;
-    let result: Tensor<Real, I16, 2> = (&t).result_in(NEW_OBJ).contract(&rot, [(2, 1)])?.finish();
+    let result: Tensor<Real, I16, 2> = (&t)
+        .result_in(NEW_OBJ)
+        .tensor_contraction(&rot, [(2, 1)])?
+        .finish();
     let id = t.describe().storage.id;
     let wrong = Tensor::new(
         [axis.clone(), Axis::new(2, None, None)?],
@@ -38,13 +41,13 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
     assert!(
         (&mut t)
             .result_in(SAME_OBJ)
-            .contract(&wrong, [(2, 1)])
+            .tensor_contraction(&wrong, [(2, 1)])
             .is_err()
     );
     assert_eq!(t.read(Address::flat(1))?, a);
     (&mut t)
         .result_in(SAME_OBJ)
-        .contract(&rot, [(2, 1)])?
+        .tensor_contraction(&rot, [(2, 1)])?
         .finish();
     assert_eq!(t.describe().storage.id, id);
     for (i, v) in [scalar!(Real, I16, -2)?, a, scalar!(Real, I16, -4)?, c]
@@ -60,15 +63,17 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
     )?;
     (&mut single)
         .result_in(SAME_OBJ)
-        .contract(&rot, [(2, 1)])?
+        .tensor_contraction(&rot, [(2, 1)])?
         .finish();
     assert_eq!(t.read(Address::flat(1))?, m);
     assert_eq!(t.read(Address::flat(3))?, scalar!(Real, I16, -4)?);
     let empty = Axis::new(0, None, None)?;
     let lhs = Tensor::new([axis.clone(), empty.clone()], Fill(a))?;
     let rhs = Tensor::new([empty, axis], Fill(a))?;
-    let product: Tensor<Real, I16, 2> =
-        (&lhs).result_in(NEW_OBJ).contract(&rhs, [(2, 1)])?.finish();
+    let product: Tensor<Real, I16, 2> = (&lhs)
+        .result_in(NEW_OBJ)
+        .tensor_contraction(&rhs, [(2, 1)])?
+        .finish();
     assert_eq!(product.into_storage().0.iter().collect::<Vec<_>>(), [z; 4]);
     Ok(())
 }

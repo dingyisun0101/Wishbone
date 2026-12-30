@@ -39,12 +39,18 @@ fn sparse_index_obeys_budget_and_owner_lifetime() -> Result<()> {
         } else {
             scalar!(Real, F64, 6.0)?
         };
-        let a = m.result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+        let a = m
+            .result_in(NEW_OBJ)
+            .matrix_multiplication(&v, ALIGNED)?
+            .finish();
         assert_eq!(a.read(Address::flat(1))?, first);
         assert_eq!(a.read(Address::flat(n))?, zero);
         drop(a);
         let t = Matrix::borrow(m.as_tensor(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
-        let b = (&t).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+        let b = (&t)
+            .result_in(NEW_OBJ)
+            .matrix_multiplication(&v, ALIGNED)?
+            .finish();
         assert_eq!(b.read(Address::flat(1))?, if edited { zero } else { one });
         assert_eq!(b.read(Address::flat(2))?, three);
         assert_eq!(b.read(Address::flat(n))?, three);

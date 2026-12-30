@@ -1,4 +1,4 @@
-//! Rotate a family of vectors on the GPU, then scale the result on the CPU.
+//! Rotate a family of vectors on the GPU, then multiply by one half on the CPU.
 //! Run with `cargo run --release --features cuda --example mixed`.
 use wishbone::prelude::*;
 
@@ -44,9 +44,9 @@ fn main() -> Result<()> {
         let rotated = (&vectors)
             .result_in(NEW_OBJ)
             .execute_on(GPU)
-            .apply_matrix(&rotation, ALIGNED)?
+            .matrix_vector_product(&rotation, ALIGNED)?
             .execute_on(CPU)
-            .scale(&half)?
+            .scalar_multiplication(&half)?
             .finish();
         let step = runtime.statistics().since(&before)?;
         for event in step.events() {
@@ -58,10 +58,13 @@ fn main() -> Result<()> {
         }
         let product = step
             .events()
-            .find(|e| e.operation == "apply_matrix")
+            .find(|e| e.operation == "matrix_vector_product")
             .unwrap();
-        let scale = step.events().find(|e| e.operation == "scale").unwrap();
-        assert!(product.device.is_some() && scale.device.is_none());
+        let multiplication = step
+            .events()
+            .find(|e| e.operation == "scalar_multiplication")
+            .unwrap();
+        assert!(product.device.is_some() && multiplication.device.is_none());
         for (i, expected) in [minus_one, half, zero].into_iter().enumerate() {
             assert_eq!(rotated.read(Address::canonical([count, i + 1]))?, expected);
         }

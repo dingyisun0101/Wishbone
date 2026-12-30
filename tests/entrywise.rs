@@ -29,7 +29,7 @@ fn fixed_entries_and_strided_calculations() -> Result<()> {
     let bad = Tensor::new([two.clone()], Values([a, big]))?;
     let error = (&mut c)
         .result_in(SAME_OBJ)
-        .add(&bad, Pairing::ALIGNED)
+        .componentwise_addition(&bad, Pairing::ALIGNED)
         .unwrap_err();
     assert_eq!(
         (error.coordinate, error.owner_coordinate),
@@ -38,9 +38,9 @@ fn fixed_entries_and_strided_calculations() -> Result<()> {
     assert_eq!(c.read(Address::flat(1))?, a);
     (&mut c)
         .result_in(SAME_OBJ)
-        .add(&row, Pairing::ALIGNED)?
-        .subtract(&row, Pairing::ALIGNED)?
-        .componentwise_multiply(&row, Pairing::ALIGNED)?
+        .componentwise_addition(&row, Pairing::ALIGNED)?
+        .componentwise_subtraction(&row, Pairing::ALIGNED)?
+        .componentwise_multiplication(&row, Pairing::ALIGNED)?
         .finish();
     let sum: Scalar<_, _> = (&c)
         .result_in(NEW_OBJ)
@@ -55,17 +55,17 @@ fn fixed_entries_and_strided_calculations() -> Result<()> {
     let column: View<_, _, 1> = t.select(writes, Access::READ)?;
     let diff = (&column)
         .result_in(NEW_OBJ)
-        .subtract(&row, Pairing::ALIGNED)?
+        .componentwise_subtraction(&row, Pairing::ALIGNED)?
         .finish();
     assert_eq!(diff.read(Address::flat(2))?, b);
     let product = (&column)
         .result_in(NEW_OBJ)
-        .componentwise_multiply(&row, Pairing::ALIGNED)?
+        .componentwise_multiplication(&row, Pairing::ALIGNED)?
         .finish();
     assert_eq!(product.read(Address::flat(2))?, scalar!(Real, I8, 8)?);
     let from_view = (&row)
         .result_in(NEW_OBJ)
-        .add(&column, Pairing::ALIGNED)?
+        .componentwise_addition(&column, Pairing::ALIGNED)?
         .finish();
     assert_eq!(from_view.read(Address::flat(2))?, scalar!(Real, I8, 6)?);
     let item = (&column)

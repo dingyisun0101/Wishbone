@@ -2,7 +2,7 @@
 
 [Public operations](results.csv) · [Full samples](samples.jsonl.gz) · [Paired CUDA measurements](kernels.csv) · [Harness](../../contracts/backends.md#running-the-comparison-harness)
 
-Each member $p$ computes $y_p=A_p x_p$. Both operands vary by member. This differs from applying one common matrix to a collection of vectors. The two ways of calling the operation, `multiply` and `apply_matrix`, use the same device input identities and placement history when the members and component axes align.
+Each member $p$ computes $y_p=A_p x_p$. Both operands vary by member. This differs from applying one common matrix to a collection of vectors. The two ways of calling the operation, now named `matrix_multiplication` and `matrix_vector_product`, use the same device input identities and placement history when the members and component axes align.
 
 ## Sustained performance
 

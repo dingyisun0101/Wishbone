@@ -156,7 +156,7 @@ fn graph_round_trips() -> Result<()> {
     assert_eq!(
         (&mut w)
             .result_in(SAME_OBJ)
-            .scale(&scalar!(Real, I8, -64)?)
+            .scalar_multiplication(&scalar!(Real, I8, -64)?)
             .unwrap_err()
             .coordinate,
         [2]
@@ -164,7 +164,7 @@ fn graph_round_trips() -> Result<()> {
     assert_eq!(w.read(Address::flat(1))?, scalar!(Real, I8, 2)?);
     (&mut w)
         .result_in(SAME_OBJ)
-        .scale(&scalar!(Real, I8, 3)?)?
+        .scalar_multiplication(&scalar!(Real, I8, 3)?)?
         .finish();
     let bad = graph.edit(|r| {
         r.incidences.remove(0);

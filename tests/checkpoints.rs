@@ -2,8 +2,10 @@
 use wishbone::*;
 type Positions = Family<Vector<Real, F64>>;
 fn step(r: &mut Positions, v: &Positions, dt: &Scalar<Real, F64>) -> Result<()> {
-    let dr = v.result_in(NEW_OBJ).scale(dt)?.finish();
-    r.result_in(SAME_OBJ).add(&dr, Pairing::ALIGNED)?.finish();
+    let dr = v.result_in(NEW_OBJ).scalar_multiplication(dt)?.finish();
+    r.result_in(SAME_OBJ)
+        .componentwise_addition(&dr, Pairing::ALIGNED)?
+        .finish();
     Ok(())
 }
 #[test]

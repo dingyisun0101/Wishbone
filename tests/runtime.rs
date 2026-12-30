@@ -70,14 +70,17 @@ fn setup_once_and_measure_only_actual_calls() -> Result<()> {
     let mut x = scalar!(Real, I8, 120)?;
     let error = (&mut x)
         .result_in(SAME_OBJ)
-        .add(&scalar!(Real, I8, 5)?)?
-        .add(&scalar!(Real, I8, 3)?)
+        .scalar_addition(&scalar!(Real, I8, 5)?)?
+        .scalar_addition(&scalar!(Real, I8, 3)?)
         .unwrap_err();
-    assert_eq!((error.operation, error.reason), ("add", Reason::Overflow));
+    assert_eq!(
+        (error.operation, error.reason),
+        ("scalar_addition", Reason::Overflow)
+    );
     assert_eq!(x, scalar!(Real, I8, 125)?);
     (&mut x)
         .result_in(SAME_OBJ)
-        .subtract(&scalar!(Real, I8, 1)?)?
+        .scalar_subtraction(&scalar!(Real, I8, 1)?)?
         .finish();
     let now = rt.statistics();
     let period = now.since(&before)?;
@@ -94,7 +97,7 @@ fn setup_once_and_measure_only_actual_calls() -> Result<()> {
     })?;
     assert_eq!(
         (&x).result_in(NEW_OBJ)
-            .divide(&scalar!(Real, I8, 0)?)
+            .scalar_division(&scalar!(Real, I8, 0)?)
             .unwrap_err()
             .reason,
         Reason::DivisionByZero

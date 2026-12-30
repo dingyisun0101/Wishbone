@@ -34,10 +34,10 @@ Use a signed 8-bit tensor with rows $(1,2,3)$ and $(63,4,5)$. Select the first c
 
 | Call | Result returned by this call | Selected column after the call |
 | --- | --- | --- |
-| First `scale` | `Ok` with the continuing chain | $(2,126)$ |
-| Second `scale` | `Err` with category `Arithmetic` and reason `Overflow` because $126\times2=252$ exceeds 127 | $(2,126)$ |
+| First `scalar_multiplication` | `Ok` with the continuing chain | $(2,126)$ |
+| Second `scalar_multiplication` | `Err` with category `Arithmetic` and reason `Overflow` because $126\times2=252$ exceeds 127 | $(2,126)$ |
 
-Check the error on the second call before releasing the view. It must identify `scale`, signed 8-bit arithmetic and entry 2 in the view, corresponding to $(2,1)$ in the owner. The caller can propagate it with `?` or handle it directly. There is no `finish()` on this path.
+Check the error on the second call before releasing the view. It must identify `scalar_multiplication`, signed 8-bit arithmetic and entry 2 in the view, corresponding to $(2,1)$ in the owner. The caller can propagate it with `?` or handle it directly. There is no `finish()` on this path.
 
 Release the view and check the owner's rows. They must be $(2,2,3)$ and $(126,4,5)$. A first entry of 4 reveals a partial write. A first entry of 1 reveals that the first successful step was lost.
 
@@ -114,7 +114,7 @@ Check the [particle rotation](../readme/result-in.md#can-a-contraction-update-th
 
 Within one floating-point contraction, a kernel may use fused multiply-add to evaluate $a b + c$ with a single rounding, where $c$ is the accumulator. This also applies to [vector inner products and matrix multiplication](objects.md#operations-by-form). Preserve the declared component dtype, accuracy requirements and [reproducibility policy](backends.md#thread-independent-bitwise-reproducibility).
 
-With separate calls to `componentwise_multiply` and `reduce`, each product has already been rounded when the reduction begins. Preserve that [intermediate result](scalar.md#operation-boundary) and report any failure from the method where it occurs.
+With separate calls to `componentwise_multiplication` and `reduce`, each product has already been rounded when the reduction begins. Preserve that [intermediate result](scalar.md#operation-boundary) and report any failure from the method where it occurs.
 
 For a check, use two `Tensor<Real, F32, 1>` inputs $x=(-1,1+2^{-13})$ and $y=(1,1-2^{-13})$ with matching axes. Round to nearest with ties to even. The exact second product is $1-2^{-26}$.
 

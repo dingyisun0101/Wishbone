@@ -65,7 +65,10 @@ fn middle_axes_and_affine_steps() -> Result<()> {
                 .finish();
             let mut expected = zero;
             for _ in 0..slabs {
-                expected = (&expected).result_in(NEW_OBJ).add(&small)?.finish();
+                expected = (&expected)
+                    .result_in(NEW_OBJ)
+                    .scalar_addition(&small)?
+                    .finish();
             }
             for i in [1, 2, width - 1, width] {
                 assert_eq!(

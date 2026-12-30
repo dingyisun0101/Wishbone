@@ -617,15 +617,15 @@ macro_rules! independent {
     ($input:ty,$slot:ty) => {
         impl<D: Domain, T: DType, const N: usize> Calculation<$input, $slot> {
             /// Sum over one-based pairs of distinct input axes. No implicit conjugation.
-            pub fn contract<O: FreeIndices<D, T>, const M: usize>(
+            pub fn tensor_contraction<O: FreeIndices<D, T>, const M: usize>(
                 self,
                 rhs: &impl TensorSource<D, T, M>,
                 pairs: impl IntoIterator<Item = impl Into<ContractPair>>,
             ) -> Result<Output<O>> {
-                let _placement = self.enter("contract")?;
+                let _placement = self.enter("tensor_contraction")?;
                 let v = Slot::get(&self.slot).as_view();
                 run(
-                    "contract",
+                    "tensor_contraction",
                     Some(v.storage.id.observe()),
                     T::NAME,
                     length(&v.plan.axes)?,
@@ -692,13 +692,13 @@ independent!(ViewMut<'_, D, T, N>, &ViewMut<'_, D, T, N>);
 
 impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, &mut Tensor<D, T, N>> {
     /// Replace the receiver only if every ordered free axis is preserved.
-    pub fn contract<const M: usize>(
+    pub fn tensor_contraction<const M: usize>(
         self,
         rhs: &impl TensorSource<D, T, M>,
         pairs: impl IntoIterator<Item = impl Into<ContractPair>>,
     ) -> Result<Self> {
-        self.step(|t| {
-            t.observed("contract", || {
+        self.step("tensor_contraction", |t| {
+            t.observed("tensor_contraction", || {
                 let mut next: Tensor<D, T, N> =
                     product(&t.as_view(), &rhs.as_view(), pairs, false, true)?;
                 next.storage.id = t.storage.id.clone();
@@ -711,15 +711,15 @@ impl<D: Domain, T: DType, const N: usize>
     Calculation<ViewMut<'_, D, T, N>, &mut ViewMut<'_, D, T, N>>
 {
     /// Evaluate from the original entries and update only the addressed region.
-    pub fn contract<const M: usize>(
+    pub fn tensor_contraction<const M: usize>(
         self,
         rhs: &impl TensorSource<D, T, M>,
         pairs: impl IntoIterator<Item = impl Into<ContractPair>>,
     ) -> Result<Self> {
-        let _placement = self.enter("contract")?;
+        let _placement = self.enter("tensor_contraction")?;
         let v = &mut *self.slot;
         run(
-            "contract",
+            "tensor_contraction",
             Some(v.storage.id.observe()),
             T::NAME,
             length(&v.plan.axes)?,

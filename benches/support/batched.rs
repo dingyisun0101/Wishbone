@@ -152,7 +152,7 @@ pub fn run(t: &Trial) -> Result<()> {
                     |(a, b)| {
                         Ok((&*a)
                             .result_in(NEW_OBJ)
-                            .multiply::<_, 2, 2>(b, ALIGNED)?
+                            .matrix_multiplication::<_, 2, 2>(b, ALIGNED)?
                             .finish())
                     },
                     |_, out, _| {
@@ -174,7 +174,7 @@ pub fn run(t: &Trial) -> Result<()> {
                 |(a, b)| {
                     Ok((&*a)
                         .result_in(NEW_OBJ)
-                        .multiply::<_, 3, 3>(b, ALIGNED)?
+                        .matrix_multiplication::<_, 3, 3>(b, ALIGNED)?
                         .finish())
                 },
                 |_, out, _| {

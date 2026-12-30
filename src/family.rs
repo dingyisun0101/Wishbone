@@ -491,36 +491,36 @@ fn shared<'a, M: MemberType, const N: usize, const K: usize>(
 macro_rules! family_pairs {
     ($out:ty) => {
         /// Add aligned members, sharing missing membership axes by identity.
-        pub fn add<const K: usize>(
+        pub fn componentwise_addition<const K: usize>(
             self,
             rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
             pairing: Pairing,
         ) -> Result<$out> {
-            self.entrywise(rhs, pairing, Op::Add, "add")
+            self.entrywise(rhs, pairing, Op::Add, "componentwise_addition")
         }
         /// Subtract aligned members in receiver order.
-        pub fn subtract<const K: usize>(
+        pub fn componentwise_subtraction<const K: usize>(
             self,
             rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
             pairing: Pairing,
         ) -> Result<$out> {
-            self.entrywise(rhs, pairing, Op::Subtract, "subtract")
+            self.entrywise(rhs, pairing, Op::Subtract, "componentwise_subtraction")
         }
         /// Multiply corresponding member components without contracting any axes.
-        pub fn componentwise_multiply<const K: usize>(
+        pub fn componentwise_multiplication<const K: usize>(
             self,
             rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
             pairing: Pairing,
         ) -> Result<$out> {
-            self.entrywise(rhs, pairing, Op::Multiply, "componentwise_multiply")
+            self.entrywise(rhs, pairing, Op::Multiply, "componentwise_multiplication")
         }
         /// Divide corresponding entries. Integer quotients must be exact.
-        pub fn componentwise_divide<const K: usize>(
+        pub fn componentwise_division<const K: usize>(
             self,
             rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
             pairing: Pairing,
         ) -> Result<$out> {
-            self.entrywise(rhs, pairing, Op::Divide, "componentwise_divide")
+            self.entrywise(rhs, pairing, Op::Divide, "componentwise_division")
         }
     };
 }
@@ -554,9 +554,10 @@ macro_rules! view_ops {
                 op: Op,
                 name: &'static str,
             ) -> Result<Output<Family<M, N>>> {
-                let _placement = self.enter("entrywise")?;
+                let _placement = self.enter(name)?;
                 let a = &self.slot.data;
-                let (b, p) = visible_operand(&a.plan.axes, rhs, pairing)?;
+                let (b, p) =
+                    visible_operand(&a.plan.axes, rhs, pairing).map_err(|e| e.during(name))?;
                 let result = a.result_in(NEW_OBJ).paired(&b, p, op, name)?.finish();
                 Ok(Output::ready(Family::wrap(result)))
             }
@@ -565,7 +566,7 @@ macro_rules! view_ops {
                 self,
                 op: crate::unary::Unary<M::D, M::T>,
             ) -> Result<Output<Family<M, N>>> {
-                let _placement = self.enter("unary")?;
+                let _placement = self.enter(op.name())?;
                 let data = (&self.slot.data).result_in(NEW_OBJ).unary(op)?.finish();
                 Ok(Output::ready(Family::wrap(data)))
             }
@@ -589,15 +590,15 @@ impl<M: MemberType, const N: usize>
         op: Op,
         name: &'static str,
     ) -> Result<Self> {
-        let _placement = self.enter("entrywise")?;
+        let _placement = self.enter(name)?;
         let a = &mut self.slot.data;
-        let (b, p) = visible_operand(&a.plan.axes, rhs, pairing)?;
+        let (b, p) = visible_operand(&a.plan.axes, rhs, pairing).map_err(|e| e.during(name))?;
         a.result_in(SAME_OBJ).paired(&b, p, op, name)?.finish();
         Ok(self)
     }
     crate::unary::methods!(Value<M>, Result<Self>);
     pub(crate) fn unary(self, op: crate::unary::Unary<M::D, M::T>) -> Result<Self> {
-        let _placement = self.enter("unary")?;
+        let _placement = self.enter(op.name())?;
         (&mut self.slot.data)
             .result_in(SAME_OBJ)
             .unary(op)?
@@ -611,6 +612,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
     crate::unary::methods!(Value<M>, Result<Next<M, N, S>>);
     pub(crate) fn unary(self, op: crate::unary::Unary<M::D, M::T>) -> Result<Next<M, N, S>> {
         self.dispatch(
+            op.name(),
             op,
             |f, k| {
                 f.data
@@ -626,19 +628,21 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
         op: Op,
         name: &'static str,
     ) -> Result<Next<M, N, S>> {
-        let _placement = self.enter("entrywise")?;
+        let _placement = self.enter(name)?;
         let axes = &self.slot.get().data.axes;
         let source = rhs.as_tensor();
         let member = N - M::ROLES.len();
         let other = K - M::ROLES.len();
         let placement =
-            crate::family_math::Membership::placement(&axes[..member], &source.plan.axes[..other])?;
+            crate::family_math::Membership::placement(&axes[..member], &source.plan.axes[..other])
+                .map_err(|e| e.during(name))?;
         if N == K
             && placement.iter().copied().eq(0..member)
             && pairing.is_aligned()
             && let Some(t) = rhs.data.owner()
         {
             return self.dispatch(
+                name,
                 pairing,
                 |f, p| {
                     f.data
@@ -647,8 +651,8 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
                 |f, p| f.data.update_binary(t, p, op, name),
             );
         }
-        let (b, pairing) = shared(axes, rhs, pairing, &placement)?;
-        self.step(|f| {
+        let (b, pairing) = shared(axes, rhs, pairing, &placement).map_err(|e| e.during(name))?;
+        self.step(name, |f| {
             f.data.observed(name, || {
                 let align = Alignment::new(&f.data.axes, &b.plan.axes, pairing)?;
                 #[cfg(feature = "cuda")]
@@ -831,7 +835,7 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
             length(rhs)?
         } else {
             n.checked_mul(cols)
-                .ok_or_else(|| crate::Error::capacity("apply_matrix"))?
+                .ok_or_else(|| crate::Error::capacity("matrix_vector_product"))?
         };
         let x = gpu::operand(&matrices, direct, matrix_len, |i| {
             let width = rows.len * cols;
@@ -914,13 +918,13 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Family<Vector<D, T>, N>>>
     Calculation<Family<Vector<D, T>, N>, S>
 {
     /// Apply one shared or identity-aligned matrix per vector without a per-member runtime call.
-    pub fn apply_matrix(
+    pub fn matrix_vector_product(
         self,
         m: &impl Matrices<D, T>,
         pairing: Pairing,
     ) -> Result<Next<Vector<D, T>, N, S>> {
-        self.step(|f| {
-            f.data.observed("apply_matrix", || {
+        self.step("matrix_vector_product", |f| {
+            f.data.observed("matrix_vector_product", || {
                 let mut result = m.apply(&f.as_tensor(), pairing, S::FIXED)?;
                 if S::SAME {
                     result.storage.id = f.data.storage.id.clone();
@@ -939,15 +943,15 @@ macro_rules! apply_vectors {
             >
         {
             /// Apply shared or per-member matrices to the selected vectors.
-            pub fn apply_matrix(
+            pub fn matrix_vector_product(
                 self,
                 m: &impl Matrices<D, T>,
                 pairing: Pairing,
             ) -> Result<Output<Family<Vector<D, T>, N>>> {
-                let _placement = self.enter("apply_matrix")?;
+                let _placement = self.enter("matrix_vector_product")?;
                 let v = self.slot.as_tensor();
                 crate::runtime::run(
-                    "apply_matrix",
+                    "matrix_vector_product",
                     Some(v.storage.id.observe()),
                     T::NAME,
                     length(&v.plan.axes)?,
@@ -970,9 +974,9 @@ impl<D: Domain, T: DType, const N: usize>
     >
 {
     /// Update every selected vector only after all products succeed.
-    pub fn apply_matrix(self, m: &impl Matrices<D, T>, pairing: Pairing) -> Result<Self> {
-        let _placement = self.enter("apply_matrix")?;
-        crate::objects::update_product(&mut self.slot.data, "apply_matrix", |v| {
+    pub fn matrix_vector_product(self, m: &impl Matrices<D, T>, pairing: Pairing) -> Result<Self> {
+        let _placement = self.enter("matrix_vector_product")?;
+        crate::objects::update_product(&mut self.slot.data, "matrix_vector_product", |v| {
             m.apply(v, pairing, true)
         })?;
         Ok(self)

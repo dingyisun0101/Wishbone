@@ -34,13 +34,20 @@ fn vectors_and_matrices_follow_logical_axes() -> Result<()> {
     let p = Axis::new(2, None, Some("particle"))?;
     let mut vectors: Family<Vector<Real, F64>> =
         Family::new(p.clone(), xyz.clone(), Values([c, d, z, z, z, z]))?;
-    let lengths: Family<Scalar<Real, F64>, 1> = (&vectors).result_in(NEW_OBJ).norm()?.finish();
+    let lengths: Family<Scalar<Real, F64>, 1> =
+        (&vectors).result_in(NEW_OBJ).memberwise_l2_norm()?.finish();
     assert_eq!(lengths.member(1, Access::READ)?, e);
-    let err = (&mut vectors).result_in(SAME_OBJ).normalize().unwrap_err();
+    let err = (&mut vectors)
+        .result_in(SAME_OBJ)
+        .memberwise_l2_normalization()
+        .unwrap_err();
     assert_eq!(err.coordinate, [2]);
     assert_eq!(vectors.read(Address::flat(1))?, c);
     vectors.write(Address::flat(6), a)?;
-    let normalized = (&vectors).result_in(NEW_OBJ).normalize()?.finish();
+    let normalized = (&vectors)
+        .result_in(NEW_OBJ)
+        .memberwise_l2_normalization()?
+        .finish();
     assert_eq!(normalized.read(Address::flat(1))?, scalar!(Real, F64, 0.6)?);
     let y: Family<Vector<Real, F64>> =
         Family::new(p.clone(), xyz.clone(), Values([z, a, z, z, a, z]))?;
@@ -56,7 +63,7 @@ fn vectors_and_matrices_follow_logical_axes() -> Result<()> {
         Exceptions(z, vec![(2, c), (6, d)]),
         Property::UPPER_TRIANGULAR,
     )?;
-    assert_eq!((&sparse).result_in(NEW_OBJ).norm()?.finish(), e);
+    assert_eq!((&sparse).result_in(NEW_OBJ).frobenius_norm()?.finish(), e);
     let transpose = (&sparse)
         .result_in(NEW_OBJ)
         .transpose(Transpose::PLAIN)?
@@ -81,22 +88,25 @@ fn vectors_and_matrices_follow_logical_axes() -> Result<()> {
     assert_eq!(diagonals.describe().shape, [2, 3]);
     let big = scalar!(Real, F64, 1.0e300)?;
     let t = Tensor::new([Axis::new(2, None, None)?], Values([big, z]))?;
-    assert_eq!((&t).result_in(NEW_OBJ).norm()?.finish(), big);
+    assert_eq!((&t).result_in(NEW_OBJ).frobenius_norm()?.finish(), big);
     let v = Vector::new(
         Axis::new(1, None, None)?,
         Values([scalar!(Complex, F64, 3.0, 4.0)?]),
     )?;
-    assert_eq!((&v).result_in(NEW_OBJ).norm()?.finish(), e);
+    assert_eq!((&v).result_in(NEW_OBJ).euclidean_norm()?.finish(), e);
     assert_eq!(
         (&v).result_in(NEW_OBJ)
-            .normalize()?
+            .euclidean_normalization()?
             .finish()
             .read(Address::flat(1))?,
         scalar!(Complex, F64, 0.6, 0.8)?
     );
     let i = Tensor::new([Axis::new(1, None, None)?], Fill(scalar!(Real, I32, 1)?))?;
     assert_eq!(
-        (&i).result_in(NEW_OBJ).norm().unwrap_err().category,
+        (&i).result_in(NEW_OBJ)
+            .frobenius_norm()
+            .unwrap_err()
+            .category,
         Category::Unsupported
     );
     Ok(())

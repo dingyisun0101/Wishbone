@@ -123,13 +123,13 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 
 | Operation | Arguments | Result |
 | --- | --- | --- |
-| `add`, `subtract`, `componentwise_multiply`, `componentwise_divide` | Other tensor, pairing | Either destination. Preserve the receiver's axes and order. |
-| `scale`, `divide` | `Scalar` matching the entries | Either destination. Multiply or divide every entry by the scalar. Integer division requires an exact quotient. |
-| `negate`, `conjugate` | — | Either destination. Negate every component or reverse the imaginary sign. Conjugating real entries preserves every bit. |
-| `norm` | — | `NEW_OBJ` only. Frobenius norm over all visible components, including both parts of complex entries. Return a real scalar in the current F32 or F64 dtype. |
-| `normalize` | — | Either destination. Divide the tensor by its finite nonzero norm. |
+| `componentwise_addition`, `componentwise_subtraction`, `componentwise_multiplication`, `componentwise_division` | Other tensor, pairing | Either destination. Preserve the receiver's axes and order. |
+| `scalar_multiplication`, `scalar_division` | `Scalar` matching the entries | Either destination. Multiply or divide every entry by the scalar. Integer division requires an exact quotient. |
+| `additive_inverse`, `complex_conjugate` | — | Either destination. Negate every component or reverse the imaginary sign. Conjugating real entries preserves every bit. |
+| `frobenius_norm` | — | `NEW_OBJ` only. Frobenius norm over all visible components, including both parts of complex entries. Return a real scalar in the current F32 or F64 dtype. |
+| `frobenius_normalization` | — | Either destination. Divide the tensor by its finite nonzero norm. |
 | `tensor_product` | Other tensor | `NEW_OBJ` only. Tensor with the left axes followed by the right axes. |
-| `contract` | Other tensor, ordered pairs of axes and any needed correspondence | `NEW_OBJ` or [`SAME_OBJ` when the result preserves the receiver's axes](#contraction-destinations). Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
+| `tensor_contraction` | Other tensor, ordered pairs of axes and any needed correspondence | `NEW_OBJ` or [`SAME_OBJ` when the result preserves the receiver's axes](#contraction-destinations). Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
 | `trace` | Pair of axes, correspondence | `NEW_OBJ` only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
 | `reduce` | Reduction, selected axes | `NEW_OBJ` only. Apply `Reduction::SUM`, `Reduction::PRODUCT`, `Reduction::MINIMUM` or `Reduction::MAXIMUM` over those axes. Keep the remaining axes in order. |
 

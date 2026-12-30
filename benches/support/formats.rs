@@ -142,7 +142,12 @@ pub fn run(t: &Trial) -> Result<()> {
                     t.run(
                         &shape,
                         || Ok((matrix(m, k)?, matrix(k, n)?)),
-                        |(a, b)| Ok((&*a).result_in(NEW_OBJ).multiply(b, ALIGNED)?.finish()),
+                        |(a, b)| {
+                            Ok((&*a)
+                                .result_in(NEW_OBJ)
+                                .matrix_multiplication(b, ALIGNED)?
+                                .finish())
+                        },
                         |_, z, _| {
                             let (storage, _) = z.into_tensor().into_storage();
                             assert_eq!(storage.describe().length, m * n);

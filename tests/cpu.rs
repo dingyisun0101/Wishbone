@@ -48,12 +48,12 @@ fn ordered_kernels_across_pools() -> Result<()> {
         let (t, m) = pool.install(|| -> Result<_> {
             let t = (&x)
                 .result_in(NEW_OBJ)
-                .scale(&b)?
-                .add(&y, Pairing::ALIGNED)?
+                .scalar_multiplication(&b)?
+                .componentwise_addition(&y, Pairing::ALIGNED)?
                 .finish();
             let m = (&left)
                 .result_in(NEW_OBJ)
-                .multiply(&right, Pairing::ALIGNED)?
+                .matrix_multiplication(&right, Pairing::ALIGNED)?
                 .finish();
             Ok((t, m))
         })?;
@@ -86,8 +86,8 @@ fn ordered_kernels_across_pools() -> Result<()> {
     // Ordinary calls also work without an explicitly installed pool.
     let automatic = (&x)
         .result_in(NEW_OBJ)
-        .scale(&b)?
-        .add(&y, Pairing::ALIGNED)?
+        .scalar_multiplication(&b)?
+        .componentwise_addition(&y, Pairing::ALIGNED)?
         .finish();
     let last = runtime.statistics().events().last().unwrap().clone();
     assert_eq!(last.parallel, rayon::current_num_threads() > 1);
@@ -105,7 +105,7 @@ fn ordered_kernels_across_pools() -> Result<()> {
     let err = pool.install(|| {
         (&mut checked)
             .result_in(SAME_OBJ)
-            .scale(&large)
+            .scalar_multiplication(&large)
             .unwrap_err()
     });
     assert_eq!(err.coordinate, [7001]);
@@ -114,7 +114,7 @@ fn ordered_kernels_across_pools() -> Result<()> {
     let unit = scalar!(Real,F16,bits 0x3c00)?;
     let short = Tensor::new([axis.clone()], Values(vec![unit; n]))?;
     let _result = pool
-        .install(|| (&short).result_in(NEW_OBJ).scale(&unit))?
+        .install(|| (&short).result_in(NEW_OBJ).scalar_multiplication(&unit))?
         .finish();
     let last = runtime.statistics().events().last().unwrap().clone();
     assert!(last.parallel && last.emulated && !last.simd);
@@ -125,7 +125,7 @@ fn ordered_kernels_across_pools() -> Result<()> {
     pool.install(|| {
         (&mut floats)
             .result_in(SAME_OBJ)
-            .scale(&scalar!(Real, F32, 2.0)?)
+            .scalar_multiplication(&scalar!(Real, F32, 2.0)?)
             .map(|r| r.finish())
     })?;
     let last = runtime.statistics().events().last().unwrap().clone();

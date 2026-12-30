@@ -149,7 +149,10 @@ pub fn run(t: &Trial) -> Result<()> {
                     &[n],
                     || Ok((tensor(false)?, tensor(true)?)),
                     |(x, y)| {
-                        (&mut *x).result_in(SAME_OBJ).add(y, ALIGNED)?.finish();
+                        (&mut *x)
+                            .result_in(SAME_OBJ)
+                            .componentwise_addition(y, ALIGNED)?
+                            .finish();
                         Ok(())
                     },
                     |(x, _), (), step| {
@@ -181,7 +184,12 @@ pub fn run(t: &Trial) -> Result<()> {
                 t.run(
                     &[n],
                     || tensor(false),
-                    |x| Ok((&*x).result_in(NEW_OBJ).scale(&factor)?.finish()),
+                    |x| {
+                        Ok((&*x)
+                            .result_in(NEW_OBJ)
+                            .scalar_multiplication(&factor)?
+                            .finish())
+                    },
                     |_, out, step| verify(out, step),
                 )
             } else {
@@ -191,7 +199,7 @@ pub fn run(t: &Trial) -> Result<()> {
                     |(x, y)| {
                         Ok((&*x)
                             .result_in(NEW_OBJ)
-                            .componentwise_multiply(y, ALIGNED)?
+                            .componentwise_multiplication(y, ALIGNED)?
                             .finish())
                     },
                     |_, out, step| verify(out, step),

@@ -25,8 +25,8 @@ Interpret a floating-point literal directly in its declared component dtype at c
 | Scalar | `new` | Ordered single-component `Scalar` values | One owned scalar of the requested type. Check the component count and encoding. |
 | Scalar | `components` | — | Ordered single-component `Scalar` values preserving every component bit |
 | Scalar | `convert` | Target component dtype | Either destination. Preserve the domain and component roles. A `SAME_OBJ` dtype change takes ownership. |
-| Scalar | `negate`, `conjugate` | — | Either destination. Reverse every component sign or just the imaginary sign. |
-| Scalar | `add`, `subtract`, `multiply`, `divide` | Other `Scalar` | Either destination. Both operands must match in domain and dtype and support the operation. |
+| Scalar | `additive_inverse`, `complex_conjugate` | — | Either destination. Reverse every component sign or just the imaginary sign. |
+| Scalar | `scalar_addition`, `scalar_subtraction`, `scalar_multiplication`, `scalar_division` | Other `Scalar` | Either destination. Both operands must match in domain and dtype and support the operation. |
 
 For existing wrapped components, the result type of `Scalar.new` determines their meaning. A complex scalar takes its real part first and imaginary part second. An ordered group of components without a declared arithmetic interpretation supports exact storage and retrieval. Its length alone never selects an arithmetic operation.
 
@@ -36,10 +36,10 @@ For wrapped scalars `x`, `y` and `z`, both [destinations](README.md#where-a-resu
 
 | Caller expression | Effect on success |
 | --- | --- |
-| `(&x).result_in(NEW_OBJ).add(&y)?.multiply(&z)?.finish()` | Return a new `Scalar` and preserve `x`. |
-| `(&mut x).result_in(SAME_OBJ).add(&y)?.multiply(&z)?.finish()` | Update `x` and return `()`. |
+| `(&x).result_in(NEW_OBJ).scalar_addition(&y)?.scalar_multiplication(&z)?.finish()` | Return a new `Scalar` and preserve `x`. |
+| `(&mut x).result_in(SAME_OBJ).scalar_addition(&y)?.scalar_multiplication(&z)?.finish()` | Update `x` and return `()`. |
 
-The same rule applies to a single step. `x.add(&y)` omits the destination. `(&x).result_in(NEW_OBJ).add(2.0)?.finish()` supplies a raw number. Both are invalid. Ordinary arithmetic requires identical domain and dtype parameters at compile time and preserves both at every step. Even an exact widening requires an explicit conversion.
+The same rule applies to a single step. `x.scalar_addition(&y)` omits the destination. `(&x).result_in(NEW_OBJ).scalar_addition(2.0)?.finish()` supplies a raw number. Both are invalid. Ordinary arithmetic requires identical domain and dtype parameters at compile time and preserves both at every step. Even an exact widening requires an explicit conversion.
 
 `convert` takes only the target dtype. The [same numerical rule](../scalar.md#explicit-dtype-conversion) applies to both destinations. Preserve each value exactly when possible. Round in-range values to nearest with ties to even when necessary. An out-of-range value or unsupported special value returns `Conversion`. There is no rounding option.
 

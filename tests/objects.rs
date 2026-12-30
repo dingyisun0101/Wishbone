@@ -37,13 +37,13 @@ fn matrix_application_and_declarations() -> Result<()> {
     for result in [
         (&rot)
             .result_in(NEW_OBJ)
-            .multiply(&v, Pairing::ALIGNED)?
+            .matrix_multiplication(&v, Pairing::ALIGNED)?
             .finish(),
         (&v).result_in(NEW_OBJ)
-            .apply_matrix(&rot, Pairing::ALIGNED)?
+            .matrix_vector_product(&rot, Pairing::ALIGNED)?
             .finish(),
         (&v).result_in(NEW_OBJ)
-            .apply_matrix(&reverse, Pairing::ALIGNED)?
+            .matrix_vector_product(&reverse, Pairing::ALIGNED)?
             .finish(),
     ] {
         assert_eq!(result.read(Address::flat(1))?, scalar!(Real, I16, -2)?);
@@ -53,12 +53,12 @@ fn matrix_application_and_declarations() -> Result<()> {
     assert!(
         (&mut v)
             .result_in(SAME_OBJ)
-            .apply_matrix(&changed, Pairing::ALIGNED)
+            .matrix_vector_product(&changed, Pairing::ALIGNED)
             .is_err()
     );
     (&mut v)
         .result_in(SAME_OBJ)
-        .apply_matrix(&rot, Pairing::ALIGNED)?
+        .matrix_vector_product(&rot, Pairing::ALIGNED)?
         .finish();
     assert_eq!(v.describe().storage.id, original);
     assert_eq!(v.read(Address::flat(1))?, scalar!(Real, I16, -2)?);
@@ -98,11 +98,11 @@ fn matrix_application_and_declarations() -> Result<()> {
     )?;
     let mx = (&sparse)
         .result_in(NEW_OBJ)
-        .multiply(&x, Pairing::ALIGNED)?
+        .matrix_multiplication(&x, Pairing::ALIGNED)?
         .finish();
     let tx = (&tr)
         .result_in(NEW_OBJ)
-        .multiply(&x, Pairing::ALIGNED)?
+        .matrix_multiplication(&x, Pairing::ALIGNED)?
         .finish();
     assert_eq!(
         mx.into_tensor().into_storage().0.iter().collect::<Vec<_>>(),
@@ -122,7 +122,7 @@ fn matrix_application_and_declarations() -> Result<()> {
     )?;
     let value = (&iv)
         .result_in(NEW_OBJ)
-        .apply_matrix(&im, Pairing::ALIGNED)?
+        .matrix_vector_product(&im, Pairing::ALIGNED)?
         .finish();
     assert_eq!(
         value.read(Address::flat(1))?,
@@ -158,7 +158,7 @@ fn matrix_application_and_declarations() -> Result<()> {
     let right = Matrix::borrow(rows.as_view(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
     let strided = (&left)
         .result_in(NEW_OBJ)
-        .multiply(&right, Pairing::ALIGNED)?
+        .matrix_multiplication(&right, Pairing::ALIGNED)?
         .finish();
     assert_eq!(
         strided
@@ -171,7 +171,7 @@ fn matrix_application_and_declarations() -> Result<()> {
     );
     let gram = (&velocities)
         .result_in(NEW_OBJ)
-        .multiply(&transpose, Pairing::ALIGNED)?
+        .matrix_multiplication(&transpose, Pairing::ALIGNED)?
         .finish();
     assert_eq!(
         gram.into_tensor()

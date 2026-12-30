@@ -68,7 +68,7 @@ pub(crate) fn product<D: Domain, T: DType>(
     let len = rows
         .checked_mul(cols)
         .and_then(|n| n.checked_mul(count))
-        .ok_or_else(|| crate::Error::capacity("multiply"))?;
+        .ok_or_else(|| crate::Error::capacity("matrix_multiplication"))?;
     let rt = Runtime::current()?;
     macro_rules! multiply {
         ($f:ty,$one:expr) => {{

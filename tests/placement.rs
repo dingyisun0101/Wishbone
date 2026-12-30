@@ -36,9 +36,9 @@ fn startup_and_admission() -> Result<()> {
                 let y = x
                     .result_in(NEW_OBJ)
                     .execute_on(CPU)
-                    .add(x, ALIGNED)
+                    .componentwise_addition(x, ALIGNED)
                     .unwrap()
-                    .scale(&a)
+                    .scalar_multiplication(&a)
                     .unwrap()
                     .finish();
                 assert_eq!(
@@ -51,7 +51,10 @@ fn startup_and_admission() -> Result<()> {
     let history = rt.statistics();
     assert!(history.events().all(|e| e.workers <= workers));
     assert_eq!(
-        history.events().filter(|e| e.operation == "scale").count(),
+        history
+            .events()
+            .filter(|e| e.operation == "scalar_multiplication")
+            .count(),
         4
     );
     assert_eq!(history.config().execution, AUTOMATIC);
@@ -75,9 +78,10 @@ fn startup_and_admission() -> Result<()> {
         let fail = (&mut v)
             .result_in(SAME_OBJ)
             .execute_on(GPU)
-            .add(&a)
+            .scalar_addition(&a)
             .unwrap_err();
         assert_eq!(fail.reason, Reason::NoKernel);
+        assert_eq!(fail.operation, "scalar_addition");
         assert_eq!(v, a);
         let restored = v
             .result_in(SAME_OBJ)

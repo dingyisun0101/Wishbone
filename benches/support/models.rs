@@ -77,10 +77,10 @@ pub fn particles(t: &Trial) -> Result<()> {
                 Ok((family(x)?, family(v)?, scalar!(Real, F64, 0.5)?))
             },
             |(x, v, dt)| {
-                let displacement = (&*v).result_in(NEW_OBJ).scale(dt)?.finish();
+                let displacement = (&*v).result_in(NEW_OBJ).scalar_multiplication(dt)?.finish();
                 (&mut *x)
                     .result_in(SAME_OBJ)
-                    .add(&displacement, Pairing::ALIGNED)?
+                    .componentwise_addition(&displacement, Pairing::ALIGNED)?
                     .finish();
                 let sums: Vector<Real, F64> = (&*x)
                     .result_in(NEW_OBJ)
@@ -174,8 +174,8 @@ pub fn field(t: &Trial) -> Result<()> {
                 let b: View<_, _, 1> = (&*x).select(range(3), Access::READ)?;
                 let out = (&a)
                     .result_in(NEW_OBJ)
-                    .add(&b, Pairing::ALIGNED)?
-                    .scale(half)?
+                    .componentwise_addition(&b, Pairing::ALIGNED)?
+                    .scalar_multiplication(half)?
                     .finish();
                 x.assign(range(2), &out, Conflict::REJECT)
             },
@@ -313,7 +313,10 @@ pub fn checkpoint(t: &Trial) -> Result<()> {
             let checked = Snapshot::from_parts(snapshot.parts())?;
             let mut data = checked.deserialize(Roots::ALL, Restore::WORKING)?;
             let mut restored = data.take::<Tensor<Real, F64, 1>>("field")?;
-            (&mut restored).result_in(SAME_OBJ).scale(factor)?.finish();
+            (&mut restored)
+                .result_in(SAME_OBJ)
+                .scalar_multiplication(factor)?
+                .finish();
             Ok(restored)
         },
         |_, out, _| {

@@ -279,7 +279,7 @@ fn products<
     same: bool,
 ) -> Result<Family<F, L>> {
     run(
-        "multiply",
+        "matrix_multiplication",
         Some(a.storage.id.observe()),
         T::NAME,
         length(&a.plan.axes)?,
@@ -311,13 +311,13 @@ fn products<
                 let batch = length(members)?;
                 let width = batch
                     .checked_mul(cols)
-                    .ok_or_else(|| crate::Error::capacity("multiply"))?;
+                    .ok_or_else(|| crate::Error::capacity("matrix_multiplication"))?;
                 let count = width
                     .checked_mul(rows)
-                    .ok_or_else(|| crate::Error::capacity("multiply"))?;
+                    .ok_or_else(|| crate::Error::capacity("matrix_multiplication"))?;
                 let rhs_len = width
                     .checked_mul(n)
-                    .ok_or_else(|| crate::Error::capacity("multiply"))?;
+                    .ok_or_else(|| crate::Error::capacity("matrix_multiplication"))?;
                 let y = gpu::operand(
                     &b,
                     align.direct(members.len()) && paired.direct,
@@ -384,12 +384,12 @@ impl<
 > Calculation<Family<Matrix<D, T>, N, B>, S>
 {
     /// Multiply corresponding members, sharing a lower-order argument by identity.
-    pub fn multiply<F: Factor<D = D, T = T>, const K: usize, const L: usize>(
+    pub fn matrix_multiplication<F: Factor<D = D, T = T>, const K: usize, const L: usize>(
         self,
         rhs: &Family<F, K, impl TensorSource<D, T, K>>,
         pairing: Pairing,
     ) -> Result<Output<Family<F, L>>> {
-        let _placement = self.enter("multiply")?;
+        let _placement = self.enter("matrix_multiplication")?;
         products(self.slot.get().as_tensor(), rhs.as_tensor(), pairing, false).map(Output::ready)
     }
     /// Take each trace in the requested row-to-column correspondence.
@@ -489,12 +489,12 @@ impl<D: Domain, T: DType, const N: usize>
     Calculation<Family<Matrix<D, T>, N>, &mut Family<Matrix<D, T>, N>>
 {
     /// Commit a family of products only when every free axis is preserved.
-    pub fn multiply<const K: usize>(
+    pub fn matrix_multiplication<const K: usize>(
         self,
         rhs: &Family<Matrix<D, T>, K, impl TensorSource<D, T, K>>,
         pairing: Pairing,
     ) -> Result<Self> {
-        let _placement = self.enter("multiply")?;
+        let _placement = self.enter("matrix_multiplication")?;
         let f = &mut *self.slot;
         let mut result: Family<Matrix<D, T>, N> =
             products(f.as_tensor(), rhs.as_tensor(), pairing, true)?;
@@ -510,12 +510,12 @@ impl<D: Domain, T: DType, const N: usize>
     >
 {
     /// Multiply selected matrices only after checking every member and free axis.
-    pub fn multiply<const K: usize>(
+    pub fn matrix_multiplication<const K: usize>(
         self,
         rhs: &Family<Matrix<D, T>, K, impl TensorSource<D, T, K>>,
         pairing: Pairing,
     ) -> Result<Self> {
-        let _placement = self.enter("multiply")?;
+        let _placement = self.enter("matrix_multiplication")?;
         let result: Family<Matrix<D, T>, N> =
             products(self.slot.as_tensor(), rhs.as_tensor(), pairing, true)?;
         let v = &mut self.slot.data;

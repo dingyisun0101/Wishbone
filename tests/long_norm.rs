@@ -31,9 +31,9 @@ fn long_norms() -> Result<()> {
             .unwrap();
         let (norm, view, unit) = pool.install(|| -> Result<_> {
             Ok((
-                (&x).result_in(NEW_OBJ).norm()?.finish(),
-                (&y).result_in(NEW_OBJ).norm()?.finish(),
-                (&x).result_in(NEW_OBJ).normalize()?.finish(),
+                (&x).result_in(NEW_OBJ).frobenius_norm()?.finish(),
+                (&y).result_in(NEW_OBJ).frobenius_norm()?.finish(),
+                (&x).result_in(NEW_OBJ).frobenius_normalization()?.finish(),
             ))
         })?;
         let event = rt.statistics().events().last().unwrap().clone();
@@ -61,9 +61,12 @@ fn long_norms() -> Result<()> {
         data[0] = first;
         data[n - 1] = last;
         let mut t = Tensor::new([shape()?], Values(data))?;
-        assert_eq!((&t).result_in(NEW_OBJ).norm()?.finish(), expected);
+        assert_eq!((&t).result_in(NEW_OBJ).frobenius_norm()?.finish(), expected);
         if expected == inf {
-            let failure = (&mut t).result_in(SAME_OBJ).normalize().unwrap_err();
+            let failure = (&mut t)
+                .result_in(SAME_OBJ)
+                .frobenius_normalization()
+                .unwrap_err();
             assert_eq!(failure.reason, Reason::OutOfRange);
             assert_eq!(t.read(Address::flat(1))?.as_bytes(), first.as_bytes());
         }
@@ -71,7 +74,8 @@ fn long_norms() -> Result<()> {
     let c = scalar!(Complex, F32, 3.0, 4.0)?;
     let family: Family<Vector<Complex, F32>> =
         Family::new(Axis::new(3, None, None)?, shape()?, Values(vec![c; 3 * n]))?;
-    let lengths: Family<Scalar<Real, F32>, 1> = (&family).result_in(NEW_OBJ).norm()?.finish();
+    let lengths: Family<Scalar<Real, F32>, 1> =
+        (&family).result_in(NEW_OBJ).memberwise_l2_norm()?.finish();
     for i in 1..=3 {
         let r = lengths.read(Address::flat(i))?;
         let actual = f32::from_ne_bytes(r.as_bytes().try_into().unwrap());

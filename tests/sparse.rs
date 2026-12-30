@@ -33,7 +33,10 @@ fn sparse_gaps_and_complex_transpose() -> Result<()> {
         Property::GENERAL,
     )?;
     let x = Vector::new(c, Values([a, i, b]))?;
-    let y = (&m).result_in(NEW_OBJ).multiply(&x, ALIGNED)?.finish();
+    let y = (&m)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&x, ALIGNED)?
+        .finish();
     let event = rt.statistics().events().last().unwrap().clone();
     assert_eq!(event.parallel, workers > 1);
     assert_eq!(y.read(Address::flat(1))?, scalar!(Complex, F64, 3.0, 2.0)?);
@@ -46,7 +49,10 @@ fn sparse_gaps_and_complex_transpose() -> Result<()> {
     assert_eq!(y.read(Address::flat(n))?, scalar!(Complex, F64, 1.0, 3.0)?);
     let t = Matrix::borrow(m.as_tensor(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
     let ones = Vector::new(r, Values(vec![a; n]))?;
-    let v = (&t).result_in(NEW_OBJ).multiply(&ones, ALIGNED)?.finish();
+    let v = (&t)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&ones, ALIGNED)?
+        .finish();
     assert_eq!(v.read(Address::flat(1))?, scalar!(Complex, F64, 3.0, 1.0)?);
     assert_eq!(v.read(Address::flat(2))?, scalar!(Complex, F64, 2.0, 2.0)?);
     assert_eq!(v.read(Address::flat(3))?, b);
@@ -69,7 +75,10 @@ fn check_empty_operator() -> Result<()> {
     matrix.write(Address::flat(n * n), zero)?;
     let empty = Matrix::new(axis.clone(), axis, Fill(zero), Property::GENERAL)?;
     for op in [&matrix, &empty] {
-        let y = op.result_in(NEW_OBJ).multiply(&x, ALIGNED)?.finish();
+        let y = op
+            .result_in(NEW_OBJ)
+            .matrix_multiplication(&x, ALIGNED)?
+            .finish();
         assert_eq!(y.read(Address::flat(n))?, zero);
     }
     Ok(())
@@ -94,7 +103,10 @@ fn check_implicit_zero() -> Result<()> {
     for second in [one, infinity, one] {
         vector.write(Address::flat(2), second)?;
         for _ in 0..2 {
-            let y = (&m).result_in(NEW_OBJ).multiply(&vector, ALIGNED)?.finish();
+            let y = (&m)
+                .result_in(NEW_OBJ)
+                .matrix_multiplication(&vector, ALIGNED)?
+                .finish();
             let value = y.read(Address::flat(1))?;
             if second == infinity {
                 assert!(nan(value));
@@ -110,7 +122,10 @@ fn check_implicit_zero() -> Result<()> {
             Access::READ,
         )?;
         let part = Vector::borrow(window, [Role::COMPONENT])?;
-        let y = (&m).result_in(NEW_OBJ).multiply(&part, ALIGNED)?.finish();
+        let y = (&m)
+            .result_in(NEW_OBJ)
+            .matrix_multiplication(&part, ALIGNED)?
+            .finish();
         assert_eq!(nan(y.read(Address::flat(1))?), start == 2);
     }
     let view: View<_, _, 1> = data.select(Selection([AxisSelection::ALL]), Access::READ)?;
@@ -123,7 +138,7 @@ fn check_implicit_zero() -> Result<()> {
     )?;
     let y = (&wide)
         .result_in(NEW_OBJ)
-        .multiply(&whole, ALIGNED)?
+        .matrix_multiplication(&whole, ALIGNED)?
         .finish();
     assert!(nan(y.read(Address::flat(1))?));
     Ok(())

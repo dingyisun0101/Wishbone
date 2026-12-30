@@ -19,7 +19,10 @@ fn indexed_matrix_pairs() -> Result<()> {
             let zero = $zero?;
             let one = $one?;
             let factor = $factor?;
-            let square = (&factor).result_in(NEW_OBJ).multiply(&factor)?.finish();
+            let square = (&factor)
+                .result_in(NEW_OBJ)
+                .scalar_multiplication(&factor)?
+                .finish();
             for (rows, k, cols) in [
                 (2, 2, 2),
                 (3, 3, 3),
@@ -55,8 +58,10 @@ fn indexed_matrix_pairs() -> Result<()> {
                     Family::new(rev.clone(), [inner, c], Values(rhs))?;
                 for bitwise in [false, true] {
                     rt.configure(config.bitwise(bitwise))?;
-                    let z: Family<Matrix<$domain, $dtype>, 4> =
-                        (&x).result_in(NEW_OBJ).multiply(&y, ALIGNED)?.finish();
+                    let z: Family<Matrix<$domain, $dtype>, 4> = (&x)
+                        .result_in(NEW_OBJ)
+                        .matrix_multiplication(&y, ALIGNED)?
+                        .finish();
                     let event = rt.statistics().events().last().unwrap().clone();
                     assert_eq!(event.faer, !bitwise && rows > 4 && (cols > 1 || k > 12));
                     assert_eq!(z.describe().axes[..2], [time.clone(), site.clone()]);

@@ -207,7 +207,7 @@ fn complex_products() -> Result<()> {
             for p in 0..2 {
                 for q in 0..3 {
                     let v = &values[((p * 7 + i) * 3 + q) * 5 + j];
-                    acc = (&acc).result_in(NEW_OBJ).multiply(v)?.finish();
+                    acc = (&acc).result_in(NEW_OBJ).scalar_multiplication(v)?.finish();
                 }
             }
             assert_eq!(

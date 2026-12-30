@@ -299,7 +299,7 @@ native!(
 /// use wishbone::*;
 /// let a = scalar!(Real, F32, 1.0).unwrap();
 /// let b = scalar!(Real, F64, 1.0).unwrap();
-/// let _ = (&a).result_in(NEW_OBJ).add(&b);
+/// let _ = (&a).result_in(NEW_OBJ).scalar_addition(&b);
 /// ```
 #[macro_export]
 macro_rules! scalar{
@@ -315,7 +315,7 @@ impl<D: Domain, T: DType> ResultIn<SameObject> for Scalar<D, T> {
 type Next<D, T, S> = Calculation<Scalar<D, T>, <S as Slot<Scalar<D, T>>>::Next>;
 impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
     fn binary(self, rhs: &Scalar<D, T>, op: Op) -> Result<Next<D, T, S>> {
-        self.step(|x| {
+        self.step(op.name(), |x| {
             run(op.name(), None, T::NAME, 1, || {
                 #[cfg(feature = "cuda")]
                 if crate::accelerator::required() {
@@ -332,9 +332,9 @@ impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
         })
     }
     /// Negate all components without changing their dtype.
-    pub fn negate(self) -> Result<Next<D, T, S>> {
-        self.step(|x| {
-            run("negate", None, T::NAME, 1, || {
+    pub fn additive_inverse(self) -> Result<Next<D, T, S>> {
+        self.step("additive_inverse", |x| {
+            run("additive_inverse", None, T::NAME, 1, || {
                 #[cfg(feature = "cuda")]
                 if crate::accelerator::required() {
                     return Ok(crate::accelerator::unary(&[*x], crate::unary::Unary::Negate)?[0]);
@@ -344,9 +344,9 @@ impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
         })
     }
     /// Reverse only the imaginary component's sign.
-    pub fn conjugate(self) -> Result<Next<D, T, S>> {
-        self.step(|x| {
-            run("conjugate", None, T::NAME, 1, || {
+    pub fn complex_conjugate(self) -> Result<Next<D, T, S>> {
+        self.step("complex_conjugate", |x| {
+            run("complex_conjugate", None, T::NAME, 1, || {
                 #[cfg(feature = "cuda")]
                 if crate::accelerator::required() {
                     return Ok(
@@ -358,23 +358,19 @@ impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
         })
     }
     /// Sum two values of the same type.
-    #[allow(
-        clippy::should_implement_trait,
-        reason = "checked arithmetic with a destination requires named methods"
-    )]
-    pub fn add(self, rhs: &Scalar<D, T>) -> Result<Next<D, T, S>> {
+    pub fn scalar_addition(self, rhs: &Scalar<D, T>) -> Result<Next<D, T, S>> {
         self.binary(rhs, Op::Add)
     }
     /// Subtract the argument from the receiver.
-    pub fn subtract(self, rhs: &Scalar<D, T>) -> Result<Next<D, T, S>> {
+    pub fn scalar_subtraction(self, rhs: &Scalar<D, T>) -> Result<Next<D, T, S>> {
         self.binary(rhs, Op::Subtract)
     }
     /// Multiply in the declared mathematical domain.
-    pub fn multiply(self, rhs: &Scalar<D, T>) -> Result<Next<D, T, S>> {
+    pub fn scalar_multiplication(self, rhs: &Scalar<D, T>) -> Result<Next<D, T, S>> {
         self.binary(rhs, Op::Multiply)
     }
     /// Divide. Integer division requires an integral quotient.
-    pub fn divide(self, rhs: &Scalar<D, T>) -> Result<Next<D, T, S>> {
+    pub fn scalar_division(self, rhs: &Scalar<D, T>) -> Result<Next<D, T, S>> {
         self.binary(rhs, Op::Divide)
     }
 }
@@ -406,7 +402,7 @@ impl<D: Domain, T: DType> Calculation<Scalar<D, T>, Transfer<Scalar<D, T>>> {
         })
     }
     fn arithmetic(self, rhs: &Scalar<D, T>, op: Op) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
-        self.update_owner(|input| {
+        self.update_owner(op.name(), |input| {
             input
                 .result_in(crate::SAME_OBJ)
                 .binary(rhs, op)
@@ -414,41 +410,37 @@ impl<D: Domain, T: DType> Calculation<Scalar<D, T>, Transfer<Scalar<D, T>>> {
         })
     }
     /// Negate this value, retaining ownership on failure.
-    pub fn negate(self) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
-        self.update_owner(|input| {
+    pub fn additive_inverse(self) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+        self.update_owner("additive_inverse", |input| {
             input
                 .result_in(crate::SAME_OBJ)
-                .negate()
+                .additive_inverse()
                 .map(|x| x.finish())
         })
     }
     /// Conjugate this value, retaining ownership on failure.
-    pub fn conjugate(self) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
-        self.update_owner(|input| {
+    pub fn complex_conjugate(self) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+        self.update_owner("complex_conjugate", |input| {
             input
                 .result_in(crate::SAME_OBJ)
-                .conjugate()
+                .complex_conjugate()
                 .map(|x| x.finish())
         })
     }
     /// Add to the transferred value, retaining ownership on failure.
-    #[allow(
-        clippy::should_implement_trait,
-        reason = "fallible operation with input recovery"
-    )]
-    pub fn add(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+    pub fn scalar_addition(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
         self.arithmetic(rhs, Op::Add)
     }
     /// Subtract from the transferred value.
-    pub fn subtract(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+    pub fn scalar_subtraction(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
         self.arithmetic(rhs, Op::Subtract)
     }
     /// Multiply the transferred value.
-    pub fn multiply(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+    pub fn scalar_multiplication(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
         self.arithmetic(rhs, Op::Multiply)
     }
     /// Divide the transferred value.
-    pub fn divide(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+    pub fn scalar_division(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
         self.arithmetic(rhs, Op::Divide)
     }
 }

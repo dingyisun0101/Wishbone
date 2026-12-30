@@ -6,13 +6,13 @@ Wishbone is a Rust project for storing and operating on typed numerical data, in
 
 From a checkout, run `cargo run --example particles`. The example supplies positions in the order A, B and velocities in the order B, A. It checks each particle's updated position by identity and reports the payload reservations and layout changes for the two operations. Run `cargo test` for the other checks, including resuming the calculation from a verified snapshot.
 
-On a CUDA host, run `cargo run --release --features cuda --example mixed`. The [mixed execution example](examples/mixed.rs) sets process resource limits, rotates a family of vectors on the GPU and scales the result on the CPU. It prints the bytes transferred on each pass. Each operation finishes before the next starts.
+On a CUDA host, run `cargo run --release --features cuda --example mixed`. The [mixed execution example](examples/mixed.rs) sets process resource limits, rotates a family of vectors on the GPU and multiplies the result by a scalar on the CPU. It prints the bytes transferred on each pass. Each operation finishes before the next starts.
 
 [`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
 
 **Immediately after this implementation round**, the goal is to [fully replace Physics-in-Parallel](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). That stage adds convenience constructors, reproducible random generation and the remaining capabilities needed by downstream applications.
 
-Start with the [user memos](docs/readme/README.md) for the reasoning behind the API. The first memo explains [how to choose a destination with `result_in`](docs/readme/result-in.md). Use the [public API reference](docs/contracts/api/README.md) to find a method or follow the [caller walkthroughs](docs/contracts/api/workloads.md) for seven scientific workloads.
+Start with the [user memos](docs/readme/README.md) for the reasoning behind the API. The first memo explains [how to choose a destination with `result_in`](docs/readme/result-in.md). Use the [public API reference](docs/contracts/api/README.md) to [choose the mathematical operation](docs/contracts/api/README.md#mathematical-operation-names) or follow the [caller walkthroughs](docs/contracts/api/workloads.md) for seven scientific workloads.
 
 **No silent failures.** Each operation [returns its own error directly](docs/contracts/api/README.md#failure-information), even when statistics are disabled. A failed update preserves the last successful state.
 

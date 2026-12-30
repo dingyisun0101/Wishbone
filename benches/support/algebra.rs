@@ -69,7 +69,7 @@ pub fn add(t: &Trial) -> Result<()> {
             |(x, y, _)| {
                 (&mut *x)
                     .result_in(SAME_OBJ)
-                    .add(y, Pairing::ALIGNED)?
+                    .componentwise_addition(y, Pairing::ALIGNED)?
                     .finish();
                 Ok(())
             },
@@ -127,7 +127,7 @@ pub fn scale(t: &Trial) -> Result<()> {
                     scalar!(Real, F64, 0.5)?,
                 ))
             },
-            |(x, k)| Ok((&*x).result_in(NEW_OBJ).scale(k)?.finish()),
+            |(x, k)| Ok((&*x).result_in(NEW_OBJ).scalar_multiplication(k)?.finish()),
             |_, y, _| {
                 verify(y, &expected);
                 Ok(())
@@ -349,7 +349,7 @@ pub fn norm(t: &Trial) -> Result<()> {
         t.run(
             &[n],
             init,
-            |x| Ok((&*x).result_in(NEW_OBJ).normalize()?.finish()),
+            |x| Ok((&*x).result_in(NEW_OBJ).euclidean_normalization()?.finish()),
             |_, y, _| {
                 let (storage, _) = y.into_tensor().into_storage();
                 assert_eq!(storage.describe().length, n);
@@ -363,7 +363,7 @@ pub fn norm(t: &Trial) -> Result<()> {
         t.run(
             &[n],
             init,
-            |x| Ok((&*x).result_in(NEW_OBJ).norm()?.finish()),
+            |x| Ok((&*x).result_in(NEW_OBJ).euclidean_norm()?.finish()),
             |_, v, _| {
                 check(real(v), length);
                 Ok(())
@@ -687,7 +687,7 @@ pub fn multiply(t: &Trial) -> Result<()> {
             |(v, mat)| {
                 Ok((&*v)
                     .result_in(NEW_OBJ)
-                    .apply_matrix(mat, ALIGNED)?
+                    .matrix_vector_product(mat, ALIGNED)?
                     .finish())
             },
             |_, out, _| {
@@ -711,7 +711,7 @@ pub fn multiply(t: &Trial) -> Result<()> {
                     if stride == 1 {
                         return Ok((&*a)
                             .result_in(NEW_OBJ)
-                            .multiply(b, Pairing::ALIGNED)?
+                            .matrix_multiplication(b, Pairing::ALIGNED)?
                             .finish());
                     }
                     let columns =
@@ -730,7 +730,7 @@ pub fn multiply(t: &Trial) -> Result<()> {
                     )?;
                     Ok((&x)
                         .result_in(NEW_OBJ)
-                        .multiply(&y, Pairing::ALIGNED)?
+                        .matrix_multiplication(&y, Pairing::ALIGNED)?
                         .finish())
                 },
                 |_, out, _| {
@@ -815,11 +815,11 @@ pub fn sparse(t: &Trial) -> Result<()> {
                 Ok((
                     (&*a)
                         .result_in(NEW_OBJ)
-                        .multiply(x, Pairing::ALIGNED)?
+                        .matrix_multiplication(x, Pairing::ALIGNED)?
                         .finish(),
                     (&transpose)
                         .result_in(NEW_OBJ)
-                        .multiply(x, Pairing::ALIGNED)?
+                        .matrix_multiplication(x, Pairing::ALIGNED)?
                         .finish(),
                 ))
             },
@@ -938,7 +938,7 @@ pub fn contract(t: &Trial) -> Result<()> {
             |(a, b)| {
                 Ok((&*a)
                     .result_in(NEW_OBJ)
-                    .contract(b, [(2, 2), (3, 1)])?
+                    .tensor_contraction(b, [(2, 2), (3, 1)])?
                     .finish())
             },
             |_, out: Tensor<Real, F64, 1>, _| {

@@ -40,23 +40,23 @@ macro_rules! after_conversion {
     ($owner:ty,$d:ty,$t:ty)=>{
         crate::unary::methods!(Scalar<$d,$t>,Recovery<$owner,$owner>);
         fn unary(self,op:Unary<$d,$t>)->Recovery<$owner,$owner>{
-            self.update_owner(|x|x.result_in(SAME_OBJ).unary(op).map(|c|c.finish()))
+            self.update_owner(op.name(), |x|x.result_in(SAME_OBJ).unary(op).map(|c|c.finish()))
         }
         /// Add an aligned operand after conversion.
-        pub fn add(self,rhs:&$owner,pairing:Pairing)->Recovery<$owner,$owner>{
-            self.update_owner(|x|x.result_in(SAME_OBJ).add(rhs,pairing).map(|c|c.finish()))
+        pub fn componentwise_addition(self,rhs:&$owner,pairing:Pairing)->Recovery<$owner,$owner>{
+            self.update_owner("componentwise_addition", |x|x.result_in(SAME_OBJ).componentwise_addition(rhs,pairing).map(|c|c.finish()))
         }
         /// Subtract an aligned operand after conversion.
-        pub fn subtract(self,rhs:&$owner,pairing:Pairing)->Recovery<$owner,$owner>{
-            self.update_owner(|x|x.result_in(SAME_OBJ).subtract(rhs,pairing).map(|c|c.finish()))
+        pub fn componentwise_subtraction(self,rhs:&$owner,pairing:Pairing)->Recovery<$owner,$owner>{
+            self.update_owner("componentwise_subtraction", |x|x.result_in(SAME_OBJ).componentwise_subtraction(rhs,pairing).map(|c|c.finish()))
         }
         /// Multiply corresponding entries after conversion.
-        pub fn componentwise_multiply(self,rhs:&$owner,pairing:Pairing)->Recovery<$owner,$owner>{
-            self.update_owner(|x|x.result_in(SAME_OBJ).componentwise_multiply(rhs,pairing).map(|c|c.finish()))
+        pub fn componentwise_multiplication(self,rhs:&$owner,pairing:Pairing)->Recovery<$owner,$owner>{
+            self.update_owner("componentwise_multiplication", |x|x.result_in(SAME_OBJ).componentwise_multiplication(rhs,pairing).map(|c|c.finish()))
         }
         /// Divide corresponding entries after conversion.
-        pub fn componentwise_divide(self,rhs:&$owner,pairing:Pairing)->Recovery<$owner,$owner>{
-            self.update_owner(|x|x.result_in(SAME_OBJ).componentwise_divide(rhs,pairing).map(|c|c.finish()))
+        pub fn componentwise_division(self,rhs:&$owner,pairing:Pairing)->Recovery<$owner,$owner>{
+            self.update_owner("componentwise_division", |x|x.result_in(SAME_OBJ).componentwise_division(rhs,pairing).map(|c|c.finish()))
         }
     }
 }

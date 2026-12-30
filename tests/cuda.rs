@@ -72,22 +72,22 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(failure.owner_coordinate, [1, 2]);
     let mut chained = (&source)
         .result_in(NEW_OBJ)
-        .add(&source, ALIGNED)?
-        .scale(&two)?
+        .componentwise_addition(&source, ALIGNED)?
+        .scalar_multiplication(&two)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 8);
     assert_eq!(chained.read(Address::flat(3))?, scalar!(Real, F64, 8.0)?);
     (&mut chained)
         .result_in(SAME_OBJ)
-        .add(&source, ALIGNED)?
-        .add(&source, ALIGNED)?
+        .componentwise_addition(&source, ALIGNED)?
+        .componentwise_addition(&source, ALIGNED)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(chained.read(Address::flat(3))?, scalar!(Real, F64, 12.0)?);
     chained.write(Address::flat(3), one)?;
     (&mut chained)
         .result_in(SAME_OBJ)
-        .add(&source, ALIGNED)?
+        .componentwise_addition(&source, ALIGNED)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 48);
     assert_eq!(chained.read(Address::flat(3))?, three);
@@ -118,7 +118,10 @@ fn cuda_conformance() -> Result<()> {
         Property::GENERAL,
     )?;
     let before = rt.statistics();
-    let result = (&m).result_in(NEW_OBJ).multiply(&m, ALIGNED)?.finish();
+    let result = (&m)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&m, ALIGNED)?
+        .finish();
     let last = rt
         .statistics()
         .since(&before)?
@@ -132,12 +135,15 @@ fn cuda_conformance() -> Result<()> {
     );
     assert_eq!((last.upload_bytes, last.download_bytes), (64, 32));
     assert_eq!(result.read(Address::flat(4))?, scalar!(Real, F64, 22.0)?);
-    let repeated = (&m).result_in(NEW_OBJ).multiply(&m, ALIGNED)?.finish();
+    let repeated = (&m)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&m, ALIGNED)?
+        .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(repeated.read(Address::flat(4))?, scalar!(Real, F64, 22.0)?);
     let cube = (&repeated)
         .result_in(NEW_OBJ)
-        .multiply(&m, ALIGNED)?
+        .matrix_multiplication(&m, ALIGNED)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(cube.read(Address::flat(4))?, scalar!(Real, F64, 118.0)?);
@@ -163,7 +169,7 @@ fn cuda_conformance() -> Result<()> {
     for expected_upload in [2 * 32 * 1024 * 8, 0] {
         let result = (&left)
             .result_in(NEW_OBJ)
-            .multiply(&right, ALIGNED)?
+            .matrix_multiplication(&right, ALIGNED)?
             .finish();
         let event = rt.statistics().events().last().unwrap().clone();
         assert!(
@@ -195,7 +201,7 @@ fn cuda_conformance() -> Result<()> {
     (&mut mutable)
         .result_in(SAME_OBJ)
         .execute_on(CPU)
-        .scale(&two)?
+        .scalar_multiplication(&two)?
         .finish();
     assert_eq!(dot(&mutable)?, scalar!(Real, F64, 28.0)?);
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
@@ -203,8 +209,8 @@ fn cuda_conformance() -> Result<()> {
     let w = (&v)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
-        .add(&v, ALIGNED)?
-        .scale(&two)?
+        .componentwise_addition(&v, ALIGNED)?
+        .scalar_multiplication(&two)?
         .finish();
     let stats = rt.statistics().since(&start)?;
     assert_eq!(stats.events().count(), 2);
@@ -212,8 +218,8 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(w.read(Address::flat(2))?, scalar!(Real, F64, 16.0)?);
     let w = (&v)
         .result_in(NEW_OBJ)
-        .add(&v, ALIGNED)?
-        .scale(&two)?
+        .componentwise_addition(&v, ALIGNED)?
+        .scalar_multiplication(&two)?
         .finish();
     assert_eq!(
         rt.statistics()
@@ -224,7 +230,7 @@ fn cuda_conformance() -> Result<()> {
         2
     );
     assert_eq!(w.read(Address::flat(2))?, scalar!(Real, F64, 16.0)?);
-    assert_eq!((&v).result_in(NEW_OBJ).norm()?.finish(), five);
+    assert_eq!((&v).result_in(NEW_OBJ).euclidean_norm()?.finish(), five);
     let ip = (&v)
         .result_in(NEW_OBJ)
         .inner_product(&v, ALIGNED, InnerProduct::EUCLIDEAN)?
@@ -237,12 +243,15 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(op.read(Address::flat(2))?, scalar!(Real, F64, 12.0)?);
     (&mut v)
         .result_in(SAME_OBJ)
-        .apply_matrix(&m, ALIGNED)?
+        .matrix_vector_product(&m, ALIGNED)?
         .finish();
     assert_eq!(v.read(Address::flat(1))?, scalar!(Real, F64, 11.0)?);
     let mut f: Family<Vector<Real, F64>> =
         Family::new(a.clone(), a.clone(), Values([three, four, z, z]))?;
-    let err = (&mut f).result_in(SAME_OBJ).normalize().unwrap_err();
+    let err = (&mut f)
+        .result_in(SAME_OBJ)
+        .memberwise_l2_normalization()
+        .unwrap_err();
     assert_eq!((err.reason, err.coordinate), (Reason::OutOfRange, vec![2]));
     assert_eq!(f.read(Address::flat(1))?, three);
     let dots: Family<Scalar<Real, F64>, 1> = (&f)
@@ -252,7 +261,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(dots.read(Address::flat(1))?, ip);
     (&mut f)
         .result_in(SAME_OBJ)
-        .apply_matrix(&m, ALIGNED)?
+        .matrix_vector_product(&m, ALIGNED)?
         .finish();
     let transform = rt.statistics().events().last().unwrap().clone();
     assert!(transform.device.is_some() && !transform.blas);
@@ -265,7 +274,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(d.read(Address::flat(1))?, four);
     let sum: Scalar<Real, F64> = (&t)
         .result_in(NEW_OBJ)
-        .contract(&t, [(2, 2), (1, 1)])?
+        .tensor_contraction(&t, [(2, 2), (1, 1)])?
         .finish();
     assert_eq!(sum, scalar!(Real, F64, 30.0)?);
     let many = Tensor::new(
@@ -279,7 +288,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(sum.read(Address::flat(3))?, scalar!(Real, F64, 2050.0)?);
     let c = scalar!(Complex, F32, 1.0, 2.0)?;
     assert_eq!(
-        (&c).result_in(NEW_OBJ).multiply(&c)?.finish(),
+        (&c).result_in(NEW_OBJ).scalar_multiplication(&c)?.finish(),
         scalar!(Complex, F32, -3.0, 4.0)?
     );
     let axis = Axis::new(2, None, None)?;
@@ -301,7 +310,10 @@ fn cuda_conformance() -> Result<()> {
         assert_eq!(device, reference);
     }
     let b = Matrix::new(axis.clone(), axis, Values([e, c, i, e]), Property::GENERAL)?;
-    let device = (&b).result_in(NEW_OBJ).multiply(&b, ALIGNED)?.finish();
+    let device = (&b)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&b, ALIGNED)?
+        .finish();
     let event = rt.statistics().events().last().unwrap().clone();
     assert!(event.device.is_some() && !event.blas);
     check_complex_matrix(rt)?;
@@ -312,7 +324,7 @@ fn cuda_conformance() -> Result<()> {
     let reference = (&b)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
-        .multiply(&b, ALIGNED)?
+        .matrix_multiplication(&b, ALIGNED)?
         .finish();
     for i in 1..=4 {
         assert_eq!(
@@ -325,23 +337,29 @@ fn cuda_conformance() -> Result<()> {
             let a = scalar!(Real, $t, 3)?;
             let b = scalar!(Real, $t, 2)?;
             assert_eq!(
-                (&a).result_in(NEW_OBJ).multiply(&b)?.finish(),
+                (&a).result_in(NEW_OBJ).scalar_multiplication(&b)?.finish(),
                 scalar!(Real, $t, 6)?
             );
             let mut v = Vector::new(
                 Axis::new(3, None, None)?,
                 Values([b, scalar!(Real, $t, $max)?, a]),
             )?;
-            let e = (&mut v).result_in(SAME_OBJ).scale(&b).unwrap_err();
+            let e = (&mut v)
+                .result_in(SAME_OBJ)
+                .scalar_multiplication(&b)
+                .unwrap_err();
             assert_eq!((e.reason, e.coordinate), (Reason::Overflow, vec![2]));
             assert_eq!(v.read(Address::flat(1))?, b);
             assert_eq!(
-                (&a).result_in(NEW_OBJ).divide(&b).unwrap_err().reason,
+                (&a).result_in(NEW_OBJ)
+                    .scalar_division(&b)
+                    .unwrap_err()
+                    .reason,
                 Reason::NonIntegral
             );
             assert_eq!(
                 (&a).result_in(NEW_OBJ)
-                    .divide(&scalar!(Real, $t, 0)?)
+                    .scalar_division(&scalar!(Real, $t, 0)?)
                     .unwrap_err()
                     .reason,
                 Reason::DivisionByZero
@@ -360,13 +378,13 @@ fn cuda_conformance() -> Result<()> {
     integer!(U128, 340282366920938463463374607431768211455);
     let c = scalar!(Complex, I32, 3, -4)?;
     assert_eq!(
-        (&c).result_in(NEW_OBJ).multiply(&c)?.finish(),
+        (&c).result_in(NEW_OBJ).scalar_multiplication(&c)?.finish(),
         scalar!(Complex, I32, -7, -24)?
     );
     let v = scalar!(Real, I8, 127)?;
     let fail = v
         .result_in(SAME_OBJ)
-        .add(&scalar!(Real, I8, 1)?)
+        .scalar_addition(&scalar!(Real, I8, 1)?)
         .unwrap_err();
     assert_eq!(fail.error.reason, Reason::Overflow);
     assert_eq!(fail.input, v);
@@ -376,13 +394,20 @@ fn cuda_conformance() -> Result<()> {
         Values([low, low, v, low]),
     )?;
     let id = t.describe().storage.id;
-    let failed = t.result_in(SAME_OBJ).scale(&low).unwrap_err();
+    let failed = t
+        .result_in(SAME_OBJ)
+        .scalar_multiplication(&low)
+        .unwrap_err();
     assert_eq!(failed.error.coordinate, [2, 1]);
     assert_eq!(failed.input.describe().storage.id, id);
     assert_eq!(failed.input.read(Address::flat(1))?, low);
     let min = scalar!(Real, I64, -9223372036854775808)?;
     assert_eq!(
-        (&min).result_in(NEW_OBJ).negate().unwrap_err().reason,
+        (&min)
+            .result_in(NEW_OBJ)
+            .additive_inverse()
+            .unwrap_err()
+            .reason,
         Reason::Overflow
     );
     macro_rules! parity {
@@ -471,7 +496,7 @@ fn cuda_conformance() -> Result<()> {
     let left = Vector::new(r, Values([two, four]))?;
     let y = (&sparse)
         .result_in(NEW_OBJ)
-        .multiply(&right, ALIGNED)?
+        .matrix_multiplication(&right, ALIGNED)?
         .finish();
     assert_eq!(y.read(Address::flat(1))?, scalar!(Real, F64, 7.0)?);
     assert_eq!(y.read(Address::flat(2))?, scalar!(Real, F64, 6.0)?);
@@ -480,17 +505,26 @@ fn cuda_conformance() -> Result<()> {
         [Role::COLUMN, Role::ROW],
         Property::GENERAL,
     )?;
-    let z = (&tr).result_in(NEW_OBJ).multiply(&left, ALIGNED)?.finish();
+    let z = (&tr)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&left, ALIGNED)?
+        .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
     assert_eq!(z.read(Address::flat(1))?, two);
     assert_eq!(z.read(Address::flat(2))?, scalar!(Real, F64, 12.0)?);
     assert_eq!(z.read(Address::flat(3))?, four);
-    let again = (&tr).result_in(NEW_OBJ).multiply(&left, ALIGNED)?.finish();
+    let again = (&tr)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&left, ALIGNED)?
+        .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(again.read(Address::flat(2))?, scalar!(Real, F64, 12.0)?);
     let mut left = left;
     left.write(Address::flat(1), one)?;
-    let next = (&tr).result_in(NEW_OBJ).multiply(&left, ALIGNED)?.finish();
+    let next = (&tr)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&left, ALIGNED)?
+        .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
     assert_eq!(next.read(Address::flat(3))?, two);
     check_sparse(rt)?;
@@ -523,7 +557,7 @@ fn cuda_conformance() -> Result<()> {
     let length = (&large)
         .result_in(NEW_OBJ)
         .execute_on(AUTOMATIC)
-        .norm()?
+        .euclidean_norm()?
         .finish();
     let total: Scalar<Real, F64> = (&large.as_tensor())
         .result_in(NEW_OBJ)
@@ -533,7 +567,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(length, scalar!(Real, F64, 1024.0)?);
     assert_eq!(total, scalar!(Real, F64, 1048576.0)?);
     let interval = rt.statistics().since(&start)?;
-    for op in ["norm", "reduce"] {
+    for op in ["euclidean_norm", "reduce"] {
         let event = interval.events().find(|e| e.operation == op).unwrap();
         assert_eq!(event.device, Some(usage[0].device));
         assert_eq!(event.upload_bytes, 0);
@@ -602,7 +636,7 @@ fn check_overlapping_views(rt: &Runtime) -> Result<()> {
         let b: View<_, _, 1> = x.select(range(3), Access::READ)?;
         let out = (&b)
             .result_in(NEW_OBJ)
-            .componentwise_divide(&a, ALIGNED)?
+            .componentwise_division(&a, ALIGNED)?
             .finish();
         let last = rt.statistics().events().last().unwrap().clone();
         assert_eq!((last.upload_bytes, last.download_bytes), (8, 6));
@@ -611,12 +645,15 @@ fn check_overlapping_views(rt: &Runtime) -> Result<()> {
             if pass == 0 { two } else { one }
         );
         assert_eq!(out.read(Address::flat(3))?, two);
-        let sub = (&a).result_in(NEW_OBJ).subtract(&b, ALIGNED)?.finish();
+        let sub = (&a)
+            .result_in(NEW_OBJ)
+            .componentwise_subtraction(&b, ALIGNED)?
+            .finish();
         assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
         assert_eq!(sub.read(Address::flat(3))?, scalar!(Real, I16, -4)?);
         let square = (&a)
             .result_in(NEW_OBJ)
-            .componentwise_multiply(&a, ALIGNED)?
+            .componentwise_multiplication(&a, ALIGNED)?
             .finish();
         assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 6);
         assert_eq!(square.read(Address::flat(3))?, scalar!(Real, I16, 16)?);
@@ -627,7 +664,7 @@ fn check_overlapping_views(rt: &Runtime) -> Result<()> {
     let right: View<_, _, 1> = x.select(range(2), Access::READ)?;
     let failure = (&left)
         .result_in(NEW_OBJ)
-        .componentwise_divide(&right, ALIGNED)
+        .componentwise_division(&right, ALIGNED)
         .unwrap_err();
     assert_eq!(failure.reason, Reason::DivisionByZero);
     assert_eq!(failure.coordinate, [3]);
@@ -652,7 +689,9 @@ fn check_window_assignment(rt: &Runtime) -> Result<()> {
         }
         let a: View<_, _, 1> = x.select(range(1), Access::READ)?;
         let b: View<_, _, 1> = x.select(range(3), Access::READ)?;
-        let sum = (&a).result_in(NEW_OBJ).add(&b, ALIGNED)?;
+        let sum = (&a)
+            .result_in(NEW_OBJ)
+            .componentwise_addition(&b, ALIGNED)?;
         let bytes = rt.statistics().events().last().unwrap().upload_bytes;
         assert_eq!(
             bytes,
@@ -662,7 +701,7 @@ fn check_window_assignment(rt: &Runtime) -> Result<()> {
                 16
             }
         );
-        let out = sum.scale(&half)?.finish();
+        let out = sum.scalar_multiplication(&half)?.finish();
         assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 8);
         x.assign(range(2), &out, Conflict::REJECT)?;
         if step == 3 {
@@ -750,8 +789,8 @@ fn check_short(rt: &Runtime) -> Result<()> {
     let half_ulp = scalar!(Real,F16,bits 0x1000)?;
     let sum = (&one)
         .result_in(NEW_OBJ)
-        .add(&half_ulp)?
-        .add(&half_ulp)?
+        .scalar_addition(&half_ulp)?
+        .scalar_addition(&half_ulp)?
         .finish();
     assert_eq!(sum, one);
     let last = rt.statistics().events().last().unwrap().clone();
@@ -759,26 +798,29 @@ fn check_short(rt: &Runtime) -> Result<()> {
     let max = scalar!(Real,F16,bits 0x7bff)?;
     let two = scalar!(Real,F16,bits 0x4000)?;
     assert_eq!(
-        (&max).result_in(NEW_OBJ).multiply(&two)?.finish(),
+        (&max)
+            .result_in(NEW_OBJ)
+            .scalar_multiplication(&two)?
+            .finish(),
         scalar!(Real,F16,bits 0x7c00)?
     );
     let small = scalar!(Real,F16,bits 1)?;
     assert_eq!(
-        (&small).result_in(NEW_OBJ).divide(&two)?.finish(),
+        (&small).result_in(NEW_OBJ).scalar_division(&two)?.finish(),
         scalar!(Real,F16,bits 0)?
     );
     let imag = scalar!(Complex,BF16,bits 0x3f80,0xc040)?;
     let u = scalar!(Complex,BF16,bits 0x4020,0x3fc0)?;
     let x = (&imag)
         .result_in(NEW_OBJ)
-        .multiply(&u)?
-        .divide(&imag)?
+        .scalar_multiplication(&u)?
+        .scalar_division(&imag)?
         .finish();
     let y = (&imag)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
-        .multiply(&u)?
-        .divide(&imag)?
+        .scalar_multiplication(&u)?
+        .scalar_division(&imag)?
         .finish();
     assert_eq!(x.as_bytes(), y.as_bytes());
     // Exhaust every finite E5M2 input pair, including both signs of zero.
@@ -809,10 +851,10 @@ fn check_short(rt: &Runtime) -> Result<()> {
             }
         }};
     }
-    check!(add);
-    check!(subtract);
-    check!(componentwise_multiply);
-    check!(componentwise_divide);
+    check!(componentwise_addition);
+    check!(componentwise_subtraction);
+    check!(componentwise_multiplication);
+    check!(componentwise_division);
     Ok(())
 }
 
@@ -831,7 +873,10 @@ fn check_zero_operator(rt: &Runtime) -> Result<()> {
     edited.write(Address::flat(n * n), zero)?;
     let blank = Matrix::new(axis.clone(), axis, Fill(zero), Property::GENERAL)?;
     for matrix in [&edited, &blank] {
-        let y = matrix.result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+        let y = matrix
+            .result_in(NEW_OBJ)
+            .matrix_multiplication(&v, ALIGNED)?
+            .finish();
         let event = rt.statistics().events().last().unwrap().clone();
         assert!(event.device.is_some());
         assert_eq!(
@@ -853,14 +898,20 @@ fn check_pinned_outputs(rt: &Runtime) -> Result<()> {
     let two = scalar!(Real, F64, 2.0)?;
     let x = Tensor::new([Axis::new(n, None, None)?], Values(vec![one; n]))?;
     let base = rt.memory_usage().0;
-    let mut y = (&x).result_in(NEW_OBJ).scale(&two)?.finish();
+    let mut y = (&x)
+        .result_in(NEW_OBJ)
+        .scalar_multiplication(&two)?
+        .finish();
     assert_eq!(rt.memory_usage().0, base + size);
     let snapshot = Dataset::new([("y", &y)], Metadata::new())?.serialize(Purpose::CHECKPOINT)?;
     y.write(Address::flat(n), one)?;
     assert_eq!(y.read(Address::flat(n))?, one);
     drop(y);
     for _ in 0..5 {
-        let mut z = (&x).result_in(NEW_OBJ).scale(&one)?.finish();
+        let mut z = (&x)
+            .result_in(NEW_OBJ)
+            .scalar_multiplication(&one)?
+            .finish();
         z.write(Address::flat(1), two)?;
         assert_eq!(z.read(Address::flat(1))?, two);
         drop(z);
@@ -883,7 +934,10 @@ fn check_pinned_outputs(rt: &Runtime) -> Result<()> {
     rt.configure(config.limit(RAM, bytes(base)))?;
     assert_eq!(rt.memory_usage().0, base);
     rt.configure(config.limit(RAM, bytes(base + size)))?;
-    let regular = (&x).result_in(NEW_OBJ).scale(&two)?.finish();
+    let regular = (&x)
+        .result_in(NEW_OBJ)
+        .scalar_multiplication(&two)?
+        .finish();
     assert_eq!(regular.read(Address::flat(n))?, two);
     drop(regular);
     assert_eq!(rt.memory_usage().0, base);
@@ -893,7 +947,10 @@ fn check_pinned_outputs(rt: &Runtime) -> Result<()> {
     let mut recent = Vec::new();
     for count in [n, n + 1, n + 2, n + 3, n + 1, n + 4, n + 5] {
         let input = Tensor::new([Axis::new(count, None, None)?], Values(vec![one; count]))?;
-        let out = (&input).result_in(NEW_OBJ).scale(&two)?.finish();
+        let out = (&input)
+            .result_in(NEW_OBJ)
+            .scalar_multiplication(&two)?
+            .finish();
         assert_eq!(out.read(Address::flat(count))?, two);
         drop((out, input));
         recent.retain(|&i| i != count);
@@ -906,7 +963,11 @@ fn check_pinned_outputs(rt: &Runtime) -> Result<()> {
     rt.configure(config.limit(RAM, mib(32)))?;
     // Trigger reclamation through an ordinary claim without changing policy.
     let current = rt.memory_usage().0;
-    drop((&x).result_in(NEW_OBJ).scale(&one)?.finish());
+    drop(
+        (&x).result_in(NEW_OBJ)
+            .scalar_multiplication(&one)?
+            .finish(),
+    );
     assert_eq!(rt.memory_usage().0, current + size);
     let extra = (32 * 1024 * 1024 - current) / 8;
     let host = Tensor::new([Axis::new(extra, None, None)?], Values(vec![one; extra]))?;
@@ -939,7 +1000,7 @@ fn check_mixed_sparse(rt: &Runtime) -> Result<()> {
         let direct = (&m)
             .result_in(NEW_OBJ)
             .execute_on(target)
-            .multiply(&v, ALIGNED)?
+            .matrix_multiplication(&v, ALIGNED)?
             .finish();
         assert_eq!(direct.read(Address::flat(n))?, two);
         assert_eq!(direct.read(Address::flat(2))?, z);
@@ -947,7 +1008,7 @@ fn check_mixed_sparse(rt: &Runtime) -> Result<()> {
         let reverse = (&t)
             .result_in(NEW_OBJ)
             .execute_on(target)
-            .multiply(&v, ALIGNED)?
+            .matrix_multiplication(&v, ALIGNED)?
             .finish();
         assert_eq!(reverse.read(Address::flat(n))?, z);
         assert_eq!(reverse.read(Address::flat(2))?, two);
@@ -987,20 +1048,29 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
         Property::GENERAL,
     )?;
     let v = Vector::new(c.clone(), Values([x, i, i]))?;
-    let y = (&m).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+    let y = (&m)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&v, ALIGNED)?
+        .finish();
     assert!(rt.statistics().events().last().unwrap().blas);
     assert_eq!(y.read(Address::flat(1))?, scalar!(Complex, F64, -4.0, 2.0)?);
     assert_eq!(y.read(Address::flat(2))?, scalar!(Complex, F64, -1.0, 0.0)?);
     let v = Vector::new(r.clone(), Values([x, i]))?;
     let t = Matrix::borrow(m.as_tensor(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
-    let y = (&t).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+    let y = (&t)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&v, ALIGNED)?
+        .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 32);
     let ordinary = rt.statistics().config();
     rt.configure(RuntimeConfig {
         bitwise: true,
         ..ordinary
     })?;
-    let ordered = (&t).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+    let ordered = (&t)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&v, ALIGNED)?
+        .finish();
     assert!(!rt.statistics().events().last().unwrap().blas);
     for j in 1..=3 {
         assert_eq!(ordered.read(Address::flat(j))?, y.read(Address::flat(j))?);
@@ -1009,12 +1079,18 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
     // Switching back should change only the input vector.
     let right = Vector::new(c.clone(), Values([x, i, i]))?;
     for _ in 0..3 {
-        let direct = (&m).result_in(NEW_OBJ).multiply(&right, ALIGNED)?.finish();
+        let direct = (&m)
+            .result_in(NEW_OBJ)
+            .matrix_multiplication(&right, ALIGNED)?
+            .finish();
         assert_eq!(
             direct.read(Address::flat(1))?,
             scalar!(Complex, F64, -4.0, 2.0)?
         );
-        let back = (&t).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+        let back = (&t)
+            .result_in(NEW_OBJ)
+            .matrix_multiplication(&v, ALIGNED)?
+            .finish();
         assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 32);
         assert_eq!(back.read(Address::flat(3))?, y.read(Address::flat(3))?);
     }
@@ -1031,7 +1107,10 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
     )?;
     let t = Matrix::borrow(m.as_tensor(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
     let v = Vector::new(r, Values([one, one]))?;
-    let err = (&t).result_in(NEW_OBJ).multiply(&v, ALIGNED).unwrap_err();
+    let err = (&t)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&v, ALIGNED)
+        .unwrap_err();
     assert_eq!((err.reason, err.coordinate), (Reason::Overflow, vec![1, 2]));
     // More than 2^31 logical entries and only two stored coefficients. A
     // dense expansion cannot fit the runtime's RAM or VRAM budget.
@@ -1044,7 +1123,10 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
         Property::GENERAL,
     )?;
     let v = Vector::new(axis, Values(vec![two; n]))?;
-    let result = (&huge).result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+    let result = (&huge)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&v, ALIGNED)?
+        .finish();
     assert!(rt.statistics().events().last().unwrap().upload_bytes < 1_000_000);
     assert_eq!(result.read(Address::flat(1))?, scalar!(Real, I8, 4)?);
     assert_eq!(result.read(Address::flat(2))?, z);
@@ -1215,7 +1297,7 @@ fn check_narrow_products(rt: &Runtime) -> Result<()> {
         Ok((&input)
             .result_in(NEW_OBJ)
             .execute_on(target)
-            .contract(&weights, [(2, 2), (3, 1)])?
+            .tensor_contraction(&weights, [(2, 2), (3, 1)])?
             .finish())
     };
     let reference = execute(Execution::from(CPU))?;
@@ -1246,7 +1328,7 @@ fn check_narrow_products(rt: &Runtime) -> Result<()> {
         let sum: Scalar<Real, F64> = (&square)
             .result_in(NEW_OBJ)
             .execute_on(GPU)
-            .contract(&square, pairs)?
+            .tensor_contraction(&square, pairs)?
             .finish();
         assert_eq!(sum, answer);
     }
@@ -1284,7 +1366,7 @@ fn check_contraction_locations() -> Result<()> {
         let e = (&x)
             .result_in(NEW_OBJ)
             .execute_on(target)
-            .contract::<Tensor<Real, I8, 3>, 2>(&rhs, [(1, 1)])
+            .tensor_contraction::<Tensor<Real, I8, 3>, 2>(&rhs, [(1, 1)])
             .unwrap_err();
         assert_eq!((e.reason, e.coordinate), (Reason::Overflow, vec![2, 1, 1]));
         let e = (&x)
@@ -1302,7 +1384,7 @@ fn check_contraction_locations() -> Result<()> {
         let e = (&input)
             .result_in(NEW_OBJ)
             .execute_on(target)
-            .multiply::<_, 3, 3>(&other, ALIGNED)
+            .matrix_multiplication::<_, 3, 3>(&other, ALIGNED)
             .unwrap_err();
         assert_eq!((e.reason, e.coordinate), (Reason::Overflow, vec![2, 2, 2]));
     }
@@ -1346,7 +1428,10 @@ fn check_storage_encodings() -> Result<()> {
     }
     let z = scalar!(Complex,F8E4M3FN,bits 0x80,0xff)?;
     assert_eq!(
-        (&z).result_in(NEW_OBJ).negate()?.finish().as_bytes(),
+        (&z).result_in(NEW_OBJ)
+            .additive_inverse()?
+            .finish()
+            .as_bytes(),
         &[0x00, 0x7f]
     );
     let z = scalar!(Complex,F128,bits 0xffff8000000000000000000000000001,0x80000000000000000000000000000000)?;
@@ -1365,7 +1450,7 @@ fn check_storage_encodings() -> Result<()> {
     let expected = (&z)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
-        .conjugate()?
+        .complex_conjugate()?
         .finish();
     assert_eq!(
         diagonal.read(Address::flat(1))?.as_bytes(),
@@ -1375,14 +1460,14 @@ fn check_storage_encodings() -> Result<()> {
         adjoint.read(Address::flat(2))?.as_bytes(),
         (&b).result_in(NEW_OBJ)
             .execute_on(CPU)
-            .conjugate()?
+            .complex_conjugate()?
             .finish()
             .as_bytes()
     );
     let x = scalar!(Real,F128,bits 0x3fff0000000000000000000000000001)?;
     let y = scalar!(Real,F128,bits 0x3fff0000000000000000000000000000)?;
     let inf = scalar!(Real,F128,bits 0x7fff0000000000000000000000000000)?;
-    let signed = (&x).result_in(NEW_OBJ).negate()?.finish();
+    let signed = (&x).result_in(NEW_OBJ).additive_inverse()?.finish();
     let t = Tensor::new([axis.clone(), axis.clone()], Values([x, inf, y, signed]))?;
     let min = (&t)
         .result_in(NEW_OBJ)
@@ -1402,7 +1487,11 @@ fn check_storage_encodings() -> Result<()> {
     );
     let mut keep = x;
     assert_eq!(
-        (&mut keep).result_in(SAME_OBJ).add(&y).unwrap_err().reason,
+        (&mut keep)
+            .result_in(SAME_OBJ)
+            .scalar_addition(&y)
+            .unwrap_err()
+            .reason,
         Reason::NoKernel
     );
     assert_eq!(keep, x);
@@ -1426,7 +1515,7 @@ fn check_shared_matrix(rt: &Runtime) -> Result<()> {
     let reference = (&vectors)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
-        .apply_matrix(&a, ALIGNED)?
+        .matrix_vector_product(&a, ALIGNED)?
         .finish();
     let config = rt.statistics().config();
     for ordered in [false, true] {
@@ -1434,7 +1523,7 @@ fn check_shared_matrix(rt: &Runtime) -> Result<()> {
         let actual = (&vectors)
             .result_in(NEW_OBJ)
             .execute_on(GPU)
-            .apply_matrix(&a, ALIGNED)?
+            .matrix_vector_product(&a, ALIGNED)?
             .finish();
         let event = rt.statistics().events().last().unwrap().clone();
         assert_eq!(event.blas, !ordered);
@@ -1459,7 +1548,7 @@ fn check_shared_matrix(rt: &Runtime) -> Result<()> {
         Family::new(pair.clone(), pair, Values([hi, zero, zero, hi]))?;
     let failure = (&mut vectors)
         .result_in(SAME_OBJ)
-        .apply_matrix(&a, ALIGNED)
+        .matrix_vector_product(&a, ALIGNED)
         .unwrap_err();
     assert_eq!(
         (failure.reason, failure.coordinate),
@@ -1561,11 +1650,15 @@ fn check_member_readback(rt: &Runtime) -> Result<()> {
         .cross_product(&y, ALIGNED)?
         .finish();
     assert_eq!(x.read(Address::flat(3 * n))?, two);
-    (&mut x).result_in(SAME_OBJ).normalize()?.finish();
+    (&mut x)
+        .result_in(SAME_OBJ)
+        .memberwise_l2_normalization()?
+        .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(x.describe().storage.id, id);
     assert_eq!(x.read(Address::flat(3 * n))?, one);
-    let sizes: Family<Scalar<Real, F64>, 1> = (&x).result_in(NEW_OBJ).norm()?.finish();
+    let sizes: Family<Scalar<Real, F64>, 1> =
+        (&x).result_in(NEW_OBJ).memberwise_l2_norm()?.finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     let sum: Scalar<Real, F64> = (&sizes.into_tensor())
         .result_in(NEW_OBJ)
@@ -1620,8 +1713,10 @@ fn check_member_products(rt: &Runtime) -> Result<()> {
         assert_eq!(outer.read(Address::canonical([2, 2, 3]))?, three);
         if pass == 2 {
             for _ in 0..2 {
-                let product: Family<Vector<Real, F64>> =
-                    (&outer).result_in(NEW_OBJ).multiply(&b, ALIGNED)?.finish();
+                let product: Family<Vector<Real, F64>> = (&outer)
+                    .result_in(NEW_OBJ)
+                    .matrix_multiplication(&b, ALIGNED)?
+                    .finish();
                 assert_eq!(upload(), 0);
                 assert_eq!(
                     product.read(Address::canonical([2, 2]))?,
@@ -1678,7 +1773,7 @@ fn check_long_norms(rt: &Runtime) -> Result<()> {
         values[0] = first;
         values[n - 1] = last;
         let x = Vector::new(Axis::new(n, None, None)?, Values(values))?;
-        assert_eq!((&x).result_in(NEW_OBJ).norm()?.finish(), expected);
+        assert_eq!((&x).result_in(NEW_OBJ).euclidean_norm()?.finish(), expected);
         assert!(!rt.statistics().events().last().unwrap().blas);
     }
     let mut v = vec![z; n * 4];
@@ -1688,9 +1783,13 @@ fn check_long_norms(rt: &Runtime) -> Result<()> {
     let pair = Axis::new(2, None, None)?;
     let mut vectors: Family<Vector<Real, F64>, 3> =
         Family::new([pair.clone(), pair], Axis::new(n, None, None)?, Values(v))?;
-    let sizes: Family<Scalar<Real, F64>, 2> = (&vectors).result_in(NEW_OBJ).norm()?.finish();
+    let sizes: Family<Scalar<Real, F64>, 2> =
+        (&vectors).result_in(NEW_OBJ).memberwise_l2_norm()?.finish();
     assert_eq!(sizes.read(Address::flat(1))?, scalar!(Real, F64, 5.0)?);
-    let err = (&mut vectors).result_in(SAME_OBJ).normalize().unwrap_err();
+    let err = (&mut vectors)
+        .result_in(SAME_OBJ)
+        .memberwise_l2_normalization()
+        .unwrap_err();
     assert_eq!(
         (err.reason, err.coordinate),
         (Reason::OutOfRange, vec![2, 1])
@@ -1700,7 +1799,10 @@ fn check_long_norms(rt: &Runtime) -> Result<()> {
     for i in [2 * n + 1, 3 * n + 1] {
         vectors.write(Address::flat(i), a)?;
     }
-    (&mut vectors).result_in(SAME_OBJ).normalize()?.finish();
+    (&mut vectors)
+        .result_in(SAME_OBJ)
+        .memberwise_l2_normalization()?
+        .finish();
     assert!(rt.statistics().events().last().unwrap().device.is_some());
     assert_eq!(vectors.read(Address::flat(1))?, scalar!(Real, F64, 0.6)?);
     assert_eq!(vectors.read(Address::flat(n))?, scalar!(Real, F64, 0.8)?);
@@ -1753,7 +1855,7 @@ fn check_complex_reduction_placement(rt: &Runtime) -> Result<()> {
     assert_eq!(
         (&x).result_in(NEW_OBJ)
             .execute_on(AUTOMATIC)
-            .norm()?
+            .euclidean_norm()?
             .finish(),
         scalar!(Real, F32, 1024.0)?
     );
@@ -1908,12 +2010,12 @@ fn check_vector_reuse(rt: &Runtime) -> Result<()> {
         let z = if i % 2 == 0 {
             (&x).result_in(NEW_OBJ)
                 .execute_on(AUTOMATIC)
-                .multiply::<_, 2, 2>(&y, ALIGNED)?
+                .matrix_multiplication::<_, 2, 2>(&y, ALIGNED)?
                 .finish()
         } else {
             (&y).result_in(NEW_OBJ)
                 .execute_on(AUTOMATIC)
-                .apply_matrix(&x, ALIGNED)?
+                .matrix_vector_product(&x, ALIGNED)?
                 .finish()
         };
         let event = rt.statistics().events().last().unwrap().clone();
@@ -1962,12 +2064,12 @@ fn check_matrix_vectors(rt: &Runtime) -> Result<()> {
         let reference = (&x)
             .result_in(NEW_OBJ)
             .execute_on(CPU)
-            .multiply::<_, 2, 2>(&y, ALIGNED)?
+            .matrix_multiplication::<_, 2, 2>(&y, ALIGNED)?
             .finish();
         let product = (&x)
             .result_in(NEW_OBJ)
             .execute_on(GPU)
-            .multiply::<_, 2, 2>(&y, ALIGNED)?
+            .matrix_multiplication::<_, 2, 2>(&y, ALIGNED)?
             .finish();
         let event = rt.statistics().events().last().unwrap().clone();
         assert!(event.device.is_some() && event.blas == blas);
@@ -1975,7 +2077,7 @@ fn check_matrix_vectors(rt: &Runtime) -> Result<()> {
         let reverse = (&y)
             .result_in(NEW_OBJ)
             .execute_on(GPU)
-            .apply_matrix(&x, ALIGNED)?
+            .matrix_vector_product(&x, ALIGNED)?
             .finish();
         let second = rt.statistics().events().last().unwrap().clone();
         assert_eq!(second.upload_bytes, 0);
@@ -2009,7 +2111,7 @@ fn check_batched_placement(rt: &Runtime) -> Result<()> {
         let z: Family<Matrix<Complex, F32>, 3> = (&x)
             .result_in(NEW_OBJ)
             .execute_on(AUTOMATIC)
-            .multiply(&y, ALIGNED)?
+            .matrix_multiplication(&y, ALIGNED)?
             .finish();
         let event = rt.statistics().events().last().unwrap().clone();
         let expected = scalar!(Complex, F32, 0.0, 485.0)?;
@@ -2062,7 +2164,7 @@ fn check_complex_matrix(rt: &Runtime) -> Result<()> {
     for upload in [2 * 128 * 129 * 8, 0] {
         let product = (&left)
             .result_in(NEW_OBJ)
-            .multiply(&right, ALIGNED)?
+            .matrix_multiplication(&right, ALIGNED)?
             .finish();
         let event = rt.statistics().events().last().unwrap().clone();
         assert!(event.device.is_some() && event.blas);
@@ -2082,7 +2184,7 @@ fn check_complex_matrix(rt: &Runtime) -> Result<()> {
         Ok(matrix
             .result_in(NEW_OBJ)
             .execute_on(AUTOMATIC)
-            .multiply(&right, ALIGNED)?
+            .matrix_multiplication(&right, ALIGNED)?
             .finish())
     };
     // Both inputs are resident after the explicit calls above.

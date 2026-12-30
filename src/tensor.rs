@@ -548,7 +548,7 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
     ) -> Result<Next<D, T, N, S>> {
         let Some(other) = other.owner() else {
             let b = other.as_view();
-            return self.step(|a| {
+            return self.step(name, |a| {
                 a.observed(name, || {
                     let aligned = Alignment::new(&a.axes, &b.plan.axes, pairing)?;
                     #[cfg(feature = "cuda")]
@@ -576,46 +576,48 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
             });
         };
         self.dispatch(
+            name,
             pairing,
             |a, p| a.observed(name, || a.binary(other, p, op, false)),
             |a, p| a.update_binary(other, p, op, name),
         )
     }
     /// Add entries after validating every axis correspondence.
-    pub fn add(
+    pub fn componentwise_addition(
         self,
         rhs: &impl crate::TensorSource<D, T, N>,
         pairing: Pairing,
     ) -> Result<Next<D, T, N, S>> {
-        self.binary(rhs, pairing, Op::Add, "add")
+        self.binary(rhs, pairing, Op::Add, "componentwise_addition")
     }
     /// Subtract corresponding entries in the receiver's order.
-    pub fn subtract(
+    pub fn componentwise_subtraction(
         self,
         rhs: &impl crate::TensorSource<D, T, N>,
         pairing: Pairing,
     ) -> Result<Next<D, T, N, S>> {
-        self.binary(rhs, pairing, Op::Subtract, "subtract")
+        self.binary(rhs, pairing, Op::Subtract, "componentwise_subtraction")
     }
     /// Multiply paired entries without contracting indices.
-    pub fn componentwise_multiply(
+    pub fn componentwise_multiplication(
         self,
         rhs: &impl crate::TensorSource<D, T, N>,
         pairing: Pairing,
     ) -> Result<Next<D, T, N, S>> {
-        self.binary(rhs, pairing, Op::Multiply, "componentwise_multiply")
+        self.binary(rhs, pairing, Op::Multiply, "componentwise_multiplication")
     }
     /// Divide corresponding entries. Integer quotients must be exact.
-    pub fn componentwise_divide(
+    pub fn componentwise_division(
         self,
         rhs: &impl crate::TensorSource<D, T, N>,
         pairing: Pairing,
     ) -> Result<Next<D, T, N, S>> {
-        self.binary(rhs, pairing, Op::Divide, "componentwise_divide")
+        self.binary(rhs, pairing, Op::Divide, "componentwise_division")
     }
     crate::unary::methods!(Scalar<D,T>,Result<Next<D, T, N, S>>);
     pub(crate) fn unary(self, op: crate::unary::Unary<D, T>) -> Result<Next<D, T, N, S>> {
         self.dispatch(
+            op.name(),
             op,
             |a, f| a.observed(op.name(), || a.transformed(f, false)),
             Tensor::update_unary,
@@ -837,50 +839,54 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         self,
         op: crate::unary::Unary<D, T>,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer("entrywise", |t| {
+        self.transfer(op.name(), |t| {
             t.observed(op.name(), || t.transformed(op, true))
         })
     }
     /// Add to the transferred tensor.
-    pub fn add(
+    pub fn componentwise_addition(
         self,
         rhs: &Tensor<D, T, N>,
         pairing: Pairing,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer("entrywise", |t| {
-            t.observed("add", || t.binary(rhs, pairing, Op::Add, true))
+        self.transfer("componentwise_addition", |t| {
+            t.observed("componentwise_addition", || {
+                t.binary(rhs, pairing, Op::Add, true)
+            })
         })
     }
     /// Subtract from the transferred tensor.
-    pub fn subtract(
+    pub fn componentwise_subtraction(
         self,
         rhs: &Tensor<D, T, N>,
         pairing: Pairing,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer("entrywise", |t| {
-            t.observed("subtract", || t.binary(rhs, pairing, Op::Subtract, true))
+        self.transfer("componentwise_subtraction", |t| {
+            t.observed("componentwise_subtraction", || {
+                t.binary(rhs, pairing, Op::Subtract, true)
+            })
         })
     }
     /// Multiply corresponding entries in the transferred tensor.
-    pub fn componentwise_multiply(
+    pub fn componentwise_multiplication(
         self,
         rhs: &Tensor<D, T, N>,
         pairing: Pairing,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer("entrywise", |t| {
-            t.observed("componentwise_multiply", || {
+        self.transfer("componentwise_multiplication", |t| {
+            t.observed("componentwise_multiplication", || {
                 t.binary(rhs, pairing, Op::Multiply, true)
             })
         })
     }
     /// Divide corresponding entries. Integer quotients must be exact.
-    pub fn componentwise_divide(
+    pub fn componentwise_division(
         self,
         rhs: &Tensor<D, T, N>,
         pairing: Pairing,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer("entrywise", |t| {
-            t.observed("componentwise_divide", || {
+        self.transfer("componentwise_division", |t| {
+            t.observed("componentwise_division", || {
                 t.binary(rhs, pairing, Op::Divide, true)
             })
         })

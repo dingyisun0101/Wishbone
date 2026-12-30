@@ -46,11 +46,11 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
     )?;
     let dr = (&velocities)
         .result_in(NEW_OBJ)
-        .scale(&scalar!(Real, F64, 0.5)?)?
+        .scalar_multiplication(&scalar!(Real, F64, 0.5)?)?
         .finish();
     (&mut positions)
         .result_in(SAME_OBJ)
-        .add(&dr, Pairing::ALIGNED)?
+        .componentwise_addition(&dr, Pairing::ALIGNED)?
         .finish();
     let sum: Vector<Real, F64> = (&positions)
         .result_in(NEW_OBJ)
@@ -117,7 +117,7 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
     assert!(
         (&mut positions)
             .result_in(SAME_OBJ)
-            .add(&velocities, Pairing::ALIGNED)
+            .componentwise_addition(&velocities, Pairing::ALIGNED)
             .is_err()
     );
     let times = IndexSet::new([0, 1])?;
@@ -135,7 +135,7 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
     let before = runtime.statistics();
     (&mut both)
         .result_in(SAME_OBJ)
-        .apply_matrix(&rotations, Pairing::ALIGNED)?
+        .matrix_vector_product(&rotations, Pairing::ALIGNED)?
         .finish();
     assert_eq!(
         runtime

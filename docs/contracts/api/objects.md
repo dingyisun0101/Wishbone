@@ -61,20 +61,22 @@ A `write` to $A_{12}$ leaves $A_{21}$ unchanged. To change both, write each one 
 
 ## Products and reductions
 
-Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors, matrices and families, `add`, `subtract`, `componentwise_multiply`, `componentwise_divide`, `scale`, `divide`, `negate` and `conjugate` use the [tensor arguments](tensors.md#arithmetic) and require either destination. `SAME_OBJ` preserves the receiver's type and axes. Either destination can produce a result with different [matrix properties](../objects.md#matrix-properties) from its inputs.
+Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors, matrices and families, `componentwise_addition`, `componentwise_subtraction`, `componentwise_multiplication`, `componentwise_division`, `scalar_multiplication`, `scalar_division`, `additive_inverse` and `complex_conjugate` use the [tensor arguments](tensors.md#arithmetic) and require either destination. `SAME_OBJ` preserves the receiver's type and axes. Either destination can produce a result with different [matrix properties](../objects.md#matrix-properties) from its inputs.
 
-All operations in this table support `NEW_OBJ`. A shape-preserving `apply_matrix`, `multiply`, `cross_product` or `normalize` also accepts `SAME_OBJ`. For a cross product, supply three components in a right-handed basis. The receiver defines their order, including when you have reordered its axes. Align the argument to that order. The complex extension is bilinear, without conjugation. A scalar result is always a wrapped `Scalar`.
+All operations in this table support `NEW_OBJ`. The two normalization operations also accept `SAME_OBJ`, as do shape-preserving calls to `matrix_vector_product`, `matrix_multiplication` and `cross_product`. For a cross product, supply three components in a right-handed basis. The receiver defines their order, including when you have reordered its axes. Align the argument to that order. The complex extension is bilinear, without conjugation. A scalar result is always a wrapped `Scalar`.
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |
-| Vector or matrix | `norm` | — | Euclidean vector norm or Frobenius matrix norm as a real scalar with the original component dtype |
-| Vector or matrix | `normalize` | — | Divide by the norm. A zero or nonfinite norm fails before mutation. |
+| Vector | `euclidean_norm` | — | Euclidean length as a real scalar in the original component dtype |
+| Vector | `euclidean_normalization` | — | Divide the vector by its finite nonzero Euclidean length. |
+| Matrix | `frobenius_norm` | — | Square root of the sum of the squared magnitudes of all entries, in the original real component dtype |
+| Matrix | `frobenius_normalization` | — | Divide the matrix by its finite nonzero Frobenius norm. |
 | Vector | `cross_product` | Other vector, pairing | Three-component vector in receiver order |
 | Matrix | `diagonal` | Row-to-column pairing | Diagonal vector in row order with matching column identities |
 | Vector | `inner_product` | Other vector, pairing, inner product convention | Scalar. Use `InnerProduct::EUCLIDEAN` for real components or specify the conjugated operand for complex components. |
 | Vector | `outer_product` | Other vector, conjugation choice | New matrix. The left component axis supplies rows and the right supplies columns. |
-| Vector | `apply_matrix` | Matrix, pairing | [Apply a matrix to the receiving vector](#applying-a-matrix-to-a-vector) to obtain $A v$. |
-| Matrix | `multiply` | Vector or matrix, correspondence of inner axes | Vector or matrix, respectively. Pair the left columns with the right component or row axis. |
+| Vector | `matrix_vector_product` | Matrix, pairing | [Apply a matrix to the receiving vector](#applying-a-matrix-to-a-vector) to obtain $A v$. |
+| Matrix | `matrix_multiplication` | Vector or matrix, correspondence of inner axes | Vector or matrix, respectively. Pair the left columns with the right component or row axis. |
 | Matrix | `transpose` | `Transpose::PLAIN` or `Transpose::CONJUGATE` | Independent matrix with exchanged axis roles and the requested conjugation. |
 | Matrix | `trace` | Row-to-column correspondence | Scalar obtained by summing paired diagonal entries |
 | Matrix | `determinant` | — | Scalar in the specified row and column orders. Require a square matrix and supported arithmetic. |
@@ -91,9 +93,9 @@ Both methods compute $A v$. The receiver determines which object the caller can 
 
 | Call | Effect |
 | --- | --- |
-| `(&a).result_in(NEW_OBJ).multiply(&v, pairing)?.finish()` | Return an independent vector. A matrix receiver cannot take a vector result with `SAME_OBJ`. |
-| `(&v).result_in(NEW_OBJ).apply_matrix(&a, pairing)?.finish()` | Return an independent vector, keeping both operands unchanged. |
-| `(&mut v).result_in(SAME_OBJ).apply_matrix(&a, pairing)?.finish()` | Update the vector, retaining its identity and operation history. The matrix stays read-only. |
+| `(&a).result_in(NEW_OBJ).matrix_multiplication(&v, pairing)?.finish()` | Return an independent vector. A matrix receiver cannot take a vector result with `SAME_OBJ`. |
+| `(&v).result_in(NEW_OBJ).matrix_vector_product(&a, pairing)?.finish()` | Return an independent vector, keeping both operands unchanged. |
+| `(&mut v).result_in(SAME_OBJ).matrix_vector_product(&a, pairing)?.finish()` | Update the vector, retaining its identity and operation history. The matrix stays read-only. |
 
 The matrix and vector must match in domain and dtype. For `SAME_OBJ`, the resulting component axis must [match the vector's original axis](tensors.md#contraction-destinations) after interpreting rows as components. A different component set or member order requires `NEW_OBJ`, even for a square matrix. See [the rotation example](../../readme/result-in.md#how-do-i-rotate-a-vector).
 
@@ -167,21 +169,21 @@ Reject duplicate insertions, unknown removal targets, incompatible values and co
 
 Use a member's mathematical methods on the family to apply them to all members. Family arithmetic retains all family axes unless the caller reduces them. The caller selects the destination once for the whole family. A member method that supports `SAME_OBJ` can update a family only when it preserves the member type and axes. Individual matrices can gain or lose symmetry independently.
 
-A family of vectors or matrices uses the same operations per member. For example, `norm` returns a family of real scalars and `diagonal` returns a family of vectors. A zero or nonfinite norm in any one member rejects the entire normalization step. Norms and normalization currently require `F32` or `F64` components. Convert explicitly to use them with other inputs.
+For a family, `memberwise_l2_norm` returns one real scalar per member. Each scalar member contributes its absolute value, each vector its Euclidean norm and each matrix its Frobenius norm. `memberwise_l2_normalization` divides each member by its own norm. To take a single norm across the entire family, use `as_tensor()` and `frobenius_norm`. A zero or nonfinite norm in any one member rejects the entire normalization step. Norms and normalization currently require `F32` or `F64` components. Convert explicitly to use them with other inputs.
 
-Pair corresponding families by member identity before pairing component indices. For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `multiply` on corresponding families of matrices and vectors returns a family of vectors. A single scalar supplied to `scale` gives every member the same factor.
+Pair corresponding families by member identity before pairing component indices. For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `matrix_multiplication` on corresponding families of matrices and vectors returns a family of vectors. A single scalar supplied to `scalar_multiplication` gives every member the same factor.
 
 #### Sharing across family axes
 
 When a family argument has fewer membership axes than the receiver, Wishbone shares its members over the remaining receiver axes if [index identities give a unique match](../objects.md#matching-family-axes). The result keeps the receiver's membership axes in their original order. The same rule applies to both destinations.
 
-For velocities $v(t,p)$ indexed by time and particle, one rotation per particle $R(p)$ gives $w(t,p)=R(p)v(t,p)$ at every time. Pass the rotation family directly to `apply_matrix`. The time axis needs no extra argument.
+For velocities $v(t,p)$ indexed by time and particle, one rotation per particle $R(p)$ gives $w(t,p)=R(p)v(t,p)$ at every time. Pass the rotation family directly to `matrix_vector_product`. The time axis needs no extra argument.
 
 An absent axis allows sharing. An axis present in both families requires the same active members, even when one side has only one member. Equal lengths or equal labels alone cannot identify a shared axis. An ambiguous match fails before mutation. General [tensor broadcasting](tensors.md#structural-operations) remains explicit.
 
 #### Applying a matrix to a family of vectors
 
-The argument to [`apply_matrix`](#applying-a-matrix-to-a-vector) determines which matrix acts on each vector. The `pairing` argument matches matrix columns to vector components in every case.
+The argument to [`matrix_vector_product`](#applying-a-matrix-to-a-vector) determines which matrix acts on each vector. The `pairing` argument matches matrix columns to vector components in every case.
 
 | Argument | Result for a velocity $v(t,p)$ |
 | --- | --- |
@@ -195,7 +197,7 @@ Pass one matrix to rotate every velocity in the same way.
 ```rust
 (&mut velocities)
     .result_in(SAME_OBJ)
-    .apply_matrix(&rotation, pairing)?
+    .matrix_vector_product(&rotation, pairing)?
     .finish();
 ```
 
@@ -204,7 +206,7 @@ Pass a family of matrices to use each particle's own rotation.
 ```rust
 (&mut velocities)
     .result_in(SAME_OBJ)
-    .apply_matrix(&rotations, pairing)?
+    .matrix_vector_product(&rotations, pairing)?
     .finish();
 ```
 

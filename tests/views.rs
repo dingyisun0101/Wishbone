@@ -22,8 +22,8 @@ fn views_and_field_evolution() -> Result<()> {
         let mut col: ViewMut<_, _, 1> = (&mut t).select(first.clone(), Access::WRITE)?;
         (&mut col)
             .result_in(SAME_OBJ)
-            .scale(&two)?
-            .scale(&two)
+            .scalar_multiplication(&two)?
+            .scalar_multiplication(&two)
             .unwrap_err()
     };
     assert_eq!(
@@ -33,12 +33,17 @@ fn views_and_field_evolution() -> Result<()> {
             err.coordinate,
             err.owner_coordinate
         ),
-        ("scale", Reason::Overflow, vec![2], vec![2, 1])
+        (
+            "scalar_multiplication",
+            Reason::Overflow,
+            vec![2],
+            vec![2, 1]
+        )
     );
     assert_eq!(t.read(Address::flat(1))?, two);
     assert_eq!(t.read(Address::flat(4))?, scalar!(Real, I8, 126)?);
     let v: View<_, _, 1> = t.select(first, Access::READ)?;
-    assert!((&v).result_in(NEW_OBJ).scale(&two).is_err());
+    assert!((&v).result_in(NEW_OBJ).scalar_multiplication(&two).is_err());
     let tr = t.permute([2, 1], Access::READ)?;
     let flat = tr.flatten(Access::READ)?;
     let owned = (&t).result_in(NEW_OBJ).permute([2, 1])?.flatten()?.finish();
@@ -84,8 +89,8 @@ fn views_and_field_evolution() -> Result<()> {
         )?;
         let interior = (&left)
             .result_in(NEW_OBJ)
-            .add(&right, Pairing::ALIGNED)?
-            .scale(&h)?
+            .componentwise_addition(&right, Pairing::ALIGNED)?
+            .scalar_multiplication(&h)?
             .finish();
         field.assign(
             Selection([AxisSelection::range(2, 4, 1)]),
