@@ -4,7 +4,7 @@ Wishbone decides what an operation means, which layouts satisfy its requirements
 
 The [public API](api/README.md#where-a-result-goes) gives New and Self the same sequence of calls. Backend interfaces and execution paths can differ freely within the observable contract. Choose kernels, buffer reuse and execution strategy by correctness, resource limits and measured performance. Public symmetry alone never requires matching routines, an extra copy or a backend call at `finish()`.
 
-Use a specialized kernel only while its [assumptions about the entries](runtime.md#stable-execution) hold. For example, a kernel that reads one triangle of a symmetric matrix becomes ineligible when an edit breaks symmetry, even in a full buffer.
+Check the [mathematical properties](objects.md#matrix-properties) and the data access a kernel needs separately. A kernel that uses symmetry can read a full buffer if it supports that arrangement. It cannot assume symmetry from [a packed triangle](storage.md#reconstructing-omitted-entries). When an edit breaks symmetry, [stop using that shortcut](runtime.md#stable-execution) even if the physical layout stays the same.
 
 ## Candidates
 

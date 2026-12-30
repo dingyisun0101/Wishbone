@@ -49,7 +49,7 @@ $$
 
 Here $f_i$ is the expected number of calls to operation $i$ in that interval. Each $t_i(L)$ estimates the recurring time per call with a compatible kernel, including recurring access and dispatch costs. Timing the current layout alone cannot establish the speed of an alternative.
 
-A [named matrix layout](api/objects.md#matrix-layout) tells the planner which candidates to consider first. Favor the requested representation when choosing between equally suitable candidates for initial storage. Use measured costs and the current operation mix as they become available. A preference supplies no evidence that the entries have a particular structure.
+A [named matrix layout](api/objects.md#matrix-layout) tells the planner which candidates to consider first. Favor the requested representation when choosing between equally suitable candidates for initial storage. Use measured costs and the current operation mix as they become available. Check the required [matrix properties](objects.md#matrix-properties) independently. A preference cannot establish a property or make an ineligible kernel usable.
 
 For an optional change, compare projected savings over a conservative estimate of future reuse with the one-time cost of conversion and preparing new bindings. The application supplies no iteration count. Keep the current layout on a tie or when there is insufficient evidence of a net saving. When the current layout cannot serve a request, apply the [required conversion rules](storage.md#adapting-to-requests) immediately.
 
@@ -80,7 +80,7 @@ The planner can decline an optional change before execution if its cost, feasibi
 
 ### Matrix layout reselection
 
-If breaking symmetry forced an expansion, keep a representation that supports independent writes to the two entries. Track this requirement on the underlying tensor even when the write goes through a view or statistics are disabled. While those writes recur, exclude layouts that would have to expand again. This applies even when the caller originally selected `Symmetric`. Regaining symmetry alone triggers neither repacking nor a search for another layout.
+If breaking symmetry forced an expansion, keep a representation that supports independent writes to the two entries. Track this requirement on the underlying tensor even when the write goes through a view or statistics are disabled. While those writes recur, exclude layouts that would have to expand again. This applies even when the caller originally selected `PackedTriangle`. Regaining symmetry alone triggers neither repacking nor a search for another layout.
 
 An explicit `select_layout` call signals a possible change of workload. Reconsider the candidates for the new preference, including ones previously ruled out by the past pattern of edits. Retain the recorded history and check the current data, access requirements, memory budget and [cost of conversion](#optimization). A later independent write must still work. If it forces expansion again, apply the same rule against repeated conversions.
 
@@ -127,11 +127,11 @@ Check that both starting layouts produce results consistent with the same numeri
 
 ### Checking symmetry changes
 
-For this check, supply the [two-by-two matrix](objects.md#checking-a-matrix-edit) in a single packed triangle that must expand to support independent edits. Hold all other costs and requirements stable. Run the check for both `Automatic` and `Symmetric`.
+For this check, supply the [two-by-two matrix](objects.md#checking-a-matrix-edit) in a single packed triangle that must expand to support independent edits. Hold all other costs and requirements stable. Run the check for both `Automatic` and `PackedTriangle`.
 
 1. Write $A_{12}=7$. Expect one expansion and $A_{21}=2$.
 2. Take a statistics snapshot. Alternate $A_{12}=2$ and $A_{12}=7$ for 100 pairs, then restore $A_{12}=2$. Verify $A_{21}=2$ throughout. Expect zero further conversions and zero bytes moved for conversion.
-3. Call `select_layout(Symmetric)`. Check that the planner reconsiders packing and preserves all four entries. With fixed cost estimates, cover both a profitable, compatible conversion and a case where retaining the layout costs less.
+3. Call `select_layout(PackedTriangle)`. Check that the planner reconsiders packing and preserves all four entries. With fixed cost estimates, cover both a profitable, compatible conversion and a case where retaining the layout costs less.
 4. Repeat the edits after reselection. Even if the planner chose packed storage, only the first independent change can require expansion for this sequence.
 
 ## Kernel workspace

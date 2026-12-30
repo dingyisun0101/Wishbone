@@ -66,11 +66,15 @@ Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family
 
 ### Breaking symmetry
 
-Use `Matrix::new(data, roles, Symmetric)?` for $A$ with rows $(1,2)$ and $(2,3)$ and positional axes. For $x=(1,1)^{\mathsf T}$, both $Ax$ and $A^{\mathsf T}x$ give $(3,5)^{\mathsf T}$. Release the transposed view. Use `write` to set $A_{12}=7$. Read back $A_{21}=2$.
+Use `Matrix::new(data, roles, PackedTriangle)?` for $A$ with rows $(1,2)$ and $(2,3)$ and positional axes. For $x=(1,1)^{\mathsf T}$, both $Ax$ and $A^{\mathsf T}x$ give $(3,5)^{\mathsf T}$. Release the transposed view. Use `write` to set $A_{12}=7$. Read back $A_{21}=2$.
 
 Repeat both products with a fresh transposed view. Expect $Ax=(8,5)^{\mathsf T}$ and $A^{\mathsf T}x=(3,10)^{\mathsf T}$. These distinct answers check that Wishbone has stopped using symmetry even when the [edit](../objects.md#checking-a-matrix-edit) required no storage change.
 
-Release the new view and restore $A_{12}=2$. The matrix is symmetric again. If the first edit forced expansion, [repeating these edits](../runtime.md#checking-symmetry-changes) must reuse the expanded storage. Once assembly ends, `matrix.select_layout(Symmetric)?` lets Wishbone reconsider storing one triangle for subsequent products. Either layout must yield the original products.
+Release the new view and restore $A_{12}=2$. The matrix is symmetric again. If the first edit forced expansion, [repeating these edits](../runtime.md#checking-symmetry-changes) must reuse the expanded storage. Once assembly ends, `matrix.select_layout(PackedTriangle)?` lets Wishbone reconsider storing one triangle for subsequent products. Either layout must yield the original products.
+
+### Checking the same layout with different matrices
+
+Use the [two matrices with the same upper triangle](../storage.md#reconstructing-omitted-entries). Request `Dense` and `PackedTriangle` in separate trials for each. With $x=(1,1)^{\mathsf T}$, verify $Sx=(3,5)^{\mathsf T}$ and $Ux=(3,3)^{\mathsf T}$ under both preferences. Only $S$ is symmetric. Confirm the actual layouts separately when checking the packed execution path.
 
 ## Sparse linear algebra
 

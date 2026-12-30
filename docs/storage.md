@@ -82,15 +82,30 @@ If the caller stops after the reductions, the request for a contiguous buffer ne
 
 Before selecting a compressed layout, the planner needs evidence that omitted entries can be reconstructed exactly. A preference cannot establish that fact. For example, if reflecting one triangle would change a signed zero, use storage that preserves both entries exactly.
 
-The storage layer can consider uniform, dense, coordinate, compressed sparse row or column, block sparse, diagonal, banded, triangular, symmetric, Hermitian and hybrid layouts. These are implementation candidates. They do not require separate public tensor types.
+The storage layer can consider a uniform value, a full buffer, coordinate lists, compressed sparse rows or columns, sparse blocks, packed diagonals, a packed triangle or a combination of these. The physical format describes where entries reside. The [mathematical properties](objects.md#matrix-properties) apply to the complete logical matrix.
 
 Sparse storage can use any common background value. Store the actual exceptional values directly. Reconstructing them by adding rounded differences could change their values. Preserve signed zeros and exceptional floating-point values as required by the numerical contract. Never discard a small value based on an implicit tolerance. A computation may skip background entries only when doing so preserves its specified result.
 
 For [graphs](graphs.md), preserve the distinction between an absent edge and a present edge of weight zero. The background value of a numerical tensor alone cannot encode this distinction.
 
+### Reconstructing omitted entries
+
+For a packed triangle, record the stored side, order, index correspondence and rule for recovering omitted values. The rule can copy the corresponding entry, take its complex conjugate or supply an exact background value. Choose a rule only when the input supports it, including the required component bits. Neither the format name nor the caller's preference supplies that evidence.
+
+For example, the upper triangle $(1,2,3)$ can occur in both of these matrices.
+
+$$
+S=\begin{pmatrix}1&2\\2&3\end{pmatrix},\qquad
+U=\begin{pmatrix}1&2\\0&3\end{pmatrix}.
+$$
+
+For $S$, recover the lower entry by reflection. For $U$, recover it as zero. Writing 7 to the upper off-diagonal entry leaves the lower entry equal to 2 in $S$ and 0 in $U$. The first edit requires additional storage if the only way to recover the lower entry was reflection. The second can keep its packed representation.
+
+For packed diagonals, record which offsets are present and how to recover other entries. The same format can store just the main diagonal or several diagonals of a banded matrix.
+
 ### Expanding structured storage
 
-When an edit breaks a pattern that storage relies on, automatically expand to a denser compatible representation during that operation. For example, a diagonal layout can add storage for off-diagonal entries. A matrix stored as one triangle can expand to a full buffer. Choose the representation for the [whole workload](#adapting-to-requests). If the current layout already supports the result, reuse it.
+When an edit breaks a pattern that storage relies on, automatically expand to a denser compatible representation during that operation. For example, storage holding a single diagonal can add another offset. A matrix stored as one triangle can expand to a full buffer. Choose the representation for the [whole workload](#adapting-to-requests). If the current layout already supports the result, reuse it.
 
 For a symmetric matrix with $A_{12}=A_{21}=2$, one stored value may supply both entries. Writing $A_{12}=7$ must preserve the original 2 at $A_{21}$. Recover omitted entries from the pre-edit values. Preserve every untouched component bit, including signed zeros and NaN payloads. If the caller later restores symmetry, keep support for independent writes under the [reselection rules](runtime.md#matrix-layout-reselection). The same rules apply to a [checked assignment](objects.md#checking-a-matrix-edit), a calculation using `SELF` and an edit through a view.
 

@@ -22,18 +22,20 @@ A vector has one component axis. A matrix designates a row and a column axis. A 
 
 ### Matrix layout
 
-**Agreed for 0.0.1.** Pass a `Layout` value directly as the last argument to `Matrix::new`. This tells the planner which representation to favor. The row and column roles determine the interpretation. The entries determine which [matrix properties](../objects.md#matrix-properties) hold.
+Pass a `Layout` preference directly to `Matrix::new`. It guides the arrangement of the data. Independently, the axes and entries determine the [mathematical properties](../objects.md#matrix-properties) of the matrix. Several properties may hold at once.
 
-| Construction | Intent |
+The proposed names below describe how to store entries. `Automatic` delegates the choice to Wishbone.
+
+| Construction | Storage preference |
 | --- | --- |
-| `Matrix::new(data, roles, Automatic)?` | Let Wishbone choose from all compatible layouts. |
-| `Matrix::new(data, roles, Symmetric)?` | Favor storing one triangle when the other can be recovered exactly. |
-| `Matrix::new(data, roles, Diagonal)?` | Favor storing the diagonal when the omitted entries can be recovered exactly. |
-| `Matrix::new(data, roles, Dense)?` | Favor full storage. The planner chooses the physical order. |
+| `Matrix::new(data, roles, Automatic)?` | Consider all compatible layouts. |
+| `Matrix::new(data, roles, Dense)?` | Store all entries. The planner chooses the physical order. |
+| `Matrix::new(data, roles, PackedTriangle)?` | Store one triangle with a lossless rule for recovering the other. |
+| `Matrix::new(data, roles, PackedDiagonals)?` | Group entries by diagonal offset. Store one or more diagonals and recover omitted entries exactly. |
 
-All four calls accept the same matrix values. For example, `Symmetric` on an asymmetric input leaves both triangles intact. A named layout never authorizes a change to the entries or restricts a later edit. Use [direct access](values.md#standalone-storage) when a particular memory arrangement is essential.
+All four calls accept the same matrix values. A symmetric matrix may use `Dense`. A triangular matrix may use `PackedTriangle` with zeros on the omitted side. Wishbone must [establish how to recover omitted entries](../storage.md#reconstructing-omitted-entries) before packing. If a preference is unsuitable, the planner keeps or selects a compatible layout. A preference never authorizes changing a value or restricting a later edit.
 
-Call `matrix.select_layout(Symmetric)?` on an exclusively held, owned matrix to reconsider storage, even if the previous choice was also `Symmetric`. Use `matrix.select_layout(Automatic)?` to clear the preference. This is a direct action with no calculation destination. On success the planner has recorded the new preference and evaluated the candidates. It may [keep the current representation](../runtime.md#matrix-layout-reselection). If an attempted change fails, the call returns the error and preserves the previous preference, layout and values.
+Call `matrix.select_layout(PackedTriangle)?` on an exclusively held, owned matrix to [reconsider storage](../runtime.md#matrix-layout-reselection), even if the preference is unchanged. Use `matrix.select_layout(Automatic)?` to clear it. This direct action has no calculation destination. Success records the preference and can leave storage in place. A failed conversion returns the error and preserves the previous preference, layout and values. Use [direct access](values.md#standalone-storage) when a particular memory arrangement is essential.
 
 `Matrix::borrow(view, roles)` uses the owner's plan. Borrowing a view or selecting a matrix from a family cannot reset the owner's preference or operation history.
 

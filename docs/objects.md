@@ -20,9 +20,9 @@ Scalars belong to the scalar layer. The tensor layer supplies the indexed data. 
 | Decision | Owner | Example |
 | --- | --- | --- |
 | Mathematical form and axis roles | Caller constructing or borrowing the object | A matrix with row and column indices |
-| Properties of the current values | Wishbone may use a property while it holds | Symmetry under exchange of the row and column indices |
-| [Layout preference](api/objects.md#matrix-layout) | Owner of a matrix | `Automatic` or a named choice such as `Symmetric` |
-| Physical representation | Planner and Storage | A full buffer or one stored triangle |
+| [Mathematical properties](#matrix-properties) | Determined by the axes and current entries | A real diagonal matrix is also symmetric |
+| [Layout preference](api/objects.md#matrix-layout) | Owner of a matrix | `Automatic` or a storage choice such as `PackedTriangle` |
+| Physical representation | Planner and Storage | A full buffer or a packed buffer with a reconstruction rule |
 
 The concept supplies validated facts and permitted access to the numerical layers. A backend may exploit those facts. The caller's request determines which entries change, regardless of the kernel or layout.
 
@@ -111,8 +111,10 @@ An interpretation preserves domain, dtype and shape and never assigns missing in
 
 ## Matrix properties
 
+Properties can overlap. For example, a real diagonal matrix is symmetric, upper triangular and lower triangular. Wishbone can store it in full, by diagonal or as [one triangle](storage.md#reconstructing-omitted-entries). Changing that representation leaves every mathematical property intact.
+
 The dimensions determine whether a matrix is square. For a square matrix with paired axes, the entries determine whether it is diagonal, triangular, symmetric or Hermitian. An edit can change any of these value-dependent properties while the matrix keeps its row and column axes, domain, dtype and identity. For example, writing a nonzero off-diagonal entry to a diagonal matrix is valid. A Hermitian matrix can acquire a nonreal diagonal entry and cease to be Hermitian.
 
-An operation that requires a property must establish it for the current input or [report an error](api/README.md#failure-information). For example, a determinant requires a square matrix. When a property pairs rows and columns, first establish their [correspondence](tensor-arithmetic.md#pairing-entries). Require an explicit mapping if the pairing is ambiguous. Never infer exact structure from an approximate comparison.
+A property remains unknown until construction, a calculation or a check establishes whether it holds. Neither the caller's layout preference nor the physical arrangement alone proves it. An operation that requires a property must establish it for the current input or [report an error](api/README.md#failure-information). For example, a determinant requires a square matrix. When a property pairs rows and columns, first establish their [correspondence](tensor-arithmetic.md#pairing-entries). Require an explicit mapping if the pairing is ambiguous. Never infer exact structure from an approximate comparison.
 
 Check which properties follow from a calculation before reusing them. In exact arithmetic, for symmetric matrices $A$ and $B$ of the same size, $(AB)^{\mathsf T}=BA$. Their product is symmetric only if they commute. Use a general representation whenever the computed entries require it.
