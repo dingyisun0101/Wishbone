@@ -64,9 +64,22 @@ Rust's [`Copy` and `Clone` traits](https://doc.rust-lang.org/std/clone/trait.Clo
 
 A [tensor view](../contracts/api/tensors.md#structural-operations) also keeps the original object's identity. It can select or reorder entries. Calling `copy` on the view through `NEW_OBJ` gives you an independent tensor containing just the visible entries in their logical order. Editing that copy leaves the original unchanged, even if Wishbone can share some storage internally.
 
-## Why not clone first?
+## Do I need to copy before calculating?
 
-To calculate $C=A+B$, you need the sum and the original inputs. Cloning $A$ first also asks for a duplicate of its initial contents. For a large dense tensor, an eager clone can add a full read and write of $A$ before addition begins.
+No. Use the shared reference `a` from the previous example to calculate a candidate directly. Both inputs stay unchanged.
+
+```rust
+let next = a.result_in(NEW_OBJ).add(&displacements, Pairing::ALIGNED)?.finish();
+```
+
+Use `copy()` when the copy itself is the result. For example, you might keep the positions at the start of a time step so you can compare them with the same simulation object after several updates.
+
+```rust
+let initial = (&positions).result_in(NEW_OBJ).copy()?.finish();
+(&mut positions).result_in(SAME_OBJ).add(&displacements, Pairing::ALIGNED)?.finish();
+```
+
+Owned [storage and tensors](../contracts/api/README.md#ownership-and-independent-copies) implement neither `Copy` nor `Clone`. The explicit `copy()?` lets you handle a failure to allocate the duplicate. An eager copy before addition could also cost a full extra read and write of a large tensor.
 
 `NEW_OBJ` lets Wishbone write sums directly into the result when possible. With `SAME_OBJ`, Wishbone can still replace a buffer, for instance when a sparse tensor needs a denser layout. Neither choice promises a particular allocation, memory address or copy count.
 

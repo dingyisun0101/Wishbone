@@ -87,6 +87,12 @@ If a step fails, it returns the error and ends the chain. The caller skips `fini
 
 Constructing an object from inputs, reading an entry, borrowing a view, editing specified entries, declaring matrix properties, transferring ownership and converting to or from a serialized representation are direct actions. They do not start a calculation. For example, `write` stores an already wrapped value while `add` computes a result and requires a destination.
 
+### Ownership and independent copies
+
+**Agreed for 0.0.1.** Owned `Storage` and `Tensor` types implement neither Rust's `Copy` nor `Clone`. Moving an owner preserves its identity. Borrowing it, copying a shared reference or borrowing a view leaves the same underlying object. An existing shared reference can start a `NEW_OBJ` calculation directly.
+
+Arithmetic never requires a preliminary `copy()` to preserve its source. `NEW_OBJ` gives the calculated result independent identity. Use `copy()` with `NEW_OBJ` when the desired result is an [independent duplicate of the current values](../../readme/result-in.md#borrowing-and-copying). The operation is fallible and reports allocation failure through the usual [resource rules](runtime.md#waiting-for-memory). A copy of a view contains its visible entries in logical order.
+
 ## Failure information
 
 **No silent failures.** Every fallible call returns `Result<T, Error>`, including `Result<(), Error>` for a command with no output. Return `Err` from the call that fails, even when the receiver is unchanged. Never substitute a default value, report success, defer a known error to `finish()` or require the caller to inspect logs or statistics. This rule applies with collection disabled.

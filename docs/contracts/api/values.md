@@ -65,7 +65,7 @@ For integer arithmetic, the affected method [returns an arithmetic error](README
 | `write` | Position, scalar | Replace one entry with exclusive access. Preserve the scalar type. |
 | `fill` | Scalar | Replace all logical values with exclusive access. Preserve the length. |
 | `iter` | — | Borrow storage for reading. Yield one wrapped scalar by value per logical position in ascending order. |
-| `copy` | — | `NEW_OBJ` only. Independent owned storage with a new identity. |
+| `copy` | — | `NEW_OBJ` only. [Independent owned storage](README.md#ownership-and-independent-copies) with the same length, scalar type and logical values. |
 
 Infer the domain and dtype from the typed inputs or the expected `Storage` type. For example, a fill with `Scalar<Real, F64>` determines both. An empty store with no other type information requires a declaration such as `Storage<Real, F64>`. Never infer either parameter from numerical magnitude, length or physical layout.
 

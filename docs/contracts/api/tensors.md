@@ -53,7 +53,7 @@ An object whose number of axes can change would need a separate mathematical def
 | `write` | Address, scalar | Replace one entry through an exclusive receiver |
 | `assign` | Selection, source, conflict rule | Write an equal-type scalar fill or matching tensor values to the selected entries |
 | `indexer` | Source axis roles or positions | Reusable mapping from the specified indices to logical coordinates. Return the composed mapping on a view. |
-| `copy` | — | `NEW_OBJ` only. Independent owned tensor of the visible values, preserving index sets. |
+| `copy` | — | `NEW_OBJ` only. [Independent owned tensor](README.md#ownership-and-independent-copies) of the visible values, preserving index sets. |
 | `convert` | Target component dtype | Apply the [scalar conversion rule](../scalar.md#explicit-dtype-conversion) to every component. Either destination for an owned tensor. Preserve axes, domain and component roles. A view requires `NEW_OBJ`. |
 | `into_storage` | — | Consume an owned tensor and return its [logical storage](values.md#standalone-storage) and ordered axis descriptions |
 
