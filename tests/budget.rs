@@ -51,6 +51,22 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
     t.write(Address::flat(1), scalar!(Real, F64, 1.0)?)?;
     drop(t);
     assert_eq!(rt.memory_usage().0, 0);
+    // Five F64 entries fit exactly twice. A second padded four-lane
+    // allocation would exceed the budget even though the actual result fits.
+    rt.configure(RuntimeConfig {
+        memory_budget: 80,
+        ..Default::default()
+    })?;
+    {
+        let odd = Tensor::new([Axis::new(5, None, None)?], Values([x; 5]))?;
+        let scaled = (&odd).result_in(NEW_OBJ).scale(&x)?.finish();
+        assert_eq!(rt.memory_usage().0, 80);
+        assert_eq!(scaled.read(Address::flat(5))?, scalar!(Real, F64, 4.0)?);
+    }
+    rt.configure(RuntimeConfig {
+        memory_budget: 64,
+        ..Default::default()
+    })?;
     let large = Axis::new(4096, None, None)?;
     let zero = scalar!(Real, F64, 0.0)?;
     let a = Tensor::new([large.clone()], Fill(x))?;

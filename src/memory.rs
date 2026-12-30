@@ -39,6 +39,10 @@ impl Budget {
             changed: Condvar::new(),
         }
     }
+    pub(crate) fn available(&self) -> usize {
+        let s = self.state.lock().unwrap();
+        s.limit - s.live - s.workspace
+    }
     pub(crate) fn usage(&self) -> (usize, usize) {
         let s = self.state.lock().unwrap();
         (s.live + s.workspace, s.peak)

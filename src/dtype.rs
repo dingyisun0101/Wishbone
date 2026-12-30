@@ -61,6 +61,16 @@ pub trait Kernel {
     ) -> Option<[Self::Word; 2]> {
         None
     }
+    fn fresh<D: Domain>(
+        _: &[Scalar<D, Self>],
+        _: &[Scalar<D, Self>],
+        _: Op,
+    ) -> Result<Option<Vec<Scalar<D, Self>>>>
+    where
+        Self: DType,
+    {
+        Ok(None)
+    }
     /// Return the length of the prefix computed by full SIMD lanes. With a
     /// multiplier, add the scaled right row using two distinct operations.
     fn vector<D: Domain>(
@@ -159,25 +169,48 @@ macro_rules! floating {
                 };
                 Some([quotient(x*u+y*v),quotient(y*u-x*v)])
             }
+            fn fresh<D:Domain>(left:&[Scalar<D,Self>],right:&[Scalar<D,Self>],op:Op)
+                -> Result<Option<Vec<Scalar<D,Self>>>>{
+                if D::COUNT!=1 {return Ok(None);}
+                let read=|src:&[Scalar<D,Self>],i:usize|{
+                    let row=&src.as_chunks::<$width>().0[i];
+                    <$lane>::from_array(std::array::from_fn(|j|row[j].parts.as_ref()[0]))
+                };
+                crate::cpu::lanes::<_,$width>(left.len(),|i|{
+                    let a=read(left,i);
+                    let b=if right.len()==1{<$lane>::splat(right[0].parts.as_ref()[0])}else{read(right,i)};
+                    let c=match op{
+                        Op::Add=>a+b,Op::Subtract=>a-b,Op::Multiply=>a*b,Op::Divide=>a/b
+                    };
+                    c.to_array().map(|v|Scalar{parts:D::array(|_|v)})
+                })
+            }
             fn vector<D:Domain>(x:&mut [Scalar<D,Self>],y:&[Scalar<D,Self>],op:Op,scale:Option<Scalar<D,Self>>) -> usize {
                 if D::COUNT!=1 || x.len()<$width {return 0;}
-                let end=x.len()/$width*$width;
-                for start in (0..end).step_by($width) {
-                    let read=|src:&[Scalar<D,Self>]| <$lane>::from_array(std::array::from_fn(|j|src[start+j].parts.as_ref()[0]));
-                    let a=read(x);
-                    let b=if y.len()==1 {<$lane>::splat(y[0].parts.as_ref()[0])} else {read(y)};
-                    let c=if let Some(k)=scale {
-                        a + <$lane>::splat(k.parts.as_ref()[0])*b
-                    } else {
-                        match op {
-                            Op::Add=>a+b, Op::Subtract=>a-b, Op::Multiply=>a*b,Op::Divide=>a/b
-                        }
-                    };
-                    for (dst,value) in x[start..start+$width].iter_mut().zip(c.to_array()){
-                        dst.parts.as_mut()[0]=value;
+                let rows=x.as_chunks_mut::<$width>().0;
+                let read=|src:&[Scalar<D,Self>;$width]| <$lane>::from_array(std::array::from_fn(|j|src[j].parts.as_ref()[0]));
+                let write=|dst:&mut [Scalar<D,Self>;$width],v:$lane| {
+                    for (target,value) in dst.iter_mut().zip(v.to_array()){
+                        target.parts.as_mut()[0]=value;
+                    }
+                };
+                let binary=|a:$lane,b:$lane|match op{
+                    Op::Add=>a+b,Op::Subtract=>a-b,Op::Multiply=>a*b,Op::Divide=>a/b
+                };
+                if let Some(k)=scale {
+                    let factor=<$lane>::splat(k.parts.as_ref()[0]);
+                    for (row,src) in rows.iter_mut().zip(y.as_chunks::<$width>().0){
+                        write(row,read(row)+factor*read(src));
+                    }
+                }else if y.len()==1 {
+                    let b=<$lane>::splat(y[0].parts.as_ref()[0]);
+                    for row in rows.iter_mut(){write(row,binary(read(row),b));}
+                }else{
+                    for (row,src) in rows.iter_mut().zip(y.as_chunks::<$width>().0){
+                        write(row,binary(read(row),read(src)));
                     }
                 }
-                end
+                rows.len()*$width
             }
             fn bits(v: $word) -> u128 {
                 v.to_bits() as u128

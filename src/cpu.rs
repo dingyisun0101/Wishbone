@@ -97,6 +97,94 @@ pub(crate) fn generate<D: Domain, T: DType>(
     Ok(output)
 }
 
+/// Fill full SIMD lanes directly in the final allocation. Rayon initializes
+/// disjoint destinations through its indexed collector. Flattening the arrays
+/// transfers ownership without copying the computed bytes.
+pub(crate) fn lanes<V: Send, const W: usize>(
+    n: usize,
+    make: impl Fn(usize) -> [V; W] + Sync,
+) -> Result<Option<Vec<V>>> {
+    let rt = crate::Runtime::current()?;
+    let count = n / W;
+    let capacity = n.div_ceil(W);
+    if count == 0
+        || (count != capacity
+            && capacity.saturating_mul(size_of::<[V; W]>()) > rt.budget.available())
+    {
+        return Ok(None);
+    }
+    let mut out = buffer::<[V; W]>(capacity)?;
+    let make = &make;
+    if parallel(n, GRAIN, 1) {
+        let observed = runtime::observing();
+        let workers: Vec<_> = if observed {
+            (0..rt.cpu_threads()).map(|_| AtomicU8::new(0)).collect()
+        } else {
+            vec![]
+        };
+        let mut submit = || {
+            (0..count)
+                .into_par_iter()
+                .with_min_len(GRAIN / W)
+                .map_init(
+                    || {
+                        if observed {
+                            workers[rayon::current_thread_index().expect("Rayon worker")]
+                                .store(1, Relaxed);
+                        }
+                    },
+                    |_, i| make(i),
+                )
+                .collect_into_vec(&mut out);
+            Ok(())
+        };
+        let result = if let Some(pool) = &rt.workers {
+            pool.parallel(submit)
+        } else {
+            Some(submit())
+        };
+        if let Some(r) = result {
+            r?;
+            if observed {
+                runtime::parallel_path(
+                    workers.into_iter().filter(|w| w.load(Relaxed) != 0).count(),
+                    false,
+                    true,
+                );
+            }
+        } else {
+            out.extend((0..count).map(make));
+        }
+    } else {
+        out.extend((0..count).map(make));
+    }
+    runtime::used_simd();
+    Ok(Some(out.into_flattened()))
+}
+
+pub(crate) fn dense_output<D: Domain, T: DType>(
+    left: &[Scalar<D, T>],
+    right: &[Scalar<D, T>],
+    op: Op,
+    locate: impl Fn(usize, crate::Error) -> crate::Error + Sync,
+) -> Result<Vec<Scalar<D, T>>> {
+    debug_assert!(right.len() == 1 || left.len() == right.len());
+    if let Some(mut out) = T::fresh(left, right, op)? {
+        for i in out.len()..left.len() {
+            out.push(
+                left[i]
+                    .binary(op, if right.len() == 1 { right[0] } else { right[i] })
+                    .map_err(|e| locate(i, e))?,
+            );
+        }
+        return Ok(out);
+    }
+    let mut out = buffer(left.len())?;
+    out.extend_from_slice(left);
+    dense(&mut out, right, op, locate)?;
+    Ok(out)
+}
+
 /// The right input is a scalar or a dense slice in matching logical order.
 /// Fallible operations identify the exact entry before returning the error.
 pub(crate) fn dense<D: Domain, T: DType>(

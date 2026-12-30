@@ -393,11 +393,8 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         op: Op,
         id: Owner,
     ) -> Result<Self> {
-        let mut out = buffer(left.len())?;
-        out.extend_from_slice(left);
-        crate::cpu::dense(&mut out, right, op, |i, e| {
-            e.at(coords(&self.axes, i).to_vec())
-        })?;
+        let out =
+            crate::cpu::dense_output(left, right, op, |i, e| e.at(coords(&self.axes, i).to_vec()))?;
         Ok(Self {
             axes: self.axes.clone(),
             lineage: self.lineage.clone(),
@@ -452,6 +449,20 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                         let width = values.len() / map.len();
                         let grain = (crate::cpu::GRAIN / width).max(1) * width;
                         crate::cpu::blocks(values, grain, 1, |start, chunk| {
+                            if width == 3 {
+                                let rows = chunk.as_chunks_mut::<3>().0;
+                                let indices = &map[start / 3..start / 3 + rows.len()];
+                                let source = right.as_chunks::<3>().0;
+                                for (row, &index) in rows.iter_mut().zip(indices) {
+                                    let other = source[index];
+                                    for j in 0..3 {
+                                        row[j] = row[j]
+                                            .binary(op, other[j])
+                                            .expect("infallible floating-point kernel");
+                                    }
+                                }
+                                return Ok(());
+                            }
                             for (m, row) in chunk.chunks_exact_mut(width).enumerate() {
                                 let base = map[start / width + m] * width;
                                 let other = &right[base..base + width];

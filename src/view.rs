@@ -406,7 +406,10 @@ fn assign_selected<D: Domain, T: DType, const M: usize>(
             && let Some(dst) = values.get_mut(span)
         {
             if let Some(src) = contiguous {
-                dst.copy_from_slice(src);
+                return crate::cpu::blocks(dst, crate::cpu::GRAIN, 1, |start, block| {
+                    block.copy_from_slice(&src[start..start + block.len()]);
+                    Ok(())
+                });
             } else {
                 for (i, x) in dst.iter_mut().enumerate() {
                     *x = value(i);
@@ -750,9 +753,7 @@ macro_rules! view_math {
                 }
                 if N>0 && map.direct && let (Some(x),Some(y))=(a.dense(),b.dense()) {
                     return run(name,Some(a.storage.id.observe()),T::NAME,x.len(),||{
-                        let mut out=crate::storage::buffer(x.len())?;
-                        out.extend_from_slice(x);
-                        crate::cpu::dense(&mut out,y,op,|i,mut e|{
+                        let out=crate::cpu::dense_output(x,y,op,|i,mut e|{
                             e.owner_coordinate=a.plan.owner_coordinate(a.plan.resolve(i));
                             e.at(coords(&a.plan.axes,i).to_vec())
                         })?;
