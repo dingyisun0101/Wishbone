@@ -44,6 +44,7 @@ Ordinary execution can optimize for sustained performance within the operation's
 | --- | --- |
 | Custom Rust | Operate directly on Wishbone storage with specialized kernels. |
 | ndarray | Use borrowed views for compatible inputs and destinations. Record which workloads the backend can execute under the contract. |
+| faer | Use borrowed native real or complex matrix views for ordinary CPU products, with the admitted Rayon pool. |
 | Hybrid | Select among eligible kernels for each operation and layout. Include selection and dispatch costs. |
 
 An adapter can describe a compatible buffer with its shape and strides through [ArrayView](https://docs.rs/ndarray/latest/ndarray/type.ArrayView.html#method.from_shape) or [ArrayViewMut](https://docs.rs/ndarray/latest/ndarray/type.ArrayViewMut.html#method.from_shape). Check the actual execution path as well. For example, [ndarray matrix multiplication](https://docs.rs/ndarray/latest/ndarray/linalg/fn.general_mat_mul.html) can use different routines according to its features and the input layout. The [matrixmultiply implementation](https://docs.rs/matrixmultiply/latest/src/matrixmultiply/gemm.rs.html) packs panels of the operands.
@@ -84,6 +85,8 @@ Use `--measure CASE SIZE BACKEND WORKERS STEPS SAMPLES STATS` to time one config
 ```sh
 cargo bench --locked --bench compare -- --measure dense medium rust 1 10 7 disabled
 cargo bench --locked --bench compare -- --measure dense medium ndarray 1 10 7 disabled
+cargo bench --locked --bench compare -- --measure dense medium faer 1 10 7 disabled
+cargo bench --locked --bench compare -- --measure dense medium cpu 1 10 7 disabled
 cargo bench --locked --bench compare -- --measure dense medium wishbone 1 10 7 disabled
 ```
 
@@ -94,7 +97,7 @@ cargo bench --locked --features cuda --bench compare -- --measure strided large 
 cargo bench --locked --features cuda --bench compare -- --measure strided large cublas 1 5 7 disabled
 ```
 
-For Wishbone, repeat with `summary` to isolate collection costs. Vary the Rayon worker count separately to study scaling. The two references run with one worker. Record the CPU, available cores, build revision, `rustc -Vv`, `Cargo.lock` and compiler flags alongside each comparison. If using `RUSTFLAGS="-C target-cpu=native"`, rebuild every candidate with that setting on the same machine.
+For Wishbone, repeat with `summary` to isolate collection costs. Vary the Rayon worker count separately to study scaling. The Rust and ndarray references run with one worker. The direct `faer` reference accepts a worker count for `dense` and `strided`. It uses the same borrowed inputs and allocates the complete output on each step. Record the CPU, available cores, build revision, `rustc -Vv`, `Cargo.lock` and compiler flags alongside each comparison. If using `RUSTFLAGS="-C target-cpu=native"`, rebuild every candidate with that setting on the same machine.
 
 Each sample starts with fresh data. The harness records input preparation, first use and the entire recurring loop separately. Process startup, runtime and pool creation, reference generation, statistics queries and validation fall outside those intervals. The loop includes per-step outputs and intermediate allocations. It releases intermediate results and retains the last output for checking. A failed first or last check prevents publication of the timing record.
 

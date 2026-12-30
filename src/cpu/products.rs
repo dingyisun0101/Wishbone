@@ -1,10 +1,11 @@
-//! Real floating-point products. Transparent scalars and checked byte views
-//! let ndarray borrow both contiguous and strided backing arrays directly.
+//! Native floating-point products. Checked views preserve row and column
+//! strides when borrowing real or complex components for a library product.
 use crate::{
     DType, Domain, Result, Runtime, Scalar, View,
     storage::{Buffer, buffer},
 };
-use ndarray::{ArrayView1, ArrayView2, ArrayViewMut2, ShapeBuilder, linalg::general_mat_mul};
+use faer_ext::IntoFaer;
+use ndarray::{ArrayView1, ArrayView2, ShapeBuilder};
 use zerocopy::{FromBytes, IntoBytes};
 
 pub(crate) struct Matrix<'a, D: Domain, T: DType> {
@@ -31,12 +32,8 @@ impl<'a, D: Domain, T: DType> Matrix<'a, D, T> {
             strides: [strides[0], strides[1]],
         })
     }
-    fn typed<F: FromBytes + zerocopy::Immutable>(
-        &self,
-        r: usize,
-        c: usize,
-    ) -> Option<ArrayView2<'a, F>> {
-        let data = <[F]>::ref_from_bytes(self.data.as_bytes()).ok()?;
+    fn typed<F: bytemuck::Pod>(&self, r: usize, c: usize) -> Option<ArrayView2<'a, F>> {
+        let data = bytemuck::try_cast_slice(self.data.as_bytes()).ok()?;
         let [rs, cs] = self.strides;
         ArrayView2::from_shape((r, c).strides((rs, cs)), data).ok()
     }
@@ -85,62 +82,97 @@ pub(crate) fn dot<D: Domain, T: DType>(
     }
 }
 
-/// For one output column preserve canonical order in each row. A matrix
-/// product in ordered mode takes the original column-wise SIMD loop instead.
+/// Use the application's pool unless the runtime allocated its own. A
+/// competing serial request can hold one of the permits. In that case the
+/// caller already owns one permit and runs the library sequentially.
+fn library(rt: &Runtime, work: usize, mut compute: impl FnMut(faer::Par) + Send) -> Result<()> {
+    let threads = rt.cpu_threads();
+    let parallel = threads > 1 && work >= 1 << 19;
+    if parallel {
+        let mut run = || {
+            compute(faer::Par::rayon(threads));
+            Ok(())
+        };
+        let result = if let Some(pool) = &rt.workers {
+            pool.parallel(run)
+        } else {
+            Some(run())
+        };
+        if let Some(done) = result {
+            // The library owns its inner tasks. Only the calling worker is
+            // visible to Wishbone, independent of the requested team size.
+            crate::runtime::parallel_path(1, false, false);
+            crate::runtime::used_faer();
+            return done;
+        }
+    }
+    compute(faer::Par::Seq);
+    crate::runtime::used_faer();
+    Ok(())
+}
+
+/// One contiguous real output column preserves the order of each dot. Other
+/// bitwise products retain the original ordered contraction kernels.
 pub(crate) fn product<D: Domain, T: DType>(
     a: Matrix<'_, D, T>,
     b: Matrix<'_, D, T>,
     [rows, k, cols]: [usize; 3],
 ) -> Result<Option<Vec<Scalar<D, T>>>> {
-    if D::COUNT != 1 || rows == 0 || k == 0 || cols == 0 {
+    if rows == 0 || k == 0 || cols == 0 {
         return Ok(None);
     }
     let rt = Runtime::current()?;
-    if cols > 1 && rt.bitwise_policy() {
+    if (D::COUNT != 1 || cols > 1) && rt.bitwise_policy() {
         return Ok(None);
     }
     macro_rules! gemm {
-        ($f:ty) => {{
+        ($f:ty,$one:expr) => {{
             let (Some(x), Some(y)) = (a.typed::<$f>(rows, k), b.typed::<$f>(k, cols)) else {
                 return Ok(None);
             };
             let mut out = buffer(rows * cols)?;
             out.resize(rows * cols, Scalar::zero());
-            let dst = <[$f]>::mut_from_bytes(out.as_mut_slice().as_mut_bytes())
+            let dst: &mut [$f] = bytemuck::try_cast_slice_mut(out.as_mut_slice().as_mut_bytes())
                 .expect("matching component layout");
-            if cols == 1
+            if D::COUNT == 1
+                && cols == 1
                 && let (Some(x), Some(y)) = (x.as_slice(), y.as_slice())
             {
-                // Independent rows may run in parallel without regrouping a dot.
                 let grain = (super::GRAIN / k).max(1);
                 super::blocks(dst, grain, k, |start, chunk| {
                     let input = &x[start * k..(start + chunk.len()) * k];
                     for (row, z) in input.chunks_exact(k).zip(chunk) {
-                        *z = row.iter().zip(y).fold(0., |s, (&a, &b)| s + a * b);
+                        *z = row
+                            .iter()
+                            .zip(y)
+                            .fold(<$f>::default(), |s, (&a, &b)| s + a * b);
                     }
                     Ok(())
                 })?;
+            } else if rt.bitwise_policy() {
+                return Ok(None);
             } else {
-                // Use a full-width strip per worker so each call amortizes
-                // packing the right operand. ndarray itself is single threaded.
-                let tiles = rt.cpu_threads().min((rows / 80).max(1));
-                let h = rows.div_ceil(tiles);
-                super::blocks(dst, h * cols, k, |start, chunk| {
-                    let i = start / cols;
-                    let count = chunk.len() / cols;
-                    let mut z = ArrayViewMut2::from_shape((count, cols), chunk)
-                        .expect("complete output rows");
-                    let left = x.slice_axis(ndarray::Axis(0), ndarray::Slice::from(i..i + count));
-                    general_mat_mul(1., &left, &y, 0., &mut z);
-                    Ok(())
+                let (left, right) = (x.into_faer(), y.into_faer());
+                library(rt, (rows * cols).saturating_mul(k), |par| {
+                    let target = faer::MatMut::from_row_major_slice_mut(dst, rows, cols);
+                    faer::linalg::matmul::matmul(
+                        target,
+                        faer::Accum::Replace,
+                        left,
+                        right,
+                        $one,
+                        par,
+                    );
                 })?;
             }
             Ok(Some(out))
         }};
     }
-    match T::NAME {
-        "F32" => gemm!(f32),
-        "F64" => gemm!(f64),
+    match (T::NAME, D::COUNT) {
+        ("F32", 1) => gemm!(f32, 1.),
+        ("F64", 1) => gemm!(f64, 1.),
+        ("F32", 2) => gemm!(faer::c32, faer::c32::new(1., 0.)),
+        ("F64", 2) => gemm!(faer::c64, faer::c64::new(1., 0.)),
         _ => Ok(None),
     }
 }

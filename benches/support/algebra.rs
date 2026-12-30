@@ -173,6 +173,41 @@ pub fn multiply(t: &Trial) -> Result<()> {
                 .sum()
         })
         .collect();
+    if matches!(t.profile, Profile::Faer) {
+        use faer_ext::IntoFaer;
+        let workers = rayon::current_num_threads();
+        let par = if workers > 1 {
+            faer::Par::rayon(workers)
+        } else {
+            faer::Par::Seq
+        };
+        return t.run(
+            &shape,
+            || {
+                Ok((
+                    Array2::from_shape_vec((m, k * stride), native(m * k * stride)).unwrap(),
+                    Array2::from_shape_vec((k, n * stride), native(k * n * stride)).unwrap(),
+                ))
+            },
+            |(a, b)| {
+                let s = isize::try_from(stride).unwrap();
+                let mut out = vec![0.; m * n];
+                faer::linalg::matmul::matmul(
+                    faer::MatMut::from_row_major_slice_mut(&mut out, m, n),
+                    faer::Accum::Replace,
+                    a.slice(s![..,..;s]).into_faer(),
+                    b.slice(s![..,..;s]).into_faer(),
+                    1.,
+                    par,
+                );
+                Ok(out)
+            },
+            |_, out, _| {
+                assert_eq!(out, expected);
+                Ok(())
+            },
+        );
+    }
     #[cfg(feature = "cuda")]
     if matches!(t.profile, Profile::CuBlas | Profile::CuBlasReuse) {
         return library(

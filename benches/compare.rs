@@ -60,6 +60,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             }
             let case = Case::parse(case)?;
             let (backend, profile) = match *backend {
+                "faer" if matches!(case, Case::Dense | Case::Strided) => {
+                    (Backend::Wishbone, Profile::Faer)
+                }
                 "cpu" => (Backend::Wishbone, Profile::Cpu),
                 "gpu" => (Backend::Wishbone, Profile::Gpu),
                 "automatic" => (Backend::Wishbone, Profile::Automatic),
@@ -103,6 +106,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 return Err(
                     "use an available worker count, 1..=1000000 steps and 3..=101 samples".into(),
                 );
+            }
+            if matches!(profile, Profile::Faer) && *stats != "disabled" {
+                return Err("use disabled statistics for the faer reference".into());
             }
             if matches!(profile, Profile::CuBlas | Profile::CuBlasReuse)
                 && (workers != 1 || *stats != "disabled")

@@ -136,7 +136,9 @@ pub struct Record {
     pub simd: u64,
     /// Requests completed by an accelerator.
     pub gpu: u64,
-    /// Requests using cuBLAS under the current numerical policy.
+    /// Requests using faer for CPU matrix products.
+    pub faer: u64,
+    /// Requests using cuBLAS or cuSPARSE under the current numerical policy.
     pub blas: u64,
     /// Numerical payload sent from the host.
     pub upload_bytes: u128,
@@ -168,6 +170,7 @@ impl Record {
         self.parallel += other.parallel;
         self.simd += other.simd;
         self.gpu += other.gpu;
+        self.faer += other.faer;
         self.blas += other.blas;
         self.upload_bytes += other.upload_bytes;
         self.download_bytes += other.download_bytes;
@@ -187,6 +190,7 @@ impl Record {
         self.parallel -= other.parallel;
         self.simd -= other.simd;
         self.gpu -= other.gpu;
+        self.faer -= other.faer;
         self.blas -= other.blas;
         self.upload_bytes -= other.upload_bytes;
         self.download_bytes -= other.download_bytes;
@@ -228,7 +232,9 @@ pub struct Event {
     pub simd: bool,
     /// The accelerator used by this operation, when applicable.
     pub device: Option<crate::Device>,
-    /// Whether a BLAS library executed the product.
+    /// Whether faer executed a CPU matrix product.
+    pub faer: bool,
+    /// Whether cuBLAS or cuSPARSE executed the product.
     pub blas: bool,
     /// Numerical payload sent to the device.
     pub upload_bytes: u128,
@@ -502,12 +508,13 @@ pub(crate) struct Execution {
     pub(crate) simd: bool,
     pub(crate) workers: usize,
     device: Option<crate::Device>,
+    faer: bool,
     blas: bool,
     upload_bytes: u128,
     download_bytes: u128,
 }
 thread_local! {
-    static PATH: std::cell::Cell<Execution> = const {std::cell::Cell::new(Execution {emulated:false,simd:false,workers:0,device:None,blas:false,upload_bytes:0,download_bytes:0})};
+    static PATH: std::cell::Cell<Execution> = const {std::cell::Cell::new(Execution {emulated:false,simd:false,workers:0,device:None,faer:false,blas:false,upload_bytes:0,download_bytes:0})};
 }
 #[cfg(feature = "cuda")]
 pub(crate) fn used_gpu(device: crate::Device, blas: bool, upload: usize, download: usize) {
@@ -517,6 +524,12 @@ pub(crate) fn used_gpu(device: crate::Device, blas: bool, upload: usize, downloa
     p.upload_bytes += upload as u128;
     p.download_bytes += download as u128;
     PATH.set(p);
+}
+pub(crate) fn used_faer() {
+    PATH.set(Execution {
+        faer: true,
+        ..PATH.get()
+    })
 }
 pub(crate) fn used_emulation() {
     PATH.set(Execution {
@@ -611,11 +624,13 @@ pub(crate) fn run<T>(
         workers,
         simd,
         device,
+        faer,
         blas,
         upload_bytes,
         download_bytes,
     } = PATH.replace(previous);
     totals.gpu += u64::from(device.is_some());
+    totals.faer += u64::from(faer);
     totals.blas += u64::from(blas);
     totals.upload_bytes += upload_bytes;
     totals.download_bytes += download_bytes;
@@ -650,6 +665,7 @@ pub(crate) fn run<T>(
             workers: workers.max(1),
             simd,
             device,
+            faer,
             blas,
             upload_bytes,
             download_bytes,

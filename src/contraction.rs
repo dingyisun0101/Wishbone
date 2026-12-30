@@ -369,7 +369,7 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
         && n > 0
         && k > 0
         && T::INFALLIBLE
-        && D::COUNT == 1
+        && (D::COUNT == 1 || !crate::Runtime::current()?.bitwise_policy())
         && matches!(left.storage.buffer, crate::storage::Buffer::Dense(_))
         && matches!(right.storage.buffer, crate::storage::Buffer::Dense(_))
     {

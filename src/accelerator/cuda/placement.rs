@@ -50,11 +50,16 @@ fn estimate(
             input / (700. * lanes),
         )
     } else {
-        let strips = workers.min((m / 80).max(1)) as f64;
         let work = 2. * (m as f64) * (n as f64) * (k as f64);
+        // faer partitions both output dimensions. Account for decreasing
+        // returns as the runtime admits additional CPU workers.
+        let active = (workers as f64).min((work / 1_000_000.).max(1.));
+        let effective = 1. + (active - 1.) * 0.60;
         let peak = if width == 4 { 5800. } else { 236. };
         (
-            work / (67. * precision * strips) + output / 32.,
+            work / (76. * precision * effective)
+                + output / 32.
+                + if workers > 1 { 25000. } else { 0. },
             work / (peak * lanes),
         )
     };
@@ -145,5 +150,7 @@ mod tests {
         assert!(estimate(dot, 8, 12, 50, 1., true));
         assert!(estimate([1024; 3], 4, 8, 50, 1., false));
         assert!(!estimate([384; 3], 8, 12, 50, 1., false));
+        assert!(!estimate([384; 3], 8, 12, 50, 16., true));
+        assert!(estimate([384; 3], 8, 1, 50, 1., false));
     }
 }

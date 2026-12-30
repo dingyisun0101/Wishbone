@@ -28,6 +28,7 @@ pub enum Backend {
 pub enum Profile {
     Ordered,
     Cpu,
+    Faer,
     Gpu,
     GpuOrdered,
     CuBlas,
@@ -160,7 +161,7 @@ impl Trial {
                 // Read the existing runtime counters after the timed interval.
                 // Durations are inclusive and can overlap for nested calls.
                 let mut elapsed_by_operation = std::collections::BTreeMap::new();
-                let mut counts = [0u128; 9];
+                let mut counts = [0u128; 10];
                 for (_, operation, _, r) in stats.operations() {
                     *elapsed_by_operation.entry(operation).or_insert(0u128) += r.elapsed.as_nanos();
                     counts[0] += u128::from(r.calls);
@@ -172,12 +173,13 @@ impl Trial {
                     counts[6] += u128::from(r.blas);
                     counts[7] += r.upload_bytes;
                     counts[8] += r.download_bytes;
+                    counts[9] += u128::from(r.faer);
                 }
                 Some(json!({
                     "calls":counts[0], "parallel":counts[1], "simd":counts[2],
                     "layout_changes":counts[3], "reserved_bytes":counts[4],
                     "elapsed_by_operation_ns":elapsed_by_operation,
-                    "gpu":counts[5],"blas":counts[6],
+                    "gpu":counts[5],"blas":counts[6],"faer":counts[9],
                     "upload_bytes":counts[7],"download_bytes":counts[8],
                 }))
             };
@@ -194,14 +196,14 @@ impl Trial {
         println!(
             "{}",
             json!({
-                "case":format!("{:?}",self.case),"shape":shape,"backend":if matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse) {"cuBLAS".to_string()}else{format!("{:?}",self.backend)},
+                "case":format!("{:?}",self.case),"shape":shape,"backend":if matches!(self.profile,Profile::Faer) {"faer".to_string()}else if matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse) {"cuBLAS".to_string()}else{format!("{:?}",self.backend)},
                 "profile":format!("{:?}",self.profile),
                 "size":format!("{:?}",self.size),"dtype":dtype,"workers":rayon::current_num_threads(),
-                "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":(self.backend == Backend::Wishbone && !matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse)).then_some(rt.statistics().config().bitwise),
+                "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":(self.backend == Backend::Wishbone && !matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse|Profile::Faer)).then_some(rt.statistics().config().bitwise),
                 "steps":steps,"samples":results,"median_recurring_ns":median,
                 "min_recurring_ns":durations[0],"max_recurring_ns":durations[samples-1],
                 "steps_per_second":1e9*steps as f64/median,
-                "wishbone_peak_payload_bytes":(self.backend==Backend::Wishbone && !matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse)).then(||rt.memory_usage().1),
+                "wishbone_peak_payload_bytes":(self.backend==Backend::Wishbone && !matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse|Profile::Faer)).then(||rt.memory_usage().1),
                 "target":std::env::consts::ARCH,"os":std::env::consts::OS,
                 "package":env!("CARGO_PKG_VERSION"),"debug_assertions":cfg!(debug_assertions),
                 "compiled_features":{
