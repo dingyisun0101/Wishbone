@@ -117,36 +117,56 @@ pub struct Plan {
     /// Allow the library product where the requested numerical contract permits it.
     pub library: bool,
 }
-/// Compact canonical index map. Each nontrivial dimension consumes at
-/// least one bit of a validated 31-bit element count. The low bit selects
-/// the reduced index. The trailing zero terminates the map.
-#[derive(Clone, Copy, Default)]
+/// Each counter walks contiguous runs of its own axes. At each run
+/// boundary it skips the intervening dimensions of the other counter.
+/// A validated 31-bit element count admits at most 30 nontrivial axes,
+/// hence at most 15 runs per counter and 14 gaps plus a zero terminator.
+#[derive(Clone, Copy)]
 #[repr(C)]
-pub(crate) struct Axes([u32; 32]);
+struct Counter {
+    step: u32,
+    gaps: [[u32; 2]; 15],
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub(crate) struct Axes([Counter; 2]);
 impl Axes {
-    pub(crate) const LINEAR: Self = Self([0; 32]);
+    pub(crate) const LINEAR: Self = Self(
+        [Counter {
+            step: 0,
+            gaps: [[0; 2]; 15],
+        }; 2],
+    );
     pub(crate) fn new(plan: Plan, axes: &[(usize, bool)]) -> Result<Self> {
         if !matches!(plan.op, Op::Sum | Op::ReduceProduct | Op::Min | Op::Max) || plan.batches != 1
         {
             return Err(Failure::Invalid);
         }
-        let mut result = Self::default();
-        let mut count = 0;
+        let mut result = Self::LINEAR;
+        let mut counts = [0usize; 2];
         let mut sizes = [1usize; 2];
+        let mut ends = [0usize; 2];
+        let mut stride = 1usize;
         for &(n, reduced) in axes.iter().rev() {
             if n == 1 {
                 continue;
             }
-            if n == 0 || n > i32::MAX as usize || count >= 31 {
-                return Err(Failure::Invalid);
-            }
-            let size = &mut sizes[usize::from(reduced)];
-            *size = size
+            let next = stride
                 .checked_mul(n)
-                .filter(|s| *s <= i32::MAX as usize)
+                .filter(|&s| s != 0 && s <= i32::MAX as usize)
                 .ok_or(Failure::Invalid)?;
-            result.0[count] = ((n as u32) << 1) | u32::from(reduced);
-            count += 1;
+            let role = usize::from(reduced);
+            let counter = &mut result.0[role];
+            if ends[role] == 0 {
+                counter.step = stride as u32;
+            } else if ends[role] != stride {
+                counter.gaps[counts[role]] = [sizes[role] as u32, (stride - ends[role]) as u32];
+                counts[role] += 1;
+            }
+            sizes[role] *= n;
+            ends[role] = next;
+            stride = next;
         }
         if sizes != [plan.rows, plan.inner] {
             return Err(Failure::Invalid);
@@ -235,6 +255,63 @@ mod tests {
     use super::*;
 
     #[test]
+    fn alternating_runs_reconstruct_every_offset() {
+        let mut plan = Plan {
+            format: Format {
+                component: Precision::F64,
+                complex: false,
+            },
+            op: Op::Sum,
+            rows: 1,
+            inner: 1,
+            cols: 1,
+            batches: 1,
+            library: false,
+        };
+        let offset = |counter: Counter, index: u32| {
+            let mut pos = index * counter.step;
+            for [period, gap] in counter.gaps {
+                if period == 0 {
+                    break;
+                }
+                pos += index / period * gap;
+            }
+            pos
+        };
+        let sizes = [2, 3, 1, 2, 3, 1, 2, 3];
+        let total = sizes.iter().product::<usize>();
+        for mask in 0..1usize << sizes.len() {
+            let axes: [_; 8] = std::array::from_fn(|j| (sizes[j], mask & (1 << j) != 0));
+            plan.rows = axes.iter().filter(|x| !x.1).map(|x| x.0).product();
+            plan.inner = total / plan.rows;
+            let Axes([group, term]) = Axes::new(plan, &axes).unwrap();
+            for flat in 0..total {
+                let mut parts = [0; 2];
+                let mut stride = total;
+                for (n, r) in axes {
+                    stride /= n;
+                    let i = &mut parts[usize::from(r)];
+                    *i = *i * n + (flat / stride) % n;
+                }
+                assert_eq!(
+                    offset(group, parts[0] as u32) + offset(term, parts[1] as u32),
+                    flat as u32
+                );
+            }
+        }
+        plan.rows = 1 << 15;
+        plan.inner = 1 << 15;
+        let axes: [_; 30] = std::array::from_fn(|i| (2, i % 2 == 1));
+        let Axes([g, t]) = Axes::new(plan, &axes).unwrap();
+        assert_eq!(offset(g, 32767) + offset(t, 32767), (1 << 30) - 1);
+        plan.rows = i32::MAX as usize;
+        plan.inner = 1;
+        assert!(Axes::new(plan, &[(i32::MAX as usize, false)]).is_ok());
+        plan.inner = 2;
+        assert!(Axes::new(plan, &[(i32::MAX as usize, false), (2, true)]).is_err());
+    }
+
+    #[test]
     fn reduction_axes_must_cover_input_and_output_exactly() {
         let mut p = Plan {
             format: Format {
@@ -250,7 +327,24 @@ mod tests {
         };
         let valid = [(2, true), (3, false), (1, false), (2, true)];
         let axes = Axes::new(p, &valid).unwrap();
-        assert_eq!(axes.0[..4], [5, 6, 5, 0]);
+        assert_eq!(axes.0[0].step, 2);
+        assert_eq!(axes.0[1].step, 1);
+        assert_eq!(axes.0[1].gaps[0], [2, 4]);
+        let adjacent = Axes::new(p, &[(2, true), (1, false), (2, true), (3, false)]).unwrap();
+        assert_eq!(adjacent.0[1].step, 3);
+        assert_eq!(adjacent.0[1].gaps[0], [0; 2]);
+        let merged = Axes::new(
+            Plan {
+                rows: 15,
+                inner: 8,
+                ..p
+            },
+            &[(2, true), (2, true), (3, false), (5, false), (2, true)],
+        )
+        .unwrap();
+        assert_eq!(merged.0[0].step, 2);
+        assert_eq!(merged.0[1].gaps[0], [2, 28]);
+        assert_eq!(merged.0[1].gaps[1], [0; 2]);
         assert!(Axes::new(p, &[(4, false), (3, true)]).is_err());
         assert!(Axes::new(p, &[(4, true), (3, false), (0, true)]).is_err());
         assert!(Axes::new(p, &[(2, true); 32]).is_err());

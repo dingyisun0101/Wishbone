@@ -274,6 +274,7 @@ fn driver() {
     check_norm_range(&mut e);
     let norm = check_norms(&mut e);
     check_fused_products(&mut e);
+    let mapped = check_mapped_trees(&mut e);
     let bits = check_trees(&mut e);
     let extra = check_extrema_and_products(&mut e);
     let first_units = e.units();
@@ -284,6 +285,7 @@ fn driver() {
         half.units()
     );
     check_fused_products(&mut half);
+    assert_eq!(mapped, check_mapped_trees(&mut half));
     assert_eq!(bits, check_trees(&mut half));
     assert_eq!(extra, check_extrema_and_products(&mut half));
     assert_eq!(norm, check_norms(&mut half));
@@ -671,6 +673,94 @@ fn check_fused_products(engine: &mut Engine) {
     }
     exercise!(f32, F32, 13);
     exercise!(f64, F64, 27);
+}
+
+fn check_mapped_trees(engine: &mut Engine) -> [u64; 3] {
+    // More than two gaps for both counters takes the general index loop.
+    // In each octal digit the high bit belongs to the output index.
+    let alternating = [(2, false), (4, true)].repeat(4);
+    let input: Vec<f32> = (0..4096).map(|i| (i % 19) as f32).collect();
+    let mut expected = [0f32; 16];
+    for (i, &x) in input.iter().enumerate() {
+        let g = (0..4)
+            .rev()
+            .fold(0, |v, d| 2 * v + ((i >> (3 * d + 2)) & 1));
+        expected[g] += x;
+    }
+    let mut actual = [0f32; 16];
+    let plan = Plan {
+        format: Format {
+            component: Precision::F32,
+            complex: false,
+        },
+        op: Op::Sum,
+        rows: 16,
+        inner: 256,
+        cols: 1,
+        batches: 1,
+        library: false,
+    };
+    engine
+        .reduce_axes(
+            plan,
+            input.as_bytes(),
+            actual.as_mut_bytes(),
+            None,
+            &alternating,
+        )
+        .unwrap();
+    assert_eq!(actual, expected);
+
+    // Long strided groups require a second launch over compact partials.
+    let n = 8193;
+    let axes = [(n, true), (3, false)];
+    let mut data = vec![1f64; n * 3];
+    let mut out = [0.; 3];
+    let mut reduce = |op: Op, values: &[f64], out: &mut [f64; 3]| {
+        let plan = Plan {
+            format: Format {
+                component: Precision::F64,
+                complex: false,
+            },
+            op,
+            rows: 3,
+            inner: n,
+            cols: 1,
+            batches: 1,
+            library: false,
+        };
+        engine
+            .reduce_axes(plan, values.as_bytes(), out.as_mut_bytes(), None, &axes)
+            .map(|_| ())
+    };
+    data[1] = -1.;
+    data[(n - 1) * 3 + 2] = 2.;
+    reduce(Op::Sum, &data, &mut out).unwrap();
+    assert_eq!(out, [n as f64, n as f64 - 2., n as f64 + 1.]);
+    reduce(Op::ReduceProduct, &data, &mut out).unwrap();
+    assert_eq!(out, [1., -1., 2.]);
+    data.fill(0.);
+    data[1] = -0.;
+    data[257 * 3] = -0.;
+    for op in [Op::Min, Op::Max] {
+        reduce(op, &data, &mut out).unwrap();
+        assert_eq!(out.map(f64::to_bits), [0, (-0f64).to_bits(), 0]);
+        data[2] = f64::NAN;
+        data[7] = f64::NAN;
+        // The first group's error in flat order is a failed comparison
+        // against the seed at 2, at the next entry in that group (5).
+        assert!(matches!(
+            reduce(op, &data, &mut out),
+            Err(Failure::Arithmetic { index: 5, code: 4 })
+        ));
+        data[2] = 0.;
+        data[7] = 0.;
+    }
+    data.fill(1.);
+    data[0] = 1e25;
+    data[3] = -1e25;
+    reduce(Op::Sum, &data, &mut out).unwrap();
+    out.map(f64::to_bits)
 }
 
 fn check_trees(engine: &mut Engine) -> u32 {

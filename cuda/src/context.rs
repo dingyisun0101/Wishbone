@@ -363,6 +363,7 @@ impl Engine {
             let body = include_str!("kernels.cu")
                 .replace("#include \"product.cu\"", include_str!("product.cu"))
                 .replace("#include \"extrema.cu\"", include_str!("extrema.cu"))
+                .replace("#include \"reduction.cu\"", include_str!("reduction.cu"))
                 .replace("#include \"norm.cu\"", include_str!("norm.cu"))
                 .replace("#include \"encoded.cu\"", include_str!("encoded.cu"))
                 .replace("#include \"short.cu\"", include_str!("short.cu"))
@@ -755,7 +756,6 @@ impl Engine {
         // ceiling. Worker count, stream scheduling and cache state cannot
         // affect which terms meet at a node of the reduction tree.
         let tree = !use_blas
-            && axes.is_none()
             && matches!(plan.format.component, Precision::F32 | Precision::F64)
             && matches!(
                 reduction,
@@ -1137,26 +1137,33 @@ impl Engine {
                     && plan.cols > 1
                     && !plan.format.complex
                     && matches!(plan.format.component, Precision::F32 | Precision::F64);
-                if tiled {
+                let mapped = tree && axes.is_some();
+                if tiled || mapped {
                     let module = self
                         .modules
                         .get(&Some(plan.format))
                         .ok_or(Failure::Invalid)?
                         .0;
-                    // The tile entry uses the first nine arguments of calculate.
-                    // All sizes and batch offsets were checked by Plan::check.
+                    // Tile and mapped reduction entry points use the first
+                    // nine and eleven arguments of calculate respectively.
+                    // Plan::check validates all sizes and batch offsets.
+                    let entry = if tiled {
+                        c"ordered_tiles"
+                    } else {
+                        c"mapped_tree"
+                    };
                     check(dr::cuModuleGetFunction(
                         &mut function,
                         module,
-                        c"ordered_tiles".as_ptr(),
+                        entry.as_ptr(),
                     ))?;
                 }
                 let code = if tree { reduction } else { plan.op };
                 let op = code as u32
-                    + if axes.is_some() {
-                        200
-                    } else if tree {
+                    + if tree {
                         100
+                    } else if axes.is_some() {
+                        200
                     } else {
                         0
                     };
@@ -1228,6 +1235,9 @@ impl Engine {
                         args[2] = arg!(z);
                         args[7] = arg!(tiles);
                         args[8] = arg!(one);
+                        // The partials are dense [group, tile], independent
+                        // of the input axes used in the first launch.
+                        args[10] = arg!(LINEAR);
                     }
                     args[9] = arg!(combine);
                     check(dr::cuLaunchKernel(

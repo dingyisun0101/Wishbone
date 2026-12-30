@@ -15,17 +15,31 @@ struct Value {
 };
 // In a mixed-axis reduction, interleave the group and term digits to
 // address the original logical tensor. The host validates both products.
-struct Axes { U dim[32]; };
-__device__ U position(const Axes& axes,U group,U term){
-    U offset=0,stride=1;
-    for(int a=0;axes.dim[a];a++){
-        U d=axes.dim[a], n=d>>1;
-        U& i=(d&1)?term:group;
-        offset+=(i%n)*stride;
-        stride*=n;
-        i/=n;
+struct Counter { U step; U gaps[15][2]; };
+struct Axes { Counter group,term; };
+__device__ __forceinline__ U offset(const Counter& c,U i) {
+    U at=i*c.step;
+    // Most tensors traverse at most two gaps per counter. Keep the
+    // longer loop off this path and bound the compiled kernel size.
+    #pragma unroll
+    for (int g=0;g<2;g++) {
+        const U period=c.gaps[g][0];
+        if (!period) return at;
+        at+=(i/period)*c.gaps[g][1];
     }
-    return offset;
+    #pragma unroll 1
+    for (int g=2;c.gaps[g][0];g++) {
+        at+=(i/c.gaps[g][0])*c.gaps[g][1];
+    }
+    return at;
+}
+__device__ __forceinline__ U position(const Axes& axes,U group,U term){
+    return offset(axes.group,group)+offset(axes.term,term);
+}
+// The linear descriptor has no step. A tree always has at least two
+// terms, so a mapped tree necessarily has a nonzero term stride.
+__device__ __forceinline__ U tree_position(const Axes* axes,U group,U term,U k) {
+    return axes && axes->term.step ? position(*axes,group,term) : group*k+term;
 }
 #if ENCODED
 #include "encoded.cu"
@@ -99,6 +113,7 @@ __device__ Value divide(Value a,Value b) {
 #include "norm.cu"
 #if !INTEGER && !EXPONENT
 #include "extrema.cu"
+#include "reduction.cu"
 #if !COMPLEX
 #include "product.cu"
 #endif
@@ -108,38 +123,8 @@ extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error
 #if INTEGER
     Arithmetic ar;
 #elif !EXPONENT
-    // A logical group always uses the same tiles, lanes and binary tree.
-    // Each tile writes a distinct partial. A second launch combines those
-    // partials in order, independent of which block completed first.
-    if (op==112 || op==113 || op==312 || op==313) {
-        extreme(a,out,fail,k,cols,op);
-        return;
-    }
-    if (op==110 || op==111 || op==125 || (op>=116 && op<=118)) {
-        __shared__ Value partial[256];
-        const U lane=threadIdx.x, group=blockIdx.x/cols, tile=blockIdx.x%cols;
-        const U first=tile*256+lane;
-        Value v=scalar(0);
-        for(U j=first;j<k;j+=cols*256) {
-            const U p=op==125?j*rows+group:group*k+j;
-            Value x=a[p];
-            if(op>=116 && op<=118){
-                const Value y=b[p];
-                x=mul(op==117?conjv(x):x,op==118?conjv(y):y);
-            }
-            if (op==111) v=j==first?x:mul(v,x);
-            else v=add(v,x);
-        }
-        partial[lane]=v;
-        __syncthreads();
-        for (U step=128;step!=0;step>>=1) {
-            if (lane<step) {
-                if (op!=111) partial[lane]=add(partial[lane],partial[lane+step]);
-                else if (first+step<k) partial[lane]=mul(partial[lane],partial[lane+step]);
-            }
-            __syncthreads();
-        }
-        if(lane==0) out[blockIdx.x]=partial[0];
+    if ((op>=110 && op<=125) || op==312 || op==313) {
+        reduction_tree(a,b,out,fail,rows,k,cols,op,nullptr);
         return;
     }
 #endif

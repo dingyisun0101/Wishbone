@@ -3,7 +3,7 @@
 __device__ bool earlier(W x, U i, W y, U j, bool minimum) {
     return i != ~0u && (j == ~0u || (minimum ? x < y : x > y) || (x == y && i < j));
 }
-__device__ void extreme(const Value* a, Value* out, Error* fail, U k, U tiles, U op) {
+__device__ __forceinline__ void extreme(const Value* a, Value* out, Error* fail, U k, U tiles, U op, const Axes* axes) {
     const bool finish = op >= 300, minimum = op == 112 || op == 312;
     const U group = finish ? blockIdx.x : blockIdx.x / tiles;
     const U tile = finish ? 0 : blockIdx.x % tiles, lane = threadIdx.x;
@@ -19,12 +19,14 @@ __device__ void extreme(const Value* a, Value* out, Error* fail, U k, U tiles, U
         }
     } else {
         for (U j = tile * 256 + lane; j < k; j += tiles * 256) {
-            const U index = group * k + j;
+            const U index = tree_position(axes,group,j,k);
             const W x = a[index].re;
             if (isnan(x)) {
                 // The first entry seeds the extremum. If it is unordered,
                 // the first failed comparison occurs at the second entry.
-                atomicMin(fail, (Error(index + (j == 0)) << 8) | 4);
+                // The next logical term may be far away in memory.
+                const U failed = j == 0 ? tree_position(axes,group,1,k) : index;
+                atomicMin(fail, (Error(failed) << 8) | 4);
             } else if (earlier(x, index, value, best, minimum)) {
                 best = index;
                 value = x;
