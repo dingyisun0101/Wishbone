@@ -82,6 +82,10 @@ With the four-worker limit, fixed CPU execution finished the first 54 calls soon
 
 Each sample starts with fresh operands. The totals add the first call and the following 53 calls for each sample in recorded order. This includes any GPU initialization that happened during those calls, even if it happened after the first operation. Process launch, runtime setup, input construction and result checks are outside these totals. The lead persisted through the remaining samples. These counts describe two process pairs on this host. The precise crossover within each sample is unknown.
 
+## Repeating a GPU workload
+
+A [separate check](../complex-repeat.jsonl.gz) at the same revision repeated the [large complex F32 product](../../f4f7533/README.md) with 11 samples of 501 steps per profile. Automatic placement used the GPU for all 5,511 timed products. The median was 130.88 µs per product with summary statistics. Explicit GPU execution took 130.09 µs and direct cuBLAS with resident inputs and pinned readback took 129.26 µs. Fixed CPU execution took 431.95 µs and direct faer took 407.72 µs. This check uses a different dtype from the dense F64 workload above and is excluded from the eight-case comparison.
+
 ## Verification
 
 The four archives contain 133 configurations and 2,793 samples. Each configuration has 21 samples. The medians and fastest comparisons were recomputed from the recorded nanoseconds before rounding.
