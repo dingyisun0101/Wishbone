@@ -257,6 +257,7 @@ fn driver() {
     assert_eq!(norm, check_norms(&mut half));
     drop(half);
     check_tiny_tree(device.units * 2 / 5);
+    check_windows(device.units * 2 / 5);
     // Five 256-byte aligned regions plus one status word fit exactly one
     // orientation of this CSR but cannot retain the other one as well.
     let mut tiny = Engine::new(0, device.units * 2 / 5, 1288).unwrap();
@@ -322,6 +323,64 @@ fn driver() {
         Err(Failure::Invalid)
     ));
     assert_eq!(out, [3., 8.]);
+}
+
+fn check_windows(units: usize) {
+    let mut e = Engine::new(0, units, 520).unwrap();
+    let plan = Plan {
+        op: Op::Subtract,
+        format: Format {
+            component: Precision::F32,
+            complex: false,
+        },
+        rows: 3,
+        inner: 1,
+        cols: 1,
+        batches: 1,
+        library: false,
+    };
+    let source = [1f32, 2., 4., 8., 16.];
+    let id = InputId {
+        generation: std::sync::Arc::new(()),
+        region: [0; 4],
+    };
+    let mut z = [-1f32; 3];
+    for (op, offsets) in [
+        (Op::Subtract, [0, 3]),
+        (Op::Subtract, [1, 2]),
+        (Op::Subtract, [0, usize::MAX]),
+        (Op::Subtract, [0, 1]),
+        (Op::Copy, [2, 0]),
+    ] {
+        assert!(matches!(
+            e.run_windows(
+                Plan { op, ..plan },
+                source.as_bytes(),
+                offsets,
+                z.as_mut_bytes(),
+                id.clone()
+            ),
+            Err(Failure::Invalid)
+        ));
+        assert_eq!(z, [-1.; 3]);
+    }
+    let (_, bytes, _) = e
+        .run_windows(
+            plan,
+            source.as_bytes(),
+            [2, 0],
+            z.as_mut_bytes(),
+            id.clone(),
+        )
+        .unwrap();
+    assert_eq!(bytes, 20);
+    assert_eq!(z, [3., 6., 12.]);
+    let (_, bytes, _) = e
+        .run_windows(plan, source.as_bytes(), [0, 2], z.as_mut_bytes(), id)
+        .unwrap();
+    assert_eq!(bytes, 0);
+    assert_eq!(z, [-3., -6., -12.]);
+    assert_eq!(e.allocated(), 520);
 }
 
 fn check_trees(engine: &mut Engine) -> u32 {

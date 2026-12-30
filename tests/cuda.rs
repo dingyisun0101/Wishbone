@@ -98,6 +98,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(summed.read(Address::flat(3))?, scalar!(Real, F64, 38.0)?);
     check_reduction_locations(rt)?;
+    check_overlapping_views(rt)?;
     check_contraction_locations()?;
     check_shared_matrix(rt)?;
     check_member_products(rt)?;
@@ -531,6 +532,54 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(calls.iter().filter(|e| e.device == Some(device)).count(), 8);
     assert_eq!(calls.iter().filter(|e| e.device.is_none()).count(), 8);
     assert_eq!(interval.config().execution, Execution::from(GPU));
+    Ok(())
+}
+
+fn check_overlapping_views(rt: &Runtime) -> Result<()> {
+    let one = scalar!(Real, I16, 1)?;
+    let two = scalar!(Real, I16, 2)?;
+    let four = scalar!(Real, I16, 4)?;
+    let eight = scalar!(Real, I16, 8)?;
+    let mut x = Tensor::new(
+        [Axis::new(6, None, None)?],
+        Values([one, one, two, four, eight, eight]),
+    )?;
+    let range = |start| Selection([AxisSelection::range(start, start + 2, 1)]);
+    for pass in 0..2 {
+        let a: View<_, _, 1> = x.select(range(2), Access::READ)?;
+        let b: View<_, _, 1> = x.select(range(3), Access::READ)?;
+        let out = (&b)
+            .result_in(NEW_OBJ)
+            .componentwise_divide(&a, ALIGNED)?
+            .finish();
+        let last = rt.statistics().events().last().unwrap().clone();
+        assert_eq!((last.upload_bytes, last.download_bytes), (8, 6));
+        assert_eq!(
+            out.read(Address::flat(1))?,
+            if pass == 0 { two } else { one }
+        );
+        assert_eq!(out.read(Address::flat(3))?, two);
+        let sub = (&a).result_in(NEW_OBJ).subtract(&b, ALIGNED)?.finish();
+        assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+        assert_eq!(sub.read(Address::flat(3))?, scalar!(Real, I16, -4)?);
+        let square = (&a)
+            .result_in(NEW_OBJ)
+            .componentwise_multiply(&a, ALIGNED)?
+            .finish();
+        assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 6);
+        assert_eq!(square.read(Address::flat(3))?, scalar!(Real, I16, 16)?);
+        x.write(Address::flat(2), two)?;
+    }
+    x.write(Address::flat(4), scalar!(Real, I16, 0)?)?;
+    let left: View<_, _, 1> = x.select(range(3), Access::READ)?;
+    let right: View<_, _, 1> = x.select(range(2), Access::READ)?;
+    let failure = (&left)
+        .result_in(NEW_OBJ)
+        .componentwise_divide(&right, ALIGNED)
+        .unwrap_err();
+    assert_eq!(failure.reason, Reason::DivisionByZero);
+    assert_eq!(failure.coordinate, [3]);
+    assert_eq!(failure.owner_coordinate, [5]);
     Ok(())
 }
 

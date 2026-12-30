@@ -127,7 +127,14 @@ impl Cache {
                 }
             }
             let mut fit = true;
-            for i in 0..SLOTS {
+            let mut order = [0, 1, 2, 3, 4];
+            if pass == 1 {
+                // Preserve current hits by fitting the largest remaining
+                // interval first. A scalar in the only result-sized gap
+                // would force a second upload of the preceding output.
+                order.sort_unstable_by_key(|&i| std::cmp::Reverse(sizes[i]));
+            }
+            for i in order {
                 if spans[i].len != 0 || sizes[i] == 0 {
                     continue;
                 }
@@ -212,6 +219,31 @@ mod tests {
             }
             cache.publish(layout, Some(&ids[z]));
         }
+    }
+    #[test]
+    fn a_scalar_does_not_displace_a_resident_window_result() {
+        let mut cache = Cache::default();
+        let (original, result) = (id(), id());
+        let cap = 512 + 512 + 256 + 8;
+        let first = cache
+            .plan(
+                [Some(Key::data(&original)), None, None],
+                [280, 0, 0, 264, 8],
+                cap,
+            )
+            .unwrap();
+        assert_eq!(first.upload(), 280);
+        cache.begin(&first);
+        cache.publish(first, Some(&result));
+        let scaled = cache
+            .plan(
+                [Some(Key::data(&result)), None, None],
+                [264, 8, 0, 264, 8],
+                cap,
+            )
+            .unwrap();
+        assert_eq!(scaled.upload(), 8);
+        assert_eq!(scaled.offsets(), [512, 1024, 0, 0, 1280]);
     }
     #[test]
     fn swapped_operands_and_previous_results_need_no_copy() {

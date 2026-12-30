@@ -448,6 +448,42 @@ pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
     align: &Alignment<N>,
     op: dtype::Op,
 ) -> Result<Pointwise<D, T>> {
+    // Neighboring views of a field often overlap almost completely.
+    // Borrow their union only when both traverse one canonical allocation
+    // in the requested pairing. Never infer aliasing from raw addresses.
+    if align.direct
+        && let (Buffer::Dense(left), Buffer::Dense(right)) = (&x.storage.buffer, &y.storage.buffer)
+        && std::sync::Arc::ptr_eq(left, right)
+        && let (Some(a), Some(b)) = (x.plan.span(), y.plan.span())
+        && a.len() == b.len()
+        && a.start < b.end
+        && b.start < a.end
+    {
+        let lo = a.start.min(b.start);
+        let hi = a.end.max(b.end);
+        let n = a.len();
+        let mut out = buffer(n)?;
+        let (card, plan) = request::<D, T>(binary_op(op), [n, 1, 1, 1])?;
+        let id = wishbone_cuda::InputId {
+            generation: left.generation(),
+            region: [lo, 0, 0, 0],
+        };
+        let (used, upload, key) = card
+            .lock()?
+            .run_windows(
+                plan,
+                left[lo..hi].as_bytes(),
+                [a.start - lo, b.start - lo],
+                (&mut out, n),
+                id,
+            )
+            .map_err(|e| locate(x, error(e)))?;
+        crate::runtime::used_gpu(card.info, used, upload, size_of_val(out.as_slice()));
+        return Ok(Pointwise {
+            values: out,
+            generation: Some(key.generation),
+        });
+    }
     let xdata = values(x)?;
     let n = xdata.len();
     let rows = align.leading_map();

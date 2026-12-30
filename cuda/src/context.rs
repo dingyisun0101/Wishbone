@@ -80,6 +80,7 @@ use std::sync::Arc;
 struct Options<'a> {
     axes: Option<&'a Axes>,
     rows: Option<&'a Arc<[usize]>>,
+    windows: Option<[usize; 2]>,
     result: Option<&'a crate::InputId>,
 }
 mod conversion;
@@ -448,6 +449,38 @@ impl Engine {
         self.run_aligned(plan, x, y, output, ids, None)
     }
 
+    /// Apply a binary operation to two overlapping windows in one
+    /// immutable region. Starts are element offsets from the union's base.
+    /// A single transfer populates the union and the output stays disjoint.
+    pub fn run_windows(
+        &mut self,
+        plan: Plan,
+        source: &[u8],
+        starts: [usize; 2],
+        mut output: impl Destination,
+        source_id: crate::InputId,
+    ) -> Result<(bool, usize, crate::InputId)> {
+        let id = crate::InputId {
+            generation: Arc::new(()),
+            region: [0; 4],
+        };
+        let (used, upload) = self
+            .submit(
+                plan,
+                Some((source, &[])),
+                [source.len(), 0],
+                &mut output,
+                [Some(source_id), None],
+                Options {
+                    windows: Some(starts),
+                    result: Some(&id),
+                    ..Default::default()
+                },
+            )?
+            .ok_or(Failure::Invalid)?;
+        Ok((used, upload, id))
+    }
+
     /// Whether an additional row lookup table fits alongside three
     /// equally sized numerical buffers and the device status word.
     pub fn fits_alignment(&self, bytes: usize, rows: usize) -> bool {
@@ -475,9 +508,9 @@ impl Engine {
             region: [0; 4],
         };
         let options = Options {
-            axes: None,
             rows,
             result: Some(&id),
+            ..Default::default()
         };
         let (used, upload) = self
             .submit(
@@ -541,8 +574,31 @@ impl Engine {
         options: Options<'_>,
     ) -> Result<Option<(bool, usize)>> {
         let output_bytes = output.byte_len()?;
-        let shape = plan.check(nx, ny, output_bytes)?;
-        let Options { axes, rows, result } = options;
+        let Options {
+            axes,
+            rows,
+            result,
+            windows,
+        } = options;
+        let shape = if let Some([left, right]) = windows {
+            let delta = left
+                .max(right)
+                .checked_mul(plan.format.width())
+                .ok_or(Failure::Invalid)?;
+            if !matches!(plan.op, Op::Add | Op::Subtract | Op::Multiply | Op::Divide)
+                || rows.is_some()
+                || axes.is_some()
+                || ny != 0
+                || left.min(right) != 0
+                || delta >= output_bytes
+                || delta.checked_add(output_bytes) != Some(nx)
+            {
+                return Err(Failure::Invalid);
+            }
+            plan.check(output_bytes, output_bytes, output_bytes)?
+        } else {
+            plan.check(nx, ny, output_bytes)?
+        };
         let row_bytes = rows.map_or(0, |map| size_of_val(map.as_ref()));
         let row_width = if let Some(map) = rows {
             if !matches!(plan.op, Op::Add | Op::Subtract | Op::Multiply | Op::Divide)
@@ -645,6 +701,9 @@ impl Engine {
         if need > self.allocated {
             let spare = if rows.is_some() {
                 align(nx)?.min(64 << 20) + 512
+            } else if windows.is_some() {
+                // A subsequent scalar update can reuse the retained result.
+                256
             } else {
                 0
             };
@@ -715,6 +774,12 @@ impl Engine {
                     self.stream,
                 ))?;
             }
+            // Both starts were checked against the exact union length.
+            // These aliased slices are read-only for the four pointwise
+            // operators and the output lies outside the entire union.
+            let [a, b] = windows.map_or([a, b], |starts| {
+                starts.map(|p| a + (p * plan.format.width()) as u64)
+            });
             if !use_blas && (checked || matches!(plan.op, Op::Normalize | Op::Min | Op::Max)) {
                 check(dr::cuMemsetD8Async(err, 255, 8, self.stream))?;
             }
