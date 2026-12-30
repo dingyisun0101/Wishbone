@@ -140,24 +140,14 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
             return Ok(None);
         }
     }
+    #[cfg(feature = "cuda")]
+    if n > 0 && k > 0 && crate::accelerator::required() {
+        let x = crate::accelerator::operand(b, pair.map.direct, k, |i| pair.matched(i))?;
+        return crate::accelerator::sparse_vector(entries, &x.data, n, transposed, x.key).map(Some);
+    }
     let mut values = buffer(n)?;
     values.resize(n, Scalar::zero());
     if n == 0 || k == 0 {
-        return Ok(Some(values));
-    }
-    #[cfg(feature = "cuda")]
-    if crate::accelerator::required() {
-        let x = if pair.map.direct {
-            crate::accelerator::values(b)?
-        } else {
-            std::borrow::Cow::Owned(crate::cpu::generate(k, 1, |i| Ok(b.get(pair.matched(i))))?)
-        };
-        let key = if pair.map.direct {
-            crate::accelerator::key(b)
-        } else {
-            None
-        };
-        crate::accelerator::sparse_vector(entries, &x, &mut values, transposed, key)?;
         return Ok(Some(values));
     }
     if T::INFALLIBLE

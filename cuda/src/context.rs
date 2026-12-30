@@ -83,6 +83,8 @@ struct Options<'a> {
     result: Option<&'a crate::InputId>,
 }
 mod conversion;
+mod download;
+pub use download::Destination;
 mod sparse;
 pub use conversion::{Encoding, Gather};
 pub use sparse::{Csr, Operator, SparseMode};
@@ -411,14 +413,14 @@ impl Engine {
         plan: Plan,
         x: &[u8],
         y: &[u8],
-        output: &mut [u8],
+        mut output: impl Destination,
         ids: [Option<crate::InputId>; 2],
     ) -> Result<(bool, usize)> {
         self.submit(
             plan,
             Some((x, y)),
             [x.len(), y.len()],
-            output,
+            &mut output,
             ids,
             Options::default(),
         )?
@@ -457,7 +459,7 @@ impl Engine {
         plan: Plan,
         x: &[u8],
         y: &[u8],
-        output: &mut [u8],
+        mut output: impl Destination,
         ids: [Option<crate::InputId>; 2],
         rows: Option<&Arc<[usize]>>,
     ) -> Result<(bool, usize, crate::InputId)> {
@@ -471,7 +473,14 @@ impl Engine {
             result: Some(&id),
         };
         let (used, upload) = self
-            .submit(plan, Some((x, y)), [x.len(), y.len()], output, ids, options)?
+            .submit(
+                plan,
+                Some((x, y)),
+                [x.len(), y.len()],
+                &mut output,
+                ids,
+                options,
+            )?
             .ok_or(Failure::Invalid)?;
         Ok((used, upload, id))
     }
@@ -482,10 +491,10 @@ impl Engine {
         &mut self,
         plan: Plan,
         lengths: [usize; 2],
-        output: &mut [u8],
+        mut output: impl Destination,
         ids: [Option<crate::InputId>; 2],
     ) -> Result<Option<bool>> {
-        self.submit(plan, None, lengths, output, ids, Options::default())
+        self.submit(plan, None, lengths, &mut output, ids, Options::default())
             .map(|result| result.map(|(used, _)| used))
     }
 
@@ -495,7 +504,7 @@ impl Engine {
         &mut self,
         plan: Plan,
         x: &[u8],
-        output: &mut [u8],
+        mut output: impl Destination,
         id: Option<crate::InputId>,
         axes: &[(usize, bool)],
     ) -> Result<usize> {
@@ -504,7 +513,7 @@ impl Engine {
             plan,
             Some((x, &[])),
             [x.len(), 0],
-            output,
+            &mut output,
             [id, None],
             Options {
                 axes: Some(&axes),
@@ -520,11 +529,12 @@ impl Engine {
         plan: Plan,
         host: Option<(&[u8], &[u8])>,
         [nx, ny]: [usize; 2],
-        output: &mut [u8],
+        output: &mut dyn Destination,
         ids: [Option<crate::InputId>; 2],
         options: Options<'_>,
     ) -> Result<Option<(bool, usize)>> {
-        let shape = plan.check(nx, ny, output.len())?;
+        let output_bytes = output.byte_len()?;
+        let shape = plan.check(nx, ny, output_bytes)?;
         let Options { axes, rows, result } = options;
         let row_bytes = rows.map_or(0, |map| size_of_val(map.as_ref()));
         let row_width = if let Some(map) = rows {
@@ -541,7 +551,7 @@ impl Engine {
             0
         };
         let _bound = self.bind()?;
-        let status = [nx, ny, row_bytes, output.len()]
+        let status = [nx, ny, row_bytes, output_bytes]
             .into_iter()
             .try_fold(0usize, |total, len| {
                 total.checked_add(align(len)?).ok_or(Failure::Capacity)
@@ -584,8 +594,7 @@ impl Engine {
         } else {
             1
         };
-        let partials = output
-            .len()
+        let partials = output_bytes
             .checked_mul(tiles as usize)
             .ok_or(Failure::Capacity)?;
         if status.saturating_add(partials) > self.capacity {
@@ -626,7 +635,7 @@ impl Engine {
         ];
         let layout = self.dense.plan(
             keys,
-            [nx, ny, row_bytes, output.len(), scratch],
+            [nx, ny, row_bytes, output_bytes, scratch],
             self.allocated,
         )?;
         let [send_x, send_y, send_map] = layout.send;
@@ -941,11 +950,9 @@ impl Engine {
                     });
                 }
             }
-            check(dr::cuMemcpyDtoH_v2(
-                output.as_mut_ptr().cast(),
-                z,
-                output.len(),
-            ))?;
+            // The checked layout reserves exactly output_bytes at z. Every
+            // numerical path and status check has completed successfully.
+            output.receive(z)?;
         }
         // Elimination writes to the input workspace, so its original
         // generation cannot be reused by a subsequent operation.

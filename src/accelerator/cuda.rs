@@ -251,7 +251,6 @@ fn pointwise<D: Domain, T: DType>(
             generation: None,
         });
     }
-    out.resize(x.len(), Scalar::zero());
     let (card, plan) = request::<D, T>(op, [x.len(), 1, 1, 1])?;
     // A compact host gather is also legal under a tight device ceiling.
     // Release the engine before acquiring host workspace.
@@ -275,7 +274,7 @@ fn pointwise<D: Domain, T: DType>(
             plan,
             x.as_bytes(),
             right.as_bytes(),
-            out.as_mut_slice().as_mut_bytes(),
+            (&mut out, x.len()),
             keys,
             rows,
         )
@@ -295,7 +294,6 @@ pub(crate) fn cached<D: Domain, T: DType, O: Domain>(
     keys: [Option<wishbone_cuda::InputId>; 2],
 ) -> Result<Vec<Scalar<O, T>>> {
     let mut out = buffer(n)?;
-    out.resize(n, Scalar::zero());
     if n == 0
         || (dimensions[1] == 0
             && matches!(
@@ -303,18 +301,13 @@ pub(crate) fn cached<D: Domain, T: DType, O: Domain>(
                 Op::Product | Op::SharedMatrix | Op::Inner | Op::InnerLeft | Op::InnerRight
             ))
     {
+        out.resize(n, Scalar::zero());
         return Ok(out);
     }
     let (card, plan) = request::<D, T>(op, dimensions)?;
     let (used, upload) = card
         .lock()?
-        .run_cached(
-            plan,
-            x.as_bytes(),
-            y.as_bytes(),
-            out.as_mut_slice().as_mut_bytes(),
-            keys,
-        )
+        .run_cached(plan, x.as_bytes(), y.as_bytes(), (&mut out, n), keys)
         .map_err(error)?;
     crate::runtime::used_gpu(card.info, used, upload, size_of_val(out.as_slice()));
     Ok(out)
@@ -346,16 +339,9 @@ pub(crate) fn reduce<D: Domain, T: DType, const N: usize>(
     let axes: [_; N] = std::array::from_fn(|i| (view.plan.axes[i].len, selected[i]));
     let (card, plan) = request::<D, T>(op, dims)?;
     let mut out = buffer(groups)?;
-    out.resize(groups, Scalar::zero());
     let upload = card
         .lock()?
-        .reduce_axes(
-            plan,
-            input.as_bytes(),
-            out.as_mut_slice().as_mut_bytes(),
-            key(view),
-            &axes,
-        )
+        .reduce_axes(plan, input.as_bytes(), (&mut out, groups), key(view), &axes)
         .map_err(error)?;
     crate::runtime::used_gpu(card.info, false, upload, size_of_val(out.as_slice()));
     Ok(out)
@@ -627,10 +613,9 @@ pub(crate) fn resident<D: Domain, T: DType>(
             .ok_or_else(|| Error::capacity("gpu"))
     });
     let mut out = buffer(n)?;
-    out.resize(n, Scalar::zero());
     let Some(used) = card
         .lock()?
-        .resident(plan, [x?, y?], out.as_mut_slice().as_mut_bytes(), keys)
+        .resident(plan, [x?, y?], (&mut out, n), keys)
         .map_err(error)?
     else {
         return Ok(None);

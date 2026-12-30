@@ -101,10 +101,11 @@ impl Engine {
         from: Encoding,
         to: Encoding,
         input: &[u8],
-        output: &mut [u8],
+        mut output: impl Destination,
         parts: usize,
         route: Gather<'_>,
     ) -> Result<()> {
+        let output_bytes = output.byte_len()?;
         let (src, size) = from.layout()?;
         let (dst, width) = to.layout()?;
         if !matches!(parts, 1 | 2) || !input.len().is_multiple_of(size * parts) {
@@ -115,7 +116,7 @@ impl Engine {
         let parts = parts as u32;
         if entries == 0
             || entries > i32::MAX as usize
-            || entries.checked_mul(width) != Some(output.len())
+            || entries.checked_mul(width) != Some(output_bytes)
         {
             return Err(Failure::Invalid);
         }
@@ -123,7 +124,7 @@ impl Engine {
         let _bound = self.bind()?;
         let offset = align(input.len())?;
         let table = offset
-            .checked_add(align(output.len())?)
+            .checked_add(align(output_bytes)?)
             .ok_or(Failure::Capacity)?;
         let status = table
             .checked_add(align(size_of_val(map))?)
@@ -198,11 +199,8 @@ impl Engine {
                     code: 6,
                 });
             }
-            check(dr::cuMemcpyDtoH_v2(
-                output.as_mut_ptr().cast(),
-                z,
-                output.len(),
-            ))?;
+            // The validated output occupies [z, z + output_bytes).
+            output.receive(z)?;
         }
         Ok(())
     }

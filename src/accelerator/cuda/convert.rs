@@ -34,7 +34,6 @@ fn gather<D: Domain, T: DType, U: DType>(
     if n == 0 {
         return Ok(out);
     }
-    out.resize(n, Scalar::zero());
     let rt = Runtime::current()?;
     let card = rt
         .fleet()?
@@ -44,7 +43,7 @@ fn gather<D: Domain, T: DType, U: DType>(
             encoding::<T>(),
             encoding::<U>(),
             x.as_bytes(),
-            out.as_mut_slice().as_mut_bytes(),
+            (&mut out, n),
             D::COUNT,
             route,
         )

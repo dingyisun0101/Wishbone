@@ -663,13 +663,13 @@ fn library(
         |(x, y, keys)| {
             let a = (!reuse && stride > 1).then(|| pack(x));
             let b = (!reuse && stride > 1).then(|| pack(y));
-            let mut z = vec![0.0f64; m * n];
+            let mut z = Vec::<f64>::with_capacity(m * n);
             let (used, _) = engine
                 .run_cached(
                     plan,
                     a.as_deref().unwrap_or(x).as_bytes(),
                     b.as_deref().unwrap_or(y).as_bytes(),
-                    z.as_mut_slice().as_mut_bytes(),
+                    (&mut z, m * n),
                     keys.clone(),
                 )
                 .unwrap();

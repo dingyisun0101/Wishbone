@@ -114,7 +114,7 @@ impl Engine {
         source: Option<Csr<'_>>,
         mode: SparseMode,
         x: &[u8],
-        out: &mut [u8],
+        mut out: impl Destination,
         key: Option<crate::InputId>,
     ) -> Result<usize> {
         let (r, c, n) = (matrix.rows, matrix.columns, matrix.nnz);
@@ -142,7 +142,7 @@ impl Engine {
         let w = fmt.width();
         let transpose = mode == SparseMode::Transpose;
         let (nx, ny) = if transpose { (r, c) } else { (c, r) };
-        if nx * w != x.len() || ny * w != out.len() {
+        if nx * w != x.len() || ny * w != out.byte_len()? {
             return Err(Failure::Invalid);
         }
         if let Some(data) = &source {
@@ -409,11 +409,8 @@ impl Engine {
                         });
                     }
                 }
-                check(dr::cuMemcpyDtoH_v2(
-                    out.as_mut_ptr().cast(),
-                    addr(vy),
-                    out.len(),
-                ))?;
+                // A synchronized vector slot contains at least ny * w bytes.
+                out.receive(addr(vy))?;
                 self.sparse.vector = vector;
                 stored[slot] = Some(matrix);
                 self.sparse.operators = stored;

@@ -7,10 +7,11 @@ use wishbone_cuda::{Csr, Operator, SparseMode};
 pub(crate) fn sparse_vector<D: Domain, T: DType>(
     entries: &Allocation<(usize, Scalar<D, T>)>,
     x: &[Scalar<D, T>],
-    y: &mut [Scalar<D, T>],
+    n: usize,
     transpose: bool,
     vector: Option<wishbone_cuda::InputId>,
-) -> Result<()> {
+) -> Result<Vec<Scalar<D, T>>> {
+    let mut y = buffer(n)?;
     let rt = Runtime::current()?;
     let card = rt
         .fleet()?
@@ -31,9 +32,9 @@ pub(crate) fn sparse_vector<D: Domain, T: DType>(
     };
     let reorder = transpose && !library;
     let (rows, columns) = if mode == SparseMode::Transpose {
-        (x.len(), y.len())
+        (x.len(), n)
     } else {
-        (y.len(), x.len())
+        (n, x.len())
     };
     let nnz = entries.len();
     if rows.max(columns).max(nnz) > i32::MAX as usize {
@@ -55,7 +56,7 @@ pub(crate) fn sparse_vector<D: Domain, T: DType>(
     };
     let mut engine = card.lock()?;
     let bytes = if engine.has_operator(&matrix, mode) {
-        engine.spmv(matrix, None, mode, x.as_bytes(), y.as_mut_bytes(), vector)
+        engine.spmv(matrix, None, mode, x.as_bytes(), (&mut y, n), vector)
     } else {
         drop(engine);
         let total = (rows + 1 + nnz) * size_of::<i32>() + nnz * size_of::<Scalar<D, T>>();
@@ -102,7 +103,7 @@ pub(crate) fn sparse_vector<D: Domain, T: DType>(
             Some(source),
             mode,
             x.as_bytes(),
-            y.as_mut_bytes(),
+            (&mut y, n),
             vector,
         )
     }
@@ -115,6 +116,6 @@ pub(crate) fn sparse_vector<D: Domain, T: DType>(
     if component.short() {
         crate::runtime::used_emulation();
     }
-    crate::runtime::used_gpu(card.info, library, bytes, size_of_val(y));
-    Ok(())
+    crate::runtime::used_gpu(card.info, library, bytes, size_of_val(y.as_slice()));
+    Ok(y)
 }

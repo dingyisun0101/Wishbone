@@ -56,6 +56,17 @@ fn driver() {
         None
     );
     assert_eq!(z, [0.; 4]);
+    let mut fresh = Vec::<f64>::with_capacity(4);
+    assert!(matches!(
+        e.resident(p, sizes, (&mut fresh, 3), ids.clone()),
+        Err(Failure::Invalid)
+    ));
+    assert!(fresh.is_empty());
+    assert_eq!(
+        e.resident(p, sizes, (&mut fresh, 4), ids.clone()).unwrap(),
+        None
+    );
+    assert!(fresh.is_empty());
     let (_, uploaded) = e
         .run_cached(p, a.as_bytes(), b.as_bytes(), z.as_mut_bytes(), ids.clone())
         .unwrap();
@@ -66,6 +77,18 @@ fn driver() {
         Some(false)
     );
     assert_eq!(z, c);
+    let original = fresh.as_ptr();
+    assert_eq!(
+        e.resident(p, sizes, (&mut fresh, 4), ids.clone()).unwrap(),
+        Some(false)
+    );
+    assert_eq!(fresh.as_ptr(), original);
+    assert_eq!(fresh, c);
+    assert!(matches!(
+        e.resident(p, sizes, (&mut fresh, 4), ids.clone()),
+        Err(Failure::Invalid)
+    ));
+    assert_eq!(fresh, c);
     let mut shifted = ids;
     shifted[1].as_mut().unwrap().region[0] = 1;
     assert_eq!(
@@ -73,6 +96,26 @@ fn driver() {
         None
     );
     assert_eq!(z, c);
+    let bad = Plan {
+        format: Format {
+            component: Precision::Integer {
+                bits: 8,
+                signed: true,
+            },
+            complex: false,
+        },
+        op: Op::Add,
+        ..p
+    };
+    let mut result = Vec::<i8>::with_capacity(6);
+    assert!(matches!(
+        e.run_cached(bad, &[127; 6], &[1; 6], (&mut result, 6), [None, None]),
+        Err(Failure::Arithmetic { index: 0, .. })
+    ));
+    assert!(result.is_empty());
+    e.run_cached(bad, &[40; 6], &[2; 6], (&mut result, 6), [None, None])
+        .unwrap();
+    assert_eq!(result, [42; 6]);
     let binary = Encoding::Binary {
         exponent: 11,
         fraction: 52,
