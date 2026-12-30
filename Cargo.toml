@@ -30,3 +30,7 @@ transpose = "0.2.3"
 [[bench]]
 name = "compare"
 harness = false
+
+[[example]]
+name = "mixed"
+required-features = ["cuda"]

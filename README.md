@@ -6,6 +6,8 @@ Wishbone is a Rust project for storing and operating on typed numerical data, in
 
 From a checkout, run `cargo run --example particles`. The example supplies positions in the order A, B and velocities in the order B, A. It checks each particle's updated position by identity and reports the payload reservations and layout changes for the two operations. Run `cargo test` for the other checks, including resuming the calculation from a verified snapshot.
 
+On a CUDA host, run `cargo run --release --features cuda --example mixed`. The [mixed execution example](examples/mixed.rs) sets process resource limits, rotates a family of vectors on the GPU and scales the result on the CPU. It prints the bytes transferred on each pass. Each operation finishes before the next starts.
+
 [`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
 
 **Immediately after this implementation round**, the goal is to [fully replace Physics-in-Parallel](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). That stage adds convenience constructors, reproducible random generation and the remaining capabilities needed by downstream applications.
