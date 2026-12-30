@@ -24,16 +24,23 @@ pub trait Domain:
     sealed::Domain + Debug + Clone + Copy + PartialEq + Send + Sync + 'static
 {
     /// Statically sized component array with no per-entry discriminant.
-    type Parts<T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable>: AsRef<[T]>
+    type Parts<T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable + zerocopy::FromBytes>: AsRef<[T]>
         + AsMut<[T]>
         + Copy
         + Debug
         + PartialEq
         + Send
-        + Sync + zerocopy::IntoBytes + zerocopy::Immutable;
+        + Sync + zerocopy::IntoBytes + zerocopy::Immutable + zerocopy::FromBytes;
     /// Construct an ordered component array of this domain's length.
     fn array<
-        T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable,
+        T: Copy
+            + Debug
+            + PartialEq
+            + Send
+            + Sync
+            + zerocopy::IntoBytes
+            + zerocopy::Immutable
+            + zerocopy::FromBytes,
     >(
         f: impl FnMut(usize) -> T,
     ) -> Self::Parts<T>;
@@ -42,10 +49,24 @@ pub trait Domain:
 }
 impl Domain for Real {
     type Parts<
-        T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable,
+        T: Copy
+            + Debug
+            + PartialEq
+            + Send
+            + Sync
+            + zerocopy::IntoBytes
+            + zerocopy::Immutable
+            + zerocopy::FromBytes,
     > = [T; 1];
     fn array<
-        T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable,
+        T: Copy
+            + Debug
+            + PartialEq
+            + Send
+            + Sync
+            + zerocopy::IntoBytes
+            + zerocopy::Immutable
+            + zerocopy::FromBytes,
     >(
         f: impl FnMut(usize) -> T,
     ) -> Self::Parts<T> {
@@ -55,10 +76,24 @@ impl Domain for Real {
 }
 impl Domain for Complex {
     type Parts<
-        T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable,
+        T: Copy
+            + Debug
+            + PartialEq
+            + Send
+            + Sync
+            + zerocopy::IntoBytes
+            + zerocopy::Immutable
+            + zerocopy::FromBytes,
     > = [T; 2];
     fn array<
-        T: Copy + Debug + PartialEq + Send + Sync + zerocopy::IntoBytes + zerocopy::Immutable,
+        T: Copy
+            + Debug
+            + PartialEq
+            + Send
+            + Sync
+            + zerocopy::IntoBytes
+            + zerocopy::Immutable
+            + zerocopy::FromBytes,
     >(
         f: impl FnMut(usize) -> T,
     ) -> Self::Parts<T> {
@@ -69,7 +104,7 @@ impl Domain for Complex {
 
 /// A value with static domain and component encoding. Arithmetic requires a destination.
 #[repr(transparent)]
-#[derive(Debug, Clone, Copy, zerocopy::IntoBytes, zerocopy::Immutable)]
+#[derive(Debug, Clone, Copy, zerocopy::IntoBytes, zerocopy::Immutable, zerocopy::FromBytes)]
 pub struct Scalar<D: Domain, T: DType> {
     pub(crate) parts: D::Parts<T::Word>,
 }
@@ -256,15 +291,47 @@ impl<D: Domain, T: DType> ResultIn<SameObject> for Scalar<D, T> {
 type Next<D, T, S> = Calculation<Scalar<D, T>, <S as Slot<Scalar<D, T>>>::Next>;
 impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
     fn binary(self, rhs: &Scalar<D, T>, op: Op) -> Result<Next<D, T, S>> {
-        self.step(|x| run(op.name(), None, T::NAME, 1, || x.binary(op, *rhs)))
+        self.step(|x| {
+            run(op.name(), None, T::NAME, 1, || {
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    return Ok(crate::accelerator::dispatch::<D, T, D>(
+                        crate::accelerator::binary_op(op),
+                        [1; 4],
+                        &[*x],
+                        &[*rhs],
+                        1,
+                    )?[0]);
+                }
+                x.binary(op, *rhs)
+            })
+        })
     }
     /// Negate all components without changing their dtype.
     pub fn negate(self) -> Result<Next<D, T, S>> {
-        self.step(|x| run("negate", None, T::NAME, 1, || x.negated()))
+        self.step(|x| {
+            run("negate", None, T::NAME, 1, || {
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    return Ok(crate::accelerator::unary(&[*x], crate::unary::Unary::Negate)?[0]);
+                }
+                x.negated()
+            })
+        })
     }
     /// Reverse only the imaginary component's sign.
     pub fn conjugate(self) -> Result<Next<D, T, S>> {
-        self.step(|x| run("conjugate", None, T::NAME, 1, || x.conjugate()))
+        self.step(|x| {
+            run("conjugate", None, T::NAME, 1, || {
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    return Ok(
+                        crate::accelerator::unary(&[*x], crate::unary::Unary::Conjugate)?[0],
+                    );
+                }
+                x.conjugate()
+            })
+        })
     }
     /// Sum two values of the same type.
     #[allow(

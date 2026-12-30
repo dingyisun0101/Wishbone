@@ -1,0 +1,329 @@
+//! CUDA driver handles stay behind the process runtime. Each stream is
+//! serialized independently, including workspace growth and library calls.
+use super::*;
+use crate::{Category, Error, Reason, policy::invalid};
+use std::sync::{Mutex, MutexGuard};
+use wishbone_cuda::{Engine, Failure};
+
+fn error(f: Failure) -> Error {
+    match f {
+        Failure::Capacity => Error::capacity("gpu"),
+        Failure::Invalid => invalid("incompatible CUDA request"),
+        Failure::Unavailable(msg) => unsupported(&msg),
+        Failure::Driver(msg) => Error::new("gpu", Category::Device, Reason::Driver, msg),
+        Failure::Arithmetic { index, code: 4 } => {
+            unsupported("unordered components").at(vec![index + 1])
+        }
+        Failure::Arithmetic { index, code } => Error::new(
+            "gpu",
+            Category::Arithmetic,
+            match code {
+                2 => Reason::DivisionByZero,
+                3 => Reason::NonIntegral,
+                5 => Reason::OutOfRange,
+                _ => Reason::Overflow,
+            },
+            "device arithmetic failure",
+        )
+        .at(vec![index + 1]),
+    }
+}
+pub(crate) fn devices() -> Result<Vec<Device>> {
+    wishbone_cuda::devices().map_err(error).map(|list| {
+        list.into_iter()
+            .map(|d| Device {
+                ordinal: d.ordinal,
+                memory: d.memory,
+                units: d.units,
+            })
+            .collect()
+    })
+}
+
+#[derive(Debug)]
+pub(crate) struct Fleet(Vec<Card>);
+struct Card {
+    info: Device,
+    engine: Mutex<Engine>,
+}
+impl std::fmt::Debug for Card {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.info.fmt(f)
+    }
+}
+impl Card {
+    fn lock(&self) -> Result<MutexGuard<'_, Engine>> {
+        self.engine.lock().map_err(|_| {
+            Error::new(
+                "gpu",
+                Category::Device,
+                Reason::Driver,
+                "GPU unavailable after failed dispatch",
+            )
+        })
+    }
+}
+impl Fleet {
+    pub(crate) fn new(limits: Limits, target: Execution) -> Result<Self> {
+        let mut visible = devices()?;
+        if let Execution::Device(d) = target {
+            let index = visible
+                .iter()
+                .position(|x| *x == d)
+                .ok_or_else(|| unsupported("GPU not visible"))?;
+            visible.swap(0, index);
+        }
+        if let Some(n) = limits.gpu {
+            if n == 0 {
+                return Err(invalid("GPU count must be positive"));
+            }
+            visible.truncate(n);
+        }
+        if visible.is_empty() && (target.required() || limits.gpu_requested()) {
+            return Err(unsupported("no visible GPU"));
+        }
+        let mut cards = Vec::new();
+        for info in visible {
+            let cap = limits
+                .vram
+                .map_or(Ok(info.memory), |v| v.resolve(info.memory))?;
+            let units = limits
+                .units
+                .map_or(Ok(info.units), |v| v.resolve(info.units))?;
+            let engine = Engine::new(info.ordinal, units, cap).map_err(error)?;
+            cards.push(Card {
+                info,
+                engine: Mutex::new(engine),
+            });
+        }
+        Ok(Self(cards))
+    }
+    pub(crate) fn usage(&self) -> Result<Vec<GpuUsage>> {
+        self.0
+            .iter()
+            .map(|c| {
+                let e = c.lock()?;
+                Ok(GpuUsage {
+                    device: c.info,
+                    units: e.units(),
+                    capacity: e.capacity(),
+                    allocated: e.allocated(),
+                })
+            })
+            .collect()
+    }
+    fn select(&self, target: Execution) -> Result<&Card> {
+        self.0
+            .iter()
+            .find(|c| match target {
+                Execution::Device(d) => c.info == d,
+                Execution::Cpu => false,
+                _ => true,
+            })
+            .ok_or_else(|| unsupported("requested device is outside runtime allocation"))
+    }
+}
+impl Runtime {
+    pub(crate) fn fleet(&self) -> Result<&Fleet> {
+        self.gpus
+            .get_or_init(|| Fleet::new(self.ceilings, AUTOMATIC))
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+    pub(crate) fn check_selection(&self, target: Execution) -> Result<()> {
+        if target.required() {
+            self.fleet()?.select(target)?;
+        }
+        Ok(())
+    }
+}
+use crate::AUTOMATIC;
+
+use crate::{
+    DType, Domain, Scalar, Storage, Tensor, TensorSource, View, dtype,
+    index::length,
+    runtime::Owner,
+    storage::{Buffer, buffer},
+    tensor::Alignment,
+    unary::Unary,
+};
+use std::borrow::Cow;
+pub(crate) use wishbone_cuda::Op;
+use wishbone_cuda::{Format, Plan, Precision};
+use zerocopy::IntoBytes;
+
+/// Device-only requests must resolve before any owned payload is changed.
+pub(crate) fn required() -> bool {
+    crate::policy::selection().is_some_and(Execution::required)
+}
+
+pub(crate) fn dispatch<D: Domain, T: DType, O: Domain>(
+    op: Op,
+    dimensions: [usize; 4],
+    x: &[Scalar<D, T>],
+    y: &[Scalar<D, T>],
+    n: usize,
+) -> Result<Vec<Scalar<O, T>>> {
+    let mut out = buffer(n)?;
+    out.resize(n, Scalar::zero());
+    if n == 0
+        || (dimensions[1] == 0
+            && matches!(op, Op::Product | Op::Inner | Op::InnerLeft | Op::InnerRight))
+    {
+        return Ok(out);
+    }
+    let component = match T::NAME {
+        "F32" => Precision::F32,
+        "F64" => Precision::F64,
+        _ => {
+            return Err(unsupported(
+                "no CUDA kernel for the requested component type",
+            ));
+        }
+    };
+    let rt = Runtime::current()?;
+    let card = rt
+        .fleet()?
+        .select(crate::policy::selection().unwrap_or(AUTOMATIC))?;
+    let [rows, inner, cols, batches] = dimensions;
+    let plan = Plan {
+        format: Format {
+            component,
+            complex: D::COUNT == 2,
+        },
+        op,
+        rows,
+        inner,
+        cols,
+        batches,
+        library: !rt.bitwise_policy(),
+    };
+    let used = card
+        .lock()?
+        .run(
+            plan,
+            x.as_bytes(),
+            y.as_bytes(),
+            out.as_mut_slice().as_mut_bytes(),
+        )
+        .map_err(error)?;
+    crate::runtime::used_gpu(
+        card.info,
+        used,
+        size_of_val(x) + size_of_val(y),
+        size_of_val(out.as_slice()),
+    );
+    Ok(out)
+}
+
+/// Share contiguous host data during transfer. A noncanonical view is packed
+/// in mathematical order without changing its backing object.
+pub(crate) fn values<'a, D: Domain, T: DType, const N: usize>(
+    v: &View<'a, D, T, N>,
+) -> Result<Cow<'a, [Scalar<D, T>]>> {
+    if v.plan.contiguous()
+        && let Buffer::Dense(data) = &v.storage.buffer
+    {
+        return Ok(Cow::Borrowed(data));
+    }
+    let n = length(&v.plan.axes)?;
+    let mut out = buffer(n)?;
+    out.extend((0..n).map(|i| v.get(i)));
+    Ok(Cow::Owned(out))
+}
+pub(crate) fn binary_op(op: dtype::Op) -> Op {
+    match op {
+        dtype::Op::Add => Op::Add,
+        dtype::Op::Subtract => Op::Subtract,
+        dtype::Op::Multiply => Op::Multiply,
+        dtype::Op::Divide => Op::Divide,
+    }
+}
+pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
+    x: &View<'_, D, T, N>,
+    y: &View<'_, D, T, N>,
+    align: &Alignment<N>,
+    op: dtype::Op,
+) -> Result<Vec<Scalar<D, T>>> {
+    let xdata = values(x)?;
+    let n = xdata.len();
+    let ydata = if align.direct {
+        values(y)?
+    } else {
+        let mut packed = buffer(n)?;
+        packed.extend((0..n).map(|i| y.get(align.offset(&x.plan.axes, &y.plan.axes, i))));
+        Cow::Owned(packed)
+    };
+    dispatch(binary_op(op), [n, 1, 1, 1], &xdata, &ydata, n)
+}
+pub(crate) fn unary<D: Domain, T: DType>(
+    x: &[Scalar<D, T>],
+    op: Unary<D, T>,
+) -> Result<Vec<Scalar<D, T>>> {
+    let args = [x.len(), 1, 1, 1];
+    match op {
+        Unary::Scale(f) => dispatch(Op::Multiply, args, x, &[f], x.len()),
+        Unary::Divide(f) => dispatch(Op::Divide, args, x, &[f], x.len()),
+        Unary::Negate => dispatch(Op::Negate, args, x, &[], x.len()),
+        Unary::Conjugate => dispatch(Op::Conjugate, args, x, &[], x.len()),
+    }
+}
+pub(crate) fn publish<D: Domain, T: DType, const N: usize>(
+    x: &View<'_, D, T, N>,
+    id: Owner,
+    entries: Vec<Scalar<D, T>>,
+) -> Result<Tensor<D, T, N>> {
+    Ok(Tensor {
+        axes: x.plan.axes.clone(),
+        lineage: x.plan.lineage(),
+        storage: Storage::dense(id, entries)?,
+    })
+}
+pub(crate) fn paired<D: Domain, T: DType, const N: usize>(
+    t: &Tensor<D, T, N>,
+    id: Owner,
+    other: &View<'_, D, T, N>,
+    map: &Alignment<N>,
+    op: dtype::Op,
+) -> Result<Tensor<D, T, N>> {
+    let view = t.as_view();
+    let data = binary(&view, other, map, op)?;
+    Ok(Tensor {
+        axes: t.axes.clone(),
+        lineage: t.lineage.clone(),
+        storage: Storage::dense(id, data)?,
+    })
+}
+
+pub(crate) fn inner(convention: crate::InnerProduct) -> Op {
+    match convention {
+        crate::InnerProduct::LEFT => Op::InnerLeft,
+        crate::InnerProduct::RIGHT => Op::InnerRight,
+        _ => Op::Inner,
+    }
+}
+pub(crate) fn outer(conjugation: crate::Conjugation) -> Op {
+    match conjugation {
+        crate::Conjugation::LEFT => Op::OuterLeft,
+        crate::Conjugation::RIGHT => Op::OuterRight,
+        _ => Op::Outer,
+    }
+}
+pub(crate) fn transpose<D: Domain, T: DType, const N: usize>(
+    v: &View<'_, D, T, N>,
+    mode: crate::Transpose,
+) -> Result<Vec<Scalar<D, T>>> {
+    let a = &v.plan.axes;
+    let op = if mode == crate::Transpose::CONJUGATE {
+        Op::Adjoint
+    } else {
+        Op::Transpose
+    };
+    dispatch(
+        op,
+        [a[N - 2].len, a[N - 1].len, 1, length(&a[..N - 2])?],
+        &values(v)?,
+        &[],
+        length(a)?,
+    )
+}

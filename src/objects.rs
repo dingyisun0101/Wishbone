@@ -565,7 +565,20 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
                         Ok(x)
                     }
                 };
-                let storage = if let Some(owner) = matrix.data.owner()
+                #[cfg(feature = "cuda")]
+                let device = if crate::accelerator::required() {
+                    Some(Storage::dense(
+                        Owner::fresh(),
+                        crate::accelerator::transpose(&v, mode)?,
+                    )?)
+                } else {
+                    None
+                };
+                #[cfg(not(feature = "cuda"))]
+                let device = None;
+                let storage = if let Some(result) = device {
+                    result
+                } else if let Some(owner) = matrix.data.owner()
                     && !matches!(owner.storage.buffer, crate::storage::Buffer::Dense(_))
                 {
                     let mut storage = owner.storage.transform(Owner::fresh(), |i, x| {
@@ -761,6 +774,26 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
                     return Err(invalid("inner product convention and domain disagree"));
                 }
                 let alignment = Alignment::new(&a.plan.axes, &b.plan.axes, pairing)?;
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    use crate::accelerator as gpu;
+                    let right = if alignment.direct {
+                        gpu::values(&b)?
+                    } else {
+                        std::borrow::Cow::Owned(crate::cpu::generate(n, 1, |i| {
+                            Ok(b.get(alignment.offset(&a.plan.axes, &b.plan.axes, i)))
+                        })?)
+                    };
+                    return Ok(Output::ready(
+                        gpu::dispatch(
+                            gpu::inner(convention),
+                            [1, n, 1, 1],
+                            &gpu::values(&a)?,
+                            &right,
+                            1,
+                        )?[0],
+                    ));
+                }
                 let mut sum = Scalar::zero();
                 for i in 0..n {
                     let mut x = a.get(i);
@@ -794,6 +827,25 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
             T::NAME,
             n,
             || {
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    use crate::accelerator as gpu;
+                    let data = gpu::dispatch(
+                        gpu::outer(conjugation),
+                        [axes[0].len, 1, axes[1].len, 1],
+                        &gpu::values(&a)?,
+                        &gpu::values(&b)?,
+                        n,
+                    )?;
+                    return Ok(Output::ready(Matrix::wrap(
+                        Tensor {
+                            lineage: None,
+                            axes,
+                            storage: Storage::dense(Owner::fresh(), data)?,
+                        },
+                        Property::GENERAL,
+                    )));
+                }
                 let mut values = buffer(n)?;
                 for i in 0..axes[0].len {
                     let x = a.get(i);

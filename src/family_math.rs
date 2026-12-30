@@ -63,6 +63,19 @@ impl Membership {
         })
     }
 }
+#[cfg(feature = "cuda")]
+fn assembled<M: MemberType, const L: usize>(
+    members: &[Axis],
+    components: &[Axis],
+    values: Vec<Scalar<M::D, M::T>>,
+) -> Result<Family<M, L>> {
+    if members.is_empty() || components.len() != M::ROLES.len() {
+        return Err(mismatch("family result order"));
+    }
+    let mut axes = members.to_vec();
+    axes.extend_from_slice(components);
+    Ok(Family::wrap(Tensor::assemble(axes, values)?))
+}
 /// Produce only the requested result, with the free member axes trailing the family axes.
 fn collect<M: MemberType, const L: usize>(
     members: &[Axis],
@@ -123,6 +136,22 @@ impl<
                 let right = [b.plan.axes[K - 1].clone()];
                 let axes = Alignment::new(&left, &right, pairing)?;
                 let n = left[0].len;
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    use crate::accelerator as gpu;
+                    let batch = length(members)?;
+                    let y = crate::cpu::generate(length(&a.plan.axes)?, 1, |i| {
+                        Ok(b.get(align.offset(i / n) * n + axes.offset(&left, &right, i % n)))
+                    })?;
+                    let values = gpu::dispatch(
+                        gpu::inner(convention),
+                        [batch, n, 1, 1],
+                        &gpu::values(&a)?,
+                        &y,
+                        batch,
+                    )?;
+                    return assembled(members, &[], values).map(Output::ready);
+                }
                 collect(members, &[], |m, _| {
                     let other = align.offset(m);
                     let mut sum = Scalar::zero();
@@ -162,6 +191,28 @@ impl<
                 let align = Membership::new(members, &b.plan.axes[..K - 1])?;
                 let axes = [a.plan.axes[N - 1].clone(), b.plan.axes[K - 1].clone()];
                 let (rows, cols) = (axes[0].len, axes[1].len);
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    use crate::accelerator as gpu;
+                    let batch = length(members)?;
+                    let width = batch
+                        .checked_mul(cols)
+                        .ok_or_else(|| crate::Error::capacity("outer_product"))?;
+                    let n = width
+                        .checked_mul(rows)
+                        .ok_or_else(|| crate::Error::capacity("outer_product"))?;
+                    let y = crate::cpu::generate(width, 1, |i| {
+                        Ok(b.get(align.offset(i / cols) * cols + i % cols))
+                    })?;
+                    let values = gpu::dispatch(
+                        gpu::outer(conjugation),
+                        [rows, 1, cols, batch],
+                        &gpu::values(&a)?,
+                        &y,
+                        n,
+                    )?;
+                    return assembled(members, &axes, values).map(Output::ready);
+                }
                 collect(members, &axes, |m, k| {
                     let mut x = a.get(m * rows + k / cols);
                     let mut y = b.get(align.offset(m) * cols + k % cols);
@@ -214,6 +265,33 @@ fn products<
                 return Err(mismatch("matrix product changes member axes"));
             }
             let (rows, n, cols) = (axes[0].len, left[0].len, length(&axes[1..])?);
+            #[cfg(feature = "cuda")]
+            if crate::accelerator::required() {
+                use crate::accelerator as gpu;
+                let batch = length(members)?;
+                let width = batch
+                    .checked_mul(cols)
+                    .ok_or_else(|| crate::Error::capacity("multiply"))?;
+                let count = width
+                    .checked_mul(rows)
+                    .ok_or_else(|| crate::Error::capacity("multiply"))?;
+                let rhs_len = width
+                    .checked_mul(n)
+                    .ok_or_else(|| crate::Error::capacity("multiply"))?;
+                let y = crate::cpu::generate(rhs_len, 1, |i| {
+                    let c = i % cols;
+                    let other = align.offset(i / cols / n);
+                    Ok(b.get((other * n + paired.offset(&left, &right, i / cols % n)) * cols + c))
+                })?;
+                let values = gpu::dispatch(
+                    gpu::Op::Product,
+                    [rows, n, cols, batch],
+                    &gpu::values(&a)?,
+                    &y,
+                    count,
+                )?;
+                return assembled(members, &axes, values);
+            }
             collect(members, &axes, |m, k| {
                 let other = align.offset(m);
                 let mut sum = Scalar::zero();
@@ -277,6 +355,15 @@ impl<
             T::NAME,
             length(&v.plan.axes)?,
             || {
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    return assembled(
+                        &v.plan.axes[..N - 2],
+                        &[cols, rows],
+                        crate::accelerator::transpose(&v, mode)?,
+                    )
+                    .map(Output::ready);
+                }
                 collect(
                     &v.plan.axes[..N - 2],
                     &[cols.clone(), rows.clone()],

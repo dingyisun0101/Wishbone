@@ -26,6 +26,11 @@ fn norms<D: Domain, T: DType, const N: usize>(
     }
     let count = length(&v.plan.axes[..members])?;
     let width = length(&v.plan.axes[members..])?;
+    #[cfg(feature = "cuda")]
+    if crate::accelerator::required() && width > 0 {
+        use crate::accelerator::{self as gpu, Op};
+        return gpu::dispatch(Op::Norm, [count, width, 1, 1], &gpu::values(v)?, &[], count);
+    }
     cpu::generate(count, width, |m| {
         let mut norm = Scalar::<Real, T>::zero();
         for i in m * width..(m + 1) * width {
@@ -51,8 +56,32 @@ fn normalized<D: Domain, T: DType, const N: usize>(
     v: &View<'_, D, T, N>,
     members: usize,
 ) -> Result<Vec<Scalar<D, T>>> {
-    let sizes = norms(v, members)?;
     let width = length(&v.plan.axes[members..])?;
+    #[cfg(feature = "cuda")]
+    if crate::accelerator::required() && width > 0 && T::INFALLIBLE {
+        use crate::accelerator::{self as gpu, Op};
+        let count = length(&v.plan.axes[..members])?;
+        return gpu::dispatch(
+            Op::Normalize,
+            [count, width, 1, 1],
+            &gpu::values(v)?,
+            &[],
+            count * width,
+        )
+        .map_err(|e| {
+            if e.reason != Reason::OutOfRange || e.coordinate.is_empty() {
+                return e;
+            }
+            let mut flat = e.coordinate[0] - 1;
+            let mut pos = vec![0; members];
+            for i in (0..members).rev() {
+                pos[i] = flat % v.plan.axes[i].len + 1;
+                flat /= v.plan.axes[i].len;
+            }
+            e.at(pos)
+        });
+    }
+    let sizes = norms(v, members)?;
     let crate::Format::Binary {
         fraction, exponent, ..
     } = T::FORMAT

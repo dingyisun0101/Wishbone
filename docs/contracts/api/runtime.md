@@ -47,6 +47,30 @@ Use `GPU` for required accelerator execution and `Execution::device(handle)` for
 
 `limit(GPU, devices(n))` caps device count. `limit(GPU, units(n))` or `limit(GPU, percent(n))` bounds streaming multiprocessors per device. `limit(VRAM, per_device(gib(n)))` or `limit(VRAM, percent(n))` caps numerical memory on each device. Accelerator limits require a compatible backend. Processor and VRAM ceilings are fixed at startup. To adjust observation or host memory during a calculation, start from the effective configuration returned by `runtime.statistics().config()`.
 
+### CUDA execution
+
+Enable the `cuda` feature for NVIDIA devices. The backend loads the driver at run time. Make NVRTC available for compiled kernels and cuBLAS for accelerated matrix products. To qualify a host, run `cargo test --locked --features cuda --test cuda --test cuda_driver -- --ignored`. These tests need a device that supports a partition of at most 40% of its streaming multiprocessors.
+
+```rust
+let rt = Runtime::DEFAULT
+    .execute_on(GPU)
+    .limit(CPU, threads(4))
+    .limit(GPU, devices(1))
+    .limit(GPU, percent(40))
+    .limit(VRAM, per_device(gib(8)))
+    .limit(RAM, gib(8))
+    .collect(TRACE)
+    .start()?;
+let devices = rt.gpu_usage()?;
+let product = (&a).result_in(NEW_OBJ).multiply(&b, ALIGNED)?.finish();
+```
+
+`gpu_usage()` reports each admitted device, actual unit count, numerical capacity and retained allocation. Hardware partition sizes can force a lower unit count. Startup fails if no partition fits a requested limit. Numerical workspace includes operands, results and explicit library scratch. Driver state, compiled code and library handles consume additional memory outside this budget.
+
+The first device path supports real and complex `F32` and `F64` arithmetic, vector products, matrix products, transpose and adjoint, diagonal, trace, contractions, reductions and norms, including batched members. Real single-matrix products use cuBLAS where available and permitted. Bitwise mode uses ordered sums. The host resolves index identity, packs irregular views and commits successful results. Inputs and outputs cross the device boundary on each call. Use the trace fields `device`, `blas`, `upload_bytes` and `download_bytes` to inspect successful dispatches.
+
+For now, `AUTOMATIC` uses the host. Use a local placement override for GPU work. A required device operation without a kernel reports `NoKernel`. This includes type conversion, determinant and structural copies. Storage, graph queries and serialization remain host services.
+
 ### CPU execution
 
 Wishbone uses the current Rayon pool for sufficiently large independent blocks. It reuses the global pool when called outside a pool. Smaller requests stay on the calling thread. Dense real `F32` and `F64` arithmetic uses SIMD for complete groups and evaluates remaining entries individually. Matrix products vectorize across output columns. A dot product retains its original summation order. The same rule applies with bitwise reproducibility enabled.

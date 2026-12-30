@@ -30,6 +30,7 @@ pub trait Kernel {
         + Send
         + Sync
         + zerocopy::IntoBytes
+        + zerocopy::FromBytes
         + zerocopy::Immutable
         + 'static;
     const ONE: Self::Word;

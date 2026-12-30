@@ -540,6 +540,28 @@ impl<D: Domain, T: DType, const N: usize>
     }
     crate::unary::methods!(Scalar<D,T>,Result<Self>);
     pub(crate) fn unary(self, op: crate::unary::Unary<D, T>) -> Result<Self> {
+        let _scope = self.enter("unary")?;
+        #[cfg(feature = "cuda")]
+        if crate::accelerator::required() {
+            let v = &mut *self.slot;
+            run(
+                op.name(),
+                Some(v.storage.id.observe()),
+                T::NAME,
+                length(&v.plan.axes)?,
+                || {
+                    let data =
+                        crate::accelerator::unary(&crate::accelerator::values(&v.as_view())?, op)?;
+                    commit(
+                        v.storage,
+                        data.into_iter()
+                            .enumerate()
+                            .map(|(i, x)| (v.plan.resolve(i), x)),
+                    )
+                },
+            )?;
+            return Ok(self);
+        }
         self.update(op.name(), |_, x| op.apply(x))
     }
     pub(crate) fn paired(
@@ -553,6 +575,26 @@ impl<D: Domain, T: DType, const N: usize>
         let axes = self.slot.plan.axes.clone();
         let b = rhs.as_view();
         let align = Alignment::new(&axes, &b.plan.axes, pairing)?;
+        #[cfg(feature = "cuda")]
+        if crate::accelerator::required() {
+            let v = &mut *self.slot;
+            run(
+                name,
+                Some(v.storage.id.observe()),
+                T::NAME,
+                length(&v.plan.axes)?,
+                || {
+                    let data = crate::accelerator::binary(&v.as_view(), &b, &align, op)?;
+                    commit(
+                        v.storage,
+                        data.into_iter()
+                            .enumerate()
+                            .map(|(i, x)| (v.plan.resolve(i), x)),
+                    )
+                },
+            )?;
+            return Ok(self);
+        }
         self.update(name, |i, x| {
             x.binary(op, b.get(align.offset(&axes, &b.plan.axes, i)))
         })
@@ -648,6 +690,13 @@ macro_rules! view_math {
                 let a = self.slot.as_view();
                 let b = rhs.as_view();
                 let map = Alignment::new(&a.plan.axes, &b.plan.axes, pairing)?;
+                #[cfg(feature="cuda")]
+                if crate::accelerator::required(){
+                    return run(name,Some(a.storage.id.observe()),T::NAME,length(&a.plan.axes)?,||{
+                        let data=crate::accelerator::binary(&a,&b,&map,op)?;
+                        crate::accelerator::publish(&a,crate::runtime::Owner::fresh(),data).map(Output::ready)
+                    })
+                }
                 a.materialize(name, |i, x| {
                     x.binary(op, b.get(map.offset(&a.plan.axes, &b.plan.axes, i)))
                 })
@@ -675,9 +724,15 @@ macro_rules! view_math {
             crate::unary::methods!(Scalar<D,T>,Result<Output<Tensor<D, T, N>>>);
             pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Output<Tensor<D, T, N>>> {
                 let _placement=self.enter("unary")?;
-                self.slot
-                    .as_view()
-                    .materialize(op.name(), |_, x| op.apply(x))
+                #[cfg(feature="cuda")]
+                if crate::accelerator::required(){
+                    let v=self.slot.as_view();
+                    return run(op.name(),Some(v.storage.id.observe()),T::NAME,length(&v.plan.axes)?,||{
+                        let data=crate::accelerator::unary(&crate::accelerator::values(&v)?,op)?;
+                        crate::accelerator::publish(&v,crate::runtime::Owner::fresh(),data).map(Output::ready)
+                    })
+                }
+                self.slot.as_view().materialize(op.name(), |_, x| op.apply(x))
             }
             /// Copy visible entries into an independent owner.
             pub fn copy(self) -> Result<Output<Tensor<D, T, N>>> {

@@ -651,6 +651,17 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
         self.step(|f| {
             f.data.observed(name, || {
                 let align = Alignment::new(&f.data.axes, &b.plan.axes, pairing)?;
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    return crate::accelerator::paired(
+                        &f.data,
+                        f.data.identity(S::SAME),
+                        &b,
+                        &align,
+                        op,
+                    )
+                    .map(Family::wrap);
+                }
                 let mapped = f.data.map(f.data.identity(S::SAME), |i, x| {
                     x.binary(op, b.get(align.offset(&f.data.axes, &b.plan.axes, i)))
                 })?;
@@ -803,6 +814,39 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
         return Err(mismatch("matrix changes member component axis"));
     }
     let cols = left[0].len;
+    #[cfg(feature = "cuda")]
+    if crate::accelerator::required() {
+        use crate::accelerator as gpu;
+        let batch = length(&source[..N - 1])?;
+        let n = length(&axes)?;
+        let x = crate::cpu::generate(
+            n.checked_mul(cols)
+                .ok_or_else(|| crate::Error::capacity("apply_matrix"))?,
+            1,
+            |i| {
+                let width = rows.len * cols;
+                Ok(matrices.get(matches.offset(i / width) * width + i % width))
+            },
+        )?;
+        let y = if aligned.direct {
+            gpu::values(input)?
+        } else {
+            std::borrow::Cow::Owned(crate::cpu::generate(length(source)?, 1, |i| {
+                Ok(input.get(i / cols * cols + aligned.offset(&left, &right, i % cols)))
+            })?)
+        };
+        let data = gpu::dispatch(gpu::Op::Product, [rows.len, cols, 1, batch], &x, &y, n)?;
+        let id = if same {
+            input.storage.id.clone()
+        } else {
+            Owner::fresh()
+        };
+        return Ok(Tensor {
+            lineage: None,
+            axes,
+            storage: Storage::dense(id, data)?,
+        });
+    }
     let values = crate::cpu::generate(length(&axes)?, cols, |index| {
         let (member, i) = (index / rows.len, index % rows.len);
         let matrix = matches.offset(member);

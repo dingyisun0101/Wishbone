@@ -4,6 +4,7 @@
 #![deny(missing_docs)]
 
 mod accelerator;
+pub use accelerator::GpuUsage;
 mod policy;
 mod workers;
 pub use policy::*;

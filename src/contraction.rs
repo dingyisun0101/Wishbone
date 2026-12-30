@@ -165,6 +165,52 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
     failure.map_or(Ok(Some(values)), Err)
 }
 
+/// Matrix axes on either side of a flattened contraction. Materialize only
+/// operands whose logical index order differs from the product's order.
+#[cfg(feature = "cuda")]
+fn operand<'a, D: Domain, T: DType, const N: usize>(
+    v: &View<'a, D, T, N>,
+    used: [bool; N],
+    pairs: &[Pair],
+    right: bool,
+    k: usize,
+) -> Result<std::borrow::Cow<'a, [Scalar<D, T>]>> {
+    let axes = &v.plan.axes;
+    let n = length(axes)?;
+    if pairs.iter().enumerate().all(|(i, p)| {
+        if right {
+            p.j == i && p.map.direct
+        } else {
+            p.i == N - pairs.len() + i
+        }
+    }) {
+        return crate::accelerator::values(v);
+    }
+    let free = n / k;
+    crate::cpu::generate(n, N, |i| {
+        let (mut f, mut s) = if right {
+            (i % free, i / free)
+        } else {
+            (i / k, i % k)
+        };
+        let mut c = [0; N];
+        for j in (0..N).rev() {
+            if !used[j] {
+                c[j] = f % axes[j].len;
+                f /= axes[j].len;
+            }
+        }
+        for p in pairs.iter().rev() {
+            let j = if right { p.j } else { p.i };
+            let t = s % axes[j].len;
+            s /= axes[j].len;
+            c[j] = if right { p.matched(t) } else { t };
+        }
+        Ok(v.get(offset(axes, &c)))
+    })
+    .map(std::borrow::Cow::Owned)
+}
+
 /// Evaluate only matching products. Free indices keep their original left-to-right order.
 pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: FreeIndices<D, T>>(
     left: &View<'_, D, T, L>,
@@ -207,6 +253,24 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
     }
     let n = length(&free)?;
     let k = length(&sum_axes)?;
+    #[cfg(feature = "cuda")]
+    if crate::accelerator::required() {
+        use crate::accelerator::{self as gpu, Op};
+        if n == 0 || k == 0 {
+            let mut data = buffer(n)?;
+            data.resize(n, Scalar::zero());
+            return O::assemble(free, data);
+        }
+        let x = operand(left, used_a, &contracted, false, k)?;
+        let y = operand(right, used_b, &contracted, true, k)?;
+        let op = if tensor_product {
+            Op::Outer
+        } else {
+            Op::Product
+        };
+        let data = gpu::dispatch(op, [x.len() / k, k, y.len() / k, 1], &x, &y, n)?;
+        return O::assemble(free, data);
+    }
     if L == 2
         && let [pair] = contracted.as_slice()
         && pair.i == 1
@@ -289,6 +353,25 @@ pub(crate) fn trace<D: Domain, T: DType, const N: usize, O: FreeIndices<D, T>>(
         return Err(mismatch("trace result order"));
     }
     let n = length(&free)?;
+    #[cfg(feature = "cuda")]
+    if crate::accelerator::required() && n > 0 && a[i].len > 0 {
+        use crate::accelerator::{self as gpu, Op};
+        let k = a[i].len;
+        let packed = crate::cpu::generate(n * k, N, |idx| {
+            let mut c = [0; N];
+            let mut rem = idx / k;
+            for axis in (0..N).rev() {
+                if axis != i && axis != j {
+                    c[axis] = rem % a[axis].len;
+                    rem /= a[axis].len;
+                }
+            }
+            c[i] = idx % k;
+            c[j] = pair.matched(idx % k);
+            Ok(view.get(offset(a, &c)))
+        })?;
+        return O::assemble(free, gpu::dispatch(Op::Sum, [n, k, 1, 1], &packed, &[], n)?);
+    }
     let values = crate::cpu::generate(n, a[i].len, |index| {
         let mut rem = index;
         let mut c = [0; N];

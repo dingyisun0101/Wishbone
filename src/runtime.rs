@@ -134,6 +134,14 @@ pub struct Record {
     pub parallel: u64,
     /// Requests that executed at least one complete SIMD vector.
     pub simd: u64,
+    /// Requests completed by an accelerator.
+    pub gpu: u64,
+    /// Requests using cuBLAS under the current numerical policy.
+    pub blas: u64,
+    /// Numerical payload sent from the host.
+    pub upload_bytes: u128,
+    /// Numerical payload returned to the host.
+    pub download_bytes: u128,
     /// Requests that returned errors.
     pub failures: u64,
     /// Logical elements presented to the operation.
@@ -159,6 +167,10 @@ impl Record {
         self.emulated += other.emulated;
         self.parallel += other.parallel;
         self.simd += other.simd;
+        self.gpu += other.gpu;
+        self.blas += other.blas;
+        self.upload_bytes += other.upload_bytes;
+        self.download_bytes += other.download_bytes;
         self.failures += other.failures;
         self.entries += other.entries;
         self.elapsed += other.elapsed;
@@ -174,6 +186,10 @@ impl Record {
         self.emulated -= other.emulated;
         self.parallel -= other.parallel;
         self.simd -= other.simd;
+        self.gpu -= other.gpu;
+        self.blas -= other.blas;
+        self.upload_bytes -= other.upload_bytes;
+        self.download_bytes -= other.download_bytes;
         self.failures -= other.failures;
         self.entries -= other.entries;
         self.elapsed -= other.elapsed;
@@ -210,6 +226,14 @@ pub struct Event {
     pub workers: usize,
     /// At least one full SIMD vector was evaluated.
     pub simd: bool,
+    /// The accelerator used by this operation, when applicable.
+    pub device: Option<crate::Device>,
+    /// Whether a BLAS library executed the product.
+    pub blas: bool,
+    /// Numerical payload sent to the device.
+    pub upload_bytes: u128,
+    /// Numerical payload returned from the device.
+    pub download_bytes: u128,
     /// Changes committed by this operation, if any.
     pub layouts: Option<LayoutChanges>,
     /// Checked failure when applicable.
@@ -338,6 +362,10 @@ impl Statistics {
 /// Process singleton. Handles borrow the same state for the life of the process.
 #[derive(Debug)]
 pub struct Runtime {
+    #[cfg(feature = "cuda")]
+    pub(crate) gpus: OnceLock<Result<crate::accelerator::Fleet>>,
+    #[cfg(feature = "cuda")]
+    pub(crate) ceilings: crate::Limits,
     pub(crate) workers: Option<crate::workers::Workers>,
     origin: Instant,
     pub(crate) budget: crate::memory::Budget,
@@ -361,7 +389,17 @@ impl Runtime {
         }
         let config = config.resolved()?;
         config.validate("setup")?;
+        #[cfg(not(feature = "cuda"))]
         crate::accelerator::validate(config.limits, config.execution)?;
+        #[cfg(feature = "cuda")]
+        let gpus = if config.execution.required() || config.limits.gpu_requested() {
+            OnceLock::from(Ok(crate::accelerator::Fleet::new(
+                config.limits,
+                config.execution,
+            )?))
+        } else {
+            OnceLock::new()
+        };
         let workers = config
             .limits
             .cpu
@@ -370,6 +408,10 @@ impl Runtime {
         PROCESS
             .set(Self {
                 workers,
+                #[cfg(feature = "cuda")]
+                gpus,
+                #[cfg(feature = "cuda")]
+                ceilings: config.limits,
                 origin: Instant::now(),
                 budget: crate::memory::Budget::new(config.memory_budget),
                 observations: Mutex::new(Statistics {
@@ -398,6 +440,14 @@ impl Runtime {
             )
         })
     }
+    #[cfg(feature = "cuda")]
+    pub(crate) fn bitwise_policy(&self) -> bool {
+        self.state().config.bitwise
+    }
+    #[cfg(feature = "cuda")]
+    pub(crate) fn execution(&self) -> crate::Execution {
+        self.state().config.execution
+    }
     fn state(&self) -> MutexGuard<'_, Statistics> {
         self.observations
             .lock()
@@ -407,7 +457,10 @@ impl Runtime {
     pub fn configure(&self, config: RuntimeConfig) -> Result<()> {
         let config = config.resolved()?;
         config.validate("configure")?;
+        #[cfg(not(feature = "cuda"))]
         crate::accelerator::validate(config.limits, config.execution)?;
+        #[cfg(feature = "cuda")]
+        self.check_selection(config.execution)?;
         let mut s = self.state();
         if config.limits != s.config.limits {
             return Err(
@@ -449,9 +502,22 @@ pub(crate) struct Execution {
     pub(crate) emulated: bool,
     pub(crate) simd: bool,
     pub(crate) workers: usize,
+    device: Option<crate::Device>,
+    blas: bool,
+    upload_bytes: u128,
+    download_bytes: u128,
 }
 thread_local! {
-    static PATH: std::cell::Cell<Execution> = const {std::cell::Cell::new(Execution {emulated:false,simd:false,workers:0})};
+    static PATH: std::cell::Cell<Execution> = const {std::cell::Cell::new(Execution {emulated:false,simd:false,workers:0,device:None,blas:false,upload_bytes:0,download_bytes:0})};
+}
+#[cfg(feature = "cuda")]
+pub(crate) fn used_gpu(device: crate::Device, blas: bool, upload: usize, download: usize) {
+    let mut p = PATH.get();
+    p.device = Some(device);
+    p.blas |= blas;
+    p.upload_bytes += upload as u128;
+    p.download_bytes += download as u128;
+    PATH.set(p);
 }
 pub(crate) fn used_emulation() {
     PATH.set(Execution {
@@ -477,6 +543,7 @@ pub(crate) fn parallel_path(workers: usize, emulated: bool, simd: bool) {
         workers: workers.max(path.workers),
         emulated: emulated || path.emulated,
         simd: simd || path.simd,
+        ..path
     });
 }
 pub(crate) fn observing() -> bool {
@@ -544,7 +611,15 @@ pub(crate) fn run<T>(
         emulated,
         workers,
         simd,
+        device,
+        blas,
+        upload_bytes,
+        download_bytes,
     } = PATH.replace(previous);
+    totals.gpu += u64::from(device.is_some());
+    totals.blas += u64::from(blas);
+    totals.upload_bytes += upload_bytes;
+    totals.download_bytes += download_bytes;
     let parallel = workers != 0;
     totals.parallel += u64::from(parallel);
     totals.simd += u64::from(simd);
@@ -575,6 +650,10 @@ pub(crate) fn run<T>(
             parallel,
             workers: workers.max(1),
             simd,
+            device,
+            blas,
+            upload_bytes,
+            download_bytes,
             layouts,
             failure: result.as_ref().err().map(|e| e.reason),
             sequence,

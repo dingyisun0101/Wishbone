@@ -1,0 +1,135 @@
+//! Real hardware qualification. The ordinary suite remains usable on CPU hosts.
+#![cfg(feature = "cuda")]
+use wishbone::prelude::*;
+#[test]
+#[ignore = "requires CUDA hardware and driver"]
+fn cuda_conformance() -> Result<()> {
+    let devices_list = Runtime::devices()?;
+    assert!(!devices_list.is_empty());
+    let rt = Runtime::DEFAULT
+        .limit(CPU, threads(4))
+        .limit(GPU, devices(1))
+        .limit(GPU, percent(40))
+        .limit(VRAM, per_device(gib(8)))
+        .limit(RAM, gib(8))
+        .collect(TRACE)
+        .execute_on(GPU)
+        .start()?;
+    let usage = rt.gpu_usage()?;
+    eprintln!("admitted {usage:?}");
+    assert_eq!(usage.len(), 1);
+    assert!(usage[0].units > 0 && usage[0].units * 100 <= devices_list[0].units() * 40);
+    assert_eq!(usage[0].capacity, 8 << 30);
+    let (z, one, two, three, four, five) = (
+        scalar!(Real, F64, 0.0)?,
+        scalar!(Real, F64, 1.0)?,
+        scalar!(Real, F64, 2.0)?,
+        scalar!(Real, F64, 3.0)?,
+        scalar!(Real, F64, 4.0)?,
+        scalar!(Real, F64, 5.0)?,
+    );
+    let a = Axis::new(2, None, None)?;
+    let m = Matrix::new(
+        a.clone(),
+        a.clone(),
+        Values([one, two, three, four]),
+        Property::GENERAL,
+    )?;
+    let before = rt.statistics();
+    let result = (&m).result_in(NEW_OBJ).multiply(&m, ALIGNED)?.finish();
+    let last = rt
+        .statistics()
+        .since(&before)?
+        .events()
+        .last()
+        .unwrap()
+        .clone();
+    assert!(
+        last.blas && last.device == Some(usage[0].device),
+        "{last:?}"
+    );
+    assert_eq!((last.upload_bytes, last.download_bytes), (64, 32));
+    assert_eq!(result.read(Address::flat(4))?, scalar!(Real, F64, 22.0)?);
+    let t = (&m)
+        .result_in(NEW_OBJ)
+        .transpose(Transpose::PLAIN)?
+        .finish();
+    assert_eq!(t.read(Address::flat(2))?, three);
+    let d = (&m).result_in(NEW_OBJ).diagonal(ALIGNED)?.finish();
+    assert_eq!(d.read(Address::flat(2))?, four);
+    assert_eq!((&m).result_in(NEW_OBJ).trace(ALIGNED)?.finish(), five);
+    let mut v = Vector::new(a.clone(), Values([three, four]))?;
+    let start = rt.statistics();
+    let w = (&v)
+        .result_in(NEW_OBJ)
+        .execute_on(CPU)
+        .add(&v, ALIGNED)?
+        .scale(&two)?
+        .finish();
+    let stats = rt.statistics().since(&start)?;
+    assert_eq!(stats.events().count(), 2);
+    assert!(stats.events().all(|e| e.device.is_none()));
+    assert_eq!(w.read(Address::flat(2))?, scalar!(Real, F64, 16.0)?);
+    let w = (&v)
+        .result_in(NEW_OBJ)
+        .add(&v, ALIGNED)?
+        .scale(&two)?
+        .finish();
+    assert_eq!(
+        rt.statistics()
+            .since(&start)?
+            .events()
+            .filter(|e| e.device.is_some())
+            .count(),
+        2
+    );
+    assert_eq!(w.read(Address::flat(2))?, scalar!(Real, F64, 16.0)?);
+    assert_eq!((&v).result_in(NEW_OBJ).norm()?.finish(), five);
+    let ip = (&v)
+        .result_in(NEW_OBJ)
+        .inner_product(&v, ALIGNED, InnerProduct::EUCLIDEAN)?
+        .finish();
+    assert_eq!(ip, scalar!(Real, F64, 25.0)?);
+    let op = (&v)
+        .result_in(NEW_OBJ)
+        .outer_product(&v, Conjugation::NEITHER)?
+        .finish();
+    assert_eq!(op.read(Address::flat(2))?, scalar!(Real, F64, 12.0)?);
+    (&mut v)
+        .result_in(SAME_OBJ)
+        .apply_matrix(&m, ALIGNED)?
+        .finish();
+    assert_eq!(v.read(Address::flat(1))?, scalar!(Real, F64, 11.0)?);
+    let mut f: Family<Vector<Real, F64>> =
+        Family::new(a.clone(), a.clone(), Values([three, four, z, z]))?;
+    let err = (&mut f).result_in(SAME_OBJ).normalize().unwrap_err();
+    assert_eq!((err.reason, err.coordinate), (Reason::OutOfRange, vec![2]));
+    assert_eq!(f.read(Address::flat(1))?, three);
+    let dots: Family<Scalar<Real, F64>, 1> = (&f)
+        .result_in(NEW_OBJ)
+        .inner_product(&f, ALIGNED, InnerProduct::EUCLIDEAN)?
+        .finish();
+    assert_eq!(dots.read(Address::flat(1))?, ip);
+    (&mut f)
+        .result_in(SAME_OBJ)
+        .apply_matrix(&m, ALIGNED)?
+        .finish();
+    assert_eq!(f.read(Address::flat(2))?, ip);
+    let t = Tensor::new([a.clone(), a], Values([one, two, three, four]))?;
+    let d: Tensor<Real, F64, 1> = (&t)
+        .result_in(NEW_OBJ)
+        .reduce(Reduction::SUM, [1])?
+        .finish();
+    assert_eq!(d.read(Address::flat(1))?, four);
+    let sum: Scalar<Real, F64> = (&t)
+        .result_in(NEW_OBJ)
+        .contract(&t, [(2, 2), (1, 1)])?
+        .finish();
+    assert_eq!(sum, scalar!(Real, F64, 30.0)?);
+    let c = scalar!(Complex, F32, 1.0, 2.0)?;
+    assert_eq!(
+        (&c).result_in(NEW_OBJ).multiply(&c)?.finish(),
+        scalar!(Complex, F32, -3.0, 4.0)?
+    );
+    Ok(())
+}

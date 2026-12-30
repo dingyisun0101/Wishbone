@@ -1,0 +1,51 @@
+//! Direct checks of driver calls under a bounded hardware partition.
+#![cfg(feature = "cuda")]
+use wishbone_cuda::*;
+use zerocopy::IntoBytes;
+
+#[test]
+#[ignore = "requires CUDA hardware and driver"]
+fn driver() {
+    let device = devices().unwrap()[0];
+    let mut e = Engine::new(0, device.units * 2 / 5, 512 << 20).unwrap();
+    let format = Format {
+        component: Precision::F64,
+        complex: false,
+    };
+    let mut p = Plan {
+        format,
+        op: Op::Add,
+        rows: 2,
+        inner: 3,
+        cols: 2,
+        batches: 1,
+        library: true,
+    };
+    let a = [1f64, 2., 3., 4., 5., 6.];
+    let b = [-1f64, 0., 1., 2., 3., 4.];
+    let mut z = [0f64; 6];
+    assert!(
+        !e.run(p, a.as_bytes(), b.as_bytes(), z.as_mut_bytes())
+            .unwrap()
+    );
+    assert_eq!(z, [0., 2., 4., 6., 8., 10.]);
+    p.op = Op::Product;
+    let mut c = [0f64; 4];
+    assert!(
+        e.run(p, a.as_bytes(), b.as_bytes(), c.as_mut_bytes())
+            .unwrap()
+    );
+    assert_eq!(c, [10., 16., 19., 34.]);
+    p.library = false;
+    let mut custom = [0f64; 4];
+    assert!(
+        !e.run(p, a.as_bytes(), b.as_bytes(), custom.as_mut_bytes())
+            .unwrap()
+    );
+    assert_eq!(custom, c);
+    let mut bad = [0f64; 3];
+    assert!(matches!(
+        e.run(p, a.as_bytes(), b.as_bytes(), bad.as_mut_bytes()),
+        Err(Failure::Invalid)
+    ));
+}

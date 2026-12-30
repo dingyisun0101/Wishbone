@@ -1,3 +1,7 @@
+[workspace]
+members = ["cuda"]
+default-members = ["."]
+
 [package]
 name = "wishbone"
 version = "0.0.1"
@@ -6,7 +10,11 @@ description = "Typed numerical objects with explicit result identity and mathema
 repository = "https://github.com/dingyisun0101/Wishbone"
 publish = false
 
+[features]
+cuda = ["dep:wishbone-cuda"]
+
 [dependencies]
+wishbone-cuda = { path = "cuda", optional = true }
 rayon = "1.12.0"
 wide = "1.8.0"
 sha2 = "0.10.9"

@@ -7,6 +7,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// Broad failure class for callers that do not need the precise cause.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
+    /// Accelerator driver, stream or device failure.
+    Device,
     /// Process setup or policy.
     Configuration,
     /// A calculation cannot produce the requested value.
@@ -40,6 +42,8 @@ pub enum Category {
 /// Stable machine-readable cause within a category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
+    /// A device or its driver rejected or failed a submitted request.
+    Driver,
     /// No successful process setup.
     NotInitialized,
     /// A runtime already owns the process.

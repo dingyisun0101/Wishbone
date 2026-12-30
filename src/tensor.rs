@@ -49,7 +49,7 @@ impl Pairing {
 pub(crate) struct Alignment<const N: usize> {
     order: [usize; N],
     maps: [Option<Vec<usize>>; N],
-    direct: bool,
+    pub(crate) direct: bool,
 }
 impl<const N: usize> Alignment<N> {
     pub(crate) fn new(left: &[Axis; N], right: &[Axis; N], pairing: Pairing) -> Result<Self> {
@@ -258,6 +258,14 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             .try_into()
             .map_err(|_| mismatch("operand order"))?;
         let align = Alignment::new(&self.axes, right, pairing)?;
+        #[cfg(feature = "cuda")]
+        if crate::accelerator::required() {
+            let v = crate::View {
+                storage: &rhs.storage,
+                plan: crate::selection::Plan::root(right, None),
+            };
+            return crate::accelerator::paired(self, self.identity(same), &v, &align, op);
+        }
         if let crate::storage::Buffer::Uniform(y) = rhs.storage.buffer {
             return self.by_scalar(y, op, same);
         }
@@ -313,6 +321,16 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         })
     }
     pub(crate) fn transformed(&self, op: crate::unary::Unary<D, T>, same: bool) -> Result<Self> {
+        #[cfg(feature = "cuda")]
+        if crate::accelerator::required() {
+            use crate::{TensorSource, accelerator as gpu};
+            let data = gpu::unary(&gpu::values(&self.as_view())?, op)?;
+            return Ok(Self {
+                axes: self.axes.clone(),
+                lineage: self.lineage.clone(),
+                storage: Storage::dense(self.identity(same), data)?,
+            });
+        }
         if let Some((binary, k)) = op.binary() {
             return self.by_scalar(k, binary, same);
         }
@@ -355,6 +373,11 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             T::NAME,
             self.storage.len,
             || {
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    *self = self.binary(rhs, pairing, op, true)?;
+                    return Ok(());
+                }
                 if T::INFALLIBLE
                     && let crate::storage::Buffer::Dense(data) = &mut self.storage.buffer
                     && let Some(values) = std::sync::Arc::get_mut(data)
@@ -392,6 +415,11 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             T::NAME,
             self.storage.len,
             || {
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    *self = self.transformed(op, true)?;
+                    return Ok(());
+                }
                 if T::INFALLIBLE
                     && let crate::storage::Buffer::Dense(data) = &mut self.storage.buffer
                     && let Some(values) = std::sync::Arc::get_mut(data)
@@ -444,6 +472,16 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
             return self.step(|a| {
                 a.observed(name, || {
                     let aligned = Alignment::new(&a.axes, &b.plan.axes, pairing)?;
+                    #[cfg(feature = "cuda")]
+                    if crate::accelerator::required() {
+                        return crate::accelerator::paired(
+                            a,
+                            a.identity(S::SAME),
+                            &b,
+                            &aligned,
+                            op,
+                        );
+                    }
                     let t = a.map(a.identity(S::SAME), |i, x| {
                         x.binary(op, b.get(aligned.offset(&a.axes, &b.plan.axes, i)))
                     })?;
@@ -584,6 +622,29 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
         _ if values.len() == 0 && n != 0 => return Err(mismatch("empty extremum")),
         _ => Scalar::zero(),
     };
+    #[cfg(feature = "cuda")]
+    if crate::accelerator::required() && n > 0 && values.len() > 0 {
+        use crate::accelerator::{self as gpu, Op};
+        let width = values.len() / n;
+        let mut packed = buffer(values.len())?;
+        packed.resize(values.len(), initial);
+        for (i, x) in values.enumerate() {
+            let (mut group, mut term) = (0, 0);
+            for (j, c) in coords(input, i).into_iter().enumerate() {
+                let loc = if selected[j] { &mut term } else { &mut group };
+                *loc = *loc * input[j].len + (c - 1);
+            }
+            packed[group * width + term] = x;
+        }
+        let op = match reduction {
+            Reduction::SUM => Op::Sum,
+            Reduction::PRODUCT => Op::ReduceProduct,
+            Reduction::MINIMUM => Op::Min,
+            Reduction::MAXIMUM => Op::Max,
+        };
+        let data = gpu::dispatch(op, [n, width, 1, 1], &packed, &[], n)?;
+        return R::assemble(free, data);
+    }
     output.resize(n, initial);
     // Iterating the input in canonical order also fixes each output's integer intermediate order.
     for (i, x) in values.enumerate() {
