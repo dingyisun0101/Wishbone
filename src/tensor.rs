@@ -391,7 +391,7 @@ type Next<D, T, const N: usize, S> =
 impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
     Calculation<Tensor<D, T, N>, S>
 {
-    fn binary(
+    pub(crate) fn binary(
         self,
         other: &impl crate::TensorSource<D, T, N>,
         pairing: Pairing,

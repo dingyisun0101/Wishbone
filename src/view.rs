@@ -536,7 +536,7 @@ impl<D: Domain, T: DType, const N: usize>
     pub fn scale(self, factor: &Scalar<D, T>) -> Result<Self> {
         self.update("scale", |_, x| x.binary(Op::Multiply, *factor))
     }
-    fn paired(
+    pub(crate) fn paired(
         self,
         rhs: &impl TensorSource<D, T, N>,
         pairing: Pairing,
@@ -625,7 +625,7 @@ macro_rules! view_math {
     ($v:ident) => {
         impl<D: Domain, T: DType, const N: usize> Calculation<$v<'_, D, T, N>, &$v<'_, D, T, N>> {
             entrywise!(Output<Tensor<D, T, N>>);
-            fn paired(
+            pub(crate) fn paired(
                 self,
                 rhs: &impl TensorSource<D, T, N>,
                 pairing: Pairing,
