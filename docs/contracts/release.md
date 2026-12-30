@@ -1,6 +1,6 @@
 # Release criteria
 
-These acceptance criteria apply to [Wishbone 0.0.1](README.md). No performance measurements have been made.
+These acceptance criteria apply to [Wishbone 0.0.1](README.md). The [first CPU comparison](../measurements/29ffba8/README.md) found substantial gaps in recurring execution. Matched fixed-plan and automatic comparisons remain open.
 
 | Milestone | Objective |
 | --- | --- |

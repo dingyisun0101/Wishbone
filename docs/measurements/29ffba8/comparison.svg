@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="617" viewBox="0 0 1120 617" role="img" aria-labelledby="title desc">
+<title id="title">Wishbone performance on large inputs</title>
+<desc id="desc">The field update and strided matrix product have the largest gaps to a single-worker reference. Contraction and both matrix products scale best across twelve workers.</desc>
+<rect width="1120" height="617" rx="12" fill="#f8fafc"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#122c45">
+<text x="28" y="36" font-size="24" font-weight="700" fill="#152c44" text-anchor="start">Wishbone CPU performance</text>
+<text x="1090" y="35" font-size="15" font-weight="400" fill="#425c77" text-anchor="end">Large inputs  /  Core i9-13900KF  /  29ffba8</text>
+<text x="211" y="80" font-size="18" font-weight="700" fill="#152c44" text-anchor="start">Time vs. fastest reference</text>
+<text x="710" y="80" font-size="18" font-weight="700" fill="#152c44" text-anchor="start">Speedup with 12 workers</text>
+<text x="211" y="104" font-size="15" font-weight="400" fill="#425c77" text-anchor="start">One worker in each  ·  lower is better</text>
+<text x="710" y="104" font-size="15" font-weight="400" fill="#425c77" text-anchor="start">Within Wishbone  ·  higher is better</text>
+<rect x="16" y="151" width="1088" height="40" fill="#eaf0f6"/>
+<rect x="16" y="233" width="1088" height="40" fill="#eaf0f6"/>
+<rect x="16" y="315" width="1088" height="40" fill="#eaf0f6"/>
+<rect x="16" y="397" width="1088" height="40" fill="#eaf0f6"/>
+<rect x="16" y="479" width="1088" height="40" fill="#eaf0f6"/>
+<text x="211" y="138" font-size="14" font-weight="400" fill="#425c77" text-anchor="middle">1×</text>
+<line x1="211" x2="211" y1="145" y2="561" stroke="#c0cdda"/>
+<text x="336" y="138" font-size="14" font-weight="400" fill="#425c77" text-anchor="middle">10×</text>
+<line x1="336" x2="336" y1="145" y2="561" stroke="#c0cdda"/>
+<text x="461" y="138" font-size="14" font-weight="400" fill="#425c77" text-anchor="middle">100×</text>
+<line x1="461" x2="461" y1="145" y2="561" stroke="#c0cdda"/>
+<text x="586" y="138" font-size="14" font-weight="400" fill="#425c77" text-anchor="middle">1000×</text>
+<line x1="586" x2="586" y1="145" y2="561" stroke="#c0cdda"/>
+<text x="710" y="138" font-size="14" font-weight="400" fill="#425c77" text-anchor="middle">0×</text>
+<line x1="710" x2="710" y1="145" y2="561" stroke="#c0cdda"/>
+<text x="772" y="138" font-size="14" font-weight="400" fill="#425c77" text-anchor="middle">2×</text>
+<line x1="772" x2="772" y1="145" y2="561" stroke="#c0cdda"/>
+<text x="834" y="138" font-size="14" font-weight="400" fill="#425c77" text-anchor="middle">4×</text>
+<line x1="834" x2="834" y1="145" y2="561" stroke="#c0cdda"/>
+<text x="896" y="138" font-size="14" font-weight="400" fill="#425c77" text-anchor="middle">6×</text>
+<line x1="896" x2="896" y1="145" y2="561" stroke="#c0cdda"/>
+<text x="958" y="138" font-size="14" font-weight="400" fill="#425c77" text-anchor="middle">8×</text>
+<line x1="958" x2="958" y1="145" y2="561" stroke="#c0cdda"/>
+<text x="1020" y="138" font-size="14" font-weight="400" fill="#425c77" text-anchor="middle">10×</text>
+<line x1="1020" x2="1020" y1="145" y2="561" stroke="#c0cdda"/>
+<line x1="741" x2="741" y1="145" y2="561" stroke="#658190" stroke-dasharray="4,3"/>
+<text x="28" y="177" font-size="16" font-weight="600" fill="#152c44" text-anchor="start">Field update</text>
+<rect x="211" y="165" width="352.70" height="12" fill="#be5724" rx="3"/>
+<text x="573" y="176" font-size="15" font-weight="600" fill="#873811" text-anchor="start">663.10×</text>
+<rect x="710" y="165" width="32.25" height="12" fill="#087a76" rx="3"/>
+<text x="751" y="176" font-size="15" font-weight="600" fill="#075850" text-anchor="start">1.04×</text>
+<text x="28" y="218" font-size="16" font-weight="600" fill="#152c44" text-anchor="start">Strided product</text>
+<rect x="211" y="206" width="328.74" height="12" fill="#be5724" rx="3"/>
+<text x="549" y="217" font-size="15" font-weight="600" fill="#873811" text-anchor="start">426.48×</text>
+<rect x="710" y="206" width="276.64" height="12" fill="#087a76" rx="3"/>
+<text x="996" y="217" font-size="15" font-weight="600" fill="#075850" text-anchor="start">8.92×</text>
+<text x="28" y="259" font-size="16" font-weight="600" fill="#152c44" text-anchor="start">Particle step</text>
+<rect x="211" y="247" width="229.94" height="12" fill="#be5724" rx="3"/>
+<text x="450" y="258" font-size="15" font-weight="600" fill="#873811" text-anchor="start">69.11×</text>
+<rect x="710" y="247" width="33.25" height="12" fill="#087a76" rx="3"/>
+<text x="752" y="258" font-size="15" font-weight="600" fill="#075850" text-anchor="start">1.07×</text>
+<text x="28" y="300" font-size="16" font-weight="600" fill="#152c44" text-anchor="start">Contraction</text>
+<rect x="211" y="288" width="220.28" height="12" fill="#be5724" rx="3"/>
+<text x="440" y="299" font-size="15" font-weight="600" fill="#873811" text-anchor="start">57.85×</text>
+<rect x="710" y="288" width="288.56" height="12" fill="#087a76" rx="3"/>
+<text x="1008" y="299" font-size="15" font-weight="600" fill="#075850" text-anchor="start">9.31×</text>
+<text x="28" y="341" font-size="16" font-weight="600" fill="#152c44" text-anchor="start">Dot product</text>
+<rect x="211" y="329" width="140.34" height="12" fill="#be5724" rx="3"/>
+<text x="360" y="340" font-size="15" font-weight="600" fill="#873811" text-anchor="start">13.27×</text>
+<rect x="710" y="329" width="31.43" height="12" fill="#087a76" rx="3"/>
+<text x="750" y="340" font-size="15" font-weight="600" fill="#075850" text-anchor="start">1.01×</text>
+<text x="28" y="382" font-size="16" font-weight="600" fill="#152c44" text-anchor="start">Dense product</text>
+<rect x="211" y="370" width="131.02" height="12" fill="#be5724" rx="3"/>
+<text x="351" y="381" font-size="15" font-weight="600" fill="#873811" text-anchor="start">11.17×</text>
+<rect x="710" y="370" width="275.55" height="12" fill="#087a76" rx="3"/>
+<text x="995" y="381" font-size="15" font-weight="600" fill="#075850" text-anchor="start">8.89×</text>
+<text x="28" y="423" font-size="16" font-weight="600" fill="#152c44" text-anchor="start">Graph query</text>
+<rect x="211" y="411" width="121.85" height="12" fill="#be5724" rx="3"/>
+<text x="342" y="422" font-size="15" font-weight="600" fill="#873811" text-anchor="start">9.44×</text>
+<rect x="710" y="411" width="30.90" height="12" fill="#087a76" rx="3"/>
+<text x="750" y="422" font-size="15" font-weight="600" fill="#075850" text-anchor="start">1.00×</text>
+<text x="28" y="464" font-size="16" font-weight="600" fill="#152c44" text-anchor="start">Sparse product</text>
+<rect x="211" y="452" width="62.07" height="12" fill="#be5724" rx="3"/>
+<text x="282" y="463" font-size="15" font-weight="600" fill="#873811" text-anchor="start">3.14×</text>
+<rect x="710" y="452" width="30.71" height="12" fill="#087a76" rx="3"/>
+<text x="750" y="463" font-size="15" font-weight="600" fill="#075850" text-anchor="start">0.99×</text>
+<text x="28" y="505" font-size="16" font-weight="600" fill="#152c44" text-anchor="start">Vector addition</text>
+<rect x="211" y="493" width="23.88" height="12" fill="#be5724" rx="3"/>
+<text x="244" y="504" font-size="15" font-weight="600" fill="#873811" text-anchor="start">1.55×</text>
+<rect x="710" y="493" width="174.90" height="12" fill="#087a76" rx="3"/>
+<text x="894" y="504" font-size="15" font-weight="600" fill="#075850" text-anchor="start">5.64×</text>
+<text x="28" y="546" font-size="16" font-weight="600" fill="#152c44" text-anchor="start">Checkpoint</text>
+<text x="221" y="545" font-size="15" font-weight="400" fill="#425c77" text-anchor="start">No equivalent reference</text>
+<rect x="710" y="534" width="30.15" height="12" fill="#087a76" rx="3"/>
+<text x="749" y="545" font-size="15" font-weight="600" fill="#075850" text-anchor="start">0.97×</text>
+<text x="28" y="595" font-size="15" font-weight="400" fill="#425c77" text-anchor="start">Median recurring time per step. The left scale is logarithmic. The dashed line on the right marks 1×.</text>
+</g></svg>
