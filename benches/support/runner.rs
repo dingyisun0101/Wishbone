@@ -28,6 +28,10 @@ pub enum Case {
     Convert,
     Gather,
     AxisSum,
+    AxisProduct,
+    AxisMin,
+    AxisMax,
+    MixedSum,
     Graph,
     Checkpoint,
 }
@@ -62,7 +66,7 @@ pub enum Size {
     Rows(usize),
 }
 impl Case {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 27] = [
         Self::Add,
         Self::Dot,
         Self::Dense,
@@ -84,6 +88,10 @@ impl Case {
         Self::Convert,
         Self::Gather,
         Self::AxisSum,
+        Self::AxisProduct,
+        Self::AxisMin,
+        Self::AxisMax,
+        Self::MixedSum,
         Self::Graph,
         Self::Checkpoint,
     ];
@@ -115,6 +123,10 @@ impl Case {
             | Self::Convert
             | Self::Gather
             | Self::AxisSum
+            | Self::AxisProduct
+            | Self::AxisMin
+            | Self::AxisMax
+            | Self::MixedSum
             | Self::Contract => &[Rust, Ndarray, Wishbone],
             Self::Sparse | Self::Graph => &[Rust, Wishbone],
             Self::Checkpoint => &[Wishbone],

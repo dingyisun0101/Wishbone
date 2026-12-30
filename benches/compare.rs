@@ -28,7 +28,10 @@ fn execute(trial: &Trial) -> Result<()> {
         Case::Contract => algebra::contract(trial),
         Case::Convert => movement::convert(trial),
         Case::Gather => movement::gather(trial),
-        Case::AxisSum => movement::axis_sum(trial),
+        Case::AxisSum | Case::AxisMin | Case::AxisMax | Case::AxisProduct => {
+            movement::outer_axes(trial)
+        }
+        Case::MixedSum => movement::mixed_sum(trial),
         Case::Particles => models::particles(trial),
         Case::Field => models::field(trial),
         Case::Graph => models::graph(trial),

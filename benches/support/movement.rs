@@ -106,11 +106,28 @@ pub fn gather(t: &Trial) -> Result<()> {
     }
 }
 
-pub fn axis_sum(t: &Trial) -> Result<()> {
+pub fn outer_axes(t: &Trial) -> Result<()> {
+    let (reduction, seed) = match t.case {
+        Case::AxisSum => (Reduction::SUM, 0.0),
+        Case::AxisProduct => (Reduction::PRODUCT, 1.0),
+        Case::AxisMin => (Reduction::MINIMUM, f64::INFINITY),
+        Case::AxisMax => (Reduction::MAXIMUM, f64::NEG_INFINITY),
+        _ => unreachable!(),
+    };
+    let combine = |a: f64, b: f64| match reduction {
+        Reduction::SUM => a + b,
+        Reduction::PRODUCT => a * b,
+        Reduction::MINIMUM => a.min(b),
+        Reduction::MAXIMUM => a.max(b),
+    };
     let n = t.extent([7, 4099, 131_075]);
     let shape = [3, n, 4];
     let expected: Vec<f64> = (0..n)
-        .map(|i| (0..12).map(|j| value(((j / 4) * n + i) * 4 + j % 4)).sum())
+        .map(|i| {
+            (0..12)
+                .map(|j| value(((j / 4) * n + i) * 4 + j % 4))
+                .fold(seed, combine)
+        })
         .collect();
     match t.backend {
         Backend::Rust => t.run(
@@ -119,9 +136,25 @@ pub fn axis_sum(t: &Trial) -> Result<()> {
             |x| {
                 let (a, bc) = x.as_chunks::<4>().0.split_at(n);
                 let (b, c) = bc.split_at(n);
-                Ok((0..n)
-                    .map(|i| a[i].iter().chain(&b[i]).chain(&c[i]).sum::<f64>())
-                    .collect::<Vec<_>>())
+                macro_rules! direct {
+                    ($op:expr) => {
+                        (0..n)
+                            .map(|i| {
+                                a[i].iter()
+                                    .chain(&b[i])
+                                    .chain(&c[i])
+                                    .copied()
+                                    .fold(seed, $op)
+                            })
+                            .collect::<Vec<_>>()
+                    };
+                }
+                Ok(match reduction {
+                    Reduction::SUM => direct!(std::ops::Add::add),
+                    Reduction::PRODUCT => direct!(std::ops::Mul::mul),
+                    Reduction::MINIMUM => direct!(f64::min),
+                    Reduction::MAXIMUM => direct!(f64::max),
+                })
             },
             |_, z, _| {
                 assert_eq!(z, expected);
@@ -131,7 +164,23 @@ pub fn axis_sum(t: &Trial) -> Result<()> {
         Backend::Ndarray => t.run(
             &shape,
             || Ok(Array3::from_shape_vec((3, n, 4), native(n * 12)).unwrap()),
-            |x| Ok(x.sum_axis(ndarray::Axis(2)).sum_axis(ndarray::Axis(0))),
+            |x| {
+                use ndarray::Axis;
+                let min = |a: &f64, b: &f64| a.min(*b);
+                let max = |a: &f64, b: &f64| a.max(*b);
+                Ok(match reduction {
+                    Reduction::SUM => x.sum_axis(Axis(2)).sum_axis(Axis(0)),
+                    Reduction::PRODUCT => x.product_axis(Axis(2)).product_axis(Axis(0)),
+                    Reduction::MINIMUM => {
+                        x.fold_axis(Axis(2), seed, min)
+                            .fold_axis(Axis(0), seed, min)
+                    }
+                    Reduction::MAXIMUM => {
+                        x.fold_axis(Axis(2), seed, max)
+                            .fold_axis(Axis(0), seed, max)
+                    }
+                })
+            },
             |_, z, _| {
                 assert!(z.iter().copied().eq(expected.iter().copied()));
                 Ok(())
@@ -140,13 +189,76 @@ pub fn axis_sum(t: &Trial) -> Result<()> {
         Backend::Wishbone => t.run(
             &shape,
             || Tensor::new([axis(3)?, axis(n)?, axis(4)?], Values(numbers(n * 12)?)),
+            |x| Ok((&*x).result_in(NEW_OBJ).reduce(reduction, [1, 3])?.finish()),
+            |_, z: Tensor<Real, F64, 1>, _| {
+                verify(z, &expected);
+                Ok(())
+            },
+        ),
+    }
+}
+
+/// Two nonadjacent retained axes. Check against an independent scan in
+/// canonical order and request the three reductions in reverse axis order.
+pub fn mixed_sum(t: &Trial) -> Result<()> {
+    let n = t.extent([3, 41, 521]);
+    let shape = [3, 16, 7, n, 8];
+    let count = shape.iter().product::<usize>();
+    let mut expected = vec![0.; 16 * n];
+    for i in 0..count {
+        expected[(i / (7 * n * 8) % 16) * n + i / 8 % n] += value(i);
+    }
+    match t.backend {
+        Backend::Rust => t.run(
+            &shape,
+            || Ok(native(count)),
+            |x| {
+                let mut out = vec![0.; 16 * n];
+                for slab in x.chunks_exact(16 * 7 * n * 8) {
+                    for (block, dst) in slab.chunks_exact(7 * n * 8).zip(out.chunks_exact_mut(n)) {
+                        for group in block.chunks_exact(n * 8) {
+                            for (result, row) in dst.iter_mut().zip(group.as_chunks::<8>().0) {
+                                for &v in row {
+                                    *result += v;
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok(out)
+            },
+            |_, z, _| {
+                assert_eq!(z, expected);
+                Ok(())
+            },
+        ),
+        Backend::Ndarray => t.run(
+            &shape,
+            || Ok(ndarray::Array5::from_shape_vec((3, 16, 7, n, 8), native(count)).unwrap()),
+            |x| {
+                use ndarray::Axis;
+                Ok(x.sum_axis(Axis(4)).sum_axis(Axis(2)).sum_axis(Axis(0)))
+            },
+            |_, z, _| {
+                assert!(z.iter().copied().eq(expected.iter().copied()));
+                Ok(())
+            },
+        ),
+        Backend::Wishbone => t.run(
+            &shape,
+            || {
+                Tensor::new(
+                    [axis(3)?, axis(16)?, axis(7)?, axis(n)?, axis(8)?],
+                    Values(numbers(count)?),
+                )
+            },
             |x| {
                 Ok((&*x)
                     .result_in(NEW_OBJ)
-                    .reduce(Reduction::SUM, [1, 3])?
+                    .reduce(Reduction::SUM, [5, 3, 1])?
                     .finish())
             },
-            |_, z: Tensor<Real, F64, 1>, _| {
+            |_, z: Tensor<Real, F64, 2>, _| {
                 verify(z, &expected);
                 Ok(())
             },

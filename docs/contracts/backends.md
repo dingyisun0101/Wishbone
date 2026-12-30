@@ -84,7 +84,8 @@ Run `cargo bench --locked --bench compare -- --check` from the crate root. The d
 | `contract` | Contract an $n$ by 3 by 4 tensor with a 4 by 3 matrix over both matched axes | $n$ = 7 / 4,099 / 65,539 | Rust, ndarray, faer, cuBLAS and Wishbone |
 | `convert` | Convert F64 to F32 with ties and signed zero checked bitwise | 19 / 65,539 / 1,048,579 entries | All three |
 | `gather` | Select the first and third of four columns into a new tensor | 5 / 16,387 / 262,147 rows | All three |
-| `axissum` | Sum the first and third axes of a 3 by $n$ by 4 tensor | $n$ = 7 / 4,099 / 131,075 | All three |
+| `axissum`, `axisproduct`, `axismin`, `axismax` | Reduce the first and third axes of a 3 by $n$ by 4 tensor | $n$ = 7 / 4,099 / 131,075 | All three |
+| `mixedsum` | Sum axes 5, 3 and 1 of a 3 by 16 by 7 by $n$ by 8 tensor | $n$ = 3 / 41 / 521 | All three |
 | `graph` | Query weighted incidences in the last group, preserving parallel edges and both ends of a zero-weight loop | 2 / 1,024 / 16,384 groups of three vertices | Rust and Wishbone |
 | `checkpoint` | Serialize a field in memory, verify the supplied parts, restore a working owner and double its values | 13 / 8,195 / 262,147 entries | Wishbone only |
 
