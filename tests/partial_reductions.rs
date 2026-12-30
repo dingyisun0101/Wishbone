@@ -150,6 +150,7 @@ fn alternating_axes_preserve_group_order_ties_and_error_positions() -> Result<()
             );
         }
     }
+    grouped_outputs(runtime)?;
     edits_and_slices()?;
     complex_products()
 }
@@ -214,6 +215,55 @@ fn complex_products() -> Result<()> {
                 acc.as_bytes()
             );
         }
+    }
+    Ok(())
+}
+
+// Check the four-output parallel groups and every possible scalar tail.
+// The exact-budget run must work without rounding up the destination.
+fn grouped_outputs(rt: &Runtime) -> Result<()> {
+    let config = rt.statistics().config();
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap();
+    let table = [
+        scalar!(Real, F64, 1.0)?,
+        scalar!(Real, F64, 1e16)?,
+        scalar!(Real, F64, -1e16)?,
+        scalar!(Real, F64, -0.0)?,
+    ];
+    for slabs in 1..=4 {
+        let n = 8192 + slabs - 1;
+        let len = slabs * n * 4;
+        let data = (0..len)
+            .map(|i| {
+                let phase = (i / 4 + i / (4 * n)) % 4;
+                table[(i + phase) % 4]
+            })
+            .collect::<Vec<_>>();
+        let mut expected = vec![0.0f64; n];
+        for (i, v) in data.iter().enumerate() {
+            expected[(i / 4) % n] += f64::from_ne_bytes(v.as_bytes().try_into().unwrap());
+        }
+        let x = Tensor::new([axis(slabs)?, axis(n)?, axis(4)?], Values(data))?;
+        for padding in [3, 0] {
+            rt.configure(RuntimeConfig {
+                memory_budget: (len + n + padding) * 8,
+                ..config
+            })?;
+            let y = pool.install(|| {
+                (&x).result_in(NEW_OBJ)
+                    .reduce::<Tensor<_, _, 1>>(Reduction::SUM, [3, 1])
+                    .map(|y| y.finish())
+            })?;
+            assert!(rt.statistics().events().last().unwrap().parallel);
+            for (i, &v) in expected.iter().enumerate() {
+                assert_eq!(y.read(Address::flat(i + 1))?.as_bytes(), v.to_ne_bytes());
+            }
+        }
+        drop(x);
+        rt.configure(config)?;
     }
     Ok(())
 }

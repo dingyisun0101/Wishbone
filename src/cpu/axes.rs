@@ -60,6 +60,28 @@ impl<V: Copy + Send + Sync> Plan<'_, V> {
                         out.extend((0..outputs).map(entry));
                         return Ok(Some(out));
                     }
+                    // Four neighboring outputs share a contiguous run
+                    // in every slab. Keep their accumulators independent
+                    // so vectorization preserves each term's position.
+                    const LANES: usize = 4;
+                    let groups = slices.map(|slab| slab.as_chunks::<LANES>().0);
+                    let calculate = |i: usize| {
+                        let mut acc = [seed; LANES];
+                        for slab in groups {
+                            for (s, row) in acc.iter_mut().zip(&slab[i]) {
+                                *s = add(*s, row);
+                            }
+                        }
+                        acc
+                    };
+                    if let Some(mut out) =
+                        super::groups_with_cost(outputs, false, terms, calculate)?
+                    {
+                        out.extend((out.len()..outputs).map(entry));
+                        return Ok(Some(out));
+                    }
+                    // A tight workspace may have space for the exact
+                    // result but no room for padding in the final group.
                     return super::groups_with_cost(outputs, false, terms, |i| [entry(i)]);
                 }};
             }
