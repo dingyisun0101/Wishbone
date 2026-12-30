@@ -25,6 +25,7 @@ Run `cargo bench --locked --bench compare -- --check` to check all small compari
 
 | Study | What it measures |
 | --- | --- |
+| [Matrix–vector families](docs/measurements/60e3755/README.md) | Per-member transforms, first GPU use, automatic placement and library comparisons |
 | [Matrix families and complex arithmetic](docs/measurements/47a33c5/README.md) | CPU kernels for paired matrices, batched cuBLAS, ordered products and reuse across calls |
 | [Complex sums, products and norms](docs/measurements/06a0f51/README.md) | CPU library choices, GPU warp shuffles and the effect of recurring input reuse |
 | [Complex vector inner products](docs/measurements/ae42da8/README.md) | Comparing faer and cuBLAS and measuring when the first upload pays for itself |
