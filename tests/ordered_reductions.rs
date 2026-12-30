@@ -35,6 +35,25 @@ fn fixed_partitions() -> Result<()> {
         .sum();
     let mut reference = None;
     let config = rt.statistics().config();
+    let mut totals = None;
+    let row = Axis::new(n, None, None)?;
+    let dense = Tensor::new(
+        [row.clone(), Axis::new(3, None, None)?],
+        Values(values.iter().flat_map(|&v| [v, p, q]).collect::<Vec<_>>()),
+    )?;
+    let padded = Tensor::new(
+        [row, Axis::new(4, None, None)?],
+        Values(
+            values
+                .iter()
+                .flat_map(|&v| [v, p, q, r])
+                .collect::<Vec<_>>(),
+        ),
+    )?;
+    let view: View<_, _, 2> = padded.select(
+        Selection([AxisSelection::ALL, AxisSelection::range(1, 3, 1)]),
+        Access::READ,
+    )?;
     let (live, _) = rt.memory_usage();
     for (workers, tight) in [(1, false), (4, false), (2, false), (4, true)] {
         let pool = rayon::ThreadPoolBuilder::new()
@@ -70,6 +89,42 @@ fn fixed_partitions() -> Result<()> {
         let actual = f32::from_ne_bytes(a.as_bytes().try_into().unwrap());
         assert!((f64::from(actual) / expected - 1.).abs() < 1.0e-5);
         assert_eq!(actual.to_bits(), *reference.get_or_insert(actual.to_bits()));
+        if tight {
+            rt.configure(config.limit(RAM, bytes(live + 16)))?;
+        }
+        let result = pool.install(|| -> Result<_> {
+            let flat = (&y.as_tensor())
+                .result_in(NEW_OBJ)
+                .reduce::<Scalar<_, _>>(Reduction::SUM, [1])?
+                .finish();
+            let strided = (&column.as_tensor())
+                .result_in(NEW_OBJ)
+                .reduce::<Scalar<_, _>>(Reduction::SUM, [1])?
+                .finish();
+            assert_eq!(flat.as_bytes(), strided.as_bytes());
+            let read = |t: Tensor<Real, F32, 1>| {
+                t.into_storage()
+                    .0
+                    .iter()
+                    .map(|x| x.as_bytes().to_vec())
+                    .collect::<Vec<_>>()
+            };
+            let a = read(
+                (&dense)
+                    .result_in(NEW_OBJ)
+                    .reduce(Reduction::SUM, [1])?
+                    .finish(),
+            );
+            let b = read(
+                (&view)
+                    .result_in(NEW_OBJ)
+                    .reduce(Reduction::SUM, [1])?
+                    .finish(),
+            );
+            assert_eq!(a, b);
+            Ok((flat.as_bytes().to_vec(), a))
+        })?;
+        assert_eq!(*totals.get_or_insert(result.clone()), result);
     }
     Ok(())
 }

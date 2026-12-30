@@ -673,7 +673,6 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
     axes: &[usize],
 ) -> Result<R> {
     let input = &view.plan.axes;
-    let dense = view.dense();
     let mut selected = [false; N];
     for &axis in axes {
         let i = position(axis, N)?;
@@ -726,8 +725,7 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
     if n > 0
         && reduction == Reduction::SUM
         && selected[..axes.len()].iter().all(|&s| s)
-        && let Some(x) = dense
-        && let Some(sum) = crate::cpu::products::column_sum(x, n)?
+        && let Some(sum) = crate::cpu::reduction::column_sum(view, n, values.len())?
     {
         return R::assemble(free, sum);
     }
