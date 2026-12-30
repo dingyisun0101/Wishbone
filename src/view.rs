@@ -256,7 +256,7 @@ structure!(
     (&mut *x.storage, x.plan.clone())
 );
 
-impl<D: Domain, T: DType, const N: usize> View<'_, D, T, N> {
+impl<'a, D: Domain, T: DType, const N: usize> View<'a, D, T, N> {
     /// Report visible axes and the identity and storage of their owner.
     pub fn describe(&self) -> TensorInfo<N> {
         TensorInfo {
@@ -270,6 +270,12 @@ impl<D: Domain, T: DType, const N: usize> View<'_, D, T, N> {
         run("read", Some(self.storage.id.observe()), T::NAME, 1, || {
             Ok(self.get(address.offset(&self.plan.axes, || self.plan.lineage())?))
         })
+    }
+    pub(crate) fn dense(&self) -> Option<&'a [Scalar<D, T>]> {
+        let crate::storage::Buffer::Dense(data) = &self.storage.buffer else {
+            return None;
+        };
+        data.get(self.plan.span()?)
     }
     pub(crate) fn get(&self, i: usize) -> Scalar<D, T> {
         self.storage.get(self.plan.resolve(i))
@@ -374,10 +380,27 @@ fn assign_selected<D: Domain, T: DType, const M: usize>(
     storage: &mut Storage<D, T>,
     plan: Plan<M>,
     conflict: Conflict,
+    contiguous: Option<&[Scalar<D, T>]>,
     value: impl Fn(usize) -> Scalar<D, T>,
 ) -> Result<()> {
     let count = length(&plan.axes)?;
     run("assign", Some(storage.id.observe()), T::NAME, count, || {
+        // Source, shape and index correspondence have already been checked.
+        // With a private, injective destination the write cannot fail.
+        if let Some(span) = plan.span()
+            && let crate::storage::Buffer::Dense(data) = &mut storage.buffer
+            && let Some(values) = std::sync::Arc::get_mut(data)
+            && let Some(dst) = values.get_mut(span)
+        {
+            if let Some(src) = contiguous {
+                dst.copy_from_slice(src);
+            } else {
+                for (i, x) in dst.iter_mut().enumerate() {
+                    *x = value(i);
+                }
+            }
+            return Ok(());
+        }
         let mut changes: BTreeMap<usize, Scalar<D, T>> = BTreeMap::new();
         for i in 0..count {
             let offset = plan.resolve(i);
@@ -411,7 +434,7 @@ impl<D: Domain, T: DType, const N: usize> Assignment<D, T, N> for Scalar<D, T> {
         conflict: Conflict,
     ) -> Result<()> {
         let plan = dest.plan.select::<N>(selection.retaining_order(), true)?;
-        assign_selected(dest.storage, plan, conflict, |_| *self)
+        assign_selected(dest.storage, plan, conflict, None, |_| *self)
     }
 }
 macro_rules! assign_source {
@@ -427,7 +450,8 @@ macro_rules! assign_source {
                 let plan = dest.plan.select::<M>(selection, true)?;
                 let align = Alignment::new(&plan.axes, &src.plan.axes, Pairing::ALIGNED)?;
                 let axes = plan.axes.clone();
-                assign_selected(dest.storage, plan, conflict, |i| {
+                let contiguous = if align.direct { src.dense() } else { None };
+                assign_selected(dest.storage, plan, conflict, contiguous, |i| {
                     src.get(align.offset(&axes, &src.plan.axes, i))
                 })
             }
@@ -696,6 +720,20 @@ macro_rules! view_math {
                         let data=crate::accelerator::binary(&a,&b,&map,op)?;
                         crate::accelerator::publish(&a,crate::runtime::Owner::fresh(),data).map(Output::ready)
                     })
+                }
+                if N>0 && map.direct && let (Some(x),Some(y))=(a.dense(),b.dense()) {
+                    return run(name,Some(a.storage.id.observe()),T::NAME,x.len(),||{
+                        let mut out=crate::storage::buffer(x.len())?;
+                        out.extend_from_slice(x);
+                        crate::cpu::dense(&mut out,y,op,|i,mut e|{
+                            e.owner_coordinate=a.plan.owner_coordinate(a.plan.resolve(i));
+                            e.at(coords(&a.plan.axes,i).to_vec())
+                        })?;
+                        Ok(Output::ready(Tensor {
+                            axes:a.plan.axes.clone(),lineage:a.plan.lineage(),
+                            storage:Storage::dense(Owner::fresh(),out)?,
+                        }))
+                    });
                 }
                 a.materialize(name, |i, x| {
                     x.binary(op, b.get(map.offset(&a.plan.axes, &b.plan.axes, i)))

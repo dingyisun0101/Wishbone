@@ -25,6 +25,15 @@ pub enum Backend {
     Ndarray,
 }
 #[derive(Clone, Copy, Debug)]
+pub enum Profile {
+    Ordered,
+    Cpu,
+    Gpu,
+    GpuOrdered,
+    CuBlas,
+    Automatic,
+}
+#[derive(Clone, Copy, Debug)]
 pub enum Size {
     Small,
     Medium,
@@ -90,6 +99,7 @@ impl Size {
 pub struct Trial {
     pub case: Case,
     pub backend: Backend,
+    pub profile: Profile,
     pub size: Size,
     pub measure: Option<(usize, usize)>,
 }
@@ -110,7 +120,7 @@ impl Trial {
         &self,
         shape: &[usize],
         setup: impl Fn() -> Result<S>,
-        step: impl Fn(&mut S) -> Result<O>,
+        mut step: impl FnMut(&mut S) -> Result<O>,
         check: impl Fn(&S, O, usize) -> Result<()>,
     ) -> Result<()> {
         let Some((steps, samples)) = self.measure else {
@@ -149,7 +159,7 @@ impl Trial {
                 // Read the existing runtime counters after the timed interval.
                 // Durations are inclusive and can overlap for nested calls.
                 let mut elapsed_by_operation = std::collections::BTreeMap::new();
-                let mut counts = [0u128; 5];
+                let mut counts = [0u128; 9];
                 for (_, operation, _, r) in stats.operations() {
                     *elapsed_by_operation.entry(operation).or_insert(0u128) += r.elapsed.as_nanos();
                     counts[0] += u128::from(r.calls);
@@ -157,11 +167,17 @@ impl Trial {
                     counts[2] += u128::from(r.simd);
                     counts[3] += u128::from(r.layout_changes);
                     counts[4] += r.reserved_bytes;
+                    counts[5] += u128::from(r.gpu);
+                    counts[6] += u128::from(r.blas);
+                    counts[7] += r.upload_bytes;
+                    counts[8] += r.download_bytes;
                 }
                 Some(json!({
                     "calls":counts[0], "parallel":counts[1], "simd":counts[2],
                     "layout_changes":counts[3], "reserved_bytes":counts[4],
                     "elapsed_by_operation_ns":elapsed_by_operation,
+                    "gpu":counts[5],"blas":counts[6],
+                    "upload_bytes":counts[7],"download_bytes":counts[8],
                 }))
             };
             durations.push(elapsed);
@@ -177,13 +193,14 @@ impl Trial {
         println!(
             "{}",
             json!({
-                "case":format!("{:?}",self.case),"shape":shape,"backend":format!("{:?}",self.backend),
+                "case":format!("{:?}",self.case),"shape":shape,"backend":if matches!(self.profile,Profile::CuBlas) {"cuBLAS".to_string()}else{format!("{:?}",self.backend)},
+                "profile":format!("{:?}",self.profile),
                 "size":format!("{:?}",self.size),"dtype":dtype,"workers":rayon::current_num_threads(),
-                "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":(self.backend == Backend::Wishbone).then_some(true),
+                "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":(self.backend == Backend::Wishbone).then_some(rt.statistics().config().bitwise),
                 "steps":steps,"samples":results,"median_recurring_ns":median,
                 "min_recurring_ns":durations[0],"max_recurring_ns":durations[samples-1],
                 "steps_per_second":1e9*steps as f64/median,
-                "wishbone_peak_payload_bytes":(self.backend==Backend::Wishbone).then(||rt.memory_usage().1),
+                "wishbone_peak_payload_bytes":(self.backend==Backend::Wishbone && !matches!(self.profile,Profile::CuBlas)).then(||rt.memory_usage().1),
                 "target":std::env::consts::ARCH,"os":std::env::consts::OS,
                 "package":env!("CARGO_PKG_VERSION"),"debug_assertions":cfg!(debug_assertions),
                 "compiled_features":{

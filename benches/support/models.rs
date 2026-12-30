@@ -92,6 +92,7 @@ pub fn particles(t: &Trial) -> Result<()> {
                 let sums = std::array::from_fn(|j| real(sums.read(Address::flat(j + 1)).unwrap()));
                 let positions = (&x.as_tensor())
                     .result_in(NEW_OBJ)
+                    .execute_on(CPU)
                     .copy()?
                     .finish()
                     .into_storage()
@@ -179,7 +180,10 @@ pub fn field(t: &Trial) -> Result<()> {
                 x.assign(range(2), &out, Conflict::REJECT)
             },
             |(x, _), (), i| {
-                verify(x.result_in(NEW_OBJ).copy()?.finish(), &reference(i));
+                verify(
+                    x.result_in(NEW_OBJ).execute_on(CPU).copy()?.finish(),
+                    &reference(i),
+                );
                 Ok(())
             },
         ),

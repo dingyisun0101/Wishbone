@@ -337,7 +337,8 @@ impl Engine {
             .checked_add(align(output.len())?)
             .ok_or(Failure::Capacity)?;
         let extra = 4 * 1024 * 1024;
-        let use_blas = plan.op == Op::Product
+        let dot = plan.op == Op::Inner && plan.rows == 1;
+        let use_blas = (plan.op == Op::Product || dot)
             && plan.library
             && !plan.format.complex
             && plan.batches == 1
@@ -377,45 +378,77 @@ impl Engine {
             if !use_blas && matches!(plan.op, Op::Normalize | Op::Min | Op::Max) {
                 check(dr::cuMemsetD8Async(err, 255, 8, self.stream))?;
             }
-            check(dr::cuStreamSynchronize(null_mut()))?;
             if use_blas {
                 library(blas::cublasSetWorkspace_v2(self.blas, err as *mut _, extra))?;
                 // C^T = B^T A^T permits row-major operands without transposition.
                 let nn = blas::cublasOperation_t::CUBLAS_OP_N;
                 let (m, n, k) = (shape.rows as i32, shape.cols as i32, shape.inner as i32);
-                let result = match plan.format.component {
-                    Precision::F32 => blas::cublasSgemm_v2(
+                let result = if dot {
+                    use blas::cublasPointerMode_t::*;
+                    library(blas::cublasSetPointerMode_v2(
                         self.blas,
-                        nn,
-                        nn,
-                        n,
-                        m,
-                        k,
-                        &1.,
-                        b as *const _,
-                        n,
-                        a as *const _,
-                        k,
-                        &0.,
-                        z as *mut _,
-                        n,
-                    ),
-                    Precision::F64 => blas::cublasDgemm_v2(
+                        CUBLAS_POINTER_MODE_DEVICE,
+                    ))?;
+                    let code = match plan.format.component {
+                        Precision::F32 => blas::cublasSdot_v2(
+                            self.blas,
+                            k,
+                            a as *const _,
+                            1,
+                            b as *const _,
+                            1,
+                            z as *mut _,
+                        ),
+                        Precision::F64 => blas::cublasDdot_v2(
+                            self.blas,
+                            k,
+                            a as *const _,
+                            1,
+                            b as *const _,
+                            1,
+                            z as *mut _,
+                        ),
+                    };
+                    library(blas::cublasSetPointerMode_v2(
                         self.blas,
-                        nn,
-                        nn,
-                        n,
-                        m,
-                        k,
-                        &1.,
-                        b as *const _,
-                        n,
-                        a as *const _,
-                        k,
-                        &0.,
-                        z as *mut _,
-                        n,
-                    ),
+                        CUBLAS_POINTER_MODE_HOST,
+                    ))?;
+                    code
+                } else {
+                    match plan.format.component {
+                        Precision::F32 => blas::cublasSgemm_v2(
+                            self.blas,
+                            nn,
+                            nn,
+                            n,
+                            m,
+                            k,
+                            &1.,
+                            b as *const _,
+                            n,
+                            a as *const _,
+                            k,
+                            &0.,
+                            z as *mut _,
+                            n,
+                        ),
+                        Precision::F64 => blas::cublasDgemm_v2(
+                            self.blas,
+                            nn,
+                            nn,
+                            n,
+                            m,
+                            k,
+                            &1.,
+                            b as *const _,
+                            n,
+                            a as *const _,
+                            k,
+                            &0.,
+                            z as *mut _,
+                            n,
+                        ),
+                    }
                 };
                 if let Err(e) = library(result) {
                     dr::cuStreamSynchronize(self.stream);

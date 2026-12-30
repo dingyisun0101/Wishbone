@@ -162,6 +162,58 @@ pub fn multiply(t: &Trial) -> Result<()> {
                 .sum()
         })
         .collect();
+    #[cfg(feature = "cuda")]
+    if matches!(t.profile, Profile::CuBlas) {
+        use wishbone_cuda::{Engine, Format, Op, Plan, Precision, devices};
+        use zerocopy::IntoBytes;
+        // Same driver, SM partition, transfer boundaries and full result
+        // as the public CPU-resident calculation. Skip Wishbone's object API.
+        let units = devices().unwrap()[0].units;
+        let mut engine = Engine::new(0, units * 2 / 5, 8 << 30).unwrap();
+        let plan = Plan {
+            op: Op::Product,
+            format: Format {
+                component: Precision::F64,
+                complex: false,
+            },
+            rows: m,
+            inner: k,
+            cols: n,
+            batches: 1,
+            library: true,
+        };
+        let pack = |v: &[f64]| {
+            if stride == 1 {
+                None
+            } else {
+                Some(v.iter().step_by(stride).copied().collect::<Vec<_>>())
+            }
+        };
+        return t.run(
+            &shape,
+            || Ok((native(m * k * stride), native(k * n * stride))),
+            |(a, b)| {
+                let x = pack(a);
+                let y = pack(b);
+                let mut out = vec![0.0f64; m * n];
+                assert!(
+                    engine
+                        .run(
+                            plan,
+                            x.as_deref().unwrap_or(a).as_bytes(),
+                            y.as_deref().unwrap_or(b).as_bytes(),
+                            out.as_mut_slice().as_mut_bytes()
+                        )
+                        .unwrap()
+                );
+                Ok(out)
+            },
+            |_, out, _| {
+                assert_eq!(out, expected);
+                Ok(())
+            },
+        );
+    }
     match t.backend {
         Backend::Rust => t.run(
             &shape,

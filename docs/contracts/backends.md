@@ -87,6 +87,13 @@ cargo bench --locked --bench compare -- --measure dense medium ndarray 1 10 7 di
 cargo bench --locked --bench compare -- --measure dense medium wishbone 1 10 7 disabled
 ```
 
+Choose `wishbone` for ordered CPU results or `cpu` for the ordinary numerical policy. With the `cuda` feature, `gpu` and `gpu-ordered` require GPU dispatch. `automatic` allows the runtime to choose. The GPU harness caps the process at one device, 40% of its streaming multiprocessors and 8 GiB each of numerical RAM and VRAM. Select `cublas` for a direct dense or strided product, including input transfers, any required packing, output allocation and full readback. This reference uses the same driver adapter and partition as Wishbone. It measures the extra cost of Wishbone's object API. It does not measure peak device-resident throughput.
+
+```sh
+cargo bench --locked --features cuda --bench compare -- --measure strided large gpu 1 5 7 summary
+cargo bench --locked --features cuda --bench compare -- --measure strided large cublas 1 5 7 disabled
+```
+
 For Wishbone, repeat with `summary` to isolate collection costs. Vary the Rayon worker count separately to study scaling. The two references run with one worker. Record the CPU, available cores, build revision, `rustc -Vv`, `Cargo.lock` and compiler flags alongside each comparison. If using `RUSTFLAGS="-C target-cpu=native"`, rebuild every candidate with that setting on the same machine.
 
 Each sample starts with fresh data. The harness records input preparation, first use and the entire recurring loop separately. Process startup, runtime and pool creation, reference generation, statistics queries and validation fall outside those intervals. The loop includes per-step outputs and intermediate allocations. It releases intermediate results and retains the last output for checking. A failed first or last check prevents publication of the timing record.

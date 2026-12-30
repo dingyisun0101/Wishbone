@@ -6,8 +6,8 @@ mod models;
 #[path = "support/runner.rs"]
 mod runner;
 
-use runner::{Backend, Case, Size, Trial};
-use wishbone::{Collection, Result, Runtime, RuntimeConfig};
+use runner::{Backend, Case, Profile, Size, Trial};
+use wishbone::prelude::*;
 
 fn execute(trial: &Trial) -> Result<()> {
     match trial.case {
@@ -36,6 +36,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 .flat_map(|case| {
                     case.backends().iter().map(move |&backend| Trial {
                         case,
+                        profile: Profile::Ordered,
                         backend,
                         size: Size::Small,
                         measure: None,
@@ -58,7 +59,23 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 return Err("use cargo bench for measurements".into());
             }
             let case = Case::parse(case)?;
-            let backend = Backend::parse(backend)?;
+            let (backend, profile) = match *backend {
+                "cpu" => (Backend::Wishbone, Profile::Cpu),
+                "gpu" => (Backend::Wishbone, Profile::Gpu),
+                "automatic" => (Backend::Wishbone, Profile::Automatic),
+                "gpu-ordered" => (Backend::Wishbone, Profile::GpuOrdered),
+                "cublas"
+                    if cfg!(feature = "cuda") && matches!(case, Case::Dense | Case::Strided) =>
+                {
+                    (Backend::Wishbone, Profile::CuBlas)
+                }
+                name => (Backend::parse(name)?, Profile::Ordered),
+            };
+            if matches!(profile, Profile::Gpu | Profile::GpuOrdered)
+                && matches!(case, Case::Graph | Case::Checkpoint | Case::Sparse)
+            {
+                return Err("no equivalent GPU implementation in the harness".into());
+            }
             let size = Size::parse(size)?;
             if matches!(size, Size::Stream) && case != Case::Add {
                 return Err("stream size is available only for add".into());
@@ -79,6 +96,11 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     "use an available worker count, 1..=1000000 steps and 3..=101 samples".into(),
                 );
             }
+            if matches!(profile, Profile::CuBlas) && (workers != 1 || *stats != "disabled") {
+                return Err(
+                    "use one host worker and disabled statistics for the cuBLAS reference".into(),
+                );
+            }
             if backend != Backend::Wishbone && workers != 1 {
                 return Err("direct references are single-threaded".into());
             }
@@ -96,6 +118,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     case,
                     backend,
                     size,
+                    profile,
                     measure: Some((steps, samples)),
                 }],
                 workers,
@@ -109,11 +132,29 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             );
         }
     };
-    Runtime::setup(RuntimeConfig {
-        collection,
-        bitwise: true,
-        ..Default::default()
-    })?;
+    let profile = trials[0].profile;
+    let config = Runtime::DEFAULT
+        .collect(collection)
+        .bitwise(matches!(profile, Profile::Ordered | Profile::GpuOrdered));
+    if matches!(
+        profile,
+        Profile::Gpu | Profile::GpuOrdered | Profile::Automatic
+    ) {
+        config
+            .limit(CPU, threads(workers))
+            .limit(GPU, devices(1))
+            .limit(GPU, percent(40))
+            .limit(RAM, gib(8))
+            .limit(VRAM, per_device(gib(8)))
+            .execute_on(if matches!(profile, Profile::Automatic) {
+                AUTOMATIC
+            } else {
+                Execution::Gpu
+            })
+            .start()?;
+    } else {
+        config.execute_on(CPU).start()?;
+    }
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(workers)
         .build()?;

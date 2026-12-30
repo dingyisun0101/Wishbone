@@ -221,12 +221,28 @@ pub(crate) fn dispatch<D: Domain, T: DType, O: Domain>(
 pub(crate) fn values<'a, D: Domain, T: DType, const N: usize>(
     v: &View<'a, D, T, N>,
 ) -> Result<Cow<'a, [Scalar<D, T>]>> {
-    if v.plan.contiguous()
-        && let Buffer::Dense(data) = &v.storage.buffer
-    {
+    if let Some(data) = v.dense() {
         return Ok(Cow::Borrowed(data));
     }
     let n = length(&v.plan.axes)?;
+    if N == 2
+        && n > 0
+        && let Some((origin, strides)) = v.plan.affine()
+        && let Buffer::Dense(data) = &v.storage.buffer
+    {
+        let rows = v.plan.axes[0].len;
+        let cols = v.plan.axes[1].len;
+        let mut packed = buffer(n)?;
+        for i in 0..rows {
+            let base = origin + i * strides[0];
+            if strides[1] == 1 {
+                packed.extend_from_slice(&data[base..base + cols]);
+            } else {
+                packed.extend((0..cols).map(|j| data[base + j * strides[1]]));
+            }
+        }
+        return Ok(Cow::Owned(packed));
+    }
     let mut out = buffer(n)?;
     out.extend((0..n).map(|i| v.get(i)));
     Ok(Cow::Owned(out))

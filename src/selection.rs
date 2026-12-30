@@ -214,6 +214,49 @@ impl<const N: usize> Plan<N> {
     pub(crate) fn contiguous(&self) -> bool {
         self.route.is_none()
     }
+    /// Direct, positive-stride mapping into an owner. Composed routes and
+    /// arbitrary gathers retain the checked coordinate resolver.
+    pub(crate) fn affine(&self) -> Option<(usize, [usize; N])> {
+        match &self.route {
+            None => {
+                let mut step = 1usize;
+                let mut strides = [0; N];
+                for i in (0..N).rev() {
+                    strides[i] = step;
+                    step = step.checked_mul(self.axes[i].len)?;
+                }
+                Some((0, strides))
+            }
+            Some(r)
+                if r.parent.is_none()
+                    && r.terms.len() == N
+                    && r.terms
+                        .iter()
+                        .zip(&self.axes)
+                        .all(|(t, a)| t.extent == a.len && t.positions.is_none()) =>
+            {
+                Some((r.origin, std::array::from_fn(|i| r.terms[i].stride)))
+            }
+            _ => None,
+        }
+    }
+    /// A canonical dense interval is injective even if the selection allows
+    /// duplicate destinations. Zero-length selections have no owner offsets.
+    pub(crate) fn span(&self) -> Option<std::ops::Range<usize>> {
+        let (origin, strides) = self.affine()?;
+        let mut step = 1usize;
+        for i in (0..N).rev() {
+            let n = self.axes[i].len;
+            if n == 0 {
+                return Some(0..0);
+            }
+            if n > 1 && step != strides[i] {
+                return None;
+            }
+            step = step.checked_mul(n)?;
+        }
+        Some(origin..origin.checked_add(step)?)
+    }
     /// For a full matrix, distinguish canonical order and one direct transpose.
     /// Arbitrary selections must still follow their checked logical mapping.
     pub(crate) fn matrix_transposed(&self) -> Option<bool> {
@@ -326,6 +369,18 @@ impl<const N: usize> Plan<N> {
                         return Err(problem(Reason::Mismatch, "invalid range direction or step"));
                     }
                     let count = first.abs_diff(last) / step.unsigned_abs() + 1;
+                    if step > 0 && a.set_id().is_none() {
+                        // Encode the progression directly in the existing
+                        // lineage format. Its endpoints already prove bounds.
+                        origin = origin.saturating_add(first.saturating_mul(stride));
+                        terms.push(Term {
+                            extent: count,
+                            stride: stride.saturating_mul(step.unsigned_abs()),
+                            positions: None,
+                        });
+                        axes.push(Axis::new(count, None, a.describe().2)?);
+                        continue;
+                    }
                     let mut v = buffer(count)?;
                     for j in 0..count {
                         let diff = j * step.unsigned_abs();
