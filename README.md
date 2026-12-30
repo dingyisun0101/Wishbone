@@ -2,28 +2,28 @@
 
 Wishbone is a Rust project for storing and operating on typed numerical data, including tensors and graphs. It is designed for independent use and as the numerical backend for NSwan.
 
-**Status** — The [0.0.1 public API](docs/api/README.md) is under review. Implementation and benchmarking have not started.
+**Status** — The [0.0.1 public API](docs/contracts/api/README.md) is under review. Implementation and benchmarking have not started.
 
 [`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
 
-Start with the [caller walkthroughs](docs/api/workloads.md) to see how the proposed operations fit together. The separate [implementation plan](docs/implementation-plan.md) describes future work.
+Start with the [user memos](docs/readme/README.md) for the reasoning behind the API. The first memo explains [how to choose a destination with `result_in`](docs/readme/result-in.md). The [contracts](docs/contracts/README.md) specify behavior, with [caller walkthroughs](docs/contracts/api/workloads.md) for seven scientific workloads.
 
-**No silent failures.** Each operation [returns its own error directly](docs/api/README.md#failure-information), even when statistics are disabled. A failed update preserves the last successful state.
+**No silent failures.** Each operation [returns its own error directly](docs/contracts/api/README.md#failure-information), even when statistics are disabled. A failed update preserves the last successful state.
 
 > [!IMPORTANT]
-> **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check [operation statistics](docs/api/runtime.md#statistics) after the first representative steps of a long run.
+> **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check [operation statistics](docs/contracts/api/runtime.md#statistics) after the first representative steps of a long run.
 
 ## Pre-1.0 policy
 
 **Treat every change before Wishbone 1.0 as breaking.** Design and maintain only the current API, behavior and data representation. Do not retain compatibility wrappers, deprecated interfaces, legacy readers or migration paths.
 
-The [native data contract](docs/serialization.md#data-contract-during-development) stays at `v0.1` throughout this period, including when its contents change incompatibly. A matching label gives no guarantee that a later release can read an earlier export.
+The [native data contract](docs/contracts/serialization.md#data-contract-during-development) stays at `v0.1` throughout this period, including when its contents change incompatibly. A matching label gives no guarantee that a later release can read an earlier export.
 
 ## Mathematical domains and machine types
 
-Numerical objects take [two independent parameters](docs/api/README.md#domain-and-dtype) in a consistent order. The mathematical domain comes first and the component dtype second. For example, `Scalar<Real, F64>` and `Scalar<Complex, F64>` share their component encoding. NSwan or another caller supplies any physical meaning.
+Numerical objects take [two independent parameters](docs/contracts/api/README.md#domain-and-dtype) in a consistent order. The mathematical domain comes first and the component dtype second. For example, `Scalar<Real, F64>` and `Scalar<Complex, F64>` share their component encoding. NSwan or another caller supplies any physical meaning.
 
-Every numerical value in the public API uses a [Wishbone scalar](docs/api/values.md#scalars). The dtype names below identify encodings. They never authorize passing raw Rust numbers. Each calculation starts with [`result_in`](docs/api/README.md#where-a-result-goes) to choose a new result or an update to the receiver. Both forms end with `finish()` on success.
+Every numerical value in the public API uses a [Wishbone scalar](docs/contracts/api/values.md#scalars). The dtype names below identify encodings. They never authorize passing raw Rust numbers. Each calculation starts with [`result_in`](docs/contracts/api/README.md#where-a-result-goes). Use `SAME_OBJ` to continue with the same mathematical object or `NEW_OBJ` to create an independent result. Both forms end with `finish()` on success.
 
 ## Component dtypes
 
@@ -75,27 +75,27 @@ Wishbone follows mathematical and physical conventions in its public notation an
 
 An **Index** identifies a member of a mathematical index set. It can exist before any tensor does. An **Indexer** maps that identity to a logical position in a tensor. For example, the same particle can occupy different rows in position and velocity tensors.
 
-Canonical coordinates, flat positions and custom indices can coexist on one tensor. See [Indices and indexers](docs/indexing.md) for the addressing conventions and [Selection and reshaping](docs/indexing.md#selection-and-reshaping) for how indices carry through structural operations.
+Canonical coordinates, flat positions and custom indices can coexist on one tensor. See [Indices and indexers](docs/contracts/indexing.md) for the addressing conventions and [Selection and reshaping](docs/contracts/indexing.md#selection-and-reshaping) for how indices carry through structural operations.
 
 ## Tensor arithmetic
 
-A [Wishbone tensor](docs/api/tensors.md#tensors) has a fixed number of axes, called its **order**. The public type carries that order. The index sets determine the shape. A calculation with a different number of free indices produces a separate result. The original tensor keeps its axes even when its storage layout changes.
+A [Wishbone tensor](docs/contracts/api/tensors.md#tensors) has a fixed number of axes, called its **order**. The public type carries that order. The index sets determine the shape. A calculation with a different number of free indices produces a separate result. The original tensor keeps its axes even when its storage layout changes.
 
-[Tensor operations](docs/tensor-arithmetic.md) align entries by index identity. The caller specifies which indices to contract or broadcast. This lets a mass tensor and a velocity tensor refer to the same particles in different orders without changing the physical meaning of the calculation.
+[Tensor operations](docs/contracts/tensor-arithmetic.md) align entries by index identity. The caller specifies which indices to contract or broadcast. This lets a mass tensor and a velocity tensor refer to the same particles in different orders without changing the physical meaning of the calculation.
 
 ## Mathematical objects
 
-The caller declares how to interpret tensor data. For example, an $N\times 3$ tensor can represent a matrix or a family of $N$ three-component vectors. In the family, one index selects a member and the other selects a component. An owned family can [gain or lose members](docs/objects.md#changing-membership) while each vector keeps its three components. At any given size, a single tensor stores all the vectors and shares one layout plan across them.
+The caller declares how to interpret tensor data. For example, an $N\times 3$ tensor can represent a matrix or a family of $N$ three-component vectors. In the family, one index selects a member and the other selects a component. An owned family can [gain or lose members](docs/contracts/objects.md#changing-membership) while each vector keeps its three components. At any given size, a single tensor stores all the vectors and shares one layout plan across them.
 
-Declare mathematical properties directly with [`Matrix::new(data, roles, Symmetric)?`](docs/api/objects.md#declaring-matrix-properties). Wishbone checks symmetry against the entries. Use `General` when making no special declaration. The same matrix can use dense or compressed storage. Wishbone makes that choice internally.
+Declare mathematical properties directly with [`Matrix::new(data, roles, Symmetric)?`](docs/contracts/api/objects.md#declaring-matrix-properties). Wishbone checks symmetry against the entries. Use `General` when making no special declaration. The same matrix can use dense or compressed storage. Wishbone makes that choice internally.
 
 ## Graphs
 
-The [graph type](docs/api/graphs.md#graph-types) declares directionality and the permitted number of endpoints independently. For example, `Graph<Directed, Binary>` describes edges with one tail and one head. `Graph<Directed, Hyper>` also permits a single edge with two tails and one head.
+The [graph type](docs/contracts/api/graphs.md#graph-types) declares directionality and the permitted number of endpoints independently. For example, `Graph<Directed, Binary>` describes edges with one tail and one head. `Graph<Directed, Hyper>` also permits a single edge with two tails and one head.
 
 The planned API includes **bidirectional conversion between vertex and edge records and matrix or tensor representations**. An incidence representation can preserve individual edges, even when several edges join the same vertices. A caller can also request an aggregate such as a weighted adjacency matrix.
 
-See [Graph representations and conversion](docs/graphs.md) for the distinction between reversible conversions and projections, including how to represent hyperedges, loops and isolated vertices.
+See [Graph representations and conversion](docs/contracts/graphs.md) for the distinction between reversible conversions and projections, including how to represent hyperedges, loops and isolated vertices.
 
 ## Automatic layout changes
 
@@ -103,37 +103,37 @@ See [Graph representations and conversion](docs/graphs.md) for the distinction b
 
 An empty tensor can start with its shape, index sets, domain and dtype alone. A tensor filled with a constant can store one value. Sparse edits can introduce exceptions to that value. If a new request requires different storage, Wishbone makes the change as part of the request while preserving support for previous operations. The caller continues with the same tensor.
 
-The [runtime estimates the cost of each layout for each tensor](docs/runtime.md#choosing-a-layout-for-one-tensor). Among layouts that meet all access requirements, the numerical contract and the memory budget, choose the one with the lowest projected total time for the recurring workload. Weight each operation's cost by how often it runs. An optional change must also save enough time to cover the cost of moving the data and preparing the new layout.
+The [runtime estimates the cost of each layout for each tensor](docs/contracts/runtime.md#choosing-a-layout-for-one-tensor). Among layouts that meet all access requirements, the numerical contract and the memory budget, choose the one with the lowest projected total time for the recurring workload. Weight each operation's cost by how often it runs. An optional change must also save enough time to cover the cost of moving the data and preparing the new layout.
 
-If a write breaks declared symmetry, Wishbone [preserves the opposite entry](docs/objects.md#checking-a-matrix-edit), drops the declaration and expands storage when needed. After restoring symmetry, the caller can verify it again with `matrix.declare_properties(Symmetric)?`. Neither restoring nor declaring symmetry [forces recompression](docs/runtime.md#independent-matrix-edits).
+If a write breaks declared symmetry, Wishbone [preserves the opposite entry](docs/contracts/objects.md#checking-a-matrix-edit), drops the declaration and expands storage when needed. After restoring symmetry, the caller can verify it again with `matrix.declare_properties(Symmetric)?`. Neither restoring nor declaring symmetry [forces recompression](docs/contracts/runtime.md#independent-matrix-edits).
 
-At the lower layer, a [direct access request](docs/api/values.md#standalone-storage) specifies how a temporary borrow must expose its data. Wishbone chooses how to satisfy it. In a matrix with at least two rows and two columns, giving both axes a stride of one element would place entries $A_{12}$ and $A_{21}$ at the same address. If direct access requests impose incompatible strides on the same buffer, report the conflict and preserve the tensor.
+At the lower layer, a [direct access request](docs/contracts/api/values.md#standalone-storage) specifies how a temporary borrow must expose its data. Wishbone chooses how to satisfy it. In a matrix with at least two rows and two columns, giving both axes a stride of one element would place entries $A_{12}$ and $A_{21}$ at the same address. If direct access requests impose incompatible strides on the same buffer, report the conflict and preserve the tensor.
 
-See [Storage over a tensor's lifetime](docs/storage.md) for the selection rules, sparse and structured layouts, and a worked example.
+See [Storage over a tensor's lifetime](docs/contracts/storage.md) for the selection rules, sparse and structured layouts, and a worked example.
 
 ## Native serialization
 
-**Wishbone converts Rust objects to a serialized representation and back.** The [serialization API](docs/api/datasets.md) has no source or destination settings. An application may keep the result in memory, pass it to another component or save it independently.
+**Wishbone converts Rust objects to a serialized representation and back.** The [serialization API](docs/contracts/api/datasets.md) has no source or destination settings. An application may keep the result in memory, pass it to another component or save it independently.
 
-A [snapshot](docs/serialization.md) contains a manifest and immutable payload regions. It preserves component bits, index identities and relationships across objects. Compatible regions can be shared without an intermediate copy. A checkpoint can carry hints for restarting a computation without tying its data to a particular store.
+A [snapshot](docs/contracts/serialization.md) contains a manifest and immutable payload regions. It preserves component bits, index identities and relationships across objects. Compatible regions can be shared without an intermediate copy. A checkpoint can carry hints for restarting a computation without tying its data to a particular store.
 
-**No manual edits.** Wishbone checks the supplied representation and exposes immutable snapshots. Make corrections on a working object and serialize a new revision. [External protection](docs/integrity.md#external-responsibilities) is the responsibility of the component holding the data.
+**No manual edits.** Wishbone checks the supplied representation and exposes immutable snapshots. Make corrections on a working object and serialize a new revision. [External protection](docs/contracts/integrity.md#external-responsibilities) is the responsibility of the component holding the data.
 
 ## Runtime setup and statistics
 
 **Set up Wishbone once at application startup.** Call `Runtime::setup(config)?` before creating numerical objects, computing or serializing data. Use `RuntimeConfig::default()` to accept the defaults. Libraries and workers automatically share that process-wide runtime across all four layers. Ordinary calculations require no runtime argument.
 
-Use the returned handle or retrieve it with [`Runtime::current()?`](docs/api/runtime.md#runtime-access). Wishbone observes actual calls and optimizes each tensor independently. During [bounded exploration](docs/runtime.md#bounded-active-exploration) it may try a different eligible kernel on a recurring request. It never replays a simulation step. The default **Summary** mode shows which operations triggered layout changes, how often they occurred and how much time they took. Applications can compare snapshots over an interval and filter by object identity.
+Use the returned handle or retrieve it with [`Runtime::current()?`](docs/contracts/api/runtime.md#runtime-access). Wishbone observes actual calls and optimizes each tensor independently. During [bounded exploration](docs/contracts/runtime.md#bounded-active-exploration) it may try a different eligible kernel on a recurring request. It never replays a simulation step. The default **Summary** mode shows which operations triggered layout changes, how often they occurred and how much time they took. Applications can compare snapshots over an interval and filter by object identity.
 
-Calculations and serialization share a memory budget. Wishbone [waits for memory](docs/api/runtime.md#waiting-for-memory) when outstanding work can independently free enough space. If the request cannot fit and no such release is assured, Wishbone returns `Resources` immediately. Summary reports total wait time by operation. Trace also shows individual waits.
+Calculations and serialization share a memory budget. Wishbone [waits for memory](docs/contracts/api/runtime.md#waiting-for-memory) when outstanding work can independently free enough space. If the request cannot fit and no such release is assured, Wishbone returns `Resources` immediately. Summary reports total wait time by operation. Trace also shows individual waits.
 
-Enable [bitwise reproducibility](docs/api/runtime.md#configuration) to repeat a calculation with a different number of worker threads and obtain identical result bits on the same hardware and software build. Keep the logical inputs and numerical settings fixed. By default, Wishbone optimizes for sustained performance within the numerical contract.
+Enable [bitwise reproducibility](docs/contracts/api/runtime.md#configuration) to repeat a calculation with a different number of worker threads and obtain identical result bits on the same hardware and software build. Keep the logical inputs and numerical settings fixed. By default, Wishbone optimizes for sustained performance within the numerical contract.
 
-See [Runtime statistics and layout selection](docs/runtime.md) for collection modes, timing rules and checks for repeated conversions.
+See [Runtime statistics and layout selection](docs/contracts/runtime.md) for collection modes, timing rules and checks for repeated conversions.
 
 ## Planned layers
 
-Each layer can be used independently of the layers above it. The [internal module boundaries](docs/architecture.md) describe how these layers share execution and serialization services.
+Each layer can be used independently of the layers above it. The [internal module boundaries](docs/contracts/architecture.md) describe how these layers share execution and serialization services.
 
 | Layer | Responsibility |
 | --- | --- |
@@ -144,12 +144,12 @@ Each layer can be used independently of the layers above it. The [internal modul
 
 ## Numerical backends
 
-Wishbone owns tensor identity, storage policy and execution planning. Numerical kernels may pack [bounded working blocks](docs/storage.md#working-blocks) while preserving the selected layout. Repeated full-tensor repacking is forbidden.
+Wishbone owns tensor identity, storage policy and execution planning. Numerical kernels may pack [bounded working blocks](docs/contracts/storage.md#working-blocks) while preserving the selected layout. Repeated full-tensor repacking is forbidden.
 
-The [backend comparison](docs/backends.md) covers custom Rust kernels, ndarray and a hybrid using borrowed views. The implementation choice remains open until measurements establish correctness and performance under sustained workloads.
+The [backend comparison](docs/contracts/backends.md) covers custom Rust kernels, ndarray and a hybrid using borrowed views. The implementation choice remains open until measurements establish correctness and performance under sustained workloads.
 
 ## Release criteria
 
 For 0.0.1, each representative sustained workload must finish in **at most 110% of the time of its fastest eligible fixed reference**. Measure automatic layout selection with Summary statistics enabled. Apply the limit separately to each workload. Faster results elsewhere cannot offset a failure.
 
-See [release criteria](docs/release.md) for the correctness requirements, overhead limits and evidence needed to evaluate a release.
+See [release criteria](docs/contracts/release.md) for the correctness requirements, overhead limits and evidence needed to evaluate a release.

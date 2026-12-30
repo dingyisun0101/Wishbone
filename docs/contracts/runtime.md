@@ -1,6 +1,6 @@
 # Runtime statistics and layout selection
 
-The runtime uses operation frequencies to guide [Wishbone's automatic layout changes](../README.md#automatic-layout-changes). Standalone callers and NSwan can inspect those decisions and their costs through the same statistics interface.
+The runtime uses operation frequencies to guide [Wishbone's automatic layout changes](../../README.md#automatic-layout-changes). Standalone callers and NSwan can inspect those decisions and their costs through the same statistics interface.
 
 ## Lifetime and scope
 
@@ -63,7 +63,9 @@ When comparable requests recur in Summary or Trace mode, the planner may choose 
 
 ### Discovery
 
-Keep a bounded profile for each active tensor in Summary and Trace modes. Associate it with the tensor's logical identity across moves and storage replacements. Attribute operations through views to the underlying tensor, retaining the access pattern. An independent copy starts its own history. Two tensors of identical type and shape can favor different layouts.
+Keep a bounded profile for each active tensor in Summary and Trace modes. Associate it with the tensor's logical identity across moves and storage replacements. Attribute operations through views to the underlying tensor, retaining the access pattern. A [`NEW_OBJ` result](api/README.md#where-a-result-goes) starts its own history. Two tensors of identical type and shape can favor different layouts.
+
+After a `SAME_OBJ` dtype conversion, keep the tensor's history and distinguish observations made at each dtype. Recheck kernel eligibility, storage requirements and cost estimates for the new dtype before reusing a plan.
 
 Count operations at the boundary of a numerical call. Distinguish how the tensor participates, including reads, writes and traversal along different axes. For example, multiplying $A x$ and $A^{\mathsf T} y$ can put different demands on the same matrix $A$. Record one call even if several workers execute it. Count each participating tensor once in its own profile without adding the call's duration repeatedly to the overall elapsed time.
 
@@ -159,7 +161,7 @@ Start each case with a measured baseline for a recurring operation and two kerne
 
 - With two trials and 10 µs of extra time available, admit a trial estimated to cost 6 µs extra. While it is in flight, a second request needing another 6 µs must use the current plan. If the first trial costs 12 µs extra, record the overrun and admit no more trials for the stable workload.
 - Allow two trials with ample time but inconclusive results. Verify that all subsequent calls for the stable workload reuse the existing plan. In another trial sequence, supply clear evidence of a faster eligible kernel and verify that it becomes the stable choice.
-- For a single `SELF` scaling request, double an entry initially equal to 3. Expect 6, one execution and no layout conversion. Inject a failing candidate on a separate request. Expect the original error, the unchanged entry and no second execution.
+- For a single `SAME_OBJ` scaling request, double an entry initially equal to 3. Expect 6, one execution and no layout conversion. Inject a failing candidate on a separate request. Expect the original error, the unchanged entry and no second execution.
 - Verify that no trials run with collection disabled or a fixed benchmark plan. Exclude any candidate that violates the active bitwise policy or requires a layout conversion. Required conversions must still work.
 
 ### Checking that alternating operations reuse one layout

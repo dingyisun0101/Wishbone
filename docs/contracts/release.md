@@ -5,7 +5,7 @@ These are acceptance targets for Wishbone. No performance measurements have been
 | Milestone | Objective |
 | --- | --- |
 | 0.0.1 | Provide a usable foundation for downstream scientific workloads and demonstrate the criteria below. |
-| Later 0.x releases | Expand numerical coverage and improve measured performance. Follow the [pre-1.0 policy](../README.md#pre-10-policy) and keep the native data contract at `v0.1`. |
+| Later 0.x releases | Expand numerical coverage and improve measured performance. Follow the [pre-1.0 policy](../../README.md#pre-10-policy) and keep the native data contract at `v0.1`. |
 | 1.0.0 | Establish stable public interfaces and persistent data compatibility guarantees. |
 
 ## Correctness comes first

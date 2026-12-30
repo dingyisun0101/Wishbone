@@ -27,7 +27,7 @@ Consider an $N\times3$ particle array with $N>1$, stored as successive rows of $
 | Sum the $x$ coordinates | A compatible reduction can read every third entry. A kernel that accepts only contiguous input is ineligible for this direct traversal. |
 | Update each particle and repeat the sum | Both operations can retain the row layout. Compare their combined recurring cost with other feasible layouts. |
 | Obtain writable access with each column contiguous | The stride of three cannot satisfy this request. If feasible, select a layout that provides this access and still supports the update and reduction. |
-| Require all rows and all columns of this array to be contiguous simultaneously in one ordinary dense buffer | Report the [layout conflict](../README.md#automatic-layout-changes) without changing the object. |
+| Require all rows and all columns of this array to be contiguous simultaneously in one ordinary dense buffer | Report the [layout conflict](../../README.md#automatic-layout-changes) without changing the object. |
 
 An unsuccessful access request cannot impose a new constraint on future operations. A replacement invalidates affected physical bindings. Recheck them before reuse while keeping valid [logical correspondences](indexing.md#reusing-a-mapping).
 
@@ -107,7 +107,7 @@ For packed diagonals, record which offsets are present and how to recover other 
 
 When an edit breaks a pattern that storage relies on, automatically expand to a denser compatible representation during that operation. For example, storage holding a single diagonal can add another offset. A matrix stored as one triangle can expand to a full buffer. Choose the representation for the [whole workload](#adapting-to-requests). If the current layout already supports the result, reuse it.
 
-For a symmetric matrix with $A_{12}=A_{21}=2$, one stored value may supply both entries. Writing $A_{12}=7$ must preserve the original 2 at $A_{21}$. Recover omitted entries from the pre-edit values. Preserve every untouched component bit, including signed zeros and NaN payloads. If the caller later restores symmetry, keep support for independent writes under the [runtime rules for independent edits](runtime.md#independent-matrix-edits). The same rules apply to a [checked assignment](objects.md#checking-a-matrix-edit), a calculation using `SELF` and an edit through a view.
+For a symmetric matrix with $A_{12}=A_{21}=2$, one stored value may supply both entries. Writing $A_{12}=7$ must preserve the original 2 at $A_{21}$. Recover omitted entries from the pre-edit values. Preserve every untouched component bit, including signed zeros and NaN payloads. If the caller later restores symmetry, keep support for independent writes under the [runtime rules for independent edits](runtime.md#independent-matrix-edits). The same rules apply to a [checked assignment](objects.md#checking-a-matrix-edit), a calculation using `SAME_OBJ` and an edit through a view.
 
 Before granting [direct write access](api/values.md#standalone-storage), provide independent storage for every entry the caller can change. Changes through the guard must leave all other entries intact. If a required expansion fails, return the error from the triggering request before granting access or applying any part of the edit.
 

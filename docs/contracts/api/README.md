@@ -1,6 +1,6 @@
 # Wishbone 0.0.1 public API
 
-**Review draft.** Numerical values always use Wishbone wrappers. Every calculation starts with `result_in` and selects New or Self. Both forms require `finish()` on success. The [matrix property declarations](objects.md#declaring-matrix-properties) are agreed for 0.0.1. Other names and call shapes remain proposals unless explicitly marked as agreed. The linked mathematical contracts supply the rules each operation must follow. Rust declarations, kernel selection and execution strategy are separate work.
+**Review draft.** Numerical values always use Wishbone wrappers. The [result destinations](#where-a-result-goes) and [matrix property declarations](objects.md#declaring-matrix-properties) are agreed for 0.0.1. Other names and call shapes remain proposals unless explicitly marked as agreed. The [contracts](../README.md) supply the rules each operation must follow. Rust declarations, kernel selection and execution strategy are separate work.
 
 **Public API design principle.** Define each public object by its mathematical meaning and preserve its defining properties. If an operation changes those properties, give the result its own appropriate type. Symmetry describes the current entries of a matrix. Breaking symmetry leaves the matrix type intact. Storage convenience cannot relax the definition of an object.
 
@@ -45,28 +45,29 @@ Tensor views and numerical families retain the domain and dtype of their entries
 - The application must call [`Runtime::setup(config)?`](runtime.md#runtime-access) once before the first workload. Libraries and workers share the runtime automatically. Each layer can be used independently of the layers above it.
 - Use methods for mathematical operations. Name the product, reduction, conversion or contraction. No arithmetic operator chooses an interpretation for the caller.
 - Every scalar input and result is a [`Scalar`](values.md#scalars), including factors, tolerances, weights, individual entries and reductions. Raw Rust numeric types cannot substitute for Wishbone types, even when their bit patterns match. Values of different types require an explicit conversion. A shape never selects a mathematical interpretation.
-- Observations and mathematical inputs borrow their arguments unless an entry explicitly transfers ownership. An owned result is independent of the input. A view retains the identity of its source, and a writable view requires exclusive access to the affected data.
-- Every fallible call returns a [checked result](#failure-information), including commands whose success carries no value. A failed consuming interpretation returns the original input with the error. A failed update leaves the receiver at the last successful step.
+- Observations and mathematical inputs borrow their arguments unless an entry explicitly transfers ownership. A view retains the identity of its source, and a writable view requires exclusive access to the affected data.
+- Every fallible call returns a [checked result](#failure-information), including commands whose success carries no value. A failed consuming interpretation or `SAME_OBJ` conversion returns its input with the error. A failed update leaves the receiver at the last successful step.
 - Numerical calls execute immediately. The runtime handles execution planning, backend selection and physical layout. [Serialization](datasets.md#serialization) returns immutable data to the caller. External I/O belongs to the application.
 
 Infer the result type when the operands and operation determine it locally. If the number of free indices depends on a choice made at run time, the caller specifies the expected result type and Wishbone checks it. Reject a mismatch. No operation returns a tensor whose order can vary.
 
 ## Where a result goes
 
-Call `result_in` **once at the start** and `finish()` **once at the successful end** of every calculation chain. This applies to arithmetic, reductions, numerical conversions and other transformations that produce an independent numerical object, including a single operation with only one valid destination. There is no default and no direct arithmetic method on an ordinary object. Additional operands are read-only.
+**Agreed for 0.0.1.** Choose the mathematical object's identity with `result_in` **once at the start** of every calculation. Call `finish()` **once at the successful end**. This applies to arithmetic, reductions, numerical conversions and copies, even for a single step with only one valid destination. There is no default. Additional operands are read-only. See the [user memo on `result_in`](../../readme/result-in.md) for the rationale and worked examples.
 
-| Destination | Proposed Rust spelling | During the calculation | `finish()` |
-| --- | --- | --- | --- |
-| New | `result_in(NEW)` | Borrow the source for reading. Further steps act on the independent result. The source stays unchanged. | Return the owned result. |
-| Self | `result_in(SELF)` | Borrow the receiver exclusively. Update that same object at each successful step. | End the chain's exclusive access and return `()`. No assignment is needed. |
+| Start of chain | Effect | `finish()` |
+| --- | --- | --- |
+| `(&x).result_in(NEW_OBJ)` | Borrow the source for reading. Give the result independent identity. Further steps act on that result. | Return the owned result. |
+| `(&mut x).result_in(SAME_OBJ)` | Borrow the receiver exclusively. Each step updates the same object and preserves its Rust type. | End the borrow and return `()`. |
+| `x.result_in(SAME_OBJ)` for a dtype change | Take ownership so an explicit `convert` can change the static dtype while preserving object identity. | Return the owned object at the resulting dtype. |
 
-The proposed spellings follow [Rust constant naming](https://rust-lang.github.io/api-guidelines/naming.html#casing-conforms-to-rfc-430-c-case). Rust reserves [`Self`](https://doc.rust-lang.org/reference/keywords.html#strict-keywords) and disallows [`r#Self`](https://doc.rust-lang.org/reference/identifiers.html#raw-identifiers).
+The destination determines identity independently of the Rust binding, physical layout and allocation. A `SAME_OBJ` conversion preserves the domain, mathematical interpretation, axes and existing [operation history](../runtime.md#discovery). Only explicit conversion can change dtype. A `NEW_OBJ` result starts its own history. Neither destination requires a particular memory address or copying strategy.
 
-**Either destination** means the caller must choose one. **New only** requires `result_in(NEW)`. For example, a vector inner product produces a scalar, so `SELF` is invalid. A Self chain cannot change destination or replace the receiver with an object of a different type or axes. Reject an incompatible step before mutation. Never substitute New or accept an unrelated destination object.
+**Either destination** means the caller must choose one. **`NEW_OBJ` only** requires an independent result. For example, a vector inner product produces a scalar, so `SAME_OBJ` is invalid. Each step must respect the chosen destination. Reject an incompatible step before mutation. Never switch destinations or accept an unrelated target object.
 
 Each successful step takes effect immediately and lets the caller continue the chain. `finish()` consumes the chain and is infallible. It performs no arithmetic or additional write. A separate calculation on the finished object requires a fresh destination selection.
 
-If a step fails, it returns the error and ends the chain. The caller skips `finish()` on that path. New leaves the source unchanged and returns no partial result. Self preserves all previous successful updates. For example, if addition succeeds and division by zero then fails on a signed integer, Self retains the sum. Dropping a chain neither finishes it nor reverses completed steps.
+If a step fails, it returns the error and ends the chain. The caller skips `finish()` on that path. `NEW_OBJ` leaves the source unchanged and returns no partial result. `SAME_OBJ` preserves all previous successful updates. If the chain took ownership of the object, return it with the error in its state immediately before the failed step. Dropping a chain neither finishes it nor reverses completed steps.
 
 Constructing an object from inputs, reading an entry, borrowing a view, editing specified entries, declaring matrix properties, transferring ownership and converting to or from a serialized representation are direct actions. They do not start a calculation. For example, `write` stores an already wrapped value while `add` computes a result and requires a destination.
 
@@ -76,7 +77,7 @@ Constructing an object from inputs, reading an entry, borrowing a view, editing 
 
 An `Error` identifies the operation, category, specific reason and relevant input details. Preserve the underlying cause across module and worker boundaries. Callers can branch on the category and reason without parsing text. For a failed tensor entry, include the logical coordinate when known. A storage offset alone cannot identify an entry across layouts.
 
-For example, if a second `scale` overflows, that `scale` returns `Err` with category `Arithmetic` and reason `Overflow`. The chain ends there. The first `scale` still took effect under `SELF`. See the [writable view check](../tensor-arithmetic.md#checking-a-writable-view).
+For example, if a second `scale` overflows, that `scale` returns `Err` with category `Arithmetic` and reason `Overflow`. The chain ends there. The first `scale` still took effect under `SAME_OBJ`. See the [writable view check](../tensor-arithmetic.md#checking-a-writable-view).
 
 | Category | Information for the caller |
 | --- | --- |

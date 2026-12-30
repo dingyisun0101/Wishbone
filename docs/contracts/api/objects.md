@@ -16,7 +16,7 @@ Use a mathematical interpretation when the axes have specific roles. An $N\times
 | `as_tensor` | — | A read view of the same data |
 | `into_tensor` | — | Consume the owned wrapper and return its tensor. |
 | `read`, `write`, `assign` | Same arguments as the [tensor methods](tensors.md#tensors) | Read entries or apply checked edits in the object's logical coordinates |
-| `copy` | — | New only. An independent owned object preserving the declared interpretation. |
+| `copy` | — | `NEW_OBJ` only. An independent owned object preserving the declared interpretation. |
 
 A vector has one component axis. A matrix designates a row and a column axis. A family lists its member-selecting axes and gives the interpretation of the remaining axes. Every axis must have exactly one role. A family of scalars has no internal component axis.
 
@@ -46,9 +46,9 @@ A `write` to $A_{12}$ leaves $A_{21}$ unchanged. To change both, write each one 
 
 ## Products and reductions
 
-Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors and matrices, `add`, `subtract`, `componentwise_multiply` and `scale` use the [tensor arguments](tensors.md#arithmetic) and require either destination. `SELF` preserves the receiver's type and axes. Either destination can produce a result with different [matrix properties](../objects.md#matrix-properties) from its inputs.
+Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors and matrices, `add`, `subtract`, `componentwise_multiply` and `scale` use the [tensor arguments](tensors.md#arithmetic) and require either destination. `SAME_OBJ` preserves the receiver's type and axes. Either destination can produce a result with different [matrix properties](../objects.md#matrix-properties) from its inputs.
 
-The operations in this table require `NEW`. A scalar result is always a wrapped `Scalar`.
+The operations in this table require `NEW_OBJ`. A scalar result is always a wrapped `Scalar`.
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |
@@ -72,7 +72,7 @@ Conjugation choices for an outer product are `Neither`, `Left` and `Right`. A me
 | `edit` | One or more explicit membership changes | Apply all changes together. Return success or an error with every participating family unchanged. |
 | `member` | One address on the family axes, access | One scalar or a borrowed member with its declared interpretation. Write access is checked. |
 | `select` | Selection on family axes, access | A borrowed family over the remaining family axes, or one member when all are fixed |
-| `reduce` | Reduction, selected family axes | New only. Combine matching member components across those axes. Return a family if family axes remain or a single result otherwise. |
+| `reduce` | Reduction, selected family axes | `NEW_OBJ` only. Combine matching member components across those axes. Return a family if family axes remain or a single result otherwise. |
 
 ### Independent and grouped edits
 
@@ -86,4 +86,4 @@ Reject duplicate insertions, unknown removal targets, incompatible values and co
 
 Use a member's mathematical methods on the family to apply them to all members. Pair family indices by identity before pairing component indices. Scalar multiplication through `scale` already specifies a common factor. Sharing another operand across the family requires an explicit broadcast. Family arithmetic retains all family axes unless the caller reduces them.
 
-For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `multiply` on corresponding families of matrices and vectors returns a family of vectors. The caller selects the destination once for the whole family. A member method that supports `SELF` can update a family only when it preserves the member type and axes. Individual members can gain or lose symmetry independently.
+For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `multiply` on corresponding families of matrices and vectors returns a family of vectors. The caller selects the destination once for the whole family. A member method that supports `SAME_OBJ` can update a family only when it preserves the member type and axes. Individual members can gain or lose symmetry independently.

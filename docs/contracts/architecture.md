@@ -1,6 +1,6 @@
 # Internal module boundaries
 
-Wishbone owns each numerical object. A backend borrows the data needed for an operation. The nine modules below divide responsibility within one crate. The [four public layers](../README.md#planned-layers) describe what a caller can use independently.
+Wishbone owns each numerical object. A backend borrows the data needed for an operation. The nine modules below divide responsibility within one crate. The [four public layers](../../README.md#planned-layers) describe what a caller can use independently.
 
 ## Ownership
 

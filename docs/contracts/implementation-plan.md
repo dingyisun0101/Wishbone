@@ -2,7 +2,7 @@
 
 **Status** — Implementation is pending authorization. This plan describes how to build and evaluate Wishbone. The [public API](api/README.md) defines names and call patterns. No Rust implementation, backend selection or performance results exist yet.
 
-The first release should let a scientific application construct typed, indexed objects, update them repeatedly, inspect execution costs, serialize a consistent state and resume from its verified representation in memory. Start with CPU execution in one Rust library. Follow the [internal module boundaries](architecture.md) and keep the four [layers](../README.md#planned-layers) independently usable from the bottom up. A standalone caller should be able to exercise the entire release without NSwan.
+The first release should let a scientific application construct typed, indexed objects, update them repeatedly, inspect execution costs, serialize a consistent state and resume from its verified representation in memory. Start with CPU execution in one Rust library. Follow the [internal module boundaries](architecture.md) and keep the four [layers](../../README.md#planned-layers) independently usable from the bottom up. A standalone caller should be able to exercise the entire release without NSwan.
 
 ## First working calculation
 
@@ -35,10 +35,10 @@ Start each correctness check with the capability it exercises. Keep the calculat
 
 ## Minimum coverage for 0.0.1
 
-- **Numerical coverage.** Start the dense calculation with `Tensor<Real, F64, 2>`. Exercise the [scalar checks](scalar.md#checks-for-alternative-implementations), including changes to each parameter independently, signed and unsigned arithmetic and complex values. Cover storage and bitwise round trips for the [full component table](../README.md#component-dtypes). Publish support by operation, domain and dtype, including [automatic emulation](../README.md#automatic-software-emulation) where a compatible implementation exists. Never widen silently to fill a gap.
+- **Numerical coverage.** Start the dense calculation with `Tensor<Real, F64, 2>`. Exercise the [scalar checks](scalar.md#checks-for-alternative-implementations), including changes to each parameter independently, signed and unsigned arithmetic and complex values. Cover storage and bitwise round trips for the [full component table](../../README.md#component-dtypes). Publish support by operation, domain and dtype, including [automatic emulation](../../README.md#automatic-software-emulation) where a compatible implementation exists. Never widen silently to fill a gap.
 - **Access and computation.** Cover canonical, flat and custom indexing, [structural operations](indexing.md#selection-and-reshaping), [tensor arithmetic](tensor-arithmetic.md#operations), axis roles and graph conversion. Share the same numerical kernels across equivalent operations. Implement physical layouts as needed to satisfy the workload and memory requirements.
 - **Execution.** Exercise missing, invalid, duplicate and concurrent setup, repeated calls from multiple libraries, all three statistics modes, safe replacement of storage and [bounded working blocks](storage.md#working-blocks). Verify that observation never repeats a calculation. Keep readiness checks and timing outside per-element loops.
-- **Serialization.** Support both [representation purposes](serialization.md#purposes) at `v0.1`. Exercise a complete in-memory round trip. Keep persistence, transport and third-party format tools outside the crate. Apply the [pre-1.0 policy](../README.md#pre-10-policy) throughout.
+- **Serialization.** Support both [representation purposes](serialization.md#purposes) at `v0.1`. Exercise a complete in-memory round trip. Keep persistence, transport and third-party format tools outside the crate. Apply the [pre-1.0 policy](../../README.md#pre-10-policy) throughout.
 
 ## Small correctness cases
 

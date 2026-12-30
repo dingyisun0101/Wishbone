@@ -6,7 +6,7 @@
 
 **Every numerical value uses a Wishbone wrapper.** Callers supply and receive `Scalar` values, including individual components, collection elements and the results of reads. A raw primitive, a slice of primitives or an implicit conversion from either is never a valid substitute. This rule holds even for the simplest single-component native arithmetic.
 
-`DType` identifies the representation of one component. Choose a named encoding from the [component table](../../README.md#component-dtypes). A width alone cannot distinguish the two 16-bit floating-point formats or the 8-bit formats. A pointer-sized integer retains its original width through serialization.
+`DType` identifies the representation of one component. Choose a named encoding from the [component table](../../../README.md#component-dtypes). A width alone cannot distinguish the two 16-bit floating-point formats or the 8-bit formats. A pointer-sized integer retains its original width through serialization.
 
 Declare the scalar directly with [domain and dtype](README.md#domain-and-dtype) as separate parameters. Wishbone derives its [internal description](../scalar.md#one-entry) from that pair. The literal follows the same parameter order as the result type.
 
@@ -22,7 +22,7 @@ Two real scalars remain separate until the caller constructs a complex value. A 
 | DType | `describe` | — | Component family, width, signedness where applicable and exact encoding |
 | Scalar | `new` | Ordered single-component `Scalar` values | One owned scalar of the requested type. Check the component count and encoding. |
 | Scalar | `components` | — | Ordered single-component `Scalar` values preserving every component bit |
-| Scalar | `convert` | Target component dtype, conversion rule | New only. Preserve the domain and component roles. |
+| Scalar | `convert` | Target component dtype, conversion rule | Either destination. Preserve the domain and component roles. A `SAME_OBJ` dtype change takes ownership. |
 | Scalar | `add`, `subtract`, `multiply`, `divide` | Other `Scalar` | Either destination. Both operands must match in domain and dtype and support the operation. |
 
 For existing wrapped components, the result type of `Scalar.new` determines their meaning. A complex scalar takes its real part first and imaginary part second. An ordered group of components without a declared arithmetic interpretation supports exact storage and retrieval. Its length alone never selects an arithmetic operation.
@@ -33,12 +33,19 @@ For wrapped scalars `x`, `y` and `z`, both [destinations](README.md#where-a-resu
 
 | Caller expression | Effect on success |
 | --- | --- |
-| `(&x).result_in(NEW).add(&y)?.multiply(&z)?.finish()` | Return a new `Scalar` and preserve `x`. |
-| `(&mut x).result_in(SELF).add(&y)?.multiply(&z)?.finish()` | Update `x` and return `()`. |
+| `(&x).result_in(NEW_OBJ).add(&y)?.multiply(&z)?.finish()` | Return a new `Scalar` and preserve `x`. |
+| `(&mut x).result_in(SAME_OBJ).add(&y)?.multiply(&z)?.finish()` | Update `x` and return `()`. |
 
-The same rule applies to a single step. `x.add(&y)` omits the destination. `(&x).result_in(NEW).add(2.0)?.finish()` supplies a raw number. Both are invalid. A conversion always starts or continues a New chain.
+The same rule applies to a single step. `x.add(&y)` omits the destination. `(&x).result_in(NEW_OBJ).add(2.0)?.finish()` supplies a raw number. Both are invalid. Ordinary arithmetic requires identical domain and dtype parameters at compile time and preserves both at every step. Even an exact widening requires an explicit conversion.
 
-The proposed conversion rules are `Exact` and `Round`. Exact conversion fails on a loss of precision or range. Round requires a named direction, chosen from nearest with ties to even, toward zero, toward positive infinity or toward negative infinity. Reject an out-of-range result. Changing the number or meaning of components requires a separate interpretation.
+For a `Scalar<Real, F32>` named `x`, the following alternatives both return a `Scalar<Real, F64>`.
+
+| Caller expression | Identity and ownership |
+| --- | --- |
+| `let y = (&x).result_in(NEW_OBJ).convert(F64, Exact)?.finish();` | Keep `x` unchanged. Give `y` independent identity. |
+| `let x = x.result_in(SAME_OBJ).convert(F64, Exact)?.finish();` | Take ownership and bind the converted object again. On failure, return the input with the error. |
+
+The conversion rule applies to the current value of each component, independently of destination. [`Exact`](../../readme/result-in.md#what-does-exact-mean) fails with `Conversion` if any value would lose precision or fall outside the target range. `Round` requires a named direction, chosen from nearest with ties to even, toward zero, toward positive infinity or toward negative infinity. Reject an out-of-range result. Changing the number or meaning of components requires a separate interpretation.
 
 For integer arithmetic, the affected method [returns an arithmetic error](README.md#failure-information) directly on overflow, division by zero or a nonintegral quotient. Never wrap, saturate or truncate a failed result. For floating-point operations, follow the declared format's numerical rules. Arithmetic on an unsupported format or interpretation returns `Unsupported`. Compatible software emulation is automatic and preserves the requested computation type. Inspect the computation dtype and any emulation in the [`Operations` report](runtime.md#statistics).
 
@@ -54,7 +61,7 @@ For integer arithmetic, the affected method [returns an arithmetic error](README
 | `write` | Position, scalar | Replace one entry with exclusive access. Preserve the scalar type. |
 | `fill` | Scalar | Replace all logical values with exclusive access. Preserve the length. |
 | `access` | Access request | A temporary guard permitting the requested direct access while it lives |
-| `copy` | — | New only. Independent owned storage with a new identity. |
+| `copy` | — | `NEW_OBJ` only. Independent owned storage with a new identity. |
 
 Infer the domain and dtype from the typed inputs or the expected `Storage` type. For example, a fill with `Scalar<Real, F64>` determines both. An empty store with no other type information requires a declaration such as `Storage<Real, F64>`. Never infer either parameter from numerical magnitude, length or physical layout.
 

@@ -2,7 +2,7 @@
 
 Wishbone decides what an operation means, which layouts satisfy its requirements and where the result belongs. A numerical backend executes the operation on compatible data. Backend choices must preserve [index identities](indexing.md), [arithmetic semantics](tensor-arithmetic.md), the requested write targets, ownership and the requested numerical precision.
 
-The [public API](api/README.md#where-a-result-goes) gives New and Self the same sequence of calls. Backend interfaces and execution paths can differ freely within the observable contract. Choose kernels, buffer reuse and execution strategy by correctness, resource limits and measured performance. Public symmetry alone never requires matching routines, an extra copy or a backend call at `finish()`.
+The [public API](api/README.md#where-a-result-goes) gives `NEW_OBJ` and `SAME_OBJ` the same sequence of calls. Backend interfaces and execution paths can differ freely within the observable contract. Choose kernels, buffer reuse and execution strategy by correctness, resource limits and measured performance. Public symmetry alone never requires matching routines, an extra copy or a backend call at `finish()`.
 
 Check the [mathematical properties](objects.md#matrix-properties) and the data access a kernel needs separately. A kernel that uses symmetry can read a full buffer if it supports that arrangement. It cannot assume symmetry from [a packed triangle](storage.md#reconstructing-omitted-entries). When an edit breaks symmetry, [stop using that shortcut](runtime.md#stable-execution) even if the physical layout stays the same.
 
@@ -24,7 +24,7 @@ Ordinary execution can optimize for sustained performance within the operation's
 
 1. Use `F64` with rounding to nearest. For $a=2^{55}$, $(a+(-a))+1$ gives 1 while $a+((-a)+1)$ gives 0. Include these terms in a longer sum with zeros so they span work partitions. Verify the numerical result independently against the operation's accuracy rules. Agreement between workers alone cannot establish accuracy.
 2. Repeat the same sum, inner product and matrix product with one worker and several supported counts, for example 4 and 16. Use inputs large enough to exercise parallel paths and uneven final partitions. Vary task completion order, compare each component's bits with the one-worker execution and record the paths actually exercised.
-3. Run an operation in ordinary mode to populate the plan cache. Enable bitwise reproducibility and repeat it. Check that an incompatible cached kernel is excluded. With only incompatible kernels available, a `SELF` step must return `Unsupported` directly and preserve the receiver.
+3. Run an operation in ordinary mode to populate the plan cache. Enable bitwise reproducibility and repeat it. Check that an incompatible cached kernel is excluded. With only incompatible kernels available, a `SAME_OBJ` step must return `Unsupported` directly and preserve the receiver.
 
 ## Candidates
 

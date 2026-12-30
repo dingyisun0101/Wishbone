@@ -53,8 +53,8 @@ An object whose number of axes can change would need a separate mathematical def
 | `write` | Address, scalar | Replace one entry through an exclusive receiver |
 | `assign` | Selection, source, conflict rule | Write an equal-type scalar fill or matching tensor values to the selected entries |
 | `indexer` | Source axis roles or positions | Reusable mapping from the specified indices to logical coordinates. Return the composed mapping on a view. |
-| `copy` | — | New only. Independent owned tensor of the visible values, preserving index sets. |
-| `convert` | Target component dtype, conversion rule | New only. Owned tensor preserving axes, domain and component roles. |
+| `copy` | — | `NEW_OBJ` only. Independent owned tensor of the visible values, preserving index sets. |
+| `convert` | Target component dtype, [conversion rule](values.md#conversion-and-arithmetic) | Either destination for an owned tensor. Preserve axes, domain and component roles. A view requires `NEW_OBJ`. |
 | `access` | Access request | Borrow the selected data in the requested order under the [storage access rules](values.md#standalone-storage) |
 | `into_storage` | — | Consume an owned tensor and return its storage and ordered axis descriptions |
 
@@ -80,7 +80,7 @@ A writable view must map distinct addressed entries to distinct source entries. 
 
 ## Arithmetic
 
-Use [`result_in` and `finish()`](README.md#where-a-result-goes) around every calculation, including `copy` and `convert` above. A read view requires `NEW`. To choose `SELF` the caller needs exclusive access and each step must support updating the receiver while preserving its type and axes. A change in [matrix structure](objects.md#editing-a-matrix) can trigger an automatic change of layout.
+Use [`result_in` and `finish()`](README.md#where-a-result-goes) around every calculation, including `copy` and `convert` above. A read view requires `NEW_OBJ`. Arithmetic through a mutable borrow with `SAME_OBJ` preserves the receiver's type and axes. A `SAME_OBJ` dtype change requires ownership of the complete tensor. If any component fails conversion, the caller receives the unchanged input with the error. A change in [matrix structure](objects.md#editing-a-matrix) can trigger an automatic change of layout.
 
 The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-entries). `Aligned` pairs corresponding axes and matches their members by identity. `Correspondence` supplies the axis pairs and any explicit member maps. Partial overlaps require selection first. No operation introduces an implicit broadcast or dtype conversion.
 
@@ -88,11 +88,11 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 | --- | --- | --- |
 | `add`, `subtract`, `componentwise_multiply` | Other tensor, pairing | Either destination. Preserve the receiver's axes and order. |
 | `scale` | `Scalar` matching the entries | Either destination. Apply scalar multiplication to each entry. |
-| `tensor_product` | Other tensor | New only. Tensor with the left axes followed by the right axes. |
-| `contract` | Other tensor, ordered pairs of axes and any needed correspondence | New only. Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
-| `trace` | Pair of axes, correspondence | New only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
-| `reduce` | Reduction, selected axes | New only. Apply `Sum`, `Product`, `Minimum` or `Maximum` over those axes. Keep the remaining axes in order. |
+| `tensor_product` | Other tensor | `NEW_OBJ` only. Tensor with the left axes followed by the right axes. |
+| `contract` | Other tensor, ordered pairs of axes and any needed correspondence | `NEW_OBJ` only. Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
+| `trace` | Pair of axes, correspondence | `NEW_OBJ` only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
+| `reduce` | Reduction, selected axes | `NEW_OBJ` only. Apply `Sum`, `Product`, `Minimum` or `Maximum` over those axes. Keep the remaining axes in order. |
 
-The [free indices](../tensor-arithmetic.md#operations) determine the result order. With none left, the caller receives a `Scalar`. A calculation that changes order requires `NEW`, even if the total entry count happens to stay the same. A `SELF` chain must preserve the original axes at every step.
+The [free indices](../tensor-arithmetic.md#operations) determine the result order. With none left, the caller receives a `Scalar`. A calculation that changes order requires `NEW_OBJ`, even if the total entry count happens to stay the same. A `SAME_OBJ` chain must preserve the original axes at every step.
 
 Each contracted axis participates in one pair at most. Contraction never introduces complex conjugation. Sum and product use their additive and multiplicative identities for empty ranges where defined. Extrema require an ordered scalar type and a nonempty range.

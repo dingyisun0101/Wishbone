@@ -4,7 +4,7 @@
 
 ## Tensor module contract
 
-**Agreed for 0.0.1.** A tensor owns one logical object with a fixed domain, component dtype, order and ordered axes. Each valid tuple of indices selects one scalar. Values can change. A [storage replacement](storage.md#storage-module-contract) preserves the tensor's identity, axes and values. If a [family changes size](objects.md#changing-membership), the family replaces its underlying tensor.
+**Agreed for 0.0.1.** A tensor owns one logical object with a fixed domain, order and ordered axes. Each valid tuple of indices selects one scalar. All entries share one component dtype. Only [explicit conversion](api/tensors.md#tensors) can change it. A [storage replacement](storage.md#storage-module-contract) preserves the tensor's identity, axes, dtype and values. If a [family changes size](objects.md#changing-membership), the family replaces its underlying tensor.
 
 ### Ownership and views
 
@@ -12,8 +12,9 @@
 | --- | --- | --- |
 | Borrow a read view | Retain the source identity. The view has its own fixed axes and a map to the source. | Read the mapped entries while the borrow is live. |
 | Borrow a writable view | Retain the source identity. Distinct writable entries must select distinct source entries. | Permit exclusive updates within the selection. [Expand storage](storage.md#expanding-structured-storage) when an edit requires it. |
-| Calculate with `NEW` | An owned tensor result has independent identity and the axes determined by the operation. Surviving indices retain their identities. | Preserve all source values. |
-| Calculate with `SELF` | Preserve the receiver's identity, scalar type and axes. | Apply each successful step to the receiver. Through a writable view, update only its mapped entries. |
+| Calculate with `NEW_OBJ` | An owned tensor result has independent identity and the axes determined by the operation. Surviving indices retain their identities. | Preserve all source values. |
+| Calculate through a mutable borrow with `SAME_OBJ` | Preserve the receiver's identity, scalar type and axes. | Apply each successful step to the receiver. Through a writable view, update only its mapped entries. |
+| Convert an owned tensor with `SAME_OBJ` | Preserve identity, domain and axes. Change the component dtype explicitly. | Return the converted tensor on success. On failure, return the input to the failed step with the error. |
 
 Compose [view mappings](indexing.md#selection-and-reshaping) back to the owner before checking whether writes overlap. A broadcast can repeat a source entry and yields a read view. The conflict rule for a [bulk assignment](api/tensors.md#structural-operations) applies to that single assignment. It cannot grant general writable access to repeated destinations.
 
@@ -23,11 +24,11 @@ Compose [view mappings](indexing.md#selection-and-reshaping) back to the owner b
 2. Give the planner the operation, aligned traversals, input and result types, permitted destination and numerical requirements. The planner and [Storage](storage.md#storage-module-contract) arrange access for an eligible kernel. Tensor code can use the same request with different layouts and backends.
 3. On failure, [return the error from this step](api/README.md#failure-information) and leave the destination unchanged. Propagate a worker's error through the invoking tensor operation. A kernel that can fail after writing some entries needs a way to prevent partial changes from reaching the caller. For example, it can validate the inputs before a write pass that cannot fail. Include any extra pass or temporary space in the operation's cost and memory budget.
 
-The unit of success is one step across all participating entries. Earlier successful `SELF` steps remain visible if a later step fails. A failed `NEW` chain returns no partial result. `finish()` performs no additional computation or write.
+The unit of success is one step across all participating entries. Earlier successful `SAME_OBJ` steps remain visible if a later step fails. A failed `NEW_OBJ` chain returns no partial result. `finish()` performs no additional computation or write.
 
 ### Checking a writable view
 
-Use a signed 8-bit tensor with rows $(1,2,3)$ and $(63,4,5)$. Select the first column by fixing the second index. The resulting writable view has order one. In one `SELF` chain, scale by two twice.
+Use a signed 8-bit tensor with rows $(1,2,3)$ and $(63,4,5)$. Select the first column by fixing the second index. The resulting writable view has order one. In one `SAME_OBJ` chain, scale by two twice.
 
 | Call | Result returned by this call | Selected column after the call |
 | --- | --- | --- |
@@ -38,7 +39,7 @@ Check the error on the second call before releasing the view. It must identify `
 
 Release the view and check the owner's rows. They must be $(2,2,3)$ and $(126,4,5)$. A first entry of 4 reveals a partial write. A first entry of 1 reveals that the first successful step was lost.
 
-Repeat from the original input using `NEW` on a read view. The same overflow must leave both original rows intact. Run both checks with row and column storage. The physical stride must have no effect on the outcome.
+Repeat from the original input using `NEW_OBJ` on a read view. The same overflow must leave both original rows intact. Run both checks with row and column storage. The physical stride must have no effect on the outcome.
 
 ## Pairing entries
 

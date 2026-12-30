@@ -19,9 +19,9 @@ Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same pa
 | Create positions | Use `Tensor.new` with the position axes and `Values` in order $(1,2,3,4,5,6)$. | Positions $A=(1,2,3)$ and $B=(4,5,6)$ |
 | Create velocities | Use `Tensor.new` with the reversed particle axis and `Values` in order $(0,-2,4,2,0,-2)$. | Velocities $B=(0,-2,4)$ and $A=(2,0,-2)$ |
 | Interpret | Use `Family.new` on each tensor with the particle axis for membership and the component axis for each vector. | Two owned families of vectors |
-| Compute displacement | `(&velocities).result_in(NEW).scale(&step)?.finish()` | A new displacement family. Velocities are unchanged. |
-| Advance positions | `(&mut positions).result_in(SELF).add(&displacements, Aligned)?.finish()` | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
-| Inspect | Read each `member` by identity. Use `result_in(NEW)`, `reduce` with `Sum` on the particle axis and `finish()`. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
+| Compute displacement | `(&velocities).result_in(NEW_OBJ).scale(&step)?.finish()` | A new displacement family. Velocities are unchanged. |
+| Advance positions | `(&mut positions).result_in(SAME_OBJ).add(&displacements, Aligned)?.finish()` | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
+| Inspect | Read each `member` by identity. Use `result_in(NEW_OBJ)`, `reduce` with `Sum` on the particle axis and `finish()`. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
 
 Replacing the velocity particle set with an independently created set containing the same labels must fail at alignment. The position family must retain its original entries.
 
@@ -35,7 +35,7 @@ After the first update, select positions in order $B,A$ through a read view. Kee
 | `Canonical` at $(2,1)$ | 4 for $B$ | 2 for $A$ |
 | `Flat` at position 4 | 4 for $B$ | 2 for $A$ |
 
-Use `NEW` to add the existing displacements in order $B,A$ to the view with `Aligned` pairing. Expect $B=(4,3,10)$ followed by $A=(3,2,1)$. Reusing the source's reversed correspondence here would swap the displacements. The original positions must remain at step one.
+Use `NEW_OBJ` to add the existing displacements in order $B,A$ to the view with `Aligned` pairing. Expect $B=(4,3,10)$ followed by $A=(3,2,1)$. Reusing the source's reversed correspondence here would swap the displacements. The original positions must remain at step one.
 
 ### Changing particle membership
 
@@ -60,9 +60,9 @@ Removing $C$ from those same three families in one call restores their original 
 
 ## Dense linear algebra
 
-Use `Matrix::new(data, roles, General)?` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix::borrow(view, roles, General)?` over a strided selection containing the same values.
+Use `Matrix::new(data, roles, General)?` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW_OBJ)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix::borrow(view, roles, General)?` over a strided selection containing the same values.
 
-Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family.borrow` with particles selecting members and spatial components forming vectors. Choose `result_in(NEW)` and take the `Euclidean` inner product of each vector with itself. The result contains only the two values $25,1$. Both interpretations share the original entries.
+Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family.borrow` with particles selecting members and spatial components forming vectors. Choose `result_in(NEW_OBJ)` and take the `Euclidean` inner product of each vector with itself. The result contains only the two values $25,1$. Both interpretations share the original entries.
 
 ### Breaking symmetry
 
@@ -78,23 +78,23 @@ Use the [two matrices with the same upper triangle](../storage.md#reconstructing
 
 ## Sparse linear algebra
 
-Use `Tensor.new` for a $3\times3$ array with `Exceptions` over a background of zero. Set $(1,2)$ to 2 and $(3,1)$ to 3. Use `Matrix::new(data, roles, General)?` for $M$ and `Vector.new` for $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW)`. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. Applying `multiply` to a borrowed transposed view gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
+Use `Tensor.new` for a $3\times3$ array with `Exceptions` over a background of zero. Set $(1,2)$ to 2 and $(3,1)$ to 3. Use `Matrix::new(data, roles, General)?` for $M$ and `Vector.new` for $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW_OBJ)`. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. Applying `multiply` to a borrowed transposed view gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
 
 ## Field evolution
 
 Use `Tensor.new` with positional indices for $(0,0,4,0,0)$. Borrow the left and right neighbors using `select` with read access and inclusive ranges $1$ through $3$ and $3$ through $5$. These two unlabelled views pair by local position.
 
-With `half` holding the wrapped factor $1/2$, compute the interior with `(&left).result_in(NEW).add(&right, Aligned)?.scale(&half)?.finish()`. Release the read views. Use `assign` with `Reject` on the interior range $2$ through $4$. The endpoints stay zero. The first two steps yield $(0,2,0,2,0)$ and $(0,0,2,0,0)$.
+With `half` holding the wrapped factor $1/2$, compute the interior with `(&left).result_in(NEW_OBJ).add(&right, Aligned)?.scale(&half)?.finish()`. Release the read views. Use `assign` with `Reject` on the interior range $2$ through $4$. The endpoints stay zero. The first two steps yield $(0,2,0,2,0)$ and $(0,0,2,0,0)$.
 
 ## Tensor contraction
 
-Create the array with rows $(1,2)$ and $(3,4)$ and labelled axes. Use `select` with `Members` to read the rows in reverse order, keeping both columns. Use `result_in(NEW)` on the original tensor and `contract` with this view, pairing rows with rows and columns with columns by identity. The result is the `Scalar` $1^2+2^2+3^2+4^2=30$.
+Create the array with rows $(1,2)$ and $(3,4)$ and labelled axes. Use `select` with `Members` to read the rows in reverse order, keeping both columns. Use `result_in(NEW_OBJ)` on the original tensor and `contract` with this view, pairing rows with rows and columns with columns by identity. The result is the `Scalar` $1^2+2^2+3^2+4^2=30$.
 
 ## Graph computation
 
 Supply the [three-edge example](../graphs.md#round-trip-checks) as `GraphRecords` for `Graph<Directed, Binary>`. Query `incidences` with `All` on vertex $B$. Expect four occurrences, including the two ends of the loop. Vertex $C$ has none.
 
-Use `result_in(NEW)` and request `Occurrences` with `Lossless` through `represent`. Pass the representation with its recorded interpretation to `Graph.new`. Check both type parameters, all six incidence identities, the three weights and the isolated vertex. Requesting only a matrix of summed weights requires an explicit `Projection` that permits the lost information.
+Use `result_in(NEW_OBJ)` and request `Occurrences` with `Lossless` through `represent`. Pass the representation with its recorded interpretation to `Graph.new`. Check both type parameters, all six incidence identities, the three weights and the isolated vertex. Requesting only a matrix of summed weights requires an explicit `Projection` that permits the lost information.
 
 In a single `edit`, change the weight of $e_1$ from 2 to 5 and insert an edge of weight $1$ with tails $A,B$ and head $C$. The binary graph must return `Err` for the incompatible arity. Verify that $e_1$ still has weight 2 and the three original edges and six incidences remain intact.
 

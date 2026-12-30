@@ -9,7 +9,7 @@
 | Description | Defines | Example |
 | --- | --- | --- |
 | `Domain` | Mathematical meaning and arithmetic rules | `Complex` |
-| `DType` | Exact [encoding](../README.md#component-dtypes) of one component | `F32` |
+| `DType` | Exact [encoding](../../README.md#component-dtypes) of one component | `F32` |
 | `ValueType` | Derived description of the domain, encoding and ordered components | Two binary32 components in real and imaginary order for a Cartesian complex value |
 | `Scalar<Complex, F32>` | One value of that type, preserving its ordered component bits | The value $3+4i$ |
 
@@ -20,10 +20,10 @@ For a homogeneous collection, resolve the value type once for the collection. A 
 ## Operation boundary
 
 1. **Validate meaning.** Given an operation and the operand value types, check the required type relationships and whether the operation is defined. Determine the result type, arithmetic rules and possible failures independently of available hardware. For a reduction, specify any required identity or ordering. An empty sum needs a defined additive identity. Cartesian complex values have no implicit ordering for a minimum.
-2. **Select execution.** The planner matches these requirements and the active numerical policy against kernel capabilities. Follow [automatic emulation](../README.md#automatic-software-emulation) at the requested precision. A type can support storage and exact copying even when no kernel supports the requested operation.
+2. **Select execution.** The planner matches these requirements and the active numerical policy against kernel capabilities. Follow [automatic emulation](../../README.md#automatic-software-emulation) at the requested precision. A type can support storage and exact copying even when no kernel supports the requested operation.
 3. **Execute and report.** Apply the same rules to a standalone operation and to every participating entry of a bulk operation. Check data-dependent failures during execution. The calling layer adds the logical position when known and enforces the [destination and failure rules](api/README.md#where-a-result-goes). A failed step cannot expose a partial update.
 
-Ordinary arithmetic requires matching domains and dtypes. Check kernel support for the operation with both parameters. An [explicit dtype conversion](api/values.md#conversion-and-arithmetic) supplies the target encoding and conversion rule and preserves the domain. Copying, changing layout and lossless serialization preserve both parameters and all component bits, including signed zeros and NaN payloads.
+Ordinary arithmetic requires matching domains and dtypes. Enforce equality through the public static types. When a backend receives runtime type information, check compatibility before dispatch. Every arithmetic step preserves the declared dtype. An [explicit dtype conversion](api/values.md#conversion-and-arithmetic) supplies the target encoding and conversion rule and preserves the domain. The [destination](api/README.md#where-a-result-goes) determines whether the object retains its identity. Copying, changing layout and lossless serialization preserve both parameters and all component bits, including signed zeros and NaN payloads.
 
 ## Checks for alternative implementations
 
@@ -32,9 +32,10 @@ Ordinary arithmetic requires matching domains and dtypes. Check kernel support f
 | Add `Scalar<Real, F16>` and `Scalar<Real, BF16>` | Reject the dtype mismatch. Equal widths do not authorize conversion. |
 | Add `Scalar<Real, F64>` and `Scalar<Complex, F64>` with zero imaginary part | Reject the domain mismatch. The component values cannot trigger a conversion. |
 | Convert the component dtype of $3+4i$ from `F64` to `F32` with `Exact` | Return `Scalar<Complex, F32>` with both components preserved exactly. |
+| Convert `I32` values 16,777,216 and 16,777,217 separately to `F32` with `Exact` | The first succeeds. The second reports `Conversion`. With `SAME_OBJ`, recover the original integer from the failure. With `NEW_OBJ`, the source stays unchanged in both cases. |
 | Multiply $3+4i$ by $1+2i$ using interleaved and separate component buffers | Both give $-5+10i$. Repeating the request on two uninterpreted pairs gives `Unsupported`. |
-| Starting at signed 8-bit 120, add 5 and then 3 in one Self chain | The second addition reports `Arithmetic`. The receiver remains 125. |
-| Add $(1,1)$ to a tensor containing signed 8-bit entries $(1,127)$ using Self | Overflow at the second entry fails the whole addition. The tensor remains $(1,127)$. |
+| Starting at signed 8-bit 120, add 5 and then 3 in one `SAME_OBJ` chain | The second addition reports `Arithmetic`. The receiver remains 125. |
+| Add $(1,1)$ to a tensor containing signed 8-bit entries $(1,127)$ using `SAME_OBJ` | Overflow at the second entry fails the whole addition. The tensor remains $(1,127)$. |
 | Convert signed 16-bit 256 to unsigned 8-bit with `Exact` | `Conversion`. The source remains 256. |
 | Copy a `Scalar<Real, F128>` when multiplication is unavailable | The copy preserves all bits. Multiplication needs a compatible native or emulated kernel, otherwise it reports `Unsupported`. |
 

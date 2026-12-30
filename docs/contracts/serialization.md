@@ -47,7 +47,7 @@ For example, two checkpoints can share an unmodified mesh while holding differen
 
 ## What must survive a round trip
 
-- Preserve logical shape and component grouping. Record the [mathematical domain and component dtype](api/README.md#domain-and-dtype) independently, even for an empty object. Preserve the [exact encoding](../README.md#component-dtypes), including the original width of pointer-sized integers. Record byte order. Preserve component bits, including signed zeros and NaN payloads.
+- Preserve logical shape and component grouping. Record the [mathematical domain and component dtype](api/README.md#domain-and-dtype) independently, even for an empty object. Preserve the [exact encoding](../../README.md#component-dtypes), including the original width of pointer-sized integers. Record byte order. Preserve component bits, including signed zeros and NaN payloads.
 - Preserve [index sets, identities and mappings](indexing.md). For a custom indexer, store a reconstructible rule or an equivalent complete mapping. If neither is available, report that lossless serialization is unavailable.
 - Preserve the mathematical form, axis roles and required index correspondences independently of layout and compression. For each family, preserve its membership axes, active indices in logical order and member type, including when empty. Families sharing an index set can have different active members.
 - Preserve the matrix's [active declarations](api/objects.md#declaring-matrix-properties) at capture time independently of the encoding. Validate them against the restored values and axes before exposing the matrix. Reject an inconsistent declaration. Keep `General` when no special properties were declared, even for a matrix encoded as one triangle.
