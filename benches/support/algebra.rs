@@ -96,6 +96,41 @@ pub fn add(t: &Trial) -> Result<()> {
     }
 }
 
+/// All terms and partial sums are exactly representable in binary64.
+pub fn sum(t: &Trial) -> Result<()> {
+    let n = t.extent([19, 65_539, 1_048_579]);
+    let expected = (0..n).map(value).sum::<f64>();
+    let check = |out| {
+        assert_eq!(out, expected);
+        Ok(())
+    };
+    match t.backend {
+        Backend::Rust => t.run(
+            &[n],
+            || Ok(native(n)),
+            |x| Ok(x.iter().copied().sum()),
+            |_, out, _| check(out),
+        ),
+        Backend::Ndarray => t.run(
+            &[n],
+            || Ok(Array1::from(native(n))),
+            |x| Ok(x.sum()),
+            |_, out, _| check(out),
+        ),
+        Backend::Wishbone => t.run(
+            &[n],
+            || Tensor::new([axis(n)?], Values(numbers(n)?)),
+            |x| {
+                Ok((&*x)
+                    .result_in(NEW_OBJ)
+                    .reduce::<Scalar<Real, F64>>(Reduction::SUM, [1])?
+                    .finish())
+            },
+            |_, out, _| check(real(out)),
+        ),
+    }
+}
+
 /// Bounded integer inputs give an exact sum of squares for the oracle.
 /// sqrt(dot) is a useful speed reference only for this bounded workload.
 pub fn norm(t: &Trial) -> Result<()> {

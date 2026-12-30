@@ -12,6 +12,7 @@ pub enum Case {
     Dense,
     Strided,
     Family,
+    Sum,
     Norm,
     Normalize,
     MemberDot,
@@ -48,12 +49,13 @@ pub enum Size {
     Stream,
 }
 impl Case {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Add,
         Self::Dot,
         Self::Dense,
         Self::Strided,
         Self::Family,
+        Self::Sum,
         Self::Norm,
         Self::Normalize,
         Self::MemberDot,
@@ -79,6 +81,7 @@ impl Case {
             | Self::Dense
             | Self::Strided
             | Self::Family
+            | Self::Sum
             | Self::Norm
             | Self::Normalize
             | Self::MemberDot

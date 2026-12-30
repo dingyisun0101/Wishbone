@@ -61,11 +61,12 @@ Apply the same [working block rules](storage.md#working-blocks) to every backend
 
 ## Running the comparison harness
 
-Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 41 supported combinations runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
+Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 44 supported combinations runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
 
 | Case | One step | Small / medium / large | Backends |
 | --- | --- | --- | --- |
 | `add` | Update a real F32 vector in place, including a partial SIMD block | 19 / 65,539 / 1,048,579 entries | All three |
+| `sum` | Sum all entries of a real vector into one scalar | 19 / 65,539 / 1,048,579 entries | All three |
 | `dot` | Real inner product with a reversed input | 19 / 65,539 / 1,048,579 entries | All three |
 | `dense` | Multiply an $m$ by $m+1$ matrix by an $m+1$ by $m+3$ matrix | $m$ = 5 / 128 / 384 | All three |
 | `strided` | Same product on every second column of both source matrices | $m$ = 5 / 128 / 384 | All three |
