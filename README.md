@@ -2,7 +2,7 @@
 
 Wishbone is a Rust project for storing and operating on typed numerical data, including tensors and graphs. It is designed for independent use and as the numerical backend for NSwan.
 
-**Status** — The [Wishbone 0.0.1 specification](docs/contracts/README.md) covers all four reviewed API layers. The CPU implementation uses Rayon for independent blocks, SIMD for dense arithmetic and faer for eligible real and complex matrix products. The optional [CUDA backend](docs/contracts/api/runtime.md#cuda-execution) runs real and complex floating-point and checked integer operations on NVIDIA hardware. Wishbone runs and resumes the [two-particle calculation](docs/contracts/implementation-plan.md#first-working-calculation). Small tests cover all [seven scientific workloads](docs/contracts/implementation-plan.md#small-correctness-cases), including strided products, graph reconstruction and checkpoint integrity. See [implementation status](docs/contracts/implementation-plan.md#implementation-status) for coverage and limitations.
+**Status** — The [Wishbone 0.0.1 specification](docs/contracts/README.md) covers all four reviewed API layers. Use [local formulas](docs/contracts/api/tensors.md#local-arithmetic) to map entries, evaluate a nonlinear stencil or apply a centered convolution. The CPU implementation uses Rayon for independent blocks, SIMD for dense arithmetic and faer for eligible real and complex matrix products. The optional [CUDA backend](docs/contracts/api/runtime.md#cuda-execution) runs real and complex floating-point and checked integer operations on NVIDIA hardware. Wishbone runs and resumes the [two-particle calculation](docs/contracts/implementation-plan.md#first-working-calculation). Small tests cover all [seven scientific workloads](docs/contracts/implementation-plan.md#small-correctness-cases), including strided products, graph reconstruction and checkpoint integrity. See [implementation status](docs/contracts/implementation-plan.md#implementation-status) for coverage and limitations.
 
 From a checkout, run `cargo run --example particles`. The example supplies positions in the order A, B and velocities in the order B, A. It checks each particle's updated position by identity and reports the payload reservations and layout changes for the two operations. Run `cargo test` for the other checks, including resuming the calculation from a verified snapshot.
 
@@ -25,6 +25,7 @@ Run `cargo bench --locked --bench compare -- --check` to check all small compari
 
 | Study | What it measures |
 | --- | --- |
+| [Local arithmetic and field evolution](docs/measurements/179cbca/README.md) | Map, stencil, convolution and sum compared with the original field update, serial and parallel Rust, and ndarray |
 | [CPU and CUDA workload comparison](docs/measurements/93a9c52/workloads/README.md) | Eight workloads, remaining performance gaps and the effect of worker limits |
 | [Complex component arithmetic](docs/measurements/93a9c52/README.md) | SIMD performance and preserving NaN payloads across worker counts |
 | [Matrix–vector families](docs/measurements/60e3755/README.md) | Per-member transforms, first GPU use, automatic placement and library comparisons |
