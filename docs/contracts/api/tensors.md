@@ -105,7 +105,7 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 | `add`, `subtract`, `componentwise_multiply` | Other tensor, pairing | Either destination. Preserve the receiver's axes and order. |
 | `scale` | `Scalar` matching the entries | Either destination. Apply scalar multiplication to each entry. |
 | `tensor_product` | Other tensor | `NEW_OBJ` only. Tensor with the left axes followed by the right axes. |
-| `contract` | Other tensor, ordered pairs of axes and any needed correspondence | `NEW_OBJ` only. Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
+| `contract` | Other tensor, ordered pairs of axes and any needed correspondence | `NEW_OBJ` or [`SAME_OBJ` when the result preserves the receiver's axes](#contraction-destinations). Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
 | `trace` | Pair of axes, correspondence | `NEW_OBJ` only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
 | `reduce` | Reduction, selected axes | `NEW_OBJ` only. Apply `Reduction::SUM`, `Reduction::PRODUCT`, `Reduction::MINIMUM` or `Reduction::MAXIMUM` over those axes. Keep the remaining axes in order. |
 
@@ -120,3 +120,11 @@ For `Reduction::SUM` and `Reduction::PRODUCT`, [integer reductions](../tensor-ar
 Tensor arithmetic preserves the current component dtype. There is no target dtype argument on a reduction, trace, contraction or tensor product. For example, summing over one axis of a `Tensor<Real, I8, 2>` produces a `Tensor<Real, I8, 1>`. Summing over both produces a `Scalar<Real, I8>`. An expected result type with a different dtype is a mismatch.
 
 To calculate in another dtype, [convert](values.md#conversion-and-arithmetic) first. For a binary operation, both operands must already match when the method is called. Converting afterward changes only a successful result. See [the two orders of conversion and summation](../../readme/result-in.md#when-should-i-convert-for-a-sum).
+
+### Contraction destinations
+
+**Agreed for 0.0.1.** A valid contraction can always produce an independent result with `NEW_OBJ`. Choose `SAME_OBJ` on a writable receiver when the result preserves its domain, dtype, order and ordered axes. Compare each output axis with the receiver's axis in that position. The extent, role and kind of indexing must match. Labelled axes must use the same index set with the same active members in the same order.
+
+The [pairing](../tensor-arithmetic.md#pairing-entries) describes the summed indices. The destination check applies to the free indices, including those supplied by the other tensor. For example, a [rotation](../../readme/result-in.md#can-a-contraction-update-the-same-tensor) can replace the summed component axis with an identical component axis. An equally long axis from a different set requires `NEW_OBJ`. A scalar result always requires `NEW_OBJ`.
+
+Reject an incompatible `SAME_OBJ` request before writing. A [successful update](../tensor-arithmetic.md#updating-a-tensor-by-contraction) preserves the receiver's identity and operation history. It may use temporary storage.

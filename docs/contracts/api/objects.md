@@ -48,16 +48,18 @@ A `write` to $A_{12}$ leaves $A_{21}$ unchanged. To change both, write each one 
 
 Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors and matrices, `add`, `subtract`, `componentwise_multiply` and `scale` use the [tensor arguments](tensors.md#arithmetic) and require either destination. `SAME_OBJ` preserves the receiver's type and axes. Either destination can produce a result with different [matrix properties](../objects.md#matrix-properties) from its inputs.
 
-The operations in this table require `NEW_OBJ`. A scalar result is always a wrapped `Scalar`.
+All operations in this table support `NEW_OBJ`. Only matrix–matrix multiplication can also use `SAME_OBJ`, subject to the [contraction destination rules](tensors.md#contraction-destinations). A scalar result is always a wrapped `Scalar`.
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |
 | Vector | `inner_product` | Other vector, pairing, inner product convention | Scalar. Use `InnerProduct::EUCLIDEAN` for real components or specify the conjugated operand for complex components. |
 | Vector | `outer_product` | Other vector, conjugation choice | New matrix. The left component axis supplies rows and the right supplies columns. |
-| Matrix | `multiply` | Vector or matrix, correspondence of inner axes | New vector or matrix, respectively. Pair the left columns with the right component or row axis. |
+| Matrix | `multiply` | Vector or matrix, correspondence of inner axes | Vector or matrix, respectively. Pair the left columns with the right component or row axis. |
 | Matrix | `transpose` | `Transpose::PLAIN` or `Transpose::CONJUGATE` | Independent matrix with exchanged axis roles and the requested conjugation. |
 | Matrix | `trace` | Row-to-column correspondence | Scalar obtained by summing paired diagonal entries |
 | Matrix | `determinant` | — | Scalar in the specified row and column orders. Require a square matrix and supported arithmetic. |
+
+For $A B$, the result takes its rows from $A$ and its columns from $B$. To update $A$ with `SAME_OBJ`, the result must preserve its ordered axes and roles, including the identities and order of its columns. A matrix–vector product always requires `NEW_OBJ` because the receiver is a matrix and the result is a vector.
 
 To borrow a plain transpose without computing a new matrix, take a read view with `as_tensor`, exchange the axes with [`permute`](tensors.md#structural-operations) and use `Matrix::borrow(view, exchanged_roles, Property::GENERAL)?`.
 

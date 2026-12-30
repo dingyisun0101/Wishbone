@@ -177,6 +177,30 @@ The second `add` reports the error directly. Skip `finish()` on that path. For t
 
 If a `SAME_OBJ` conversion takes ownership and fails, the error carries the object as it was immediately before that step. To recover it locally, handle the error where you call `convert`. The `?` in the examples propagates the error to your caller.
 
+## Can a contraction update the same tensor?
+
+Yes, when it preserves [all the defining axes](../contracts/api/tensors.md#contraction-destinations). Suppose `positions` holds the rows $(1,2)$ and $(3,4)$ for particles $A,B$. Each row gives the components $x,y$. To rotate each position by a quarter turn counterclockwise, use a tensor `rotation` with rows $(0,1)$ and $(-1,0)$.
+
+Let `pairs` pair the second axis of `positions` with the first axis of `rotation`. The second axis of `rotation` supplies the output components. It has the same role, index set and order $x,y$ as the original component axis.
+
+```rust
+let rotated = (&positions)
+    .result_in(NEW_OBJ)
+    .contract(&rotation, pairs)?
+    .finish();
+```
+
+This gives `rotated` the rows $(-2,1)$ and $(-4,3)$ and leaves `positions` unchanged. To advance the original positions instead, use the same contraction with a mutable borrow.
+
+```rust
+(&mut positions)
+    .result_in(SAME_OBJ)
+    .contract(&rotation, pairs)?
+    .finish();
+```
+
+Both output components use the original coordinates. Wishbone can use temporary storage to do this. If the output axis instead used a separately created set also labelled $x,y$, the result would still have shape $2\times2$, but only `NEW_OBJ` would be valid.
+
 ## When is there only one choice?
 
 A vector inner product produces a scalar. A vector cannot become that scalar and keep its identity, so the calculation requires `NEW_OBJ`. A read-only view also permits only `NEW_OBJ`. The destination stays explicit even in these cases.

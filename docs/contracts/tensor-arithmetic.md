@@ -95,6 +95,21 @@ $$
 
 Only $j$ is summed. Matrix multiplication uses one such pair. Double contraction uses two pairs. The occurrence of a label in both operands alone never requests a sum.
 
+### Updating a tensor by contraction
+
+For [`SAME_OBJ`](api/tensors.md#contraction-destinations), derive the ordered output axes from the unpaired left axes followed by the unpaired right axes. Compare them with the logical axes of the receiver, including when the receiver is a writable view. A correspondence between contracted axes cannot relabel a free axis.
+
+Compute every output from the values at the start of this step. An earlier write in the same contraction must never supply a later input. The backend can use temporary storage under the [usual memory budget](api/runtime.md#waiting-for-memory). Apply the [whole-step failure rule](#one-calculation-step) to the complete result.
+
+Check the [particle rotation](../readme/result-in.md#can-a-contraction-update-the-same-tensor) on an owned tensor and on a writable view. Pair the component axis of the positions with the first axis of the rotation.
+
+| Trial | Expected outcome |
+| --- | --- |
+| Use `NEW_OBJ` with the original rotation | The result has rows $(-2,1)$ and $(-4,3)$. The source keeps $(1,2)$ and $(3,4)$. |
+| Use `SAME_OBJ` with the original rotation | The receiver now has rows $(-2,1)$ and $(-4,3)$. The second component in each row uses the original first component. Entries outside a view stay unchanged. |
+| Give the rotation's second axis a fresh index set with the same labels, reverse its active order, or change its role, one change per trial | Each `SAME_OBJ` call fails before mutation. Each `NEW_OBJ` result carries the requested output axis. |
+| Change only the order of the rotation's first axis and reorder its rows accordingly | Pairing by identity still gives the original rotation. The free axis is unchanged, so `SAME_OBJ` succeeds. |
+
 ### Rounding in contractions
 
 **Agreed for 0.0.1.** Within one floating-point contraction, a kernel may use fused multiply-add to evaluate $a b + c$ with a single rounding, where $c$ is the accumulator. This also applies to [vector inner products and matrix multiplication](objects.md#operations-by-form). Preserve the declared component dtype, accuracy requirements and [reproducibility policy](backends.md#thread-independent-bitwise-reproducibility).
