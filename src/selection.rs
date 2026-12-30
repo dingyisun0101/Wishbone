@@ -35,6 +35,16 @@ impl Member {
 /// One selection per original axis, in order.
 #[derive(Clone, Debug)]
 pub struct Selection<const N: usize>(pub [AxisSelection; N]);
+impl<const N: usize> Selection<N> {
+    /// Scalar fills do not carry source axes. Keep fixed positions as singletons
+    /// while enumerating the selected logical destinations.
+    pub(crate) fn retaining_order(self) -> Self {
+        Self(self.0.map(|choice| match choice.0 {
+            Choice::Fix(m) => AxisSelection::members([m]),
+            _ => choice,
+        }))
+    }
+}
 /// Explicit handling of one axis.
 #[derive(Clone, Debug)]
 pub struct AxisSelection(Choice);

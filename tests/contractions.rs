@@ -14,7 +14,7 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
     let set = IndexSet::new(["x", "y"])?;
     let axis = Axis::new(2, Some((&set, set.members().to_vec())), None)?;
     let mut t = Tensor::new([axis.clone(), axis.clone()], Values([a, b, c, d]))?;
-    let rev = t.select::<2>(
+    let rev = t.select::<View<'_, _, _, 2>>(
         Selection([AxisSelection::members([2, 1]), AxisSelection::ALL]),
         Access::READ,
     )?;
@@ -54,7 +54,7 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
         assert_eq!(t.read(Address::flat(i + 1))?, v);
         assert_eq!(result.read(Address::flat(i + 1))?, v);
     }
-    let mut single = (&mut t).select::<2>(
+    let mut single = (&mut t).select::<ViewMut<'_, _, _, 2>>(
         Selection([AxisSelection::members([1]), AxisSelection::ALL]),
         Access::WRITE,
     )?;

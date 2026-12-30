@@ -275,7 +275,7 @@ impl<'a, D: Domain, T: DType> FamilyAccess<Read> for &'a Family<Vector<D, T>> {
     type Output = Vector<D, T, View<'a, D, T, 1>>;
     fn member(self, index: impl Into<Member>, permission: Read) -> Result<Self::Output> {
         Vector::borrow(
-            self.data.select(
+            self.data.select::<View<'_, D, T, 1>>(
                 Selection([AxisSelection::fix(index), AxisSelection::ALL]),
                 permission,
             )?,
@@ -287,7 +287,7 @@ impl<'a, D: Domain, T: DType> FamilyAccess<Write> for &'a mut Family<Vector<D, T
     type Output = Vector<D, T, ViewMut<'a, D, T, 1>>;
     fn member(self, index: impl Into<Member>, permission: Write) -> Result<Self::Output> {
         Vector::borrow(
-            (&mut self.data).select(
+            (&mut self.data).select::<ViewMut<'_, D, T, 1>>(
                 Selection([AxisSelection::fix(index), AxisSelection::ALL]),
                 permission,
             )?,

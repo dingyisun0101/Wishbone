@@ -54,4 +54,4 @@ pub use objects::{
 mod selection;
 mod view;
 pub use selection::{AxisSelection, Member, Selection};
-pub use view::{Access, Conflict, Structure, TensorSource, View, ViewMut};
+pub use view::{Access, Conflict, EntryMut, Structure, TensorSource, View, ViewMut};

@@ -347,11 +347,30 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
 {
     fn binary(
         self,
-        other: &Tensor<D, T, N>,
+        other: &impl crate::TensorSource<D, T, N>,
         pairing: Pairing,
         op: Op,
         name: &'static str,
     ) -> Result<Next<D, T, N, S>> {
+        let Some(other) = other.owner() else {
+            let b = other.as_view();
+            return self.step(|a| {
+                a.observed(name, || {
+                    let aligned = Alignment::new(&a.axes, &b.plan.axes, pairing)?;
+                    let t = a.map(a.identity(S::SAME), |i, x| {
+                        x.binary(op, b.get(aligned.offset(&a.axes, &b.plan.axes, i)))
+                    })?;
+                    if S::SAME {
+                        crate::runtime::layout_changed(
+                            a.storage.describe().layout,
+                            t.storage.describe(),
+                            None,
+                        );
+                    }
+                    Ok(t)
+                })
+            });
+        };
         self.dispatch(
             pairing,
             |a, p| a.observed(name, || a.binary(other, p, op, false)),
@@ -359,17 +378,25 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
         )
     }
     /// Add entries after validating every axis correspondence.
-    pub fn add(self, rhs: &Tensor<D, T, N>, pairing: Pairing) -> Result<Next<D, T, N, S>> {
+    pub fn add(
+        self,
+        rhs: &impl crate::TensorSource<D, T, N>,
+        pairing: Pairing,
+    ) -> Result<Next<D, T, N, S>> {
         self.binary(rhs, pairing, Op::Add, "add")
     }
     /// Subtract corresponding entries in the receiver's order.
-    pub fn subtract(self, rhs: &Tensor<D, T, N>, pairing: Pairing) -> Result<Next<D, T, N, S>> {
+    pub fn subtract(
+        self,
+        rhs: &impl crate::TensorSource<D, T, N>,
+        pairing: Pairing,
+    ) -> Result<Next<D, T, N, S>> {
         self.binary(rhs, pairing, Op::Subtract, "subtract")
     }
     /// Multiply paired entries without contracting indices.
     pub fn componentwise_multiply(
         self,
-        rhs: &Tensor<D, T, N>,
+        rhs: &impl crate::TensorSource<D, T, N>,
         pairing: Pairing,
     ) -> Result<Next<D, T, N, S>> {
         self.binary(rhs, pairing, Op::Multiply, "componentwise_multiply")
@@ -419,72 +446,80 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         reduction: Reduction,
         axes: &[usize],
     ) -> Result<R> {
-        let mut selected = [false; N];
-        for &axis in axes {
-            let i = position(axis, N)?;
-            if selected[i] {
-                return Err(problem(Reason::Duplicate, "reduction axis"));
-            }
-            selected[i] = true;
-        }
-        let free: Vec<Axis> = self
-            .axes
-            .iter()
-            .zip(selected)
-            .filter(|(_, s)| !*s)
-            .map(|(a, _)| a.clone())
-            .collect();
-        if axes.is_empty() || free.len() != R::ORDER {
-            return Err(mismatch("unexpected number of free indices"));
-        }
-        let n = length(&free)?;
-        let mut output = buffer(n)?;
-        let initial = match reduction {
-            Reduction::SUM => Scalar::zero(),
-            Reduction::PRODUCT => Scalar::one(),
-            _ if D::COUNT != 1 => {
-                return Err(Error::new(
-                    "reduce",
-                    Category::Unsupported,
-                    Reason::NoKernel,
-                    "unordered domain",
-                ));
-            }
-            _ if self.storage.len == 0 && n != 0 => return Err(mismatch("empty extremum")),
-            _ => Scalar::zero(),
-        };
-        output.resize(n, initial);
-        // Iterating the input in canonical order also fixes each output's integer intermediate order.
-        for (i, x) in self.storage.iter().enumerate() {
-            let c = coords(&self.axes, i);
-            let mut dest = 0;
-            let mut first = true;
-            for j in 0..N {
-                if selected[j] {
-                    first &= c[j] == 1;
-                } else {
-                    dest = dest * self.axes[j].len + (c[j] - 1)
-                }
-            }
-            let old = output[dest];
-            output[dest] = match reduction {
-                Reduction::SUM => old.binary(Op::Add, x),
-                Reduction::PRODUCT => old.binary(Op::Multiply, x),
-                _ if first => Ok(x),
-                _ => x.compare(&old).map(|o| {
-                    if (reduction == Reduction::MINIMUM && o.is_lt())
-                        || (reduction == Reduction::MAXIMUM && o.is_gt())
-                    {
-                        x
-                    } else {
-                        old
-                    }
-                }),
-            }
-            .map_err(|e| e.at(c.to_vec()))?;
-        }
-        R::assemble(free, output)
+        reduce_values(&self.axes, self.storage.iter(), reduction, axes)
     }
+}
+/// Common reduction over canonical logical entries. A view supplies its own order.
+pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: usize>(
+    input: &[Axis; N],
+    values: impl ExactSizeIterator<Item = Scalar<D, T>>,
+    reduction: Reduction,
+    axes: &[usize],
+) -> Result<R> {
+    let mut selected = [false; N];
+    for &axis in axes {
+        let i = position(axis, N)?;
+        if selected[i] {
+            return Err(problem(Reason::Duplicate, "reduction axis"));
+        }
+        selected[i] = true;
+    }
+    let free: Vec<Axis> = input
+        .iter()
+        .zip(selected)
+        .filter(|(_, s)| !*s)
+        .map(|(a, _)| a.clone())
+        .collect();
+    if axes.is_empty() || free.len() != R::ORDER {
+        return Err(mismatch("unexpected number of free indices"));
+    }
+    let n = length(&free)?;
+    let mut output = buffer(n)?;
+    let initial = match reduction {
+        Reduction::SUM => Scalar::zero(),
+        Reduction::PRODUCT => Scalar::one(),
+        _ if D::COUNT != 1 => {
+            return Err(Error::new(
+                "reduce",
+                Category::Unsupported,
+                Reason::NoKernel,
+                "unordered domain",
+            ));
+        }
+        _ if values.len() == 0 && n != 0 => return Err(mismatch("empty extremum")),
+        _ => Scalar::zero(),
+    };
+    output.resize(n, initial);
+    // Iterating the input in canonical order also fixes each output's integer intermediate order.
+    for (i, x) in values.enumerate() {
+        let c = coords(input, i);
+        let mut dest = 0;
+        let mut first = true;
+        for j in 0..N {
+            if selected[j] {
+                first &= c[j] == 1;
+            } else {
+                dest = dest * input[j].len + (c[j] - 1)
+            }
+        }
+        let old = output[dest];
+        output[dest] = match reduction {
+            Reduction::SUM => old.binary(Op::Add, x),
+            Reduction::PRODUCT => old.binary(Op::Multiply, x),
+            _ if first => Ok(x),
+            _ => x.compare(&old).map(|o| {
+                if (reduction == Reduction::MINIMUM && o.is_lt())
+                    || (reduction == Reduction::MAXIMUM && o.is_gt())
+                {
+                    x
+                } else {
+                    old
+                }
+            }),
+        }
+        .map_err(|e| e.at(c.to_vec()))?;
+    }
+    R::assemble(free, output)
 }
 impl<D: Domain, T: DType, const N: usize, S: Independent<Tensor<D, T, N>>>
     Calculation<Tensor<D, T, N>, S>

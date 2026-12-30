@@ -23,7 +23,8 @@ fn immutable_regions_preserve_bits_and_meaning() -> Result<()> {
     let nan = scalar!(Real,F64,bits 0x7ff8000000000042)?;
     let zero = scalar!(Real, F64, 0.0)?;
     let source = Tensor::new([Axis::new(3, None, None)?], Values([nan, zero, neg_zero]))?;
-    let selected = source.select::<1>(Selection([AxisSelection::members([3, 1])]), Access::READ)?;
+    let selected = source
+        .select::<View<'_, _, _, 1>>(Selection([AxisSelection::members([3, 1])]), Access::READ)?;
     let s = Storage::new(4096, Exceptions(neg_zero, vec![(2, nan), (3000, zero)]))?;
     let uniform = Storage::new(4096, Fill(neg_zero))?;
     let axis = Axis::new(2, None, None)?;

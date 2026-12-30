@@ -52,6 +52,11 @@ pub trait TensorSource<D: Domain, T: DType, const N: usize> {
             source.map(Into::into),
         )
     }
+    /// Preserve compressed and contiguous fast paths when the source is a complete owner.
+    #[doc(hidden)]
+    fn owner(&self) -> Option<&Tensor<D, T, N>> {
+        None
+    }
     /// Borrow the current logical entries.
     fn as_view(&self) -> View<'_, D, T, N>;
     /// Repeat entries across additional axes. Placement names a result axis for each source axis.
@@ -68,6 +73,9 @@ pub trait TensorSource<D: Domain, T: DType, const N: usize> {
     }
 }
 impl<D: Domain, T: DType, const N: usize> TensorSource<D, T, N> for Tensor<D, T, N> {
+    fn owner(&self) -> Option<&Tensor<D, T, N>> {
+        Some(self)
+    }
     fn as_view(&self) -> View<'_, D, T, N> {
         View {
             storage: &self.storage,
@@ -96,12 +104,11 @@ impl<D: Domain, T: DType, const N: usize> TensorSource<D, T, N> for ViewMut<'_, 
 pub trait Structure<P, const N: usize>: Sized {
     /// Result borrowing the original owner, with a statically determined order.
     type Borrowed<const M: usize>;
-    /// Select an ordered subset and bind any fixed axes.
-    fn select<const M: usize>(
-        self,
-        selection: Selection<N>,
-        access: P,
-    ) -> Result<Self::Borrowed<M>>;
+    /// The expected result fixes the number of free indices. A fully bound selection
+    /// reads a Scalar or yields one exclusive entry for a write.
+    fn select<R: Selected<Self, P, N>>(self, selection: Selection<N>, access: P) -> Result<R> {
+        R::select_from(self, selection, access)
+    }
     /// Reorder all axes using one-based positions.
     fn permute(self, order: [usize; N], access: P) -> Result<Self::Borrowed<N>>;
     /// Preserve canonical flat order with new explicit axes.
@@ -109,22 +116,71 @@ pub trait Structure<P, const N: usize>: Sized {
     /// Expose a single positional axis in canonical order.
     fn flatten(self, access: P) -> Result<Self::Borrowed<1>>;
 }
+/// A result of selecting a fixed number of indices from a borrowed source.
+pub trait Selected<S, P, const N: usize>: Sized {
+    /// Check the requested result order before exposing any entries.
+    fn select_from(source: S, selection: Selection<N>, access: P) -> Result<Self>;
+}
+/// Exclusive access to a single selected scalar with no remaining free axes.
+#[derive(Debug)]
+pub struct EntryMut<'a, D: Domain, T: DType>(ViewMut<'a, D, T, 0>);
+impl<D: Domain, T: DType> EntryMut<'_, D, T> {
+    /// Return the current wrapped value.
+    pub fn read(&self) -> Result<Scalar<D, T>> {
+        self.0.read(Address::canonical([]))
+    }
+    /// Replace exactly this value.
+    pub fn write(&mut self, value: Scalar<D, T>) -> Result<()> {
+        self.0.write(Address::canonical([]), value)
+    }
+}
+macro_rules! scalar_select {
+    ($source:ty,Read,$borrow:ident,$get:expr) => {
+        impl<'a, D: Domain, T: DType, const N: usize> Selected<$source, Read, N> for Scalar<D, T> {
+            fn select_from($borrow: $source, selection: Selection<N>, _: Read) -> Result<Self> {
+                let (storage, plan) = $get;
+                let chosen = plan.select::<0>(selection, false)?;
+                run("select", Some(storage.id.observe()), T::NAME, 1, || {
+                    Ok(storage.get(chosen.resolve(0)))
+                })
+            }
+        }
+    };
+    ($source:ty,Write,$borrow:ident,$get:expr) => {
+        impl<'a, D: Domain, T: DType, const N: usize> Selected<$source, Write, N>
+            for EntryMut<'a, D, T>
+        {
+            fn select_from($borrow: $source, selection: Selection<N>, _: Write) -> Result<Self> {
+                let (storage, plan) = $get;
+                Ok(EntryMut(ViewMut {
+                    storage,
+                    plan: plan.select(selection, false)?,
+                }))
+            }
+        }
+    };
+}
 macro_rules! structure {
-    ($source:ty,$perm:ty,$view:ident,$borrow:ident,$get:expr) => {
-        impl<'a, D: Domain, T: DType, const N: usize> Structure<$perm, N> for $source {
-            type Borrowed<const M: usize> = $view<'a, D, T, M>;
-            fn select<const M: usize>(
-                self,
-                selection: Selection<N>,
-                _: $perm,
-            ) -> Result<Self::Borrowed<M>> {
-                let $borrow = self;
+    ($source:ty,$perm:ident,$view:ident,$borrow:ident,$get:expr) => {
+        scalar_select!($source, $perm, $borrow, $get);
+        impl<'a, D: Domain, T: DType, const N: usize, const M: usize> Selected<$source, $perm, N>
+            for $view<'a, D, T, M>
+        {
+            fn select_from($borrow: $source, selection: Selection<N>, _: $perm) -> Result<Self> {
+                if M == 0 {
+                    return Err(crate::index::mismatch(
+                        "use Scalar or EntryMut for fully bound selections",
+                    ));
+                }
                 let (storage, plan) = $get;
                 Ok($view {
                     storage,
                     plan: plan.select(selection, false)?,
                 })
             }
+        }
+        impl<'a, D: Domain, T: DType, const N: usize> Structure<$perm, N> for $source {
+            type Borrowed<const M: usize> = $view<'a, D, T, M>;
             fn permute(self, order: [usize; N], _: $perm) -> Result<Self::Borrowed<N>> {
                 let $borrow = self;
                 let (storage, plan) = $get;
@@ -297,58 +353,152 @@ pub enum Conflict {
     /// Add incoming values in selection order.
     SUM,
 }
-impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
-    /// Assign a tensor using the selection's logical order and checked axis correspondences.
-    pub fn assign<const M: usize>(
-        &mut self,
+/// A scalar fill or tensor source carrying its own static order.
+pub trait Assignment<D: Domain, T: DType, const N: usize> {
+    /// Validate source and destination axes and commit the selected values atomically.
+    fn apply(
+        &self,
+        destination: ViewMut<'_, D, T, N>,
         selection: Selection<N>,
-        source: &impl TensorSource<D, T, M>,
+        conflict: Conflict,
+    ) -> Result<()>;
+}
+/// Resolve repeated writes and compute all checked sums before committing any entry.
+fn assign_selected<D: Domain, T: DType, const M: usize>(
+    storage: &mut Storage<D, T>,
+    plan: Plan<M>,
+    conflict: Conflict,
+    value: impl Fn(usize) -> Scalar<D, T>,
+) -> Result<()> {
+    let count = length(&plan.axes)?;
+    run("assign", Some(storage.id.observe()), T::NAME, count, || {
+        let mut changes: BTreeMap<usize, Scalar<D, T>> = BTreeMap::new();
+        for i in 0..count {
+            let offset = plan.resolve(i);
+            let x = value(i);
+            let locate = |mut e: Error| {
+                e.owner_coordinate = plan.owner_coordinate(offset);
+                e.at(coords(&plan.axes, i).to_vec())
+            };
+            let result = match changes.get(&offset) {
+                None => x,
+                Some(_) if conflict == Conflict::REJECT => {
+                    return Err(locate(Error::new(
+                        "assign",
+                        Category::Conflict,
+                        Reason::Duplicate,
+                        "repeated destination",
+                    )));
+                }
+                Some(old) => old.binary(Op::Add, x).map_err(locate)?,
+            };
+            changes.insert(offset, result);
+        }
+        commit(storage, changes.into_iter())
+    })
+}
+impl<D: Domain, T: DType, const N: usize> Assignment<D, T, N> for Scalar<D, T> {
+    fn apply(
+        &self,
+        dest: ViewMut<'_, D, T, N>,
+        selection: Selection<N>,
         conflict: Conflict,
     ) -> Result<()> {
-        let src = source.as_view();
-        run(
-            "assign",
-            Some(self.storage.id.observe()),
-            T::NAME,
-            length(&src.plan.axes)?,
-            || {
-                let plan =
-                    Plan::root(&self.axes, self.lineage.clone()).select::<M>(selection, true)?;
+        let plan = dest.plan.select::<N>(selection.retaining_order(), true)?;
+        assign_selected(dest.storage, plan, conflict, |_| *self)
+    }
+}
+macro_rules! assign_source {
+    ($src:ty) => {
+        impl<D: Domain, T: DType, const N: usize, const M: usize> Assignment<D, T, N> for $src {
+            fn apply(
+                &self,
+                dest: ViewMut<'_, D, T, N>,
+                selection: Selection<N>,
+                conflict: Conflict,
+            ) -> Result<()> {
+                let src = self.as_view();
+                let plan = dest.plan.select::<M>(selection, true)?;
                 let align = Alignment::new(&plan.axes, &src.plan.axes, Pairing::ALIGNED)?;
-                let mut changes: BTreeMap<usize, Scalar<D, T>> = BTreeMap::new();
-                for i in 0..length(&plan.axes)? {
-                    let offset = plan.resolve(i);
-                    let x = src.get(align.offset(&plan.axes, &src.plan.axes, i));
-                    let value = match changes.get(&offset) {
-                        None => x,
-                        Some(_) if conflict == Conflict::REJECT => {
-                            return Err(Error::new(
-                                "assign",
-                                Category::Conflict,
-                                Reason::Duplicate,
-                                "repeated destination",
-                            )
-                            .at(coords(&self.axes, offset).to_vec()));
-                        }
-                        Some(old) => old
-                            .binary(Op::Add, x)
-                            .map_err(|e| e.at(coords(&self.axes, offset).to_vec()))?,
-                    };
-                    changes.insert(offset, value);
-                }
-                commit(&mut self.storage, changes.into_iter())
+                let axes = plan.axes.clone();
+                assign_selected(dest.storage, plan, conflict, |i| {
+                    src.get(align.offset(&axes, &src.plan.axes, i))
+                })
+            }
+        }
+    };
+}
+assign_source!(Tensor<D,T,M>);
+assign_source!(View<'_, D, T, M>);
+assign_source!(ViewMut<'_, D, T, M>);
+impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
+    /// Assign a wrapped scalar or aligned source, checking every change before publication.
+    pub fn assign(
+        &mut self,
+        selection: Selection<N>,
+        source: &impl Assignment<D, T, N>,
+        conflict: Conflict,
+    ) -> Result<()> {
+        source.apply(
+            ViewMut {
+                storage: &mut self.storage,
+                plan: Plan::root(&self.axes, self.lineage.clone()),
             },
+            selection,
+            conflict,
         )
     }
+}
+impl<D: Domain, T: DType, const N: usize> ViewMut<'_, D, T, N> {
+    /// Assign through the entire chain of logical mappings to the original owner.
+    pub fn assign(
+        &mut self,
+        selection: Selection<N>,
+        source: &impl Assignment<D, T, N>,
+        conflict: Conflict,
+    ) -> Result<()> {
+        source.apply(
+            ViewMut {
+                storage: self.storage,
+                plan: self.plan.clone(),
+            },
+            selection,
+            conflict,
+        )
+    }
+}
+macro_rules! entrywise {
+    ($out:ty) => {
+        /// Add corresponding logical entries.
+        pub fn add(self, rhs: &impl TensorSource<D, T, N>, pairing: Pairing) -> Result<$out> {
+            self.paired(rhs, pairing, Op::Add, "add")
+        }
+        /// Subtract corresponding logical entries.
+        pub fn subtract(self, rhs: &impl TensorSource<D, T, N>, pairing: Pairing) -> Result<$out> {
+            self.paired(rhs, pairing, Op::Subtract, "subtract")
+        }
+        /// Multiply paired entries without contraction.
+        pub fn componentwise_multiply(
+            self,
+            rhs: &impl TensorSource<D, T, N>,
+            pairing: Pairing,
+        ) -> Result<$out> {
+            self.paired(rhs, pairing, Op::Multiply, "componentwise_multiply")
+        }
+    };
 }
 impl<D: Domain, T: DType, const N: usize>
     Calculation<ViewMut<'_, D, T, N>, &mut ViewMut<'_, D, T, N>>
 {
-    /// Update only the visible entries after checking the entire step.
-    pub fn scale(self, factor: &Scalar<D, T>) -> Result<Self> {
+    /// Validate and stage the complete logical result before touching any destination.
+    fn update(
+        self,
+        name: &'static str,
+        f: impl FnMut(usize, Scalar<D, T>) -> Result<Scalar<D, T>>,
+    ) -> Result<Self> {
         let v = &mut *self.slot;
         run(
-            "scale",
+            name,
             Some(v.storage.id.observe()),
             T::NAME,
             length(&v.plan.axes)?,
@@ -361,7 +511,7 @@ impl<D: Domain, T: DType, const N: usize>
                 } else {
                     None
                 };
-                let product = v.as_view().values(|_, x| x.binary(Op::Multiply, *factor))?;
+                let product = v.as_view().values(f)?;
                 commit(
                     v.storage,
                     product
@@ -373,24 +523,129 @@ impl<D: Domain, T: DType, const N: usize>
         )?;
         Ok(self)
     }
+    /// Multiply the visible entries by a wrapped scalar.
+    pub fn scale(self, factor: &Scalar<D, T>) -> Result<Self> {
+        self.update("scale", |_, x| x.binary(Op::Multiply, *factor))
+    }
+    fn paired(
+        self,
+        rhs: &impl TensorSource<D, T, N>,
+        pairing: Pairing,
+        op: Op,
+        name: &'static str,
+    ) -> Result<Self> {
+        let axes = self.slot.plan.axes.clone();
+        let b = rhs.as_view();
+        let align = Alignment::new(&axes, &b.plan.axes, pairing)?;
+        self.update(name, |i, x| {
+            x.binary(op, b.get(align.offset(&axes, &b.plan.axes, i)))
+        })
+    }
+    entrywise!(Self);
 }
 
+/// An independent selection with a statically checked result order.
+pub trait SelectedValue<D: Domain, T: DType>: Sized {
+    /// Select the requested entries in logical order.
+    fn own<const N: usize>(
+        view: View<'_, D, T, N>,
+        selection: Selection<N>,
+    ) -> Result<Output<Self>>;
+}
+impl<D: Domain, T: DType> SelectedValue<D, T> for Scalar<D, T> {
+    fn own<const N: usize>(
+        view: View<'_, D, T, N>,
+        selection: Selection<N>,
+    ) -> Result<Output<Self>> {
+        view.select::<Self>(selection, Access::READ)
+            .map(Output::ready)
+    }
+}
+impl<D: Domain, T: DType, const M: usize> SelectedValue<D, T> for Tensor<D, T, M> {
+    fn own<const N: usize>(
+        view: View<'_, D, T, N>,
+        selection: Selection<N>,
+    ) -> Result<Output<Self>> {
+        view.select::<View<'_, D, T, M>>(selection, Access::READ)?
+            .materialize("select", |_, x| Ok(x))
+    }
+}
+macro_rules! independent_structure {
+    () => {
+        /// Own a permutation of the current axes.
+        pub fn permute(self, order: [usize; N]) -> Result<Output<Tensor<D, T, N>>> {
+            crate::destination::Slot::get(&self.slot)
+                .permute(order, Access::READ)?
+                .materialize("permute", |_, x| Ok(x))
+        }
+        /// Own the selected entries, or a scalar when every axis is fixed.
+        pub fn select<R: SelectedValue<D, T>>(self, selection: Selection<N>) -> Result<Output<R>> {
+            R::own(
+                crate::destination::Slot::get(&self.slot).as_view(),
+                selection,
+            )
+        }
+        /// Reshape into an independent tensor.
+        pub fn reshape<const M: usize>(self, axes: [Axis; M]) -> Result<Output<Tensor<D, T, M>>> {
+            crate::destination::Slot::get(&self.slot)
+                .reshape(axes, Access::READ)?
+                .materialize("reshape", |_, x| Ok(x))
+        }
+        /// Own a flat copy in logical order.
+        pub fn flatten(self) -> Result<Output<Tensor<D, T, 1>>> {
+            crate::destination::Slot::get(&self.slot)
+                .flatten(Access::READ)?
+                .materialize("flatten", |_, x| Ok(x))
+        }
+        /// Own independently editable repeated entries.
+        pub fn broadcast<const M: usize>(
+            self,
+            axes: [Axis; M],
+            placement: [usize; N],
+        ) -> Result<Output<Tensor<D, T, M>>> {
+            crate::destination::Slot::get(&self.slot)
+                .broadcast(axes, placement)?
+                .materialize("broadcast", |_, x| Ok(x))
+        }
+    };
+}
 macro_rules! view_math {
     ($v:ident) => {
         impl<D: Domain, T: DType, const N: usize> Calculation<$v<'_, D, T, N>, &$v<'_, D, T, N>> {
-            /// Add aligned visible entries, preserving the source.
-            pub fn add(
+            entrywise!(Output<Tensor<D, T, N>>);
+            fn paired(
                 self,
                 rhs: &impl TensorSource<D, T, N>,
                 pairing: Pairing,
+                op: Op,
+                name: &'static str,
             ) -> Result<Output<Tensor<D, T, N>>> {
                 let a = self.slot.as_view();
                 let b = rhs.as_view();
                 let map = Alignment::new(&a.plan.axes, &b.plan.axes, pairing)?;
-                a.materialize("add", |i, x| {
-                    x.binary(Op::Add, b.get(map.offset(&a.plan.axes, &b.plan.axes, i)))
+                a.materialize(name, |i, x| {
+                    x.binary(op, b.get(map.offset(&a.plan.axes, &b.plan.axes, i)))
                 })
             }
+            /// Reduce visible entries in the view's canonical order.
+            pub fn reduce<R: crate::tensor::FreeIndices<D, T>>(
+                self,
+                reduction: crate::Reduction,
+                axes: impl AsRef<[usize]>,
+            ) -> Result<Output<R>> {
+                let v = self.slot.as_view();
+                let n = length(&v.plan.axes)?;
+                run("reduce", Some(v.storage.id.observe()), T::NAME, n, || {
+                    crate::tensor::reduce_values(
+                        &v.plan.axes,
+                        (0..n).map(|i| v.get(i)),
+                        reduction,
+                        axes.as_ref(),
+                    )
+                    .map(Output::ready)
+                })
+            }
+            independent_structure!();
             /// Multiply visible entries by one typed factor.
             pub fn scale(self, factor: &Scalar<D, T>) -> Result<Output<Tensor<D, T, N>>> {
                 self.slot
@@ -414,46 +669,5 @@ view_math!(ViewMut);
 impl<D: Domain, T: DType, const N: usize, S: Independent<Tensor<D, T, N>>>
     Calculation<Tensor<D, T, N>, S>
 {
-    /// Own a permutation of the current axes.
-    pub fn permute(self, order: [usize; N]) -> Result<Output<Tensor<D, T, N>>> {
-        self.slot
-            .get()
-            .permute(order, Access::READ)?
-            .materialize("permute", |_, x| Ok(x))
-    }
-    /// Own the selected entries.
-    pub fn select<const M: usize>(
-        self,
-        selection: Selection<N>,
-    ) -> Result<Output<Tensor<D, T, M>>> {
-        self.slot
-            .get()
-            .select::<M>(selection, Access::READ)?
-            .materialize("select", |_, x| Ok(x))
-    }
-    /// Reshape into an independent tensor.
-    pub fn reshape<const M: usize>(self, axes: [Axis; M]) -> Result<Output<Tensor<D, T, M>>> {
-        self.slot
-            .get()
-            .reshape(axes, Access::READ)?
-            .materialize("reshape", |_, x| Ok(x))
-    }
-    /// Own a flat copy in logical order.
-    pub fn flatten(self) -> Result<Output<Tensor<D, T, 1>>> {
-        self.slot
-            .get()
-            .flatten(Access::READ)?
-            .materialize("flatten", |_, x| Ok(x))
-    }
-    /// Own independently editable repeated entries.
-    pub fn broadcast<const M: usize>(
-        self,
-        axes: [Axis; M],
-        placement: [usize; N],
-    ) -> Result<Output<Tensor<D, T, M>>> {
-        self.slot
-            .get()
-            .broadcast(axes, placement)?
-            .materialize("broadcast", |_, x| Ok(x))
-    }
+    independent_structure!();
 }

@@ -206,7 +206,7 @@ impl<D: Domain, T: DType> Vector<D, T> {
     pub fn assign(
         &mut self,
         s: Selection<1>,
-        v: &impl TensorSource<D, T, 1>,
+        v: &impl crate::view::Assignment<D, T, 1>,
         c: Conflict,
     ) -> Result<()> {
         self.data.assign(s, v, c)
@@ -282,7 +282,7 @@ impl<D: Domain, T: DType> Matrix<D, T> {
     pub fn assign(
         &mut self,
         s: Selection<2>,
-        v: &impl TensorSource<D, T, 2>,
+        v: &impl crate::view::Assignment<D, T, 2>,
         c: Conflict,
     ) -> Result<()> {
         self.data.assign(s, v, c)?;
@@ -336,6 +336,17 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> Matrix<D, T, B> {
     }
 }
 impl<D: Domain, T: DType> Matrix<D, T, ViewMut<'_, D, T, 2>> {
+    /// Assign a scalar or aligned tensor through this borrowed object.
+    pub fn assign(
+        &mut self,
+        s: Selection<2>,
+        v: &impl crate::view::Assignment<D, T, 2>,
+        c: Conflict,
+    ) -> Result<()> {
+        self.data.assign(s, v, c)?;
+        self.refresh();
+        Ok(())
+    }
     /// Edit a visible entry and update the declarations for this borrowed interpretation.
     pub fn write(&mut self, address: Address<2>, value: Scalar<D, T>) -> Result<()> {
         self.data.write(address, value)?;
@@ -344,6 +355,16 @@ impl<D: Domain, T: DType> Matrix<D, T, ViewMut<'_, D, T, 2>> {
     }
 }
 impl<D: Domain, T: DType> Vector<D, T, ViewMut<'_, D, T, 1>> {
+    /// Assign a scalar or aligned tensor through this borrowed object.
+    pub fn assign(
+        &mut self,
+        s: Selection<1>,
+        v: &impl crate::view::Assignment<D, T, 1>,
+        c: Conflict,
+    ) -> Result<()> {
+        self.data.assign(s, v, c)?;
+        Ok(())
+    }
     /// Update a visible component of the owner.
     pub fn write(&mut self, address: Address<1>, value: Scalar<D, T>) -> Result<()> {
         self.data.write(address, value)

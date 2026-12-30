@@ -74,8 +74,14 @@ fn views_and_field_evolution() -> Result<()> {
         Values([z, z, scalar!(Real, F64, 4.0)?, z, z]),
     )?;
     for expected in [[z, y, z, y, z], [z, z, y, z, z]] {
-        let left = field.select::<1>(Selection([AxisSelection::range(1, 3, 1)]), Access::READ)?;
-        let right = field.select::<1>(Selection([AxisSelection::range(3, 5, 1)]), Access::READ)?;
+        let left = field.select::<View<'_, _, _, 1>>(
+            Selection([AxisSelection::range(1, 3, 1)]),
+            Access::READ,
+        )?;
+        let right = field.select::<View<'_, _, _, 1>>(
+            Selection([AxisSelection::range(3, 5, 1)]),
+            Access::READ,
+        )?;
         let interior = (&left)
             .result_in(NEW_OBJ)
             .add(&right, Pairing::ALIGNED)?

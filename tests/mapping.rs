@@ -23,14 +23,14 @@ fn composed_positions_and_original_identities() -> Result<()> {
     t.write(Address::by_index(ay.clone()), one)?;
     let select = Selection([AxisSelection::members([3, 1]), AxisSelection::ALL]);
     let shape = [Axis::new(3, None, None)?, Axis::new(2, None, None)?];
-    let rows = t.select::<2>(select.clone(), Access::READ)?;
+    let rows = t.select::<View<'_, _, _, 2>>(select.clone(), Access::READ)?;
     let v = rows.reshape(shape.clone(), Access::READ)?;
     let map = v.indexer(["particle", "component"])?;
     assert_eq!(map.resolve(ay.clone())?, [3, 1]);
     assert_eq!(map.inverse([3, 1])?, ay);
     assert_eq!(map.resolve(by).unwrap_err().reason, Reason::Missing);
     assert_eq!(v.read(Address::mapped(&map, ay.clone()))?, one);
-    let other = t.select::<2>(
+    let other = t.select::<View<'_, _, _, 2>>(
         Selection([AxisSelection::members([1, 3]), AxisSelection::ALL]),
         Access::READ,
     )?;
@@ -38,7 +38,7 @@ fn composed_positions_and_original_identities() -> Result<()> {
     assert!(other.read(Address::mapped(&map, ay.clone())).is_err());
     let copied = (&t)
         .result_in(NEW_OBJ)
-        .select::<2>(select)?
+        .select::<Tensor<_, _, 2>>(select)?
         .reshape(shape)?
         .finish();
     let indexer = copied.indexer(["particle", "component"])?;

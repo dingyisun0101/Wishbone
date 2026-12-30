@@ -98,6 +98,17 @@ A `Selection` lists one choice per axis.
 
 For example, fixing $i$ in $T_{ijk}$ leaves two free indices $j,k$. Restricting $i$ to a singleton leaves three. With every axis fixed, a direct read returns a wrapped scalar and a direct write gives checked access to that entry. In a `NEW_OBJ` chain, fixing every axis produces an independent `Scalar`.
 
+Use the result type to specify how many axes remain. For a matrix-shaped tensor `t`, the following selection addresses one entry.
+
+```rust
+let cell = Selection([AxisSelection::fix(2), AxisSelection::fix(1)]);
+let before: Scalar<_, _> = t.select(cell.clone(), Access::READ)?;
+let mut entry: EntryMut<_, _> = (&mut t).select(cell, Access::WRITE)?;
+entry.write(replacement)?;
+```
+
+A single free axis instead gives a `View<'_, _, _, 1>` for reading or a `ViewMut<'_, _, _, 1>` for writing. A `NEW_OBJ` selection yields a `Tensor` with the requested number of free axes or a `Scalar` with none.
+
 Selections carry surviving identities. For an unlabelled axis, positions within the selection start at 1. To address the [reshaped particle example](../indexing.md#following-an-identity-through-a-reshape), request `indexer` on the result with the original particle and component roles. Use that indexer with `Address::mapped` to read $(A,y)$ at its new coordinate $(3,1)$. No role is assigned to the new axes by this lookup.
 
 A writable view must map distinct addressed entries to distinct source entries. For a bulk `assign` with duplicate destinations, `Conflict::REJECT` fails before mutation. `Conflict::SUM` combines the incoming values for each repeated destination in selection order and writes the combined result once. A conflicting source borrow must be resolved before mutation.
