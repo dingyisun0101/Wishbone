@@ -79,7 +79,7 @@ All cases except `add` use real F64 values. The Rust reference operates on plain
 
 ### Collecting measurements
 
-Use `--measure CASE SIZE BACKEND WORKERS STEPS SAMPLES STATS` to time one configuration per process. Select `small`, `medium` or `large`, 1 to 1,000,000 recurring steps and 3 to 101 samples. The following commands compare the same medium product with a single worker and statistics disabled.
+Use `--measure CASE SIZE BACKEND WORKERS STEPS SAMPLES STATS` to time one configuration per process. Select `small`, `medium` or `large`, 1 to 1,000,000 recurring steps and 3 to 101 samples. Only `add` also accepts `stream` for a memory-bandwidth check. Its two vectors of 104,857,603 F32 entries occupy about 800 MiB together. Each step reads both inputs and writes one result in place. Verification reads the complete updated vector through a shared snapshot outside the timed interval. The following commands compare the same medium product with a single worker and statistics disabled.
 
 ```sh
 cargo bench --locked --bench compare -- --measure dense medium rust 1 10 7 disabled
@@ -91,7 +91,7 @@ For Wishbone, repeat with `summary` to isolate collection costs. Vary the Rayon 
 
 Each sample starts with fresh data. The harness records input preparation, first use and the entire recurring loop separately. Process startup, runtime and pool creation, reference generation, statistics queries and validation fall outside those intervals. The loop includes per-step outputs and intermediate allocations. It releases intermediate results and retains the last output for checking. A failed first or last check prevents publication of the timing record.
 
-The JSON record includes raw per-sample nanoseconds, the minimum, median and maximum recurring duration, steps per second based on the median, shape, dtype, build features and worker count. With `summary`, each sample includes counts of calls, parallel dispatches, SIMD use, layout changes and cumulative bytes reserved during recurring work. The Wishbone peak includes tracked numerical allocations during setup and validation across the process. Measure whole-process memory separately for comparisons.
+The JSON record includes raw per-sample nanoseconds, the minimum, median and maximum recurring duration, steps per second based on the median, shape, dtype, build features and worker count. With `summary`, each sample includes counts of calls, parallel dispatches, SIMD use, layout changes and cumulative bytes reserved during recurring work. The field `elapsed_by_operation_ns` sums the inclusive time for each recorded operation name over all owners. Times can overlap for nested calls, and work outside an instrumented operation contributes only to the elapsed time for the full step. The Wishbone peak includes tracked numerical allocations during setup and validation across the process. Measure whole-process memory separately for comparisons.
 
 These are application-level comparisons. For example, the direct particle reference knows the reversal in advance and can combine the update and summation. Wishbone resolves the member correspondence through its public API. Isolating dispatch overhead will require running the same kernel with a fixed plan. These checks alone cannot choose an adaptive layout or establish a release speed target.
 

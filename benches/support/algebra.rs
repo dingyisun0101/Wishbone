@@ -74,15 +74,22 @@ pub fn add(t: &Trial) -> Result<()> {
                 Ok(())
             },
             |(x, _, id), (), step| {
-                use zerocopy::IntoBytes;
                 assert_eq!(x.describe().storage.id, *id);
-                for (i, target) in expected(step).enumerate() {
-                    let actual = x.read(Address::flat(i + 1))?;
-                    assert_eq!(
-                        f32::from_ne_bytes(actual.as_bytes().try_into().unwrap()),
-                        target
-                    );
-                }
+                // The checkpoint borrows the dense payload. Inspect all values
+                // without a second vector or one runtime call per entry.
+                let parts = Dataset::new([("x", x)], Metadata::new())?
+                    .serialize(Purpose::CHECKPOINT)?
+                    .parts();
+                let bytes = parts.regions["x"].bytes();
+                let (words, tail) = bytes.as_chunks::<4>();
+                assert!(tail.is_empty());
+                assert!(
+                    words
+                        .iter()
+                        .copied()
+                        .map(f32::from_ne_bytes)
+                        .eq(expected(step))
+                );
                 Ok(())
             },
         ),

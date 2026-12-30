@@ -29,6 +29,7 @@ pub enum Size {
     Small,
     Medium,
     Large,
+    Stream,
 }
 impl Case {
     pub const ALL: [Self; 10] = [
@@ -80,6 +81,7 @@ impl Size {
             "small" => Ok(Self::Small),
             "medium" => Ok(Self::Medium),
             "large" => Ok(Self::Large),
+            "stream" => Ok(Self::Stream),
             _ => Err("unknown size"),
         }
     }
@@ -93,7 +95,13 @@ pub struct Trial {
 }
 impl Trial {
     pub fn extent(&self, options: [usize; 3]) -> usize {
-        options[self.size as usize]
+        match self.size {
+            Size::Small => options[0],
+            Size::Medium => options[1],
+            Size::Large => options[2],
+            // Two 400 MiB vectors plus an uneven tail. Only available for add.
+            Size::Stream => 100 * 1024 * 1024 + 3,
+        }
     }
 
     /// Small checks perform no timed loop. Every measured sample uses freshly
@@ -138,17 +146,23 @@ impl Trial {
             let details = if stats.config().collection == Collection::DISABLED {
                 None
             } else {
+                // Read the existing runtime counters after the timed interval.
+                // Durations are inclusive and can overlap for nested calls.
+                let mut elapsed_by_operation = std::collections::BTreeMap::new();
                 let mut counts = [0u128; 5];
-                for (_, _, _, r) in stats.operations() {
+                for (_, operation, _, r) in stats.operations() {
+                    *elapsed_by_operation.entry(operation).or_insert(0u128) += r.elapsed.as_nanos();
                     counts[0] += u128::from(r.calls);
                     counts[1] += u128::from(r.parallel);
                     counts[2] += u128::from(r.simd);
                     counts[3] += u128::from(r.layout_changes);
                     counts[4] += r.reserved_bytes;
                 }
-                Some(
-                    json!({"calls":counts[0],"parallel":counts[1],"simd":counts[2],"layout_changes":counts[3],"reserved_bytes":counts[4]}),
-                )
+                Some(json!({
+                    "calls":counts[0], "parallel":counts[1], "simd":counts[2],
+                    "layout_changes":counts[3], "reserved_bytes":counts[4],
+                    "elapsed_by_operation_ns":elapsed_by_operation,
+                }))
             };
             durations.push(elapsed);
             results.push(json!({"setup_ns":setup_ns,"first_ns":first_ns,"recurring_ns":elapsed,"operations":details}));

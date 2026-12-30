@@ -60,6 +60,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             let case = Case::parse(case)?;
             let backend = Backend::parse(backend)?;
             let size = Size::parse(size)?;
+            if matches!(size, Size::Stream) && case != Case::Add {
+                return Err("stream size is available only for add".into());
+            }
             let workers: usize = workers.parse()?;
             let steps: usize = steps.parse()?;
             let samples: usize = samples.parse()?;
