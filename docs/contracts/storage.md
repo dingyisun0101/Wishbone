@@ -8,17 +8,17 @@ A tensor retains its mathematical identity while Wishbone manages its representa
 
 | Participant | Information exchanged for one operation |
 | --- | --- |
-| Requesting object | Supplies the operation, logical region, domain, dtype, permitted changes and any explicit access requirement. |
+| Requesting object | Supplies the operation, logical region, traversal order, domain, dtype and permitted changes. |
 | Storage | Describes available arrangements, permitted access, conversion costs and memory needs. For example, a dense region has extents and strides. Uniform storage can supply a background value and extent. |
 | Kernels | Declare which arrangements they accept, how they access inputs and destinations, which numerical guarantees they meet and how much workspace they require. |
 | Planner | Selects a compatible layout and an eligible kernel for each required calculation using the [observed workload](runtime.md#optimization). |
 | Runtime | Accounts for live and temporary memory, coordinates access and records the outcome and cost. |
 
-Storage supplies the selected access for the duration of the operation. A kernel can traverse a compatible region directly without a storage call for every element. An adapter constructs any backend-specific views within that lifetime. [Serialization](serialization.md#snapshot-capture) can retain immutable buffer revisions beyond a calculation. Later writes must preserve the captured state.
+Direct buffer access stays internal. Storage supplies the selected access for the duration of the operation. A kernel can traverse a compatible region directly without a storage call for every element. An adapter constructs any backend-specific views within that lifetime. [Serialization](serialization.md#snapshot-capture) can retain immutable buffer revisions beyond a calculation. Later writes must preserve the captured state. The public [logical iterator](api/values.md#logical-iteration) can traverse compressed data without exposing these buffers.
 
 ### What the planner retains
 
-Retain the capabilities the caller requested. A particular kernel's input restrictions apply only when considering that kernel. A layout remains eligible if every required calculation has at least one compatible execution path and every explicit access requirement can be met. Different operations can use different kernels on the same representation.
+Retain the logical operations and permissions the caller requested. A particular kernel's input restrictions apply only when considering that kernel. A layout remains eligible if every required operation has at least one compatible execution path. Different operations can use different kernels on the same representation.
 
 Consider an $N\times3$ particle array with $N>1$, stored as successive rows of $x,y,z$.
 
@@ -26,10 +26,10 @@ Consider an $N\times3$ particle array with $N>1$, stored as successive rows of $
 | --- | --- |
 | Sum the $x$ coordinates | A compatible reduction can read every third entry. A kernel that accepts only contiguous input is ineligible for this direct traversal. |
 | Update each particle and repeat the sum | Both operations can retain the row layout. Compare their combined recurring cost with other feasible layouts. |
-| Obtain writable access with each column contiguous | The stride of three cannot satisfy this request. If feasible, select a layout that provides this access and still supports the update and reduction. |
-| Require all rows and all columns of this array to be contiguous simultaneously in one ordinary dense buffer | Report the [layout conflict](../../README.md#automatic-layout-changes) without changing the object. |
+| Edit the $x$ coordinates through a writable column view | Update the selected entries and preserve $y$ and $z$. A strided implementation may keep the row layout. |
+| Request a calculation whose only eligible kernel needs contiguous columns | If necessary, change layout internally while preserving support for the update and reduction. If no compatible plan fits, report the failure and preserve the object. |
 
-An unsuccessful access request cannot impose a new constraint on future operations. A replacement invalidates affected physical bindings. Recheck them before reuse while keeping valid [logical correspondences](indexing.md#reusing-a-mapping).
+An unsuccessful operation cannot impose a new constraint on future operations. A replacement invalidates affected physical bindings. Recheck them before reuse while keeping valid [logical correspondences](indexing.md#reusing-a-mapping).
 
 ## Initial selection
 
@@ -73,10 +73,11 @@ Consider one million masses initialized to the same value. One possible history 
 | Read one mass or replace all masses with a constant | Keep uniform storage. |
 | Change 100 individual masses | Keep the common mass and store each exceptional value at its own index. |
 | Sum the masses repeatedly | Reuse the sparse representation if a compatible reduction meets the numerical contract. |
-| Request all masses as a contiguous writable slice | Materialize a contiguous buffer before granting access if needed. |
-| Alternate individual edits, sums, uniform fills and contiguous access | Use the same compatible buffer throughout. A uniform fill must preserve support for the next writable slice. |
+| Iterate over the masses in logical order | Emit the background value and the 100 exceptions in their correct positions. Traversal alone requires no dense buffer. |
+| Change nearly every mass to a distinct value | A dense representation can become preferable. Preserve support for individual edits, sums and traversal. |
+| Alternate edits, sums, uniform fills and iteration | Reuse a compatible layout. Avoid rebuilding sparse and dense representations on alternating calls. |
 
-If the caller stops after the reductions, the request for a contiguous buffer never arises. If the caller requests writable contiguous access first, Wishbone can skip the intermediate representations.
+The same iteration visits one million values in each representation. Its logical order stays fixed across layout changes.
 
 ## Sparse and structured layouts
 
@@ -109,13 +110,15 @@ When an edit breaks a pattern that storage relies on, automatically expand to a 
 
 For a symmetric matrix with $A_{12}=A_{21}=2$, one stored value may supply both entries. Writing $A_{12}=7$ must preserve the original 2 at $A_{21}$. Recover omitted entries from the pre-edit values. Preserve every untouched component bit, including signed zeros and NaN payloads. If the caller later restores symmetry, keep support for independent writes under the [runtime rules for independent edits](runtime.md#independent-matrix-edits). The same rules apply to a [checked assignment](objects.md#checking-a-matrix-edit), a calculation using `SAME_OBJ` and an edit through a view.
 
-Before granting [direct write access](api/values.md#standalone-storage), provide independent storage for every entry the caller can change. Changes through the guard must leave all other entries intact. If a required expansion fails, return the error from the triggering request before granting access or applying any part of the edit.
+Before a kernel writes directly to a buffer, ensure its writes cannot affect unselected logical entries. If a required expansion fails, return the error from the triggering operation before applying any part of the edit.
 
 ## Verifying the design
 
 Start with the [initial particle positions](implementation-plan.md#first-working-calculation) stored in row order $(1,2,3,4,5,6)$. Offer two direct reduction kernels. One accepts strided columns and the other requires contiguous input. With the row layout fixed, the planner must select the strided reduction and return $1+4=5$ for the sum of $x$. Reading the first two adjacent entries would give $1+2=3$.
 
-Next, allow layout changes and explicitly request contiguous columns in order $x,y,z$. Expect $(1,4,2,5,3,6)$ in the requested buffer. Release access and repeat the sum. Both kernels can now read $x$ directly. The result must still be 5. Check the [alternating workload](runtime.md#checking-that-alternating-operations-reuse-one-layout) independently from each starting layout.
+Repeat with an internal fixture whose columns are contiguous in order $x,y,z$. The buffer contains $(1,4,2,5,3,6)$. Both kernels can now read $x$ directly. The caller makes the same request and must still receive 5. Check the [alternating workload](runtime.md#checking-that-alternating-operations-reuse-one-layout) independently from each starting layout.
+
+Check [logical iteration](api/values.md#logical-iteration) on empty, uniform, sparse and dense stores. Compare each yielded scalar with a read at the same logical position, including signed zeros and NaN payloads. For a large uniform store, use a budget that fits the compressed data and iterator but cannot fit a dense copy. Iteration must still visit every entry in order.
 
 Test a required conversion with enough space for the final representation but insufficient space for the old buffers and conversion workspace to coexist with it. If no safe conversion fits even after independent work releases its buffers, expect `Resources` immediately. Confirm that the old values, identity and previously supported operations remain available. Repeat with a concurrent operation that can independently release enough temporary space. Expect one conversion after the wait.
 

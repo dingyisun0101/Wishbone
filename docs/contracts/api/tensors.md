@@ -43,7 +43,7 @@ Each extent can be specified at compile time or established at construction. A s
 
 An object whose number of axes can change would need a separate mathematical definition and type. Wishbone offers no variable-order form of `Tensor`. The storage layer can still adapt its representation freely within the logical contract.
 
-`Tensor` owns its data. A `View` borrows it for reading. A `ViewMut` permits checked edits under an exclusive borrow. Each carries its own fixed order in its type. All three expose the same logical addressing. A caller can inspect, select and calculate from any of them.
+`Tensor` owns its data. A `View` borrows it for reading. A `ViewMut` permits checked edits under an exclusive borrow. Each carries its own fixed order in its type. All three expose the same logical addressing. A caller can inspect, select and calculate from any of them. [View permissions](#structural-operations) govern logical entries. They give no access to physical buffers or control over layout.
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
@@ -55,8 +55,7 @@ An object whose number of axes can change would need a separate mathematical def
 | `indexer` | Source axis roles or positions | Reusable mapping from the specified indices to logical coordinates. Return the composed mapping on a view. |
 | `copy` | — | `NEW_OBJ` only. Independent owned tensor of the visible values, preserving index sets. |
 | `convert` | Target component dtype | Apply the [scalar conversion rule](../scalar.md#explicit-dtype-conversion) to every component. Either destination for an owned tensor. Preserve axes, domain and component roles. A view requires `NEW_OBJ`. |
-| `access` | Access request | Borrow the selected data in the requested order under the [storage access rules](values.md#standalone-storage) |
-| `into_storage` | — | Consume an owned tensor and return its storage and ordered axis descriptions |
+| `into_storage` | — | Consume an owned tensor and return its [logical storage](values.md#standalone-storage) and ordered axis descriptions |
 
 Initial values use canonical flat order. For exceptions, the position can be any valid tensor address. The number of values equals the product of the extents. An axis of length zero gives an empty tensor. Reject unrepresentable sizes and incompatible source lengths.
 

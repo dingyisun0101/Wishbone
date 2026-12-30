@@ -55,6 +55,8 @@ For integer arithmetic, the affected method [returns an arithmetic error](README
 
 `Storage` holds a known number of logical entries. Its public positions run from 1 through the length. A zero-length store has no valid position. It can be used directly without constructing a tensor.
 
+**Agreed for 0.0.1.** Callers read, edit and iterate over logical entries. Only [internal components](../storage.md#storage-module-contract) can request physical buffers or specify storage strides.
+
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
 | `new` | Length, initial contents | Owned storage. Choose `Fill` with a scalar, `Values` in order or `Exceptions` with a background and position–value pairs. |
@@ -62,20 +64,17 @@ For integer arithmetic, the affected method [returns an arithmetic error](README
 | `read` | Position | One scalar by value, including a background value where applicable |
 | `write` | Position, scalar | Replace one entry with exclusive access. Preserve the scalar type. |
 | `fill` | Scalar | Replace all logical values with exclusive access. Preserve the length. |
-| `access` | Access request | A temporary guard permitting the requested direct access while it lives |
+| `iter` | — | Borrow storage for reading. Yield one wrapped scalar by value per logical position in ascending order. |
 | `copy` | — | `NEW_OBJ` only. Independent owned storage with a new identity. |
 
 Infer the domain and dtype from the typed inputs or the expected `Storage` type. For example, a fill with `Scalar<Real, F64>` determines both. An empty store with no other type information requires a declaration such as `Storage<Real, F64>`. Never infer either parameter from numerical magnitude, length or physical layout.
 
 `Values` transfers a compatible collection of `Scalar` values. Its count must match the length. `Exceptions` requires unique, valid positions. All supplied values, including a background, must match the declared type. Empty contents are valid for length zero. No constructor makes uninitialized values readable.
 
-An access request specifies a permission and an arrangement. For tensors, include the required logical axis order.
+### Logical iteration
 
-| Argument | Choices |
-| --- | --- |
-| Permission | `Access::READ` allows observation. `Access::WRITE` requires an exclusive borrow. |
-| Arrangement | `Arrangement::VALUES` requests contiguous logical values. `Arrangement::component(role)` requests one component contiguously. |
+Each item of `storage.iter()` has the same domain, dtype and component bits as a successful `read` at that position. Include the background at every position without an exception. Empty storage yields no items. Neither iteration nor reading an entry requires a [calculation destination](README.md#where-a-result-goes).
 
-The returned `Access` guard exposes the length, encoding, order and a borrowed slice of wrapped logical values or single-component scalars with the requested permissions. Release it to end the borrow. Before granting `Access::WRITE`, Wishbone [expands storage as needed](../storage.md#expanding-structured-storage) so each selected entry can change independently.
+For example, a store of length four with background 7 and an exception of 2 at position 3 yields the wrapped values $7,7,2,7$. The iterator can produce them directly from the compressed representation. It must not require a dense copy of the entire store. Use `write` or `fill` for changes after releasing the borrow.
 
-The caller specifies the access needed for the duration of the guard. Only Wishbone selects the underlying layout. [Automatic storage selection](../storage.md) chooses the representation and can change it during the request. Report a conflicting live borrow directly. For a memory shortage, apply the [runtime's waiting rules](runtime.md#waiting-for-memory). Preserve existing access in both cases.
+For an [independent copy](../../readme/result-in.md#borrowing-and-copying), use `(&storage).result_in(NEW_OBJ).copy()?.finish()`. Its entries can change independently of the source. Report a conflicting live borrow directly. For a memory shortage, apply the [runtime's waiting rules](runtime.md#waiting-for-memory).

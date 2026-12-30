@@ -100,7 +100,7 @@ For example, if a second `scale` overflows, that `scale` returns `Err` with cate
 | `Type`, `Conversion`, `Arithmetic` | Actual and requested types, failing conversion or arithmetic condition, and logical position when known |
 | `Shape`, `Index`, `Conflict` | Expected and supplied extents, axis or index set, offending address or duplicate destination |
 | `Constraint`, `InformationLoss` | False matrix declaration, unmet operation requirement, invalid graph relation or information a requested representation would discard |
-| `Unsupported`, `Access`, `Resources` | Unsupported operation and dtype, incompatible access requests or unavailable resources |
+| `Unsupported`, `Access`, `Resources` | Unsupported operation and dtype, conflicting borrows or insufficient permissions, or unavailable resources |
 | `Configuration` | Missing setup (`NotInitialized`), repeated setup (`AlreadyInitialized`) or an invalid policy setting |
 | `Statistics` | Incompatible snapshots or unavailable measurement |
 | `Format`, `Integrity` | Snapshot, object and part when known, and the failed encoding or validation step |

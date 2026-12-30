@@ -42,6 +42,28 @@ There is no default. A bare `add` would force you to remember whether it modifie
 
 In both lines, `finish()` marks the end of the calculation. In the first it returns the independent result. In the second it ends the mutable borrow and returns `()`. All arithmetic and error checks have already happened.
 
+## Borrowing and copying
+
+If you only need to read the positions, borrow the tensor. If you need a second set of positions that can change independently, request a copy.
+
+```rust
+let a = &positions;
+let b = a;
+let c = &a;
+let independent = a.result_in(NEW_OBJ).copy()?.finish();
+```
+
+| Binding | What it holds | Wishbone identity |
+| --- | --- | --- |
+| `a` | A shared reference to the tensor | Original |
+| `b` | A copy of the shared reference | Original |
+| `c` | A reference to the reference stored in `a` | Original tensor reached through `a` |
+| `independent` | An owned tensor with the same values and index sets | New |
+
+Rust's [`Copy` and `Clone` traits](https://doc.rust-lang.org/std/clone/trait.Clone.html) describe how to duplicate a Rust value. That value can itself be a [shared reference](https://doc.rust-lang.org/std/primitive.reference.html). For example, `Clone::clone(&a)` duplicates the reference in `a`. To use an existing shared reference as the receiver, call `a.result_in(NEW_OBJ)` directly. There is no need to add another `&`.
+
+A [tensor view](../contracts/api/tensors.md#structural-operations) also keeps the original object's identity. It can select or reorder entries. Calling `copy` on the view through `NEW_OBJ` gives you an independent tensor containing just the visible entries in their logical order. Editing that copy leaves the original unchanged, even if Wishbone can share some storage internally.
+
 ## Why not clone first?
 
 To calculate $C=A+B$, you need the sum and the original inputs. Cloning $A$ first also asks for a duplicate of its initial contents. For a large dense tensor, an eager clone can add a full read and write of $A$ before addition begins.

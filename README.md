@@ -111,7 +111,7 @@ The [runtime estimates the cost of each layout for each tensor](docs/contracts/r
 
 If a write breaks declared symmetry, Wishbone [preserves the opposite entry](docs/contracts/objects.md#checking-a-matrix-edit), drops the declaration and expands storage when needed. After restoring symmetry, the caller can verify it again with `matrix.declare_properties(Property::SYMMETRIC)?`. Neither restoring nor declaring symmetry [forces recompression](docs/contracts/runtime.md#independent-matrix-edits).
 
-At the lower layer, a [direct access request](docs/contracts/api/values.md#standalone-storage) specifies how a temporary borrow must expose its data. Wishbone chooses how to satisfy it. In a matrix with at least two rows and two columns, giving both axes a stride of one element would place entries $A_{12}$ and $A_{21}$ at the same address. If direct access requests impose incompatible strides on the same buffer, report the conflict and preserve the tensor.
+Use [`storage.iter()`](docs/contracts/api/values.md#standalone-storage) to visit logical entries in order, even when many entries share a single stored value. For tensors, [select a view](docs/contracts/api/tensors.md#structural-operations) to read or edit a region. Only Wishbone's internal components access the underlying buffers.
 
 See [Storage over a tensor's lifetime](docs/contracts/storage.md) for the selection rules, sparse and structured layouts, and a worked example.
 
@@ -142,7 +142,7 @@ Each layer can be used independently of the layers above it. The [internal modul
 | Layer | Responsibility |
 | --- | --- |
 | 0 · Scalar | Concrete machine dtypes, scalar operations and explicit conversions |
-| 1 · Storage | Allocation, automatic layout selection, lossless compression and stable buffer access |
+| 1 · Storage | Logical reads, writes and iteration, automatic layout selection and lossless compression |
 | 2 · Tensor | Standalone indices, reusable indexers, logical shape, views and operations over multidimensional data |
 | 3 · Tensor-based concepts | Vectors, matrices, graphs, indexed families and their operations |
 
