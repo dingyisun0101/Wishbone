@@ -10,8 +10,7 @@ pub(crate) fn sparse_vector<D: Domain, T: DType>(
     n: usize,
     transpose: bool,
     vector: Option<wishbone_cuda::InputId>,
-) -> Result<Vec<Scalar<D, T>>> {
-    let mut y = buffer(n)?;
+) -> Result<Storage<D, T>> {
     let rt = Runtime::current()?;
     let card = rt
         .fleet()?
@@ -54,9 +53,10 @@ pub(crate) fn sparse_vector<D: Domain, T: DType>(
         columns,
         nnz,
     };
+    let mut y = card.download(n)?;
     let mut engine = card.lock()?;
     let bytes = if engine.has_operator(&matrix, mode) {
-        engine.spmv(matrix, None, mode, x.as_bytes(), (&mut y, n), vector)
+        engine.spmv(matrix, None, mode, x.as_bytes(), y.destination(n), vector)
     } else {
         drop(engine);
         let cached = entries.prepared(rows, reorder);
@@ -84,7 +84,7 @@ pub(crate) fn sparse_vector<D: Domain, T: DType>(
             Some(source),
             mode,
             x.as_bytes(),
-            (&mut y, n),
+            y.destination(n),
             vector,
         )
     }
@@ -97,6 +97,6 @@ pub(crate) fn sparse_vector<D: Domain, T: DType>(
     if component.short() {
         crate::runtime::used_emulation();
     }
-    crate::runtime::used_gpu(card.info, library, bytes, size_of_val(y.as_slice()));
-    Ok(y)
+    crate::runtime::used_gpu(card.info, library, bytes, size_of_val(&y[..]));
+    Ok(Storage::allocated(Owner::fresh(), y))
 }

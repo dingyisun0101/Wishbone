@@ -592,11 +592,29 @@ impl Engine {
         &mut self,
         plan: Plan,
         lengths: [usize; 2],
-        mut output: impl Destination,
+        output: impl Destination,
         ids: [Option<crate::InputId>; 2],
     ) -> Result<Option<bool>> {
-        self.submit(plan, None, lengths, &mut output, ids, Options::default())
-            .map(|result| result.map(|(used, _)| used))
+        self.resident_result(plan, lengths, output, ids)
+            .map(|v| v.map(|(used, _)| used))
+    }
+    pub fn resident_result(
+        &mut self,
+        plan: Plan,
+        lengths: [usize; 2],
+        mut output: impl Destination,
+        ids: [Option<crate::InputId>; 2],
+    ) -> Result<Option<(bool, crate::InputId)>> {
+        let id = crate::InputId {
+            generation: Arc::new(()),
+            region: [0; 4],
+        };
+        let options = Options {
+            result: Some(&id),
+            ..Default::default()
+        };
+        let result = self.submit(plan, None, lengths, &mut output, ids, options)?;
+        Ok(result.map(|(used, _)| (used, id)))
     }
 
     /// Reduce over interleaved axes without changing the order of input

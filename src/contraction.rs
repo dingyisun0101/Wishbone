@@ -1,7 +1,7 @@
 //! Canonical CPU contractions. Pairing is resolved once, before any candidate output is written.
 use crate::{
-    Axis, Calculation, DType, Domain, Pairing, Reason, Result, Scalar, Tensor, TensorSource, View,
-    ViewMut,
+    Axis, Calculation, DType, Domain, Pairing, Reason, Result, Scalar, Storage, Tensor,
+    TensorSource, View, ViewMut,
     destination::{Output, Owned, Slot},
     dtype::Op,
     index::{coords, length, mismatch, position, problem},
@@ -106,7 +106,8 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
     a: &View<'_, D, T, L>,
     b: &View<'_, D, T, R>,
     pair: &Pair,
-) -> Result<Option<Vec<Scalar<D, T>>>> {
+) -> Result<Option<Storage<D, T>>> {
+    let wrap = |data| Storage::dense(crate::runtime::Owner::fresh(), data);
     let Some(transposed) = a.plan.matrix_transposed() else {
         return Ok(None);
     };
@@ -153,7 +154,7 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
         }
         let mut out = buffer(n)?;
         out.resize(n, Scalar::zero());
-        return Ok(Some(out));
+        return wrap(out).map(Some);
     };
     #[cfg(feature = "cuda")]
     if n > 0 && k > 0 && crate::accelerator::required() {
@@ -184,12 +185,14 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
                     .expect("infallible native addition");
             }
             [sum]
-        });
+        })?
+        .map(wrap)
+        .transpose();
     }
     let mut values = buffer(n)?;
     values.resize(n, Scalar::zero());
     if n == 0 || k == 0 {
-        return Ok(Some(values));
+        return wrap(values).map(Some);
     }
     if T::INFALLIBLE
         && pair.map.direct
@@ -240,7 +243,7 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
                 Ok(())
             })?;
         }
-        return Ok(Some(values));
+        return wrap(values).map(Some);
     }
     // A transposed traversal interleaves rows. Keep the first error in logical
     // row order even when a later row encounters an overflow sooner.
@@ -266,7 +269,7 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
             }
         }
     }
-    failure.map_or(Ok(Some(values)), Err)
+    failure.map_or_else(|| wrap(values).map(Some), Err)
 }
 
 /// Recover a canonical operand address for a packed row and term. The
@@ -383,7 +386,7 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
         && pair.j == 0
         && let Some(values) = sparse_vector(left, right, pair)?
     {
-        return O::assemble(free, values);
+        return O::from_storage(free, values);
     }
     #[cfg(feature = "cuda")]
     if crate::accelerator::required()
@@ -444,12 +447,12 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
             && let Some(data) =
                 gpu::resident::<D, T>(op, dims, sizes, n, keys.clone()).map_err(locate)?
         {
-            return O::assemble(free, data);
+            return O::from_storage(free, data);
         }
         let x = operand(left, used_a, &contracted, false, k)?;
         let y = operand(right, used_b, &contracted, true, k)?;
-        let data = gpu::cached(op, dims, &x, &y, n, keys).map_err(locate)?;
-        return O::assemble(free, data);
+        let data = gpu::product(op, dims, &x, &y, n, keys).map_err(locate)?;
+        return O::from_storage(free, data);
     }
     if !tensor_product
         && n > 0

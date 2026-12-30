@@ -632,6 +632,8 @@ pub trait FreeIndices<D: Domain, T: DType>: Sized {
     const ORDER: usize;
     #[doc(hidden)]
     fn assemble(axes: Vec<Axis>, values: Vec<Scalar<D, T>>) -> Result<Self>;
+    #[doc(hidden)]
+    fn from_storage(axes: Vec<Axis>, values: Storage<D, T>) -> Result<Self>;
 }
 impl<D: Domain, T: DType> FreeIndices<D, T> for Scalar<D, T> {
     const ORDER: usize = 0;
@@ -641,17 +643,26 @@ impl<D: Domain, T: DType> FreeIndices<D, T> for Scalar<D, T> {
         }
         Ok(values.pop().unwrap())
     }
+    fn from_storage(axes: Vec<Axis>, values: Storage<D, T>) -> Result<Self> {
+        if !axes.is_empty() || values.len != 1 {
+            return Err(mismatch("scalar result expected"));
+        }
+        Ok(values.get(0))
+    }
 }
 impl<D: Domain, T: DType, const M: usize> FreeIndices<D, T> for Tensor<D, T, M> {
     const ORDER: usize = M;
     fn assemble(axes: Vec<Axis>, values: Vec<Scalar<D, T>>) -> Result<Self> {
-        if M == 0 || axes.len() != M || length(&axes)? != values.len() {
+        Self::from_storage(axes, Storage::dense(Owner::fresh(), values)?)
+    }
+    fn from_storage(axes: Vec<Axis>, storage: Storage<D, T>) -> Result<Self> {
+        if M == 0 || axes.len() != M || length(&axes)? != storage.len {
             return Err(mismatch("result tensor order or size"));
         }
         Ok(Self {
             axes: axes.try_into().unwrap(),
             lineage: None,
-            storage: Storage::dense(Owner::fresh(), values)?,
+            storage,
         })
     }
 }

@@ -131,6 +131,12 @@ fn cuda_conformance() -> Result<()> {
     let repeated = (&m).result_in(NEW_OBJ).multiply(&m, ALIGNED)?.finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(repeated.read(Address::flat(4))?, scalar!(Real, F64, 22.0)?);
+    let cube = (&repeated)
+        .result_in(NEW_OBJ)
+        .multiply(&m, ALIGNED)?
+        .finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+    assert_eq!(cube.read(Address::flat(4))?, scalar!(Real, F64, 118.0)?);
     let t = (&m)
         .result_in(NEW_OBJ)
         .transpose(Transpose::PLAIN)?
@@ -917,6 +923,9 @@ fn check_mixed_sparse(rt: &Runtime) -> Result<()> {
     for policy in [false, true] {
         rt.configure(config.bitwise(policy).limit(RAM, bytes(cached + n * 8)))?;
         run(GPU.into())?;
+        // The final vector can be idle in the page pool. Evict it before
+        // checking that both packed operators are still accounted for.
+        rt.configure(config.bitwise(policy).limit(RAM, bytes(cached)))?;
         assert_eq!(rt.memory_usage().0, cached);
     }
     rt.configure(config)?;

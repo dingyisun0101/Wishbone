@@ -208,12 +208,12 @@ pub(crate) fn required() -> bool {
 
 /// A zero operator with finite inputs has exact positive zero sums in
 /// every supported component encoding. Only the output needs storage.
-pub(crate) fn zero_output<D: Domain, T: DType>(n: usize) -> Result<Vec<Scalar<D, T>>> {
+pub(crate) fn zero_output<D: Domain, T: DType>(n: usize) -> Result<Storage<D, T>> {
     let (card, _) = request::<D, T>(Op::Copy, [n, 1, 1, 1])?;
-    let mut output = buffer(n)?;
-    card.lock()?.zero((&mut output, n)).map_err(error)?;
-    crate::runtime::used_gpu(card.info, false, 0, size_of_val(output.as_slice()));
-    Ok(output)
+    let mut output = card.download(n)?;
+    card.lock()?.zero(output.destination(n)).map_err(error)?;
+    crate::runtime::used_gpu(card.info, false, 0, size_of_val(&output[..]));
+    Ok(Storage::allocated(Owner::fresh(), output))
 }
 
 pub(crate) fn dispatch<D: Domain, T: DType, O: Domain>(
@@ -253,11 +253,7 @@ pub(crate) struct Pointwise<D: Domain, T: DType> {
 }
 impl<D: Domain, T: DType> Pointwise<D, T> {
     pub(crate) fn storage(self, id: Owner) -> Result<Storage<D, T>> {
-        Ok(Storage {
-            id,
-            len: self.values.len(),
-            buffer: Buffer::Dense(std::sync::Arc::new(self.values)),
-        })
+        Ok(Storage::allocated(id, self.values))
     }
 }
 impl Card {
@@ -316,6 +312,33 @@ fn pointwise<D: Domain, T: DType>(
     out.received(key.generation);
     Ok(Pointwise { values: out })
 }
+/// An owned contraction result can become a cached input to the next step.
+pub(crate) fn product<D: Domain, T: DType>(
+    op: Op,
+    dimensions: [usize; 4],
+    x: &[Scalar<D, T>],
+    y: &[Scalar<D, T>],
+    n: usize,
+    keys: [Option<wishbone_cuda::InputId>; 2],
+) -> Result<Storage<D, T>> {
+    let (card, plan) = request::<D, T>(op, dimensions)?;
+    let mut out = card.download(n)?;
+    let (used, upload, key) = card
+        .lock()?
+        .run_aligned(
+            plan,
+            x.as_bytes(),
+            y.as_bytes(),
+            out.destination(n),
+            keys,
+            None,
+        )
+        .map_err(error)?;
+    crate::runtime::used_gpu(card.info, used, upload, size_of_val(&out[..]));
+    out.received(key.generation);
+    Ok(Storage::allocated(Owner::fresh(), out))
+}
+
 pub(crate) fn cached<D: Domain, T: DType, O: Domain>(
     op: Op,
     dimensions: [usize; 4],
@@ -684,20 +707,21 @@ pub(crate) fn resident<D: Domain, T: DType>(
     entries: [usize; 2],
     n: usize,
     keys: [Option<wishbone_cuda::InputId>; 2],
-) -> Result<Option<Vec<Scalar<D, T>>>> {
+) -> Result<Option<Storage<D, T>>> {
     let (card, plan) = request::<D, T>(op, dimensions)?;
     let [x, y] = entries.map(|n| {
         n.checked_mul(size_of::<Scalar<D, T>>())
             .ok_or_else(|| Error::capacity("gpu"))
     });
-    let mut out = buffer(n)?;
-    let Some(used) = card
+    let mut out = card.download(n)?;
+    let Some((used, key)) = card
         .lock()?
-        .resident(plan, [x?, y?], (&mut out, n), keys)
+        .resident_result(plan, [x?, y?], out.destination(n), keys)
         .map_err(error)?
     else {
         return Ok(None);
     };
-    crate::runtime::used_gpu(card.info, used, 0, size_of_val(out.as_slice()));
-    Ok(Some(out))
+    crate::runtime::used_gpu(card.info, used, 0, size_of_val(&out[..]));
+    out.received(key.generation);
+    Ok(Some(Storage::allocated(Owner::fresh(), out)))
 }

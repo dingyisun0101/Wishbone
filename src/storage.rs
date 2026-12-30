@@ -154,11 +154,14 @@ impl<D: Domain, T: DType> Storage<D, T> {
         })
     }
     pub(crate) fn dense(id: Owner, v: Vec<Scalar<D, T>>) -> Result<Self> {
-        Ok(Self {
+        Ok(Self::allocated(id, Allocation::from_vec(v)?))
+    }
+    pub(crate) fn allocated(id: Owner, data: Allocation<Scalar<D, T>>) -> Self {
+        Self {
             id,
-            len: v.len(),
-            buffer: Buffer::Dense(Arc::new(Allocation::from_vec(v)?)),
-        })
+            len: data.len(),
+            buffer: Buffer::Dense(Arc::new(data)),
+        }
     }
     /// Report logical length and physical use without exposing memory.
     pub fn describe(&self) -> StorageInfo {
