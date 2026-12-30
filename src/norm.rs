@@ -1,0 +1,251 @@
+//! Stable Euclidean and Frobenius norms. A family reduces each member separately.
+//! No conversion of a component or reassociation of a sum is needed.
+use crate::{
+    Calculation, Category, DType, Domain, Error, Family, Matrix, Real, Reason, Result, Scalar,
+    Storage, Tensor, TensorSource, Vector, View, ViewMut, cpu,
+    destination::{Independent, Output},
+    dtype::Op,
+    family::{MemberType, Writable},
+    index::{length, mismatch},
+    runtime::{Owner, run},
+    view::commit,
+};
+
+fn norms<D: Domain, T: DType, const N: usize>(
+    v: &View<'_, D, T, N>,
+    members: usize,
+) -> Result<Vec<Scalar<Real, T>>> {
+    // Check eligibility even for an empty family or a zero-component vector.
+    if !T::INFALLIBLE {
+        return Err(Error::new(
+            "norm",
+            Category::Unsupported,
+            Reason::NoKernel,
+            T::NAME,
+        ));
+    }
+    let count = length(&v.plan.axes[..members])?;
+    let width = length(&v.plan.axes[members..])?;
+    cpu::generate(count, width, |m| {
+        let mut norm = Scalar::<Real, T>::zero();
+        for i in m * width..(m + 1) * width {
+            for &part in v.get(i).parts.as_ref() {
+                norm.parts[0] = T::hypot(norm.parts[0], part)?;
+            }
+        }
+        Ok(norm)
+    })
+}
+fn single<D: Domain, T: DType, const N: usize>(
+    v: View<'_, D, T, N>,
+) -> Result<Output<Scalar<Real, T>>> {
+    run(
+        "norm",
+        Some(v.storage.id.observe()),
+        T::NAME,
+        length(&v.plan.axes)?,
+        || norms(&v, 0).map(|a| Output::ready(a[0])),
+    )
+}
+fn normalized<D: Domain, T: DType, const N: usize>(
+    v: &View<'_, D, T, N>,
+    members: usize,
+) -> Result<Vec<Scalar<D, T>>> {
+    let sizes = norms(v, members)?;
+    let width = length(&v.plan.axes[members..])?;
+    let crate::Format::Binary {
+        fraction, exponent, ..
+    } = T::FORMAT
+    else {
+        unreachable!()
+    };
+    let mask = (1u128 << exponent) - 1;
+    for (m, norm) in sizes.iter().enumerate() {
+        if *norm == Scalar::zero() || (T::bits(norm.parts[0]) >> fraction) & mask == mask {
+            let mut pos = vec![0; members];
+            let mut flat = m;
+            for i in (0..members).rev() {
+                pos[i] = flat % v.plan.axes[i].len + 1;
+                flat /= v.plan.axes[i].len;
+            }
+            return Err(Error::new(
+                "normalize",
+                Category::Arithmetic,
+                Reason::OutOfRange,
+                "a finite nonzero norm is required",
+            )
+            .at(pos));
+        }
+    }
+    cpu::generate(length(&v.plan.axes)?, 1, |i| {
+        let mut entry = v.get(i);
+        let divisor = sizes[i / width].parts[0];
+        for part in entry.parts.as_mut() {
+            *part = T::apply(Op::Divide, *part, divisor)?;
+        }
+        Ok(entry)
+    })
+}
+fn independent<D: Domain, T: DType, const N: usize>(
+    v: View<'_, D, T, N>,
+    members: usize,
+    same: bool,
+) -> Result<Tensor<D, T, N>> {
+    run(
+        "normalize",
+        Some(v.storage.id.observe()),
+        T::NAME,
+        length(&v.plan.axes)?,
+        || {
+            let id = if same {
+                v.storage.id.clone()
+            } else {
+                Owner::fresh()
+            };
+            Ok(Tensor {
+                storage: Storage::dense(id, normalized(&v, members)?)?,
+                lineage: v.plan.lineage(),
+                axes: v.plan.axes.clone(),
+            })
+        },
+    )
+}
+fn update<D: Domain, T: DType, const N: usize>(
+    v: ViewMut<'_, D, T, N>,
+    members: usize,
+) -> Result<()> {
+    run(
+        "normalize",
+        Some(v.storage.id.observe()),
+        T::NAME,
+        length(&v.plan.axes)?,
+        || {
+            let values = normalized(&v.as_view(), members)?;
+            commit(
+                v.storage,
+                values
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, x)| (v.plan.resolve(i), x)),
+            )
+        },
+    )
+}
+macro_rules! tensor_norm {
+    ($source:ty $(,$l:lifetime)?) => {
+        impl<$($l,)? D: Domain, T: DType, const N: usize, S: Independent<$source>> Calculation<$source, S> {
+            /// Euclidean norm of all visible components, in the same real component dtype.
+            pub fn norm(self) -> Result<Output<Scalar<Real, T>>> {
+                single(self.slot.get().as_view())
+            }
+            /// Divide every entry by the norm of this tensor.
+            pub fn normalize(self) -> Result<Output<Tensor<D, T, N>>> {
+                independent(self.slot.get().as_view(), 0, S::SAME).map(Output::ready)
+            }
+        }
+    };
+}
+tensor_norm!(Tensor<D,T,N>);
+tensor_norm!(View<'a, D, T, N>, 'a);
+tensor_norm!(ViewMut<'a, D, T, N>, 'a);
+impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, &mut Tensor<D, T, N>> {
+    /// Normalize this tensor atomically.
+    pub fn normalize(self) -> Result<Self> {
+        update(self.slot.writable(), 0)?;
+        Ok(self)
+    }
+}
+impl<D: Domain, T: DType, const N: usize>
+    Calculation<ViewMut<'_, D, T, N>, &mut ViewMut<'_, D, T, N>>
+{
+    /// Normalize just the selected entries.
+    pub fn normalize(self) -> Result<Self> {
+        update(self.slot.writable(), 0)?;
+        Ok(self)
+    }
+}
+
+macro_rules! object_norm {
+    ($obj:ident,$n:literal) => {
+        impl<D: Domain, T: DType, B: TensorSource<D, T, $n>, S: Independent<$obj<D, T, B>>>
+            Calculation<$obj<D, T, B>, S>
+        {
+            /// Euclidean vector norm or Frobenius matrix norm.
+            pub fn norm(self) -> Result<Output<Scalar<Real, T>>> {
+                single(self.slot.get().as_tensor())
+            }
+            /// Produce a unit-norm object with the original axes and dtype.
+            pub fn normalize(self) -> Result<Output<$obj<D, T>>> {
+                let x = self.slot.get();
+                Ok(Output::ready(x.replacing(independent(
+                    x.as_tensor(),
+                    0,
+                    S::SAME,
+                )?)))
+            }
+        }
+        #[allow(
+            private_bounds,
+            reason = "only owners and exclusive views can accept updates"
+        )]
+        impl<D: Domain, T: DType, B: Writable<D, T, $n>>
+            Calculation<$obj<D, T, B>, &mut $obj<D, T, B>>
+        {
+            /// Normalize the receiver atomically and recheck active declarations.
+            pub fn normalize(self) -> Result<Self> {
+                update(self.slot.data.writable(), 0)?;
+                self.slot.refresh();
+                Ok(self)
+            }
+        }
+    };
+}
+object_norm!(Vector, 1);
+object_norm!(Matrix, 2);
+type MemberNorms<T, const L: usize> = Output<Family<Scalar<Real, T>, L>>;
+impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independent<Family<M, N, B>>>
+    Calculation<Family<M, N, B>, S>
+{
+    /// Compute one real norm per member, keeping membership axes in order.
+    pub fn norm<const L: usize>(self) -> Result<MemberNorms<M::T, L>> {
+        let v = self.slot.get().as_tensor();
+        let members = N - M::ROLES.len();
+        if L != members {
+            return Err(mismatch("one norm for each member"));
+        }
+        run(
+            "norm",
+            Some(v.storage.id.observe()),
+            M::T::NAME,
+            length(&v.plan.axes)?,
+            || {
+                let storage = Storage::dense(Owner::fresh(), norms(&v, members)?)?;
+                let axes = std::array::from_fn(|i| v.plan.axes[i].clone());
+                Ok(Output::ready(Family::wrap(Tensor {
+                    storage,
+                    axes,
+                    lineage: None,
+                })))
+            },
+        )
+    }
+    /// Normalize each member independently.
+    pub fn normalize(self) -> Result<Output<Family<M, N>>> {
+        independent(self.slot.get().as_tensor(), N - M::ROLES.len(), S::SAME)
+            .map(Family::wrap)
+            .map(Output::ready)
+    }
+}
+#[allow(
+    private_bounds,
+    reason = "only owners and exclusive views can accept updates"
+)]
+impl<M: MemberType, const N: usize, B: Writable<M::D, M::T, N>>
+    Calculation<Family<M, N, B>, &mut Family<M, N, B>>
+{
+    /// Validate all member norms before committing the first update.
+    pub fn normalize(self) -> Result<Self> {
+        update(self.slot.data.writable(), N - M::ROLES.len())?;
+        Ok(self)
+    }
+}

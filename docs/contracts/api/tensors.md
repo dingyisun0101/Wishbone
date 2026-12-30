@@ -126,6 +126,8 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 | `add`, `subtract`, `componentwise_multiply`, `componentwise_divide` | Other tensor, pairing | Either destination. Preserve the receiver's axes and order. |
 | `scale`, `divide` | `Scalar` matching the entries | Either destination. Multiply or divide every entry by the scalar. Integer division requires an exact quotient. |
 | `negate`, `conjugate` | — | Either destination. Negate every component or reverse the imaginary sign. Conjugating real entries preserves every bit. |
+| `norm` | — | `NEW_OBJ` only. Frobenius norm over all visible components, including both parts of complex entries. Return a real scalar in the current F32 or F64 dtype. |
+| `normalize` | — | Either destination. Divide the tensor by its finite nonzero norm. |
 | `tensor_product` | Other tensor | `NEW_OBJ` only. Tensor with the left axes followed by the right axes. |
 | `contract` | Other tensor, ordered pairs of axes and any needed correspondence | `NEW_OBJ` or [`SAME_OBJ` when the result preserves the receiver's axes](#contraction-destinations). Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
 | `trace` | Pair of axes, correspondence | `NEW_OBJ` only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |

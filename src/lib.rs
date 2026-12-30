@@ -6,7 +6,9 @@
 mod cpu;
 mod destination;
 mod error;
+mod geometry;
 mod memory;
+mod norm;
 mod runtime;
 mod unary;
 

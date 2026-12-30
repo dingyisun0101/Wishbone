@@ -63,10 +63,14 @@ A `write` to $A_{12}$ leaves $A_{21}$ unchanged. To change both, write each one 
 
 Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors, matrices and families, `add`, `subtract`, `componentwise_multiply`, `componentwise_divide`, `scale`, `divide`, `negate` and `conjugate` use the [tensor arguments](tensors.md#arithmetic) and require either destination. `SAME_OBJ` preserves the receiver's type and axes. Either destination can produce a result with different [matrix properties](../objects.md#matrix-properties) from its inputs.
 
-All operations in this table support `NEW_OBJ`. Two also support `SAME_OBJ` when the result preserves the receiver's axes. Use `apply_matrix` to update a vector or `multiply` to update a matrix with a matrix product. A scalar result is always a wrapped `Scalar`.
+All operations in this table support `NEW_OBJ`. A shape-preserving `apply_matrix`, `multiply`, `cross_product` or `normalize` also accepts `SAME_OBJ`. For a cross product, supply three components in a right-handed basis. The receiver defines their order, including when you have reordered its axes. Align the argument to that order. The complex extension is bilinear, without conjugation. A scalar result is always a wrapped `Scalar`.
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |
+| Vector or matrix | `norm` | — | Euclidean vector norm or Frobenius matrix norm as a real scalar with the original component dtype |
+| Vector or matrix | `normalize` | — | Divide by the norm. A zero or nonfinite norm fails before mutation. |
+| Vector | `cross_product` | Other vector, pairing | Three-component vector in receiver order |
+| Matrix | `diagonal` | Row-to-column pairing | Diagonal vector in row order with matching column identities |
 | Vector | `inner_product` | Other vector, pairing, inner product convention | Scalar. Use `InnerProduct::EUCLIDEAN` for real components or specify the conjugated operand for complex components. |
 | Vector | `outer_product` | Other vector, conjugation choice | New matrix. The left component axis supplies rows and the right supplies columns. |
 | Vector | `apply_matrix` | Matrix, pairing | [Apply a matrix to the receiving vector](#applying-a-matrix-to-a-vector) to obtain $A v$. |
@@ -162,6 +166,8 @@ Reject duplicate insertions, unknown removal targets, incompatible values and co
 ### Member arithmetic
 
 Use a member's mathematical methods on the family to apply them to all members. Family arithmetic retains all family axes unless the caller reduces them. The caller selects the destination once for the whole family. A member method that supports `SAME_OBJ` can update a family only when it preserves the member type and axes. Individual matrices can gain or lose symmetry independently.
+
+A family of vectors or matrices uses the same operations per member. For example, `norm` returns a family of real scalars and `diagonal` returns a family of vectors. A zero or nonfinite norm in any one member rejects the entire normalization step. Norms and normalization currently require `F32` or `F64` components. Convert explicitly to use them with other inputs.
 
 Pair corresponding families by member identity before pairing component indices. For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `multiply` on corresponding families of matrices and vectors returns a family of vectors. A single scalar supplied to `scale` gives every member the same factor.
 

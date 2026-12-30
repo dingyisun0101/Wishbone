@@ -38,6 +38,19 @@ pub trait Kernel {
     fn bits(v: Self::Word) -> u128;
     fn decode(v: u128) -> Self::Word;
     fn apply(op: Op, x: Self::Word, y: Self::Word) -> Result<Self::Word>;
+    /// Norms operate in the declared component dtype. Unsupported dtypes do
+    /// not silently enter a floating-point kernel.
+    fn hypot(_: Self::Word, _: Self::Word) -> Result<Self::Word>
+    where
+        Self: DType,
+    {
+        Err(Error::new(
+            "norm",
+            Category::Unsupported,
+            Reason::NoKernel,
+            Self::NAME,
+        ))
+    }
     /// A scaled native complex quotient, if available for these components.
     fn complex_quotient(
         _: Self::Word,
@@ -122,6 +135,7 @@ macro_rules! floating {
             type Word = $word;
             const ONE: $word = 1.0;
             const INFALLIBLE: bool = true;
+            fn hypot(a:$word,b:$word)->Result<$word>{Ok(a.hypot(b))}
             fn complex_quotient(a:$word,b:$word,c:$word,d:$word)->Option<[$word;2]>{
                 let scale=c.abs().max(d.abs());
                 if scale==0.0 || ![a,b,c,d].into_iter().all(<$word>::is_finite){return None}

@@ -42,6 +42,18 @@ impl Property {
     pub const SYMMETRIC: Self = Self(8);
     /// Equal entries under conjugate transposition.
     pub const HERMITIAN: Self = Self(16);
+    /// Transposing reverses triangularity. A different ordering of the two
+    /// index sets can invalidate this implication, so recheck it on the result.
+    fn transposed(self) -> Self {
+        let mut result = self.0 & !(Self::UPPER_TRIANGULAR.0 | Self::LOWER_TRIANGULAR.0);
+        if self.contains(Self::UPPER_TRIANGULAR) {
+            result |= Self::LOWER_TRIANGULAR.0
+        }
+        if self.contains(Self::LOWER_TRIANGULAR) {
+            result |= Self::UPPER_TRIANGULAR.0
+        }
+        Self(result)
+    }
     /// Whether all requested declarations remain active.
     pub fn contains(self, property: Self) -> bool {
         self.0 & property.0 == property.0
@@ -531,33 +543,55 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
     }
     /// Copy with exchanged row and column roles and explicit conjugation.
     pub fn transpose(self, mode: Transpose) -> Result<Output<Matrix<D, T>>> {
-        let v = self.slot.get().as_tensor();
+        let matrix = self.slot.get();
+        let v = matrix.as_tensor();
+        let n = crate::index::length(&v.plan.axes)?;
         run(
             "transpose",
             Some(v.storage.id.observe()),
             T::NAME,
-            v.storage.len,
+            n,
             || {
                 let [rows, cols] = &v.plan.axes;
-                let mut values = buffer(rows.len * cols.len)?;
-                for j in 0..cols.len {
-                    for i in 0..rows.len {
-                        let x = v.get(i * cols.len + j);
-                        values.push(if mode == Transpose::CONJUGATE {
-                            x.conjugate()?
-                        } else {
-                            x
-                        });
+                let axes = [cols.clone(), rows.clone()];
+                let change = |x: Scalar<D, T>| {
+                    if mode == Transpose::CONJUGATE {
+                        x.conjugate()
+                    } else {
+                        Ok(x)
                     }
-                }
-                Ok(Output::ready(Matrix::wrap(
+                };
+                let storage = if let Some(owner) = matrix.data.owner()
+                    && !matches!(owner.storage.buffer, crate::storage::Buffer::Dense(_))
+                {
+                    let mut storage = owner.storage.transform(Owner::fresh(), |i, x| {
+                        change(x).map_err(|e| e.at(crate::index::coords(&owner.axes, i).to_vec()))
+                    })?;
+                    if let crate::storage::Buffer::Sparse(_, entries) = &mut storage.buffer {
+                        for (i, _) in entries.iter_mut() {
+                            *i = (*i % cols.len) * rows.len + *i / cols.len;
+                        }
+                        entries.sort_unstable_by_key(|(i, _)| *i);
+                    }
+                    storage
+                } else {
+                    let values = crate::cpu::generate(n, 1, |i| {
+                        let p = (i % rows.len) * cols.len + i / rows.len;
+                        change(v.get(p))
+                            .map_err(|e| e.at(crate::index::coords(&v.plan.axes, p).to_vec()))
+                    })?;
+                    Storage::dense(Owner::fresh(), values)?
+                };
+                let mut result = Matrix::wrap(
                     Tensor {
-                        lineage: None,
-                        axes: [cols.clone(), rows.clone()],
-                        storage: Storage::dense(Owner::fresh(), values)?,
+                        lineage: v.plan.permute([2, 1])?.lineage(),
+                        axes,
+                        storage,
                     },
-                    Property::GENERAL,
-                )))
+                    matrix.properties.transposed(),
+                );
+                result.refresh();
+                Ok(Output::ready(result))
             },
         )
     }
@@ -943,13 +977,13 @@ macro_rules! componentwise {
     };
 }
 impl<D: Domain, T: DType, B: TensorSource<D, T, 1>> Vector<D, T, B> {
-    fn refresh(&mut self) {}
-    fn replacing(&self, t: Tensor<D, T, 1>) -> Vector<D, T> {
+    pub(crate) fn refresh(&mut self) {}
+    pub(crate) fn replacing(&self, t: Tensor<D, T, 1>) -> Vector<D, T> {
         Vector::wrap(t)
     }
 }
 impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> Matrix<D, T, B> {
-    fn replacing(&self, t: Tensor<D, T, 2>) -> Matrix<D, T> {
+    pub(crate) fn replacing(&self, t: Tensor<D, T, 2>) -> Matrix<D, T> {
         let mut m = Matrix::wrap(t, self.properties);
         m.refresh();
         m
