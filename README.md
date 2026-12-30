@@ -23,6 +23,7 @@ Run `cargo bench --locked --bench compare -- --check` to check all small compari
 
 | Study | What it measures |
 | --- | --- |
+| [Complex sums, products and norms](docs/measurements/06a0f51/README.md) | CPU library choices, GPU warp shuffles and the effect of recurring input reuse |
 | [Complex vector inner products](docs/measurements/ae42da8/README.md) | Comparing faer and cuBLAS and measuring when the first upload pays for itself |
 | [Matrix transpose and adjoint](docs/measurements/8eea862/README.md) | Choosing CPU libraries by shape and testing CUDA tiles with exact component bits |
 | [Real and complex products](docs/measurements/f4f7533/README.md) | Automatic CPU or GPU selection, ordered kernels, cuBLAS, faer and NumPy with OpenBLAS |
