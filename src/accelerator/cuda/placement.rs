@@ -24,7 +24,11 @@ impl History {
         match self.repetitions {
             1 => 1.,
             2..=4 => 16.,
-            _ => 64.,
+            5..=16 => 64.,
+            // Unchanged operands over a longer sequence can amortize
+            // PCIe transfers even against a full CPU worker pool.
+            17..=64 => 256.,
+            _ => 1024.,
         }
     }
 }
@@ -142,6 +146,25 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sustained_reuse_resets_on_write_or_reshape() {
+        let mut history = History::default();
+        let input = || InputId {
+            generation: std::sync::Arc::new(()),
+            region: [0; 4],
+        };
+        let keys = [input(), input()];
+        let dot = [1, 1 << 20, 1];
+        let mut horizon = 0.;
+        for _ in 0..17 {
+            horizon = history.horizon(keys.clone(), dot);
+        }
+        assert!(estimate(dot, 8, 12, 50, horizon, false));
+        assert_eq!(history.horizon(keys.clone(), [1, 1 << 18, 4]), 1.);
+        assert_eq!(history.horizon(keys.clone(), dot), 1.);
+        assert_eq!(history.horizon(keys.clone(), dot), 16.);
+        assert_eq!(history.horizon([keys[0].clone(), input()], dot), 1.);
+    }
     #[test]
     fn transfers_and_capacity_change_the_preference() {
         let dot = [1, 1 << 20, 1];
