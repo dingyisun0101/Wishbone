@@ -28,13 +28,17 @@ Automatic selection and `Summary` collection are the defaults. Configuration cov
 
 The application supplies its initial policy in `RuntimeConfig`. Later `configure` calls update policy on the same runtime for all callers. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
 
+### Waiting for memory
+
+**Agreed for 0.0.1.** If no compatible plan fits now, the request waits automatically when work already in progress can independently release enough memory. If no compatible plan can fit after those releases or the runtime cannot establish that progress is possible, the call returns `Resources` immediately, before mutation. The caller need not retry temporary shortages. See the [shared memory rules](../runtime.md#temporary-memory-pressure).
+
 ## I/O access
 
 Use `runtime.io()` for [native saves, verification and restoration](datasets.md#io-interface). It shares the runtime's memory budget. The application selects `CheckpointMode::Synchronous` (default) or `CheckpointMode::Background` in the runtime configuration. Libraries issue the same save request under either setting.
 
 In background mode, learn separately for each destination and recurring workload. Observe simulation pauses, throughput, time to publication, bytes copied, memory retained and time waiting for earlier writes. Adjust the amount of work in flight, transfer sizes and automatic compression only when observed savings justify the cost. For example, if extra concurrent writes increase the simulation pause without improving completed throughput, reduce concurrency.
 
-Keep pending work within the memory budget. When earlier writes temporarily fill the available capacity, the proposed default is to wait for capacity and report that delay. A checkpoint that cannot fit even on its own fails with `Resources`. Never skip a requested checkpoint, combine different steps, relax integrity checks or change the selected mode. Honor explicit encoding choices. With collection disabled, use conservative settings without collecting new performance measurements.
+Apply the [same memory rules](#waiting-for-memory) to a checkpoint before accepting it. A background submission can pause while earlier writes release capacity. Never skip a requested checkpoint, combine different steps, relax integrity checks or change the selected mode. Honor explicit encoding choices. With collection disabled, use conservative settings without collecting new performance measurements.
 
 ### Background errors
 
@@ -55,7 +59,7 @@ Subjects are `Operations`, `Layouts`, `Workspace`, `Serialization` and `Events`.
 
 | Subject | Returned information |
 | --- | --- |
-| Operations | Counts, elapsed times, failures, computation dtype, native or emulated execution and allocations |
+| Operations | Counts, elapsed times, time waiting for memory, failures, computation dtype, native or emulated execution and allocations |
 | Layouts | Initial choice, conversions, triggering requirements, old and new layouts, time, bytes moved and failures |
 | Workspace | Bytes packed, peak concurrent working memory and measurable packing cost |
 | Serialization | Mode, outcome, logical and transferred bytes, reuse, copies, hashing, verification failures, retained and temporary memory, capacity wait, simulation pause and time to publication |

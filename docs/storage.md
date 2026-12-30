@@ -48,7 +48,7 @@ An empty index set and a nonempty tensor with no stored exceptions have differen
 ## Adapting to requests
 
 1. Retain the requirements discovered as requests arrive. Consider all known operations on the tensor together.
-2. When the current layout cannot serve a request, choose a layout and compatible kernels for the entire known workload. Perform the required change automatically as part of that request. Account for the memory needed during conversion.
+2. When the current layout cannot serve a request, choose a layout and compatible kernels for the entire known workload. Apply the [shared memory rules](runtime.md#temporary-memory-pressure) to peak usage during conversion. Perform the required change automatically as part of that request.
 3. When the current layout remains compatible, reuse it by default. The [per-tensor operation profile](runtime.md#choosing-a-layout-for-one-tensor) can justify an optimization when a recurring pattern first becomes clear or when the workload changes materially.
 4. Keep the selected layout for the stable workload. Repeating a known sequence must never cause a cycle of conversions or rebuild a complete alternative representation on each call. Kernels may use [bounded working blocks](#working-blocks).
 
@@ -117,6 +117,6 @@ Start with the [initial particle positions](implementation-plan.md#first-working
 
 Next, allow layout changes and explicitly request contiguous columns in order $x,y,z$. Expect $(1,4,2,5,3,6)$ in the requested buffer. Release access and repeat the sum. Both kernels can now read $x$ directly. The result must still be 5. Check the [alternating workload](runtime.md#checking-that-alternating-operations-reuse-one-layout) independently from each starting layout.
 
-Test a required conversion with enough space for the final representation but insufficient space for the old buffers and conversion workspace to coexist with it. If no other safe conversion fits, expect a resource error. Confirm that the old values, identity and previously supported operations remain available. Include buffers retained by pending saves in this check.
+Test a required conversion with enough space for the final representation but insufficient space for the old buffers and conversion workspace to coexist with it. If no safe conversion fits even after independent work releases its buffers, expect `Resources` immediately. Confirm that the old values, identity and previously supported operations remain available. Repeat with a pending save that can independently release enough space. Expect one conversion after the wait.
 
 Use [runtime statistics](runtime.md#investigating-layout-changes) to separate initial allocation, preparation and conversions from recurring costs. Include allocation and movement in the cost of the request that triggers them. Compare the same repeated calculation against a suitable fixed layout using the same numerical contract and memory budget. Check throughput and peak memory alongside the count of conversions. A stable layout can still have expensive access patterns.

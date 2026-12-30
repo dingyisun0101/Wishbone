@@ -128,6 +128,8 @@ Wishbone defines its own [lossless serialization contract](docs/serialization.md
 
 Use the returned handle or retrieve it with [`Runtime::current()?`](docs/api/runtime.md#runtime-access). Wishbone observes actual calls and optimizes each tensor independently. During [bounded exploration](docs/runtime.md#bounded-active-exploration) it may try a different eligible kernel on a recurring request. It never replays a simulation step. The default **Summary** mode shows which operations triggered layout changes, how often they occurred and how much time they took. Applications can compare snapshots over an interval and filter by object identity.
 
+Calculations and checkpoints share a memory budget. Wishbone [waits for memory](docs/api/runtime.md#waiting-for-memory) when outstanding work can independently free enough space. If the request cannot fit and no such release is assured, Wishbone returns `Resources` immediately. Summary reports total wait time by operation. Trace also shows individual waits.
+
 Enable [bitwise reproducibility](docs/api/runtime.md#configuration) to repeat a calculation with a different number of worker threads and obtain identical result bits on the same hardware and software build. Keep the logical inputs and numerical settings fixed. By default, Wishbone optimizes for sustained performance within the numerical contract.
 
 See [Runtime statistics and layout selection](docs/runtime.md) for collection modes, timing rules and checks for repeated conversions.

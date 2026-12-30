@@ -27,7 +27,7 @@ Restoring a checkpoint uses the [destination process's runtime](runtime.md#lifet
 
 Both modes capture one consistent state across all selected roots, shared indices, metadata and buffer revisions. In background mode Wishbone secures that state before returning control. The simulation can then modify or release its working objects. A membership edit at step 101, for example, must leave the positions, velocities and particle identities captured at step 100 intact.
 
-The writer may retain compatible immutable regions directly. Account for any retained buffers, private copies and temporary space across all outstanding saves under the memory budget. If Wishbone cannot secure the requested state within the budget, report a resource error. Never fall back silently to a synchronous save or weaken snapshot isolation.
+The writer may retain compatible immutable regions directly. Account for any retained buffers, private copies and temporary space across all outstanding saves under the memory budget. Apply the [runtime's memory policy](runtime.md#temporary-memory-pressure) before acceptance. Wait if independent work can release sufficient capacity. Otherwise, if capture cannot fit, return `Resources` immediately. Never fall back silently to a synchronous save or weaken snapshot isolation.
 
 Both modes apply the same [publication rules](integrity.md#publishing-a-snapshot). Only a fully published revision can yield a receipt, serve as a restart point or supply shared parts to a later save. A failed or interrupted write leaves earlier published revisions available. Report [background errors](api/runtime.md#background-errors) immediately, including after handle release. Waiting retrieves the outcome and never initiates another capture.
 
@@ -92,7 +92,8 @@ Use [runtime statistics](runtime.md#serialization-costs) to compare compatible d
 | One buffer requires conversion | Convert that buffer alone. Verify the remaining buffers stay on the direct path. |
 | Repeated checkpoints during a stable simulation | Check both completion modes. Preserve the working layout. Measure simulation pause, time to verified publication, copied bytes and peak live memory including outstanding saves. |
 | Background write still pending when the next step changes membership and values in several families | Restore the captured step with the original identities and values across all roots. Verify that the live simulation kept its edits. |
-| Insufficient memory to capture a background checkpoint | Reject the request without accepting pending work, mutating the sources or changing a published revision. |
+| Earlier independent work temporarily holds memory needed for a background checkpoint | Wait for capacity before acceptance. Verify one consistent capture, no skipped submission and the delay included once in the simulation pause. |
+| A background checkpoint cannot fit even after independent releases | Return `Resources` immediately without accepting pending work, mutating the sources or changing a published revision. |
 | Two checkpoints share an unchanged mesh | Write the mesh once and restore either snapshot by its own manifest. Changing the mesh later leaves both snapshots intact. |
 | A referenced part is missing or has the wrong revision | Identify the failed reference. Do not expose an incomplete object as a successful restoration. |
 

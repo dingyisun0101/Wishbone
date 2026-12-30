@@ -16,6 +16,22 @@ Each object participates automatically. The runtime learns from the actual opera
 
 Release an object's active optimization state when its lifetime ends. Keep cumulative process totals and snapshots already taken. Bound the retained detail for completed objects so repeated creation and destruction of temporary results cannot grow the runtime history indefinitely.
 
+## Runtime module contract
+
+**Agreed for 0.0.1.** One process runtime coordinates numerical work, storage changes and I/O under a shared memory budget. The [planner](#planner-module-contract) supplies eligible plans and their resource needs. The runtime checks capacity before starting work and accounts for reservations across concurrent calls.
+
+### Temporary memory pressure
+
+Compare the request's peak additional memory with the budget remaining after live allocations and existing reservations. Include the result, workspace, overlapping buffers during conversion and any private copies needed to protect snapshots. Count shared allocations once. A buffer still needed by another owner stays live even after a writer releases its reference.
+
+1. **Proceed** when a compatible plan fits. Reserve the required capacity atomically so competing requests cannot spend it twice. Skip an optional trial or layout change if it alone would cause a wait.
+2. **Wait automatically** if capacity is temporarily occupied and already running work can independently release enough memory. Leave the workers, locks and memory needed for that work available. Recheck capacity and eligibility when outstanding work releases resources, finishes or fails. Start the requested operation once, only after capacity is secured.
+3. **Return [`Resources`](api/README.md#failure-information) immediately** when no eligible plan can fit after those releases, or when the runtime cannot establish independent progress. Never count on a caller dropping a live object, a later configuration change or work that depends on the waiting call. Preserve the destination and any published checkpoint. Other errors, including incompatible borrows, retain their own categories.
+
+A [background save](api/datasets.md#checkpoint-completion) can wait for capacity before acceptance. It must still capture a consistent state before returning success. An earlier save that fails reports its own [background error](api/runtime.md#background-errors). Releasing its buffers can allow an unrelated waiting calculation to proceed.
+
+In Summary and Trace, report aggregate memory wait time by operation, including waits that end in failure. Trace also records individual waits. Include that time once in elapsed time. For a checkpoint submission the same interval contributes to the simulation pause. Exclude capacity waits from kernel timing comparisons. Disabled collection keeps the same waiting and failure behavior without recording timings.
+
 ## Collection modes
 
 | Mode | What the runtime collects |
@@ -116,6 +132,20 @@ In a fresh process, try `Runtime::current()` and object creation before setup. B
 In another fresh process, race two valid setup calls with different checkpoint modes. Exactly one must succeed. Check that callers see the winner's complete configuration. Drop all handles and retrieve the same runtime again.
 
 After setup, have two workers call through different libraries. Both must observe the same runtime and policy. Under Summary, one update from each worker must produce two updates in the process totals. Each target must reflect exactly one update. Dropping one caller's handle must leave the other caller's observations intact.
+
+### Checking temporary memory pressure
+
+Use controlled reservations and a clock in the test fixture. These quantities describe memory accounting and require no large allocations.
+
+| Case under an 8 GiB budget | Expected outcome |
+| --- | --- |
+| A background checkpoint has exclusive use of 3 GiB. A calculation needs 6 GiB more. No other bytes are charged. | Wait. After the checkpoint releases its buffers, run the calculation once. If capacity was unavailable for 5 ms, report 5 ms of waiting on the calculation. |
+| The same 3 GiB will remain live because the application also owns it. | Return `Resources` immediately. The checkpoint cannot release enough memory. |
+| A request needs 9 GiB even after all temporary work finishes. | Return `Resources` immediately without waiting or mutating data. |
+| Two competing calculations each need 6 GiB of temporary workspace. | Only one can reserve it at a time. The other waits if the first can finish independently. |
+| Releasing enough memory requires the waiting call itself to run. | Return `Resources` without entering a circular wait. |
+
+Repeat the first case with the writer failing and releasing its buffers. Verify direct delivery of the writer's failure and independent completion of the calculation. Repeat with collection disabled to check that measurement never controls progress.
 
 ### Checking independent profiles
 

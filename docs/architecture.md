@@ -13,7 +13,7 @@ Wishbone owns each numerical object. A backend borrows the data needed for an op
 | [Concepts](objects.md#concepts-module-contract) | Mathematical form, [axis roles](api/objects.md#construction-and-access) and [graph semantics](graphs.md) | Validated properties, permitted operations and affected entries, plus the identities needed for reconstruction |
 | [Kernels](backends.md#kernels-module-contract) | Numerical implementations and their capabilities | Supported operations, types, layouts, precision and reproducibility, required access and workspace, and execution on compatible data |
 | [Planner](runtime.md#planner-module-contract) | Choice of eligible layouts and kernels, including bounded exploration on real requests | A reusable execution choice with its conditions for reuse |
-| [Runtime](runtime.md) | Process policy, scheduling, resource accounting and observation | The active budget, operation history and access to execution and I/O services |
+| [Runtime](runtime.md#runtime-module-contract) | Process policy, scheduling, resource accounting and observation | Shared memory reservations, [waiting rules](runtime.md#temporary-memory-pressure), operation history and access to execution and I/O services |
 | [I/O](serialization.md) | Snapshot capture, encoding, [integrity](integrity.md), publication and restoration | Verified revisions and the outcome of each transfer |
 
 ## Dependencies
