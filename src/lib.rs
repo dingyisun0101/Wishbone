@@ -10,7 +10,9 @@ mod runtime;
 
 pub use destination::{Calculation, NEW_OBJ, ResultIn, SAME_OBJ};
 pub use error::{Category, Error, Failed, Reason, Result};
-pub use runtime::{Collection, Event, ObjectId, Record, Runtime, RuntimeConfig, Statistics};
+pub use runtime::{
+    Collection, Event, LayoutChanges, ObjectId, Record, Runtime, RuntimeConfig, Statistics,
+};
 mod dtype;
 mod encoding;
 mod scalar;

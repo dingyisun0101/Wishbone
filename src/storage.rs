@@ -272,23 +272,31 @@ impl<D: Domain, T: DType> Storage<D, T> {
         let max =
             self.len.saturating_mul(size_of::<Scalar<D, T>>()) / size_of::<(usize, Scalar<D, T>)>();
         if used >= max {
+            let from = self.describe().layout;
+            let start = crate::runtime::layout_start();
             let mut v = buffer(self.len)?;
             v.extend(self.iter());
             v[i] = value;
             self.buffer = Buffer::Dense(Arc::new(Allocation::from_vec(v)?));
+            crate::runtime::layout_changed(from, self.describe(), start);
         } else if let Buffer::Sparse(_, v) = &mut self.buffer {
             v.insert(v.partition_point(|e| e.0 < i), (i, value))?;
         } else {
+            let start = crate::runtime::layout_start();
             let mut v = buffer(1)?;
             v.push((i, value));
             self.buffer = Buffer::Sparse(base, Box::new(Allocation::from_vec(v)?));
+            crate::runtime::layout_changed(Layout::Uniform, self.describe(), start);
         }
         Ok(())
     }
     /// Set every entry without allocating a full collection.
     pub fn fill(&mut self, value: Scalar<D, T>) -> Result<()> {
         run("fill", Some(self.id), T::NAME, self.len, || {
+            let from = self.describe().layout;
+            let start = crate::runtime::layout_start();
             self.buffer = Buffer::Uniform(value);
+            crate::runtime::layout_changed(from, self.describe(), start);
             Ok(())
         })
     }

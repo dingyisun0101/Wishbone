@@ -1,5 +1,5 @@
 //! Shared policy and observation. Numerical work never holds the observation lock.
-use crate::{Category, Error, Reason, Result};
+use crate::{Category, Error, Layout, Reason, Result, StorageInfo};
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::{
@@ -69,6 +69,24 @@ impl RuntimeConfig {
     }
 }
 
+/// Representation changes committed by one request. For a sequence of changes,
+/// `from` and `to` identify the first and final representations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LayoutChanges {
+    /// Initial layout.
+    pub from: Layout,
+    /// Final layout.
+    pub to: Layout,
+    /// Number of actual representation changes.
+    pub count: u64,
+    /// Changes made while computing an arithmetic result, with no distinct conversion pass.
+    pub fused: u64,
+    /// Sum of resulting payload sizes, including sparse positions.
+    pub output_bytes: u128,
+    /// Time spent on separate conversions, already included in operation time.
+    pub elapsed: Duration,
+}
+
 /// Cumulative totals for one operation, object and dtype.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Record {
@@ -86,6 +104,14 @@ pub struct Record {
     pub memory_wait: Duration,
     /// Total numerical payload bytes reserved by these calls.
     pub reserved_bytes: u128,
+    /// Committed changes of physical representation.
+    pub layout_changes: u64,
+    /// Changes fused with arithmetic, included in the change count.
+    pub fused_changes: u64,
+    /// Sum of destination payload sizes for representation changes.
+    pub layout_output_bytes: u128,
+    /// Time spent on separate layout changes, already included in elapsed.
+    pub layout_elapsed: Duration,
 }
 /// One completed request. Timestamps are relative to runtime setup.
 #[derive(Debug, Clone)]
@@ -106,6 +132,8 @@ pub struct Event {
     pub memory_wait: Duration,
     /// A software arithmetic kernel served this operation.
     pub emulated: bool,
+    /// Changes committed by this operation, if any.
+    pub layouts: Option<LayoutChanges>,
     /// Checked failure when applicable.
     pub failure: Option<Reason>,
     sequence: u64,
@@ -175,6 +203,10 @@ impl Statistics {
                 v.elapsed -= old.elapsed;
                 v.memory_wait -= old.memory_wait;
                 v.reserved_bytes -= old.reserved_bytes;
+                v.layout_changes -= old.layout_changes;
+                v.fused_changes -= old.fused_changes;
+                v.layout_output_bytes -= old.layout_output_bytes;
+                v.layout_elapsed -= old.layout_elapsed;
             }
             v.calls != 0
         });
@@ -282,6 +314,35 @@ thread_local! {static EMULATED:std::cell::Cell<bool>=const{std::cell::Cell::new(
 pub(crate) fn used_emulation() {
     EMULATED.set(true)
 }
+// A request collects layout changes locally. No timer or lock is needed for an
+// ordinary component write. Only committed requests contribute to the profile.
+thread_local! {
+    static LAYOUTS: std::cell::Cell<Option<LayoutChanges>> = const { std::cell::Cell::new(None) };
+    static OBSERVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+pub(crate) fn layout_start() -> Option<Instant> {
+    OBSERVING.get().then(Instant::now)
+}
+pub(crate) fn layout_changed(from: Layout, info: StorageInfo, started: Option<Instant>) {
+    if from == info.layout || !OBSERVING.get() {
+        return;
+    }
+    let elapsed = started.map(|start| start.elapsed()).unwrap_or_default();
+    let mut changes = LAYOUTS.get().unwrap_or(LayoutChanges {
+        from,
+        to: from,
+        count: 0,
+        fused: 0,
+        output_bytes: 0,
+        elapsed: Duration::ZERO,
+    });
+    changes.count += 1;
+    changes.to = info.layout;
+    changes.fused += u64::from(started.is_none());
+    changes.output_bytes += info.bytes as u128;
+    changes.elapsed += elapsed;
+    LAYOUTS.set(Some(changes));
+}
 /// Observe a complete operation exactly once. No per-entry dispatch or timing.
 pub(crate) fn run<T>(
     operation: &'static str,
@@ -297,9 +358,13 @@ pub(crate) fn run<T>(
     }
     let (wait_before, reserved_before) = crate::memory::counters();
     let previous = EMULATED.replace(false);
+    let outer = LAYOUTS.take();
+    let observing = OBSERVING.replace(true);
     let started = Instant::now();
     let result = work().map_err(|e| e.during(operation));
     let elapsed = started.elapsed();
+    OBSERVING.set(observing);
+    let layouts = LAYOUTS.replace(outer).filter(|_| result.is_ok());
     let (wait_after, reserved_after) = crate::memory::counters();
     let memory_wait = wait_after - wait_before;
     let mut s = rt.state();
@@ -313,6 +378,12 @@ pub(crate) fn run<T>(
     totals.elapsed += elapsed;
     totals.memory_wait += memory_wait;
     totals.reserved_bytes += reserved_after - reserved_before;
+    if let Some(changes) = layouts {
+        totals.layout_changes += changes.count;
+        totals.fused_changes += changes.fused;
+        totals.layout_output_bytes += changes.output_bytes;
+        totals.layout_elapsed += changes.elapsed;
+    }
     if collection == Collection::TRACE {
         let sequence = s.sequence;
         s.trace.push_back(Event {
@@ -324,6 +395,7 @@ pub(crate) fn run<T>(
             elapsed,
             memory_wait,
             emulated,
+            layouts,
             failure: result.as_ref().err().map(|e| e.reason),
             sequence,
         });

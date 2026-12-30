@@ -176,6 +176,13 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         let storage = self.storage.transform(id, |i, x| {
             f(x).map_err(|e| e.at(coords(&self.axes, i).to_vec()))
         })?;
+        if self.storage.id == id {
+            crate::runtime::layout_changed(
+                self.storage.describe().layout,
+                storage.describe(),
+                None,
+            );
+        }
         Ok(Tensor {
             axes: self.axes.clone(),
             storage,
@@ -207,6 +214,17 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             return self.transform(self.identity(same), |x| x.binary(op, y));
         }
         let id = self.identity(same);
+        let result = self.paired(rhs, align, op, id)?;
+        if same {
+            crate::runtime::layout_changed(
+                self.storage.describe().layout,
+                result.storage.describe(),
+                None,
+            );
+        }
+        Ok(result)
+    }
+    fn paired(&self, rhs: &Self, align: Alignment<N>, op: Op, id: ObjectId) -> Result<Self> {
         if align.direct {
             if let crate::storage::Buffer::Uniform(x) = self.storage.buffer {
                 let storage = rhs.storage.transform(id, |i, y| {
