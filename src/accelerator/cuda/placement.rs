@@ -38,16 +38,18 @@ impl History {
 /// tunable backend policy and have no effect on explicit placements.
 fn estimate(
     [m, k, n]: [usize; 3],
-    width: usize,
+    format: Format,
     ordered: bool,
     workers: usize,
     units: usize,
     horizon: f64,
-    hit: bool,
+    resident: [bool; 2],
 ) -> bool {
+    let width = format.width();
     let input = ((m + n) * k * width) as f64;
     let output = (m * n * width) as f64;
-    let precision = if width == 4 { 2.0 } else { 1.0 };
+    let single = format.component == Precision::F32;
+    let precision = if single { 2.0 } else { 1.0 };
     let lanes = (units as f64 / 50.).clamp(0.05, 3.);
     let (cpu, compute) = if m == 1 && n == 1 {
         let streams = workers.min(6) as f64;
@@ -56,19 +58,31 @@ fn estimate(
             input / (700. * lanes),
         )
     } else {
-        let work = 2. * (m as f64) * (n as f64) * (k as f64);
+        // One complex multiply-add performs four component
+        // multiplications and four additions. Charge each component
+        // once for data movement, independently of arithmetic cost.
+        let ops = if format.complex { 8. } else { 2. };
+        let work = ops * (m as f64) * (n as f64) * (k as f64);
         // faer partitions both output dimensions. Account for decreasing
         // returns as the runtime admits additional CPU workers.
-        let active = (workers as f64).min((work / 1_000_000.).max(1.));
-        let effective = 1. + (active - 1.) * 0.70;
+        let (grain, scaling) = if format.complex {
+            (2_500_000., 0.90)
+        } else {
+            (1_000_000., 0.70)
+        };
+        let active = (workers as f64).min((work / grain).max(1.));
+        let effective = 1. + (active - 1.) * scaling;
         // Measure operations per nanosecond on resident inputs. Use
         // the actual product path, including the ordered F64 kernel.
-        let peak = if width == 4 {
-            5800.
-        } else if ordered {
-            525.
-        } else {
-            236.
+        let peak = match (single, format.complex, ordered) {
+            (true, true, _) => 13500.,
+            (true, false, _) => 5800.,
+            // Small F64 grids have too few independent accumulators
+            // to occupy the full device while processing a long row.
+            (false, true, true) if m * n < 32768 => 400.,
+            (false, _, true) => 525.,
+            (false, true, false) => 315.,
+            (false, false, false) => 236.,
         };
         (
             work / (76. * precision * effective)
@@ -77,13 +91,16 @@ fn estimate(
             work / (peak * lanes),
         )
     };
-    let upload = if hit { 0. } else { input / (11. * horizon) };
+    // One input can survive a write to its partner or be shared
+    // across a series of otherwise unrelated contractions.
+    let missing = (if resident[0] { 0 } else { m }) + (if resident[1] { 0 } else { n });
+    let upload = (missing * k * width) as f64 / (11. * horizon);
     let device = 14000. + compute + output / 13. + upload;
     // Avoid changing plans on small projected differences.
     device * 1.08 < cpu
 }
 
-/// Automatic dispatch is restricted to real native products with a suitable
+/// Automatic dispatch is restricted to native products with a suitable
 /// workspace and canonical correspondence. A busy device stays undisturbed.
 pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     x: &View<'_, D, T, L>,
@@ -91,7 +108,7 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     [m, k, n]: [usize; 3],
 ) -> bool {
     if crate::policy::selection() != Some(AUTOMATIC)
-        || D::COUNT != 1
+        || (D::COUNT != 1 && m == 1 && n == 1)
         || !T::INFALLIBLE
         || k == 0
         || m == 0
@@ -130,19 +147,14 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     let Ok(engine) = card.engine.try_lock() else {
         return false;
     };
-    let component = if width == 4 {
-        Precision::F32
-    } else {
-        Precision::F64
+    let Ok(component) = precision::<T>() else {
+        return false;
     };
-    let ordered = ordered_product(
-        Format {
-            component,
-            complex: false,
-        },
-        [m, k, n, 1],
-        card.info.fp32_to_fp64,
-    );
+    let format = Format {
+        component,
+        complex: D::COUNT == 2,
+    };
+    let ordered = ordered_product(format, [m, k, n, 1], card.info.fp32_to_fp64);
     let scratch = if ordered { 8 } else { 4 << 20 };
     let needed = left
         .saturating_add(right)
@@ -151,7 +163,10 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     if needed > engine.capacity() {
         return false;
     }
-    let hit = engine.has_inputs([&a, &b], [left, right]);
+    let resident = [
+        engine.has_inputs([&a], [left]),
+        engine.has_inputs([&b], [right]),
+    ];
     let horizon = if crate::runtime::observing() {
         card.history
             .lock()
@@ -162,12 +177,12 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     };
     estimate(
         [m, k, n],
-        width,
+        format,
         ordered,
         rt.cpu_threads(),
         engine.units(),
         horizon,
-        hit,
+        resident,
     ) && if ordered {
         Engine::has_compiler()
     } else {
@@ -317,6 +332,22 @@ pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    const REAL32: Format = Format {
+        component: Precision::F32,
+        complex: false,
+    };
+    const REAL64: Format = Format {
+        component: Precision::F64,
+        complex: false,
+    };
+    const COMPLEX32: Format = Format {
+        complex: true,
+        ..REAL32
+    };
+    const COMPLEX64: Format = Format {
+        complex: true,
+        ..REAL64
+    };
     #[test]
     fn sustained_reuse_resets_on_write_or_reshape() {
         let mut history = History::default();
@@ -330,7 +361,7 @@ mod tests {
         for _ in 0..17 {
             horizon = history.horizon(Work::Product(keys.clone(), dot));
         }
-        assert!(estimate(dot, 8, false, 12, 50, horizon, false));
+        assert!(estimate(dot, REAL64, false, 12, 50, horizon, [false; 2]));
         assert_eq!(
             history.horizon(Work::Product(keys.clone(), [1, 1 << 18, 4])),
             1.
@@ -389,68 +420,54 @@ mod tests {
     }
     #[test]
     fn ordered_complex_products_respect_shape_and_hardware() {
-        let single = Format {
-            component: Precision::F32,
-            complex: true,
-        };
-        let double = Format {
-            component: Precision::F64,
-            complex: true,
-        };
-        for format in [single, double] {
+        for format in [COMPLEX32, COMPLEX64] {
             assert!(ordered_product(format, [31, 33, 63, 1], 64));
             assert!(!ordered_product(format, [31, 33, 63, 2], 64));
             assert!(!ordered_product(format, [31, 33, 1, 1], 64));
             assert!(!ordered_product(format, [64, 512, 64, 1], 64));
         }
         let large = [384, 385, 387, 1];
-        assert!(!ordered_product(single, large, 64));
-        assert!(!ordered_product(double, large, 2));
-        assert!(ordered_product(double, large, 64));
+        assert!(!ordered_product(COMPLEX32, large, 64));
+        assert!(!ordered_product(COMPLEX64, large, 2));
+        assert!(ordered_product(COMPLEX64, large, 64));
     }
     #[test]
     fn fused_products_charge_transfers_and_follow_available_workers() {
         let dims = [384, 385, 387];
-        assert!(ordered_product(
-            Format {
-                component: Precision::F64,
-                complex: false
-            },
-            [384, 385, 387, 1],
-            64
-        ));
-        assert!(!ordered_product(
-            Format {
-                component: Precision::F64,
-                complex: false
-            },
-            [384, 385, 387, 1],
-            2
-        ));
-        assert!(!ordered_product(
-            Format {
-                component: Precision::F64,
-                complex: false
-            },
-            [384, 385, 387, 2],
-            64
-        ));
-        assert!(!estimate(dims, 8, true, 4, 50, 1., false));
-        assert!(estimate(dims, 8, true, 4, 50, 16., false));
-        assert!(!estimate(dims, 8, true, 4, 24, 16., false));
-        assert!(estimate(dims, 8, true, 6, 50, 16., false));
-        assert!(!estimate(dims, 8, true, 7, 50, 1024., true));
-        assert!(!estimate(dims, 8, true, 12, 50, 1024., true));
+        assert!(ordered_product(REAL64, [384, 385, 387, 1], 64));
+        assert!(!ordered_product(REAL64, [384, 385, 387, 1], 2));
+        assert!(!ordered_product(REAL64, [384, 385, 387, 2], 64));
+        assert!(!estimate(dims, REAL64, true, 4, 50, 1., [false; 2]));
+        assert!(estimate(dims, REAL64, true, 4, 50, 16., [false; 2]));
+        assert!(!estimate(dims, REAL64, true, 4, 24, 16., [false; 2]));
+        assert!(estimate(dims, REAL64, true, 6, 50, 16., [false; 2]));
+        assert!(!estimate(dims, REAL64, true, 7, 50, 1024., [true; 2]));
+        assert!(!estimate(dims, REAL64, true, 12, 50, 1024., [true; 2]));
+    }
+    #[test]
+    fn complex_products_charge_for_both_components() {
+        let large = [384, 385, 387];
+        let medium = [128, 129, 131];
+        assert!(estimate(large, COMPLEX32, false, 12, 50, 16., [false; 2]));
+        assert!(estimate(large, COMPLEX64, true, 4, 50, 16., [false; 2]));
+        assert!(!estimate(large, COMPLEX64, true, 8, 50, 1024., [true; 2]));
+        assert!(!estimate(large, COMPLEX64, true, 4, 24, 16., [false; 2]));
+        assert!(!estimate(medium, COMPLEX32, false, 4, 50, 1., [false; 2]));
+        assert!(estimate(medium, COMPLEX32, false, 4, 50, 1., [false, true]));
+        assert!(estimate(medium, COMPLEX32, false, 4, 50, 16., [false; 2]));
+        assert!(estimate(medium, COMPLEX32, false, 12, 50, 64., [false; 2]));
+        assert!(estimate(medium, COMPLEX64, true, 2, 50, 16., [false; 2]));
+        assert!(!estimate(medium, COMPLEX64, true, 4, 50, 1024., [true; 2]));
     }
     #[test]
     fn transfers_and_capacity_change_the_preference() {
         let dot = [1, 1 << 20, 1];
-        assert!(!estimate(dot, 8, false, 1, 50, 1., false));
-        assert!(estimate(dot, 8, false, 1, 50, 16., false));
-        assert!(estimate(dot, 8, false, 12, 50, 1., true));
-        assert!(estimate([1024; 3], 4, false, 8, 50, 1., false));
-        assert!(!estimate([384; 3], 8, false, 12, 50, 1., false));
-        assert!(!estimate([384; 3], 8, false, 12, 50, 16., true));
-        assert!(estimate([384; 3], 8, false, 1, 50, 1., false));
+        assert!(!estimate(dot, REAL64, false, 1, 50, 1., [false; 2]));
+        assert!(estimate(dot, REAL64, false, 1, 50, 16., [false; 2]));
+        assert!(estimate(dot, REAL64, false, 12, 50, 1., [true; 2]));
+        assert!(estimate([1024; 3], REAL32, false, 8, 50, 1., [false; 2]));
+        assert!(!estimate([384; 3], REAL64, false, 12, 50, 1., [false; 2]));
+        assert!(!estimate([384; 3], REAL64, false, 12, 50, 16., [true; 2]));
+        assert!(estimate([384; 3], REAL64, false, 1, 50, 1., [false; 2]));
     }
 }

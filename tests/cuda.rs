@@ -1762,7 +1762,7 @@ fn check_complex_matrix(rt: &Runtime) -> Result<()> {
     let inner = Axis::new(129, None, None)?;
     let a = scalar!(Complex, F32, 2.0, -1.0)?;
     let b = scalar!(Complex, F32, 3.0, 4.0)?;
-    let left = Matrix::new(
+    let mut left = Matrix::new(
         side.clone(),
         inner.clone(),
         Values(vec![a; 128 * 129]),
@@ -1786,6 +1786,45 @@ fn check_complex_matrix(rt: &Runtime) -> Result<()> {
                 scalar!(Complex, F32, 1290.0, 645.0)?
             );
         }
+    }
+
+    let product = |matrix: &Matrix<Complex, F32>| -> Result<_> {
+        Ok(matrix
+            .result_in(NEW_OBJ)
+            .execute_on(AUTOMATIC)
+            .multiply(&right, ALIGNED)?
+            .finish())
+    };
+    // Both inputs are resident after the explicit calls above.
+    let cached = product(&left)?;
+    let event = rt.statistics().events().last().unwrap().clone();
+    if rt.gpu_usage()?[0].units >= 24 {
+        assert!(event.device.is_some() && event.blas);
+    }
+    assert_eq!(event.upload_bytes, 0);
+    assert_eq!(
+        cached.read(Address::flat(1))?,
+        scalar!(Complex, F32, 1290.0, 645.0)?
+    );
+    left.write(Address::flat(1), scalar!(Complex, F32, 0.0, 0.0)?)?;
+    for step in 0..3 {
+        let changed = product(&left)?;
+        let event = rt.statistics().events().last().unwrap().clone();
+        if rt.gpu_usage()?[0].units >= 24 {
+            assert!(event.device.is_some() && event.blas);
+            assert_eq!(
+                event.upload_bytes,
+                if step == 0 { 128 * 129 * 8 } else { 0 }
+            );
+        }
+        assert_eq!(
+            changed.read(Address::flat(1))?,
+            scalar!(Complex, F32, 1280.0, 640.0)?
+        );
+        assert_eq!(
+            changed.read(Address::flat(129))?,
+            scalar!(Complex, F32, 1290.0, 645.0)?
+        );
     }
     Ok(())
 }
