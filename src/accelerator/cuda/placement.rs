@@ -156,6 +156,7 @@ fn scalar_estimate(
     workers: usize,
     units: usize,
     horizon: f64,
+    repetitions: u32,
     hit: bool,
 ) -> bool {
     let (cpu_rate, saturation, gpu_rate) = match op {
@@ -167,9 +168,14 @@ fn scalar_estimate(
     let lanes = (units as f64 / 50.).clamp(0.05, 3.);
     let cpu =
         bytes / (cpu_rate * workers.min(saturation) as f64) + if workers > 1 { 11000. } else { 0. };
-    let upload = if hit { 0. } else { bytes / (11. * horizon) };
-    let gpu = 14000. + bytes / (gpu_rate * lanes) + upload;
-    gpu * 1.08 < cpu
+    let gpu = 14000. + bytes / (gpu_rate * lanes);
+    let upload = if hit { 0. } else { bytes / 11. };
+    // When the saving is marginal, wait until the observed run is
+    // itself long enough to repay one transfer before projecting ahead.
+    if gpu * 1.25 >= cpu && (cpu - gpu) * f64::from(repetitions) < upload {
+        return false;
+    }
+    (gpu + upload / horizon) * 1.08 < cpu
 }
 
 /// Only native, contiguous inputs producing a single scalar qualify. The
@@ -205,15 +211,24 @@ pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
         return false;
     }
     let hit = engine.has_inputs([&id], [bytes]);
-    let horizon = if crate::runtime::observing() {
-        card.history
-            .lock()
-            .unwrap()
-            .horizon(Work::Reduction(op, id, len))
+    let (horizon, repetitions) = if crate::runtime::observing() {
+        let mut history = card.history.lock().unwrap();
+        (
+            history.horizon(Work::Reduction(op, id, len)),
+            history.repetitions,
+        )
     } else {
-        1.
+        (1., 1)
     };
-    scalar_estimate(op, bytes, rt.cpu_threads(), engine.units(), horizon, hit)
+    scalar_estimate(
+        op,
+        bytes,
+        rt.cpu_threads(),
+        engine.units(),
+        horizon,
+        repetitions,
+        hit,
+    )
 }
 
 #[cfg(test)]
@@ -248,10 +263,12 @@ mod tests {
     fn reductions_pay_for_transfers_and_distinguish_operations() {
         let size = 8 << 20;
         for op in [Op::Sum, Op::Norm] {
-            assert!(!scalar_estimate(op, size, 1, 50, 1., false));
-            assert!(scalar_estimate(op, size, 1, 50, 16., false));
-            assert!(scalar_estimate(op, size, 4, 50, 1., true));
-            assert!(!scalar_estimate(op, size, 4, 4, 1., true));
+            assert!(!scalar_estimate(op, size, 1, 50, 1., 1, false));
+            assert!(scalar_estimate(op, size, 1, 50, 16., 2, false));
+            assert!(scalar_estimate(op, size, 4, 50, 1., 1, true));
+            assert!(!scalar_estimate(op, size, 4, 4, 1., 1, true));
+            assert!(!scalar_estimate(op, size, 12, 50, 1024., 65, false));
+            assert!(scalar_estimate(op, size, 12, 50, 1024., 256, false));
         }
         let id = InputId {
             generation: std::sync::Arc::new(()),
