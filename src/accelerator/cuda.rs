@@ -246,6 +246,24 @@ pub(crate) fn key<D: Domain, T: DType, const N: usize>(
         region,
     })
 }
+/// A noncanonical contraction of two matrix axes reverses their order.
+/// Include both strides and the packed row length so the two layouts can
+/// never alias, even when a square matrix supplies both operands.
+pub(crate) fn transposed_key<D: Domain, T: DType, const N: usize>(
+    v: &View<'_, D, T, N>,
+) -> Option<wishbone_cuda::InputId> {
+    if N != 2 {
+        return None;
+    }
+    let Buffer::Dense(data) = &v.storage.buffer else {
+        return None;
+    };
+    let (origin, strides) = v.plan.affine()?;
+    Some(wishbone_cuda::InputId {
+        generation: data.generation(),
+        region: [origin, strides[1], strides[0], v.plan.axes[0].len],
+    })
+}
 /// A pointwise output is either scattered into an existing view or
 /// published as a new immutable generation shared with a device copy.
 pub(crate) struct Pointwise<D: Domain, T: DType> {
@@ -658,6 +676,22 @@ fn precision<T: DType>() -> Result<Precision> {
         }
     })
 }
+// A short sum per output avoids GEMM tile overhead on tall, narrow
+// real products. Wider sums benefit from cuBLAS reduction parallelism.
+// Keep this crossover separate from placement and numerical policy.
+fn narrow_product(component: Precision, [m, k, n, batches]: [usize; 4]) -> bool {
+    if batches != 1 || m < 1024 || !(1..=8).contains(&n) {
+        return false;
+    }
+    match component {
+        Precision::F32 => k <= 12,
+        Precision::F64 if n > 1 => k <= 128,
+        Precision::F64 if m >= 16384 => k <= 64,
+        Precision::F64 if m >= 4096 => k <= 32,
+        Precision::F64 => k <= 12,
+        _ => false,
+    }
+}
 fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'static Card, Plan)> {
     let component = precision::<T>()?;
     if !component.supports(op) {
@@ -695,7 +729,9 @@ fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'sta
         batches,
         // This adapter also benchmarks cuBLAS nrm2 directly. Wishbone
         // requires subnormal lengths and hypot's infinity precedence.
-        library: op != Op::Norm && !rt.bitwise_policy(),
+        library: op != Op::Norm
+            && !rt.bitwise_policy()
+            && !(op == Op::Product && D::COUNT == 1 && narrow_product(component, dimensions)),
     };
     Ok((card, plan))
 }

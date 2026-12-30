@@ -298,6 +298,16 @@ fn operand_offset<const N: usize>(
     offset(axes, &c)
 }
 
+fn canonical<const N: usize>(pairs: &[Pair], right: bool) -> bool {
+    pairs.iter().enumerate().all(|(i, p)| {
+        if right {
+            p.j == i && p.map.direct
+        } else {
+            p.i == N - pairs.len() + i
+        }
+    })
+}
+
 /// Matrix axes on either side of a flattened contraction. Materialize only
 /// operands whose logical index order differs from the product's order.
 fn operand<'a, D: Domain, T: DType, const N: usize>(
@@ -309,13 +319,7 @@ fn operand<'a, D: Domain, T: DType, const N: usize>(
 ) -> Result<std::borrow::Cow<'a, [Scalar<D, T>]>> {
     let axes = &v.plan.axes;
     let n = length(axes)?;
-    if pairs.iter().enumerate().all(|(i, p)| {
-        if right {
-            p.j == i && p.map.direct
-        } else {
-            p.i == N - pairs.len() + i
-        }
-    }) {
+    if canonical::<N>(pairs, right) {
         if let Some(data) = v.dense() {
             return Ok(std::borrow::Cow::Borrowed(data));
         }
@@ -409,21 +413,17 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
         } else {
             Op::Product
         };
-        let key_x = if contracted
-            .iter()
-            .enumerate()
-            .all(|(i, p)| p.i == L - contracted.len() + i)
-        {
-            gpu::key(left)
+        let pack_x = !canonical::<L>(&contracted, false);
+        let pack_y = !canonical::<R>(&contracted, true);
+        let key_x = if pack_x {
+            gpu::transposed_key(left)
         } else {
-            None
+            gpu::key(left)
         };
-        let key_y = if contracted
-            .iter()
-            .enumerate()
-            .all(|(i, p)| p.j == i && p.map.direct)
-        {
+        let key_y = if !pack_y {
             gpu::key(right)
+        } else if contracted.iter().all(|p| p.map.direct) {
+            gpu::transposed_key(right)
         } else {
             None
         };
@@ -443,7 +443,7 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
             e.at(coords(a, p).to_vec())
         };
         if keys.iter().all(Option::is_some)
-            && (left.dense().is_none() || right.dense().is_none())
+            && (pack_x || pack_y || left.dense().is_none() || right.dense().is_none())
             && let Some(data) =
                 gpu::resident::<D, T>(op, dims, sizes, n, keys.clone()).map_err(locate)?
         {

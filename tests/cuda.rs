@@ -101,6 +101,7 @@ fn cuda_conformance() -> Result<()> {
     check_overlapping_views(rt)?;
     check_window_assignment(rt)?;
     check_contraction_locations()?;
+    check_narrow_products(rt)?;
     check_shared_matrix(rt)?;
     check_member_products(rt)?;
     check_long_norms(rt)?;
@@ -1150,6 +1151,63 @@ fn check_reduction_locations(rt: &Runtime) -> Result<()> {
                 reference.read(Address::flat(i))?
             );
         }
+    }
+    Ok(())
+}
+
+fn check_narrow_products(rt: &Runtime) -> Result<()> {
+    let rows = 4099;
+    let a = Axis::new(rows, None, None)?;
+    let b = Axis::new(3, None, None)?;
+    let c = Axis::new(4, None, None)?;
+    let one = scalar!(Real, F64, 1.0)?;
+    let two = scalar!(Real, F64, 2.0)?;
+    let mut values = vec![one; rows * 12];
+    for i in 0..rows {
+        values[12 * i + i % 12] = two;
+    }
+    let input = Tensor::new([a, b.clone(), c.clone()], Values(values))?;
+    let mut rhs = [one; 12];
+    rhs[3] = two;
+    let weights = Tensor::new([c, b], Values(rhs))?;
+    let execute = |target| -> Result<Tensor<Real, F64, 1>> {
+        Ok((&input)
+            .result_in(NEW_OBJ)
+            .execute_on(target)
+            .contract(&weights, [(2, 2), (3, 1)])?
+            .finish())
+    };
+    let reference = execute(Execution::from(CPU))?;
+    let result = execute(Execution::from(GPU))?;
+    let event = rt.statistics().events().last().unwrap().clone();
+    assert!(event.device.is_some() && !event.blas);
+    assert_eq!(event.upload_bytes, ((rows + 1) * 12 * 8) as u128);
+    let repeated = execute(Execution::from(GPU))?;
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+    for i in 1..=rows {
+        assert_eq!(
+            result.read(Address::flat(i))?,
+            reference.read(Address::flat(i))?
+        );
+        assert_eq!(
+            repeated.read(Address::flat(i))?,
+            reference.read(Address::flat(i))?
+        );
+    }
+    // The same square input is used with two different orders.
+    let axis = Axis::new(2, None, None)?;
+    let square = Tensor::new([axis.clone(), axis], Values([one, two, one, one]))?;
+    for (pairs, answer) in [
+        ([(1, 1), (2, 2)], scalar!(Real, F64, 7.0)?),
+        ([(1, 2), (2, 1)], scalar!(Real, F64, 6.0)?),
+        ([(2, 1), (1, 2)], scalar!(Real, F64, 6.0)?),
+    ] {
+        let sum: Scalar<Real, F64> = (&square)
+            .result_in(NEW_OBJ)
+            .execute_on(GPU)
+            .contract(&square, pairs)?
+            .finish();
+        assert_eq!(sum, answer);
     }
     Ok(())
 }
