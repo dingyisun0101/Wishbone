@@ -96,6 +96,105 @@ pub fn add(t: &Trial) -> Result<()> {
     }
 }
 
+/// Bounded integer inputs give an exact sum of squares for the oracle.
+/// sqrt(dot) is a useful speed reference only for this bounded workload.
+pub fn norm(t: &Trial) -> Result<()> {
+    let n = t.extent([19, 65_539, 1_048_579]);
+    let length = (0..n).map(|i| value(i).powi(2)).sum::<f64>().sqrt();
+    let normalize = t.case == Case::Normalize;
+    let check = |x: f64, target: f64| {
+        let tolerance = 32. * (n as f64).sqrt() * f64::EPSILON * target.abs();
+        assert!((x - target).abs() <= tolerance, "{x} differs from {target}");
+    };
+    let verify = |values: &[f64]| {
+        assert_eq!(values.len(), n);
+        for (i, &x) in values.iter().enumerate() {
+            check(x, value(i) / length);
+        }
+    };
+    if matches!(t.profile, Profile::Faer) || t.backend == Backend::Rust {
+        let size = |x: &[f64]| {
+            if matches!(t.profile, Profile::Faer) {
+                faer::ColRef::from_slice(x).norm_l2()
+            } else {
+                x.iter().map(|x| x * x).sum::<f64>().sqrt()
+            }
+        };
+        if normalize {
+            return t.run(
+                &[n],
+                || Ok(native(n)),
+                |x| {
+                    let d = size(x);
+                    Ok(x.iter().map(|v| v / d).collect::<Vec<_>>())
+                },
+                |_, y, _| {
+                    verify(&y);
+                    Ok(())
+                },
+            );
+        }
+        return t.run(
+            &[n],
+            || Ok(native(n)),
+            |x| Ok(size(x)),
+            |_, v, _| {
+                check(v, length);
+                Ok(())
+            },
+        );
+    }
+    if t.backend == Backend::Ndarray {
+        let init = || Ok(Array1::from(native(n)));
+        if normalize {
+            return t.run(
+                &[n],
+                init,
+                |x| Ok(&*x / x.dot(&*x).sqrt()),
+                |_, y, _| {
+                    verify(y.as_slice().unwrap());
+                    Ok(())
+                },
+            );
+        }
+        return t.run(
+            &[n],
+            init,
+            |x| Ok(x.dot(&*x).sqrt()),
+            |_, v, _| {
+                check(v, length);
+                Ok(())
+            },
+        );
+    }
+    let init = || Vector::new(axis(n)?, Values(numbers(n)?));
+    if normalize {
+        t.run(
+            &[n],
+            init,
+            |x| Ok((&*x).result_in(NEW_OBJ).normalize()?.finish()),
+            |_, y, _| {
+                let (storage, _) = y.into_tensor().into_storage();
+                assert_eq!(storage.describe().length, n);
+                for (i, v) in storage.iter().enumerate() {
+                    check(real(v), value(i) / length);
+                }
+                Ok(())
+            },
+        )
+    } else {
+        t.run(
+            &[n],
+            init,
+            |x| Ok((&*x).result_in(NEW_OBJ).norm()?.finish()),
+            |_, v, _| {
+                check(real(v), length);
+                Ok(())
+            },
+        )
+    }
+}
+
 /// A paired vector product per member. Reversing the second input
 /// avoids making every cross product zero. All outputs are checked.
 pub fn member_products<const W: usize>(t: &Trial) -> Result<()> {

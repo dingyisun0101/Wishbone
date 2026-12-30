@@ -14,6 +14,7 @@ fn execute(trial: &Trial) -> Result<()> {
         Case::Add => algebra::add(trial),
         Case::Dot => algebra::dot(trial),
         Case::Dense | Case::Strided | Case::Family => algebra::multiply(trial),
+        Case::Norm | Case::Normalize => algebra::norm(trial),
         Case::MemberDot => algebra::member_products::<1>(trial),
         Case::Cross => algebra::member_products::<3>(trial),
         Case::Sparse => algebra::sparse(trial),
@@ -62,7 +63,12 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             }
             let case = Case::parse(case)?;
             let (backend, profile) = match *backend {
-                "faer" if matches!(case, Case::Dense | Case::Strided | Case::Family) => {
+                "faer"
+                    if matches!(
+                        case,
+                        Case::Dense | Case::Strided | Case::Family | Case::Norm | Case::Normalize
+                    ) =>
+                {
                     (Backend::Wishbone, Profile::Faer)
                 }
                 "cpu" => (Backend::Wishbone, Profile::Cpu),

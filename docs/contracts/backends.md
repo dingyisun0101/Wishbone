@@ -61,7 +61,7 @@ Apply the same [working block rules](storage.md#working-blocks) to every backend
 
 ## Running the comparison harness
 
-Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 35 supported combinations runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
+Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 41 supported combinations runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
 
 | Case | One step | Small / medium / large | Backends |
 | --- | --- | --- | --- |
@@ -69,6 +69,8 @@ Run `cargo bench --locked --bench compare -- --check` from the crate root. The d
 | `dot` | Real inner product with a reversed input | 19 / 65,539 / 1,048,579 entries | All three |
 | `dense` | Multiply an $m$ by $m+1$ matrix by an $m+1$ by $m+3$ matrix | $m$ = 5 / 128 / 384 | All three |
 | `strided` | Same product on every second column of both source matrices | $m$ = 5 / 128 / 384 | All three |
+| `norm` | Euclidean norm of one real vector | 19 / 65,539 / 1,048,579 entries | All three |
+| `normalize` | Divide every component by the vector norm in a fresh result | 19 / 65,539 / 1,048,579 entries | All three |
 | `memberdot` | Inner product of each corresponding pair of three-component vectors | 5 / 16,387 / 262,147 members | All three |
 | `cross` | Right-handed cross product of each corresponding pair of three-component vectors | 5 / 16,387 / 262,147 members | All three |
 | `family` | Apply one shared 3 × 3 matrix to an indexed family of three-component vectors | 5 / 16,387 / 262,147 members | All three |
@@ -79,7 +81,7 @@ Run `cargo bench --locked --bench compare -- --check` from the crate root. The d
 | `graph` | Query weighted incidences in the last group, preserving parallel edges and both ends of a zero-weight loop | 2 / 1,024 / 16,384 groups of three vertices | Rust and Wishbone |
 | `checkpoint` | Serialize a field in memory, verify the supplied parts, restore a working owner and double its values | 13 / 8,195 / 262,147 entries | Wishbone only |
 
-All cases except `add` use real F64 values. The Rust reference operates on plain arrays or lists. The `ndarray` reference uses the same ndarray dependency pinned in `Cargo.lock`. The harness rejects unsupported combinations. A comparable external checkpoint implementation would have to preserve the same identities and integrity checks.
+All cases except `add` use real F64 values. For `norm` and `normalize`, the bounded integer fixture has an exact F64 sum of squares. The harness accepts relative error up to $32\sqrt{n}$ times F64 machine epsilon and checks zeros exactly. Rust and ndarray use the square root of a dot product on these bounded values. This shortcut can overflow or underflow on unrestricted scientific inputs. The direct `faer` profile uses the library’s scaled norm and a separate division for normalization. The Rust reference operates on plain arrays or lists. The `ndarray` reference uses the same ndarray dependency pinned in `Cargo.lock`. The harness rejects unsupported combinations. A comparable external checkpoint implementation would have to preserve the same identities and integrity checks.
 
 ### Collecting measurements
 
