@@ -90,7 +90,7 @@ pub fn particles(t: &Trial) -> Result<()> {
                 Ok(sums)
             },
             |(x, _, _), sums, i| {
-                let sums = std::array::from_fn(|j| real(sums.read(Address::flat(j + 1)).unwrap()));
+                let sums = std::array::from_fn(|j| real(sums.read_component(Flat(j + 1)).unwrap()));
                 let positions = (&x.as_tensor())
                     .result_in(NEW_OBJ)
                     .execute_on(CPU)
@@ -98,7 +98,7 @@ pub fn particles(t: &Trial) -> Result<()> {
                     .finish()
                     .into_storage()
                     .0;
-                check(i, &|j| real(positions.read(j + 1).unwrap()), sums);
+                check(i, &|j| real(positions.read_entry(j + 1).unwrap()), sums);
                 Ok(())
             },
         ),
@@ -212,14 +212,14 @@ pub fn field(t: &Trial) -> Result<()> {
                     return Ok(());
                 }
                 let range = |start| Selection([AxisSelection::range(start, start + n - 3, 1)]);
-                let a: View<_, _, 1> = (&*x).select(range(1), Access::READ)?;
-                let b: View<_, _, 1> = (&*x).select(range(3), Access::READ)?;
+                let a: View<_, _, 1> = (&*x).borrow_slice(range(1), Access::READ)?;
+                let b: View<_, _, 1> = (&*x).borrow_slice(range(3), Access::READ)?;
                 let out = (&a)
                     .result_in(NEW_OBJ)
                     .componentwise_addition(&b, Pairing::ALIGNED)?
                     .scalar_multiplication(half)?
                     .finish();
-                x.assign(range(2), &out, Conflict::REJECT)
+                x.write_slice(range(2), &out, Conflict::REJECT)
             },
             |(x, _, _), (), i| {
                 verify(
@@ -390,7 +390,7 @@ pub fn graph(t: &Trial) -> Result<()> {
                     .incidences(query, RoleFilter::ALL)?
                     .into_iter()
                     .map(|r| {
-                        let w = weights.read(Address::by_index([r.edge.clone()]))?;
+                        let w = weights.read_component(ByIndex([&r.edge]))?;
                         Ok((r.edge.clone(), w))
                     })
                     .collect::<Result<Vec<_>>>()

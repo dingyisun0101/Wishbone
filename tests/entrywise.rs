@@ -11,21 +11,27 @@ fn fixed_entries_and_strided_calculations() -> Result<()> {
     let big = scalar!(Real, I8, 127)?;
     let mut t = Tensor::new([two.clone(), three.clone()], Values([a, b, a, z, b, b]))?;
     let cell = Selection([AxisSelection::fix(2), AxisSelection::fix(1)]);
-    let independent: Scalar<_, _> = (&t).result_in(NEW_OBJ).select(cell.clone())?.finish();
+    let independent: Scalar<_, _> = (&t)
+        .result_in(NEW_OBJ)
+        .extract_slice(cell.clone())?
+        .finish();
     assert_eq!(independent, z);
-    let mut entry: EntryMut<_, _> = (&mut t).select(cell.clone(), Access::WRITE)?;
-    entry.write(b)?;
-    assert_eq!(entry.read()?, b);
-    let direct: Scalar<_, _> = t.select(cell.clone(), Access::READ)?;
+    let mut entry: EntryMut<_, _> = (&mut t).borrow_slice(cell.clone(), Access::WRITE)?;
+    entry.write_component(b)?;
+    assert_eq!(entry.read_component()?, b);
+    let direct: Scalar<_, _> = t.borrow_slice(cell.clone(), Access::READ)?;
     assert_eq!(direct, b);
-    assert!(t.select::<View<'_, _, _, 1>>(cell, Access::READ).is_err());
+    assert!(
+        t.borrow_slice::<View<'_, _, _, 1>>(cell, Access::READ)
+            .is_err()
+    );
     let row = Tensor::new([two.clone()], Values([a, b]))?;
     let writes = Selection([AxisSelection::ALL, AxisSelection::fix(1)]);
-    t.assign(writes.clone(), &z, Conflict::REJECT)?;
+    t.write_slice(writes.clone(), &z, Conflict::REJECT)?;
     let mut tr = (&mut t).permute([2, 1], Access::WRITE)?;
     let col = Selection([AxisSelection::fix(1), AxisSelection::ALL]);
-    tr.assign(col.clone(), &row, Conflict::REJECT)?;
-    let mut c: ViewMut<_, _, 1> = (&mut tr).select(col, Access::WRITE)?;
+    tr.write_slice(col.clone(), &row, Conflict::REJECT)?;
+    let mut c: ViewMut<_, _, 1> = (&mut tr).borrow_slice(col, Access::WRITE)?;
     let bad = Tensor::new([two.clone()], Values([a, big]))?;
     let error = (&mut c)
         .result_in(SAME_OBJ)
@@ -35,7 +41,7 @@ fn fixed_entries_and_strided_calculations() -> Result<()> {
         (error.coordinate, error.owner_coordinate),
         (vec![2], vec![2, 1])
     );
-    assert_eq!(c.read(Address::flat(1))?, a);
+    assert_eq!(c.read_component(Flat(1))?, a);
     (&mut c)
         .result_in(SAME_OBJ)
         .componentwise_addition(&row, Pairing::ALIGNED)?
@@ -49,39 +55,39 @@ fn fixed_entries_and_strided_calculations() -> Result<()> {
     assert_eq!(sum, scalar!(Real, I8, 5)?);
     let sel: Scalar<_, _> = (&c)
         .result_in(NEW_OBJ)
-        .select(Selection([AxisSelection::fix(2)]))?
+        .extract_slice(Selection([AxisSelection::fix(2)]))?
         .finish();
     assert_eq!(sel, scalar!(Real, I8, 4)?);
-    let column: View<_, _, 1> = t.select(writes, Access::READ)?;
+    let column: View<_, _, 1> = t.borrow_slice(writes, Access::READ)?;
     let diff = (&column)
         .result_in(NEW_OBJ)
         .componentwise_subtraction(&row, Pairing::ALIGNED)?
         .finish();
-    assert_eq!(diff.read(Address::flat(2))?, b);
+    assert_eq!(diff.read_component(Flat(2))?, b);
     let product = (&column)
         .result_in(NEW_OBJ)
         .componentwise_multiplication(&row, Pairing::ALIGNED)?
         .finish();
-    assert_eq!(product.read(Address::flat(2))?, scalar!(Real, I8, 8)?);
+    assert_eq!(product.read_component(Flat(2))?, scalar!(Real, I8, 8)?);
     let from_view = (&row)
         .result_in(NEW_OBJ)
         .componentwise_addition(&column, Pairing::ALIGNED)?
         .finish();
-    assert_eq!(from_view.read(Address::flat(2))?, scalar!(Real, I8, 6)?);
+    assert_eq!(from_view.read_component(Flat(2))?, scalar!(Real, I8, 6)?);
     let item = (&column)
         .result_in(NEW_OBJ)
         .broadcast([three, two], [2])?
         .finish();
-    assert_eq!(item.read(Address::canonical([3, 2]))?, sel);
+    assert_eq!(item.read_component(Canonical([3, 2]))?, sel);
     let dup = Selection([AxisSelection::members([2, 2]), AxisSelection::fix(2)]);
     assert_eq!(
-        t.assign(dup.clone(), &big, Conflict::SUM)
+        t.write_slice(dup.clone(), &big, Conflict::SUM)
             .unwrap_err()
             .reason,
         Reason::Overflow
     );
-    assert_eq!(t.read(Address::canonical([2, 2]))?, b);
-    t.assign(dup, &b, Conflict::SUM)?;
-    assert_eq!(t.read(Address::canonical([2, 2]))?, sel);
+    assert_eq!(t.read_component(Canonical([2, 2]))?, b);
+    t.write_slice(dup, &b, Conflict::SUM)?;
+    assert_eq!(t.read_component(Canonical([2, 2]))?, sel);
     Ok(())
 }

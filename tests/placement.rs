@@ -42,7 +42,7 @@ fn startup_and_admission() -> Result<()> {
                     .unwrap()
                     .finish();
                 assert_eq!(
-                    y.read(Address::flat(n)).unwrap(),
+                    y.read_component(Flat(n)).unwrap(),
                     scalar!(Real, F32, 8.0).unwrap()
                 );
             });
@@ -71,7 +71,10 @@ fn startup_and_admission() -> Result<()> {
         .reduce(Reduction::SUM, [1])?
         .finish();
     for i in 1..=3 {
-        assert_eq!(totals.read(Address::flat(i))?, scalar!(Real, F32, 12002.0)?);
+        assert_eq!(
+            totals.read_component(Flat(i))?,
+            scalar!(Real, F32, 12002.0)?
+        );
     }
     if Runtime::devices()?.is_empty() {
         let mut v = a;

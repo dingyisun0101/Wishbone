@@ -36,8 +36,8 @@ fn directed_and_undirected_count_imports() -> Result<()> {
     assert!(
         Graph::<Directed, Binary>::new(&counts, rule(LoopCount::TWICE, EdgeIds::FRESH)).is_err()
     );
-    counts.write(Address::flat(5), two)?;
-    counts.write(Address::flat(8), two)?;
+    counts.write_component(Flat(5), two)?;
+    counts.write_component(Flat(8), two)?;
     let ids = IndexSet::new(["AB1", "AB2", "BB"])?;
     let undirected = Graph::<Undirected, Binary>::new(
         &counts,
@@ -74,12 +74,15 @@ fn directed_and_undirected_count_imports() -> Result<()> {
         .finish();
     for u in vertices.members() {
         for v in vertices.members() {
-            let entry = Address::by_index([u.clone(), v.clone()]);
-            assert_eq!(counts.read(entry.clone())?, projected.matrix.read(entry)?);
+            let entry = ByIndex([u, v]);
+            assert_eq!(
+                counts.read_component(entry)?,
+                projected.matrix.read_component(entry)?
+            );
         }
     }
     let too_many = scalar!(Real, U64, 18_446_744_073_709_551_615)?;
-    counts.write(Address::flat(7), too_many)?;
+    counts.write_component(Flat(7), too_many)?;
     let error =
         Graph::<Directed, Binary>::new(&counts, rule(LoopCount::ONCE, EdgeIds::FRESH)).unwrap_err();
     assert_eq!(error.category, Category::Resources);

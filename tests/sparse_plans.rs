@@ -43,17 +43,17 @@ fn sparse_index_obeys_budget_and_owner_lifetime() -> Result<()> {
             .result_in(NEW_OBJ)
             .matrix_multiplication(&v, ALIGNED)?
             .finish();
-        assert_eq!(a.read(Address::flat(1))?, first);
-        assert_eq!(a.read(Address::flat(n))?, zero);
+        assert_eq!(a.read_component(Flat(1))?, first);
+        assert_eq!(a.read_component(Flat(n))?, zero);
         drop(a);
         let t = Matrix::borrow(m.as_tensor(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
         let b = (&t)
             .result_in(NEW_OBJ)
             .matrix_multiplication(&v, ALIGNED)?
             .finish();
-        assert_eq!(b.read(Address::flat(1))?, if edited { zero } else { one });
-        assert_eq!(b.read(Address::flat(2))?, three);
-        assert_eq!(b.read(Address::flat(n))?, three);
+        assert_eq!(b.read_component(Flat(1))?, if edited { zero } else { one });
+        assert_eq!(b.read_component(Flat(2))?, three);
+        assert_eq!(b.read_component(Flat(n))?, three);
         Ok(())
     };
     check(&matrix, false)?;
@@ -68,7 +68,7 @@ fn sparse_index_obeys_budget_and_owner_lifetime() -> Result<()> {
     rt.configure(initial)?;
     check(&matrix, false)?;
     assert_eq!(rt.memory_usage().0, retained);
-    matrix.write(Address::flat(1), zero)?;
+    matrix.write_component(Flat(1), zero)?;
     assert_eq!(rt.memory_usage().0, live);
     check(&matrix, true)?;
     drop(matrix);

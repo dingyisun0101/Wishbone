@@ -25,38 +25,41 @@ fn vectors_and_matrices_follow_logical_axes() -> Result<()> {
         .result_in(NEW_OBJ)
         .cross_product(&vx, Pairing::ALIGNED)?
         .finish();
-    assert_eq!(vy.read(Address::flat(2))?, scalar!(Real, F64, -1.0)?);
+    assert_eq!(vy.read_component(Flat(2))?, scalar!(Real, F64, -1.0)?);
     (&mut vx)
         .result_in(SAME_OBJ)
         .cross_product(&vz, Pairing::ALIGNED)?
         .finish();
-    assert_eq!(vx.read(Address::flat(2))?, scalar!(Real, F64, -1.0)?);
+    assert_eq!(vx.read_component(Flat(2))?, scalar!(Real, F64, -1.0)?);
     let p = Axis::new(2, None, Some("particle"))?;
     let mut vectors: Family<Vector<Real, F64>> =
         Family::new(p.clone(), xyz.clone(), Values([c, d, z, z, z, z]))?;
     let lengths: Family<Scalar<Real, F64>, 1> =
         (&vectors).result_in(NEW_OBJ).memberwise_l2_norm()?.finish();
-    assert_eq!(lengths.member(1, Access::READ)?, e);
+    assert_eq!(lengths.borrow_member(Canonical([1]), Access::READ)?, e);
     let err = (&mut vectors)
         .result_in(SAME_OBJ)
         .memberwise_l2_normalization()
         .unwrap_err();
     assert_eq!(err.coordinate, [2]);
-    assert_eq!(vectors.read(Address::flat(1))?, c);
-    vectors.write(Address::flat(6), a)?;
+    assert_eq!(vectors.read_component(Flat(1))?, c);
+    vectors.write_component(Flat(6), a)?;
     let normalized = (&vectors)
         .result_in(NEW_OBJ)
         .memberwise_l2_normalization()?
         .finish();
-    assert_eq!(normalized.read(Address::flat(1))?, scalar!(Real, F64, 0.6)?);
+    assert_eq!(
+        normalized.read_component(Flat(1))?,
+        scalar!(Real, F64, 0.6)?
+    );
     let y: Family<Vector<Real, F64>> =
         Family::new(p.clone(), xyz.clone(), Values([z, a, z, z, a, z]))?;
     (&mut vectors)
         .result_in(SAME_OBJ)
         .cross_product(&y, Pairing::ALIGNED)?
         .finish();
-    assert_eq!(vectors.read(Address::flat(3))?, c);
-    assert_eq!(vectors.read(Address::flat(4))?, scalar!(Real, F64, -1.0)?);
+    assert_eq!(vectors.read_component(Flat(3))?, c);
+    assert_eq!(vectors.read_component(Flat(4))?, scalar!(Real, F64, -1.0)?);
     let sparse = Matrix::new(
         xyz.clone(),
         xyz.clone(),
@@ -70,7 +73,7 @@ fn vectors_and_matrices_follow_logical_axes() -> Result<()> {
         .finish();
     assert_eq!(transpose.describe().properties, Property::LOWER_TRIANGULAR);
     assert_eq!(transpose.describe().tensor.storage.layout, Layout::Sparse);
-    assert_eq!(transpose.read(Address::canonical([3, 2]))?, d);
+    assert_eq!(transpose.read_component(Canonical([3, 2]))?, d);
     let m = Matrix::new(
         xyz.clone(),
         reverse.clone(),
@@ -78,8 +81,8 @@ fn vectors_and_matrices_follow_logical_axes() -> Result<()> {
         Property::DIAGONAL,
     )?;
     let diagonal = (&m).result_in(NEW_OBJ).diagonal(Pairing::ALIGNED)?.finish();
-    assert_eq!(diagonal.read(Address::flat(1))?, a);
-    assert_eq!(diagonal.read(Address::flat(3))?, c);
+    assert_eq!(diagonal.read_component(Flat(1))?, a);
+    assert_eq!(diagonal.read_component(Flat(3))?, c);
     let matrices: Family<Matrix<Real, F64>, 3> = Family::new(p, [xyz, reverse], Fill(a))?;
     let diagonals: Family<Vector<Real, F64>> = (&matrices)
         .result_in(NEW_OBJ)
@@ -98,7 +101,7 @@ fn vectors_and_matrices_follow_logical_axes() -> Result<()> {
         (&v).result_in(NEW_OBJ)
             .euclidean_normalization()?
             .finish()
-            .read(Address::flat(1))?,
+            .read_component(Flat(1))?,
         scalar!(Complex, F64, 0.6, 0.8)?
     );
     let i = Tensor::new([Axis::new(1, None, None)?], Fill(scalar!(Real, I32, 1)?))?;

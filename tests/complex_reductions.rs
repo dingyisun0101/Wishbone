@@ -23,7 +23,7 @@ fn complex_sum_and_product() -> Result<()> {
                 [row.clone(), col],
                 Values(data.iter().flat_map(|&x| [z, x]).collect::<Vec<_>>()),
             )?;
-            let strided: View<_, _, 1> = padded.select(
+            let strided: View<_, _, 1> = padded.borrow_slice(
                 Selection([AxisSelection::ALL, AxisSelection::fix(2)]),
                 Access::READ,
             )?;

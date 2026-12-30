@@ -51,7 +51,7 @@ fn scan<const F: usize>(
             .reduce::<Tensor<Real, F64, F>>(kind, reduced.clone())?
             .finish();
         for (i, v) in expected.into_iter().enumerate() {
-            let got = y.read(Address::flat(i + 1))?;
+            let got = y.read_component(Flat(i + 1))?;
             assert_eq!(
                 got.as_bytes(),
                 v.to_ne_bytes(),
@@ -115,7 +115,7 @@ fn alternating_axes_preserve_group_order_ties_and_error_positions() -> Result<()
             .result_in(NEW_OBJ)
             .reduce::<Tensor<_, _, 1>>(kind, [2])?
             .finish();
-        assert_eq!(y.read(Address::flat(1))?.as_bytes(), nan.as_bytes());
+        assert_eq!(y.read_component(Flat(1))?.as_bytes(), nan.as_bytes());
         for (first, failure) in [(0, 2), (2, 3)] {
             let mut data = vec![pos; 3 * n * 4];
             data[4 * (n - 2) + first] = nan;
@@ -145,7 +145,7 @@ fn alternating_axes_preserve_group_order_ties_and_error_positions() -> Result<()
         );
         for i in 0..n {
             assert_eq!(
-                y.read(Address::flat(i + 1))?.as_bytes(),
+                y.read_component(Flat(i + 1))?.as_bytes(),
                 (if i % 2 == 0 { neg } else { pos }).as_bytes()
             );
         }
@@ -164,10 +164,10 @@ fn edits_and_slices() -> Result<()> {
         x.result_in(NEW_OBJ)
             .reduce::<Tensor<_, _, 1>>(Reduction::MAXIMUM, [2])
     };
-    assert_eq!(maximum(&x)?.finish().read(Address::flat(1))?, finite);
-    x.write(Address::flat(16), nan)?;
+    assert_eq!(maximum(&x)?.finish().read_component(Flat(1))?, finite);
+    x.write_component(Flat(16), nan)?;
     assert_eq!(maximum(&x).unwrap_err().coordinate, [4, 4]);
-    let part: View<_, _, 2> = x.select(
+    let part: View<_, _, 2> = x.borrow_slice(
         Selection([AxisSelection::range(1, 3, 1), AxisSelection::ALL]),
         Access::READ,
     )?;
@@ -176,11 +176,11 @@ fn edits_and_slices() -> Result<()> {
             .result_in(NEW_OBJ)
             .reduce::<Tensor<_, _, 1>>(Reduction::MAXIMUM, [2])?
             .finish()
-            .read(Address::flat(3))?,
+            .read_component(Flat(3))?,
         finite
     );
-    x.write(Address::flat(16), inf)?;
-    assert_eq!(maximum(&x)?.finish().read(Address::flat(4))?, inf);
+    x.write_component(Flat(16), inf)?;
+    assert_eq!(maximum(&x)?.finish().read_component(Flat(4))?, inf);
     Ok(())
 }
 
@@ -211,7 +211,7 @@ fn complex_products() -> Result<()> {
                 }
             }
             assert_eq!(
-                out.read(Address::flat(i * 5 + j + 1))?.as_bytes(),
+                out.read_component(Flat(i * 5 + j + 1))?.as_bytes(),
                 acc.as_bytes()
             );
         }
@@ -259,7 +259,7 @@ fn grouped_outputs(rt: &Runtime) -> Result<()> {
             })?;
             assert!(rt.statistics().events().last().unwrap().parallel);
             for (i, &v) in expected.iter().enumerate() {
-                assert_eq!(y.read(Address::flat(i + 1))?.as_bytes(), v.to_ne_bytes());
+                assert_eq!(y.read_component(Flat(i + 1))?.as_bytes(), v.to_ne_bytes());
             }
         }
         drop(x);

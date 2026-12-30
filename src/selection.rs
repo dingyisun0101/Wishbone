@@ -24,6 +24,19 @@ impl From<Index> for Member {
         Self::Identity(i)
     }
 }
+impl From<&Index> for Member {
+    fn from(index: &Index) -> Self {
+        Self::Identity(index.clone())
+    }
+}
+impl From<crate::Coordinate<'_>> for Member {
+    fn from(coord: crate::Coordinate<'_>) -> Self {
+        match coord {
+            crate::Position(i) => Self::Position(i),
+            crate::Identity(i) => Self::from(i),
+        }
+    }
+}
 impl Member {
     fn resolve(&self, a: &Axis) -> Result<usize> {
         match self {
@@ -415,7 +428,7 @@ impl<const N: usize> Plan<N> {
                 let repeated = v.iter().collect::<HashSet<_>>().len() != v.len();
                 if repeated && !allow_duplicates {
                     return Err(Error::new(
-                        "select",
+                        "borrow_slice",
                         Category::Conflict,
                         Reason::Duplicate,
                         "repeated view destination",

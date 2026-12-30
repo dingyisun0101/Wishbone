@@ -53,7 +53,7 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
             let middle = n / 2 * n + n / 2;
             for edited in [false, true] {
                 if edited {
-                    m.write(Address::flat(middle + 1), other)?;
+                    m.write_component(Flat(middle + 1), other)?;
                     terms.iter_mut().find(|(i, _)| *i == middle).unwrap().1 = other;
                 }
                 for transpose in [false, true] {
@@ -79,7 +79,7 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
                     }
                     for (i, want) in expected.into_iter().enumerate() {
                         assert_eq!(
-                            native(y.read(Address::flat(i + 1))?).to_bits(),
+                            native(y.read_component(Flat(i + 1))?).to_bits(),
                             want.to_bits(),
                             "row {i}, transpose={transpose}, edited={edited}"
                         );
@@ -131,7 +131,7 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
             } else {
                 scalar!(Real, F64, 8.0)?
             };
-            assert_eq!(y.read(Address::flat(i + 1))?, want);
+            assert_eq!(y.read_component(Flat(i + 1))?, want);
         }
     }
     Ok(())

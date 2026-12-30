@@ -35,7 +35,7 @@ fn middle_axes_and_affine_steps() -> Result<()> {
         );
         for i in 0..2 * n {
             assert_eq!(
-                out.read(Address::flat(i + 1))?,
+                out.read_component(Flat(i + 1))?,
                 if i % 2 == 0 { small } else { zero }
             );
         }
@@ -72,7 +72,7 @@ fn middle_axes_and_affine_steps() -> Result<()> {
             }
             for i in [1, 2, width - 1, width] {
                 assert_eq!(
-                    out.read(Address::flat(i))?,
+                    out.read_component(Flat(i))?,
                     if i % 2 == 0 { zero } else { expected }
                 );
             }
@@ -87,7 +87,7 @@ fn middle_axes_and_affine_steps() -> Result<()> {
         // An early end to each row breaks the progression across rows.
         let out: Tensor<_, _, 2> = (&source)
             .result_in(NEW_OBJ)
-            .select(Selection([
+            .extract_slice(Selection([
                 AxisSelection::ALL,
                 AxisSelection::range(2, last, 2),
             ]))?
@@ -95,7 +95,7 @@ fn middle_axes_and_affine_steps() -> Result<()> {
         for i in 0..13 {
             for j in 0..last / 2 {
                 assert_eq!(
-                    out.read(Address::canonical([i + 1, j + 1]))?,
+                    out.read_component(Canonical([i + 1, j + 1]))?,
                     table[(6 * i + 1 + 2 * j) % table.len()]
                 );
             }
@@ -110,14 +110,14 @@ fn middle_axes_and_affine_steps() -> Result<()> {
     for step in [1, 2, 3, 7] {
         let result: Tensor<_, _, 1> = (&src)
             .result_in(NEW_OBJ)
-            .select(Selection([AxisSelection::range(2, n - 1, step)]))?
+            .extract_slice(Selection([AxisSelection::range(2, n - 1, step)]))?
             .finish();
         for (i, position) in (1..n - 1)
             .step_by(usize::try_from(step).unwrap())
             .enumerate()
         {
             assert_eq!(
-                result.read(Address::flat(i + 1))?,
+                result.read_component(Flat(i + 1))?,
                 table[position % table.len()]
             );
         }

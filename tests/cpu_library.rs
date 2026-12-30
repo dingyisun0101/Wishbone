@@ -21,14 +21,14 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
         .matrix_multiplication(&m, ALIGNED)?
         .finish();
     assert!(rt.statistics().events().last().unwrap().faer);
-    assert_eq!(doubled.read(Address::flat(1))?, x);
+    assert_eq!(doubled.read_component(Flat(1))?, x);
     assert_eq!(
-        doubled.read(Address::flat(2))?,
+        doubled.read_component(Flat(2))?,
         scalar!(Complex, F64, 0.0, 3.0)?
     );
-    assert_eq!(doubled.read(Address::flat(3))?, z);
+    assert_eq!(doubled.read_component(Flat(3))?, z);
     assert_eq!(
-        doubled.read(Address::flat(4))?,
+        doubled.read_component(Flat(4))?,
         scalar!(Complex, F64, 4.0, 0.0)?
     );
 
@@ -56,7 +56,7 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
     assert_eq!(event.parallel, workers > 1);
     assert!(event.workers <= workers);
     assert_eq!(
-        out.read(Address::flat(width * width))?,
+        out.read_component(Flat(width * width))?,
         scalar!(Real, F32, 96.0)?
     );
     rt.configure(RuntimeConfig {
@@ -69,7 +69,10 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
         .finish();
     assert!(!rt.statistics().events().last().unwrap().faer);
     for p in [1, 35, width * width] {
-        assert_eq!(ordered.read(Address::flat(p))?, out.read(Address::flat(p))?);
+        assert_eq!(
+            ordered.read_component(Flat(p))?,
+            out.read_component(Flat(p))?
+        );
     }
     // A change in the summation order of the leading three terms
     // changes a zero to a one. Exercise fixed and dynamic row widths,
@@ -102,7 +105,7 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
                 assert!(!last.faer);
                 for i in 0..rows {
                     let expected = if k >= 3 && i % 2 == 0 { zero } else { small };
-                    assert_eq!(result.read(Address::flat(i + 1))?, expected);
+                    assert_eq!(result.read_component(Flat(i + 1))?, expected);
                 }
             }
         }};

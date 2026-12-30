@@ -67,7 +67,7 @@ fn checkpoint_and_restart() -> Result<()> {
         let dt = restored.get::<Scalar<Real, F64>>("dt")?;
         let rb = r.describe().axes[0].describe().1.unwrap()[1].clone();
         assert_eq!(rb, v.describe().axes[0].describe().1.unwrap()[0]);
-        assert_eq!(r.read(Address::flat(6))?, g);
+        assert_eq!(r.read_component(Flat(6))?, g);
         step(&mut r, v, dt)?;
         assert_eq!(
             r.into_tensor().into_storage().0.iter().collect::<Vec<_>>(),
@@ -79,12 +79,12 @@ fn checkpoint_and_restart() -> Result<()> {
         read.take::<Positions>("r").unwrap_err().category,
         Category::Access
     );
-    assert_eq!(read.get::<Positions>("r")?.read(Address::flat(1))?, b);
+    assert_eq!(read.get::<Positions>("r")?.read_component(Flat(1))?, b);
     let mut private = snapshot
         .deserialize(Roots::ALL, Restore::WORKING)?
         .take::<Positions>("r")?;
-    private.write(Address::flat(1), h)?;
-    assert_eq!(read.get::<Positions>("r")?.read(Address::flat(1))?, b);
+    private.write_component(Flat(1), h)?;
+    assert_eq!(read.get::<Positions>("r")?.read_component(Flat(1))?, b);
     runtime.configure(RuntimeConfig {
         collection: Collection::DISABLED,
         ..Default::default()

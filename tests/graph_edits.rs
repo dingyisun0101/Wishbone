@@ -64,7 +64,7 @@ fn graph_changes_preserve_surviving_identities() -> Result<()> {
     assert_eq!(
         binary
             .attribute(Entity::Edges, weight, Access::READ)?
-            .read(Address::flat(1))?,
+            .read_component(Flat(1))?,
         scalar!(Real, I8, 2)?
     );
     let mut hyper = Graph::<Directed, Hyper>::from_edges(vertices.clone(), initial)?;
@@ -77,7 +77,7 @@ fn graph_changes_preserve_surviving_identities() -> Result<()> {
     assert_eq!(
         hyper
             .attribute(Entity::Edges, weight, Access::READ)?
-            .read(Address::flat(1))?,
+            .read_component(Flat(1))?,
         scalar!(Real, I8, 5)?
     );
     assert!(hyper.edit(insert).is_err());

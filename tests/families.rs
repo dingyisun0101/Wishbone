@@ -32,11 +32,11 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
         Vector::new(zyx, Values([neg, z, t]))?,
     ];
     let mut velocities = Family::from_members(ba.clone(), &sources)?;
-    sources[0].write(Address::flat(1), t)?;
+    sources[0].write_component(Flat(1), t)?;
     assert_eq!(
         velocities
-            .member(b.clone(), Access::READ)?
-            .read(Address::flat(1))?,
+            .borrow_member(ByIndex([&b]), Access::READ)?
+            .read_component(Flat(1))?,
         z
     );
     let mut positions: Family<Vector<Real, F64>> = Family::new(
@@ -66,8 +66,8 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
     );
     assert_eq!(
         positions
-            .member(a.clone(), Access::READ)?
-            .read(Address::flat(1))?,
+            .borrow_member(ByIndex([&a]), Access::READ)?
+            .read_component(Flat(1))?,
         t
     );
     let mut masses: Family<Scalar<Real, F64>, 1> = Family::new(ab.clone(), [], Fill(o))?;
@@ -89,7 +89,10 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
         vec![(c.clone(), vec![four])],
         vec![],
     ));
-    assert_eq!(Family::edit(bad).unwrap_err().category, Category::Shape);
+    assert_eq!(
+        Family::edit_membership(bad).unwrap_err().category,
+        Category::Shape
+    );
     assert_eq!(positions.describe().shape, [2, 3]);
     assert_eq!(masses.describe().shape, [2]);
     let good = Change::new(
@@ -110,10 +113,10 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
         vec![(c.clone(), vec![four])],
         vec![],
     ));
-    Family::edit(good)?;
+    Family::edit_membership(good)?;
     assert_eq!(positions.describe().shape, [3, 3]);
-    assert_eq!(masses.read(Address::by_index([c.clone()]))?, four);
-    Family::edit(Change::new(&mut velocities, 1, vec![], vec![c]))?;
+    assert_eq!(masses.read_component(ByIndex([&c]))?, four);
+    Family::edit_membership(Change::new(&mut velocities, 1, vec![], vec![c]))?;
     assert!(
         (&mut positions)
             .result_in(SAME_OBJ)

@@ -30,14 +30,29 @@ let periodic = Indexer::new([sites], [target], |_: [Index; 1], [i]: [usize; 1]| 
 
 An indexer can use an arithmetic rule, lookup table or caller-supplied function. Arithmetic rules include translation, reversal, permutation and explicit periodicity. A functional mapping must provide a reconstructible rule or a complete mapping for lossless serialization. Identity, domain, extents and available inverse information are visible through `describe` on an axis or indexer.
 
-An `Address` is one of the following explicit forms. Several forms can be used on the same tensor.
+### Component addresses
+
+A component is one complete scalar in the object's domain and dtype. Reading a component of a complex matrix returns the entire complex scalar. Use `Scalar::components` on that value to inspect its real and imaginary parts.
+
+Use `read_component` for a value and `write_component` for a checked replacement. Both take an explicit address. All five forms implement `Address<N>` for the supported order and work on tensors, vectors, matrices, families and their views. The compiler checks the number of coordinates. The receiver checks each position, identity and mapping against the visible axes.
 
 | Constructor | Required information |
 | --- | --- |
-| `Address::canonical(coordinates)` | One position from $1$ to the extent of each logical axis |
-| `Address::flat(position)` | One position starting at 1 in last-index-fastest order |
-| `Address::by_index(indices)` | One member per declared axis in axis order |
-| `Address::mapped(indexer, indices)` | An indexer and the indices it accepts |
+| `Canonical(coordinates)` | One position from $1$ to the extent of each logical axis |
+| `Flat(position)` | One position starting at 1 in last-index-fastest order |
+| `ByIndex([&particle, &component])` | One member per declared axis in axis order |
+| `ByAxis([Identity(&particle), Position(2)])` | One position or mathematical identity per axis, chosen independently |
+| `Mapped(&indexer, [&particle, &component])` | An indexer and the indices it accepts |
+
+For a family of vectors with a labelled particle axis and a positional component axis, both calls below refer to the second component of the same particle.
+
+```rust
+let address = ByAxis([Identity(&particle_a), Position(2)]);
+let y = positions.read_component(address)?;
+positions.write_component(address, replacement)?;
+```
+
+`Position(2)` always means the second visible position. An index whose key is the integer 2 uses `Identity(&index)`. Identity lookup follows reordering and fails for inactive or unrelated indices. A failed write leaves the previous value intact. Index and indexer arguments are borrowed. A successful read returns a scalar by value.
 
 When an operation names an axis, identify it by its one-based logical position or by a unique role. If the same set occurs twice, its identity alone cannot select an axis. The [indexing contract](../indexing.md) gives the exact position and identity rules.
 
@@ -57,9 +72,9 @@ An object whose number of axes can change would need a separate mathematical def
 | --- | --- | --- |
 | `new` | Ordered axes, initial contents | Owned tensor. The axis count must match its order. Accept the [storage initializers](values.md#standalone-storage) or take ownership of compatible storage. |
 | `describe` | — | Tensor identity, scalar type, order, axes, shape, element count, available mappings and storage description |
-| `read` | Address | A scalar by value |
-| `write` | Address, scalar | Replace one entry through an exclusive receiver |
-| `assign` | Selection, source, conflict rule | Write an equal-type scalar fill or matching tensor values to the selected entries |
+| `read_component` | Address | A scalar by value |
+| `write_component` | Address, scalar | Replace one entry through an exclusive receiver |
+| `write_slice` | Selection, source, conflict rule | Write an equal-type scalar fill or matching tensor values to the selected entries |
 | `indexer` | Source axis roles or positions | Reusable mapping from the specified indices to logical coordinates. Return the composed mapping on a view. |
 | `copy` | — | `NEW_OBJ` only. [Independent owned tensor](README.md#ownership-and-independent-copies) of the visible values, preserving index sets. |
 | `convert` | Target component dtype | Apply the [scalar conversion rule](../scalar.md#explicit-dtype-conversion) to every component. Either destination for an owned tensor. Preserve axes, domain and component roles. A view requires `NEW_OBJ`. |
@@ -69,13 +84,13 @@ Initial values use canonical flat order. For exceptions, the position can be any
 
 ### Structural operations
 
-Each structural operation has two forms. Call it directly on a tensor or view to borrow a view or [select one entry](#selecting-entries). Call the same method in a [`NEW_OBJ` chain](README.md#where-a-result-goes) for an independent result. Both forms use the same [index mapping](../indexing.md#selection-and-reshaping) and preserve the domain and dtype.
+Each structural operation has two forms. Call it directly on a tensor or view to borrow a view or [select one entry](#selecting-entries). For an independent result, start a [`NEW_OBJ` chain](README.md#where-a-result-goes) and use the operation in the last column. Both forms use the same [index mapping](../indexing.md#selection-and-reshaping) and preserve the domain and dtype.
 
 In the table, `access` is `Access::READ` or `Access::WRITE` subject to the source's permissions. The last column shows the step between `(&t).result_in(NEW_OBJ)` and `.finish()`. A calculation needs no access argument or intermediate `copy()`.
 
 | Operation | Direct call | Step in a `NEW_OBJ` chain |
 | --- | --- | --- |
-| Select members or fix indices | `t.select(selection, access)?` | `.select(selection)?` |
+| Select members or fix indices | `t.borrow_slice(selection, access)?` | `.extract_slice(selection)?` |
 | Reorder axes | `t.permute(order, access)?` | `.permute(order)?` |
 | Reshape in canonical flat order | `t.reshape(axes, access)?` | `.reshape(axes)?` |
 | Flatten to one axis | `t.flatten(access)?` | `.flatten()?` |
@@ -89,7 +104,21 @@ Direct broadcasting always gives a read-only view because several positions can 
 
 #### Selecting entries
 
-A `Selection` lists one choice per axis.
+A `Selection` lists one choice per visible axis. Use the same description to borrow a slice, extract an independent slice or write a replacement. Here a row of a matrix-shaped tensor has one free index.
+
+```rust
+let row = Selection([AxisSelection::fix(2), AxisSelection::ALL]);
+let view: View<_, _, 1> = t.borrow_slice(row.clone(), Access::READ)?;
+let first = view.read_component(Canonical([1]))?;
+
+let independent: Tensor<_, _, 1> = (&t)
+    .result_in(NEW_OBJ)
+    .extract_slice(row.clone())?
+    .finish();
+t.write_slice(row, &replacement, Conflict::REJECT)?;
+```
+
+The view follows the source and must be released before a conflicting write. The independent row keeps its original values after the write. For a matrix or vector, use `as_tensor()` for a shared tensor view, or call `write_slice` directly for replacement. To borrow members of a family, see [indexed families](objects.md#indexed-families).
 
 | Choice | Effect |
 | --- | --- |
@@ -104,16 +133,16 @@ Use the result type to specify how many axes remain. For a matrix-shaped tensor 
 
 ```rust
 let cell = Selection([AxisSelection::fix(2), AxisSelection::fix(1)]);
-let before: Scalar<_, _> = t.select(cell.clone(), Access::READ)?;
-let mut entry: EntryMut<_, _> = (&mut t).select(cell, Access::WRITE)?;
-entry.write(replacement)?;
+let before: Scalar<_, _> = t.borrow_slice(cell.clone(), Access::READ)?;
+let mut entry: EntryMut<_, _> = (&mut t).borrow_slice(cell, Access::WRITE)?;
+entry.write_component(replacement)?;
 ```
 
 A single free axis instead gives a `View<'_, _, _, 1>` for reading or a `ViewMut<'_, _, _, 1>` for writing. A `NEW_OBJ` selection yields a `Tensor` with the requested number of free axes or a `Scalar` with none.
 
-Selections carry surviving identities. For an unlabelled axis, positions within the selection start at 1. To address the [reshaped particle example](../indexing.md#following-an-identity-through-a-reshape), request `indexer` on the result with the original particle and component roles. Use that indexer with `Address::mapped` to read $(A,y)$ at its new coordinate $(3,1)$. No role is assigned to the new axes by this lookup.
+Selections carry surviving identities. For an unlabelled axis, positions within the selection start at 1. To address the [reshaped particle example](../indexing.md#following-an-identity-through-a-reshape), request `indexer` on the result with the original particle and component roles. Use that indexer with `Mapped` to read $(A,y)$ at its new coordinate $(3,1)$. No role is assigned to the new axes by this lookup.
 
-A writable view must map distinct addressed entries to distinct source entries. For a bulk `assign` with duplicate destinations, `Conflict::REJECT` fails before mutation. `Conflict::SUM` combines the incoming values for each repeated destination in selection order and writes the combined result once. A conflicting source borrow must be resolved before mutation.
+A writable view must map distinct addressed entries to distinct source entries. For a bulk `write_slice` with duplicate destinations, `Conflict::REJECT` fails before mutation. `Conflict::SUM` combines the incoming values for each repeated destination in selection order and writes the combined result once. A conflicting source borrow must be resolved before mutation.
 
 ## Arithmetic
 

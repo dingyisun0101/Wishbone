@@ -16,8 +16,8 @@ fn transformations_and_recovery() -> Result<()> {
         .unwrap_err();
     assert_eq!(err.reason, Reason::NonIntegral);
     assert_eq!(err.coordinate, [1, 2]);
-    assert_eq!(x.read(Address::flat(1))?, b);
-    let mut row: ViewMut<_, _, 1> = (&mut x).select(
+    assert_eq!(x.read_component(Flat(1))?, b);
+    let mut row: ViewMut<_, _, 1> = (&mut x).borrow_slice(
         Selection([AxisSelection::fix(1), AxisSelection::ALL]),
         Access::WRITE,
     )?;
@@ -27,7 +27,7 @@ fn transformations_and_recovery() -> Result<()> {
         .additive_inverse()?
         .complex_conjugate()?
         .finish();
-    assert_eq!(x.read(Address::flat(1))?, scalar!(Real, I16, -2)?);
+    assert_eq!(x.read_component(Flat(1))?, scalar!(Real, I16, -2)?);
     let unsigned = scalar!(Real, U8, 1)?;
     assert_eq!(
         (&unsigned)
@@ -52,7 +52,7 @@ fn transformations_and_recovery() -> Result<()> {
         .convert(I16)?
         .scalar_division(&a)?
         .finish();
-    assert_eq!(v.read(Address::flat(2))?, a);
+    assert_eq!(v.read_component(Flat(2))?, a);
     let matrix = Matrix::new(
         xy.clone(),
         xy.clone(),
@@ -73,12 +73,12 @@ fn transformations_and_recovery() -> Result<()> {
         .result_in(NEW_OBJ)
         .scalar_division(&scalar!(Real, F64, 2.0)?)?
         .finish();
-    assert_eq!(m.read(Address::flat(4))?, scalar!(Real, F64, 2.0)?);
+    assert_eq!(m.read_component(Flat(4))?, scalar!(Real, F64, 2.0)?);
     let mut f: Family<Vector<Real, I16>> = Family::new(p, xy, Values([a, b, b, a]))?;
     let fid = f.describe().storage.id;
-    let mut member = (&mut f).member(1, Access::WRITE)?;
+    let mut member = (&mut f).borrow_member(Canonical([1]), Access::WRITE)?;
     let converted: Vector<Real, F64> = (&member).result_in(NEW_OBJ).convert(F64)?.finish();
-    assert_eq!(converted.read(Address::flat(1))?, scalar!(Real, F64, 2.0)?);
+    assert_eq!(converted.read_component(Flat(1))?, scalar!(Real, F64, 2.0)?);
     (&mut member)
         .result_in(SAME_OBJ)
         .scalar_division(&a)?
@@ -87,7 +87,7 @@ fn transformations_and_recovery() -> Result<()> {
         .result_in(NEW_OBJ)
         .componentwise_division(&f, Pairing::ALIGNED)?
         .finish();
-    assert_eq!(ratios.read(Address::flat(1))?, scalar!(Real, I16, 1)?);
+    assert_eq!(ratios.read_component(Flat(1))?, scalar!(Real, I16, 1)?);
     let f: Family<Vector<Real, I8>> = f
         .result_in(SAME_OBJ)
         .convert(I8)?
@@ -95,7 +95,7 @@ fn transformations_and_recovery() -> Result<()> {
         .finish();
     assert_eq!(f.describe().storage.id, fid);
     let original = f.result_in(SAME_OBJ).convert(U8).unwrap_err().input;
-    assert_eq!(original.read(Address::flat(1))?, scalar!(Real, I8, -1)?);
+    assert_eq!(original.read_component(Flat(1))?, scalar!(Real, I8, -1)?);
     let big = scalar!(Complex, F64, 1.0e300, 1.0e300)?;
     let tiny = scalar!(Complex, F64, 1.0e-300, 1.0e-300)?;
     // The numerator and denominator may both occupy the subnormal range.

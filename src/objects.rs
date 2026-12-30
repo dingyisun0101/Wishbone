@@ -297,17 +297,17 @@ impl<D: Domain, T: DType> Vector<D, T> {
         self.data
     }
     /// Change one vector entry.
-    pub fn write(&mut self, address: Address<1>, value: Scalar<D, T>) -> Result<()> {
-        self.data.write(address, value)
+    pub fn write_component(&mut self, address: impl Address<1>, value: Scalar<D, T>) -> Result<()> {
+        self.data.write_component(address, value)
     }
     /// Assign selected components in one checked step.
-    pub fn assign(
+    pub fn write_slice(
         &mut self,
         s: Selection<1>,
         v: &impl crate::view::Assignment<D, T, 1>,
         c: Conflict,
     ) -> Result<()> {
-        self.data.assign(s, v, c)
+        self.data.write_slice(s, v, c)
     }
 }
 impl<D: Domain, T: DType, B: TensorSource<D, T, 1>> Vector<D, T, B> {
@@ -326,8 +326,8 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>> Vector<D, T, B> {
         self.as_tensor().describe()
     }
     /// Read one component.
-    pub fn read(&self, address: Address<1>) -> Result<Scalar<D, T>> {
-        self.as_tensor().read(address)
+    pub fn read_component(&self, address: impl Address<1>) -> Result<Scalar<D, T>> {
+        self.as_tensor().read_component(address)
     }
 }
 impl<D: Domain, T: DType> Matrix<D, T> {
@@ -374,19 +374,19 @@ impl<D: Domain, T: DType> Matrix<D, T> {
         self.data
     }
     /// Write one entry independently, then discard broken declarations.
-    pub fn write(&mut self, address: Address<2>, value: Scalar<D, T>) -> Result<()> {
-        self.data.write(address, value)?;
+    pub fn write_component(&mut self, address: impl Address<2>, value: Scalar<D, T>) -> Result<()> {
+        self.data.write_component(address, value)?;
         self.refresh();
         Ok(())
     }
     /// Assign a block and evaluate declarations on the complete resulting state.
-    pub fn assign(
+    pub fn write_slice(
         &mut self,
         s: Selection<2>,
         v: &impl crate::view::Assignment<D, T, 2>,
         c: Conflict,
     ) -> Result<()> {
-        self.data.assign(s, v, c)?;
+        self.data.write_slice(s, v, c)?;
         self.refresh();
         Ok(())
     }
@@ -432,43 +432,43 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> Matrix<D, T, B> {
         }
     }
     /// Read a matrix entry.
-    pub fn read(&self, address: Address<2>) -> Result<Scalar<D, T>> {
-        self.as_tensor().read(address)
+    pub fn read_component(&self, address: impl Address<2>) -> Result<Scalar<D, T>> {
+        self.as_tensor().read_component(address)
     }
 }
 impl<D: Domain, T: DType> Matrix<D, T, ViewMut<'_, D, T, 2>> {
     /// Assign a scalar or aligned tensor through this borrowed object.
-    pub fn assign(
+    pub fn write_slice(
         &mut self,
         s: Selection<2>,
         v: &impl crate::view::Assignment<D, T, 2>,
         c: Conflict,
     ) -> Result<()> {
-        self.data.assign(s, v, c)?;
+        self.data.write_slice(s, v, c)?;
         self.refresh();
         Ok(())
     }
     /// Edit a visible entry and update the declarations for this borrowed interpretation.
-    pub fn write(&mut self, address: Address<2>, value: Scalar<D, T>) -> Result<()> {
-        self.data.write(address, value)?;
+    pub fn write_component(&mut self, address: impl Address<2>, value: Scalar<D, T>) -> Result<()> {
+        self.data.write_component(address, value)?;
         self.refresh();
         Ok(())
     }
 }
 impl<D: Domain, T: DType> Vector<D, T, ViewMut<'_, D, T, 1>> {
     /// Assign a scalar or aligned tensor through this borrowed object.
-    pub fn assign(
+    pub fn write_slice(
         &mut self,
         s: Selection<1>,
         v: &impl crate::view::Assignment<D, T, 1>,
         c: Conflict,
     ) -> Result<()> {
-        self.data.assign(s, v, c)?;
+        self.data.write_slice(s, v, c)?;
         Ok(())
     }
     /// Update a visible component of the owner.
-    pub fn write(&mut self, address: Address<1>, value: Scalar<D, T>) -> Result<()> {
-        self.data.write(address, value)
+    pub fn write_component(&mut self, address: impl Address<1>, value: Scalar<D, T>) -> Result<()> {
+        self.data.write_component(address, value)
     }
 }
 

@@ -105,8 +105,12 @@ pub trait Structure<P, const N: usize>: Sized {
     type Borrowed<const M: usize>;
     /// The expected result fixes the number of free indices. A fully bound selection
     /// reads a Scalar or yields one exclusive entry for a write.
-    fn select<R: Selected<Self, P, N>>(self, selection: Selection<N>, access: P) -> Result<R> {
-        R::select_from(self, selection, access)
+    fn borrow_slice<R: Selected<Self, P, N>>(
+        self,
+        selection: Selection<N>,
+        access: P,
+    ) -> Result<R> {
+        R::select_from(self, selection, access).map_err(|e| e.during("borrow_slice"))
     }
     /// Reorder all axes using one-based positions.
     fn permute(self, order: [impl Into<crate::AxisRef>; N], access: P)
@@ -126,23 +130,34 @@ pub trait Selected<S, P, const N: usize>: Sized {
 pub struct EntryMut<'a, D: Domain, T: DType>(pub(crate) ViewMut<'a, D, T, 0>);
 impl<D: Domain, T: DType> EntryMut<'_, D, T> {
     /// Return the current wrapped value.
-    pub fn read(&self) -> Result<Scalar<D, T>> {
-        self.0.read(Address::canonical([]))
+    pub fn read_component(&self) -> Result<Scalar<D, T>> {
+        self.0.read_component(crate::Canonical([]))
     }
     /// Replace exactly this value.
-    pub fn write(&mut self, value: Scalar<D, T>) -> Result<()> {
-        self.0.write(Address::canonical([]), value)
+    pub fn write_component(&mut self, value: Scalar<D, T>) -> Result<()> {
+        self.0.write_component(crate::Canonical([]), value)
     }
 }
+/// A fully fixed read yields one wrapped value. Attribute the observation
+/// to the public slice or family request that resolved the position.
+pub(crate) fn read_fixed<D: Domain, T: DType, const N: usize>(
+    storage: &Storage<D, T>,
+    plan: &Plan<N>,
+    selection: Selection<N>,
+    operation: &'static str,
+) -> Result<Scalar<D, T>> {
+    run(operation, Some(storage.id.observe()), T::NAME, 1, || {
+        let chosen = plan.select::<0>(selection, false)?;
+        Ok(storage.get(chosen.resolve(0)))
+    })
+}
+
 macro_rules! scalar_select {
     ($source:ty,Read,$borrow:ident,$get:expr) => {
         impl<'a, D: Domain, T: DType, const N: usize> Selected<$source, Read, N> for Scalar<D, T> {
             fn select_from($borrow: $source, selection: Selection<N>, _: Read) -> Result<Self> {
                 let (storage, plan) = $get;
-                let chosen = plan.select::<0>(selection, false)?;
-                run("select", Some(storage.id.observe()), T::NAME, 1, || {
-                    Ok(storage.get(chosen.resolve(0)))
-                })
+                read_fixed(storage, &plan, selection, "borrow_slice")
             }
         }
     };
@@ -266,10 +281,20 @@ impl<'a, D: Domain, T: DType, const N: usize> View<'a, D, T, N> {
         }
     }
     /// Read the mapped value, including noncontiguous entries.
-    pub fn read(&self, address: Address<N>) -> Result<Scalar<D, T>> {
-        run("read", Some(self.storage.id.observe()), T::NAME, 1, || {
-            Ok(self.get(address.offset(&self.plan.axes, || self.plan.lineage())?))
-        })
+    pub fn read_component(&self, address: impl Address<N>) -> Result<Scalar<D, T>> {
+        run(
+            "read_component",
+            Some(self.storage.id.observe()),
+            T::NAME,
+            1,
+            || {
+                Ok(
+                    self.get(crate::address::offset(address, &self.plan.axes, || {
+                        self.plan.lineage()
+                    })?),
+                )
+            },
+        )
     }
     pub(crate) fn dense(&self) -> Option<&'a [Scalar<D, T>]> {
         let crate::storage::Buffer::Dense(data) = &self.storage.buffer else {
@@ -373,18 +398,26 @@ impl<D: Domain, T: DType, const N: usize> ViewMut<'_, D, T, N> {
         self.as_view().describe()
     }
     /// Read a visible entry.
-    pub fn read(&self, address: Address<N>) -> Result<Scalar<D, T>> {
-        self.as_view().read(address)
+    pub fn read_component(&self, address: impl Address<N>) -> Result<Scalar<D, T>> {
+        self.as_view().read_component(address)
     }
     /// Update one owner entry at the mapped position.
-    pub fn write(&mut self, address: Address<N>, value: Scalar<D, T>) -> Result<()> {
-        run("write", Some(self.storage.id.observe()), T::NAME, 1, || {
-            self.storage.set(
-                self.plan
-                    .resolve(address.offset(&self.plan.axes, || self.plan.lineage())?),
-                value,
-            )
-        })
+    pub fn write_component(&mut self, address: impl Address<N>, value: Scalar<D, T>) -> Result<()> {
+        run(
+            "write_component",
+            Some(self.storage.id.observe()),
+            T::NAME,
+            1,
+            || {
+                self.storage.set(
+                    self.plan
+                        .resolve(crate::address::offset(address, &self.plan.axes, || {
+                            self.plan.lineage()
+                        })?),
+                    value,
+                )
+            },
+        )
     }
 }
 
@@ -458,58 +491,64 @@ fn assign_selected<D: Domain, T: DType, const M: usize>(
     value: impl Fn(usize) -> Scalar<D, T>,
 ) -> Result<()> {
     let count = length(&plan.axes)?;
-    run("assign", Some(storage.id.observe()), T::NAME, count, || {
-        // Source, shape and index correspondence have already been checked.
-        // With a private, injective destination the write cannot fail.
-        if let Some(span) = plan.span()
-            && let crate::storage::Buffer::Dense(data) = &mut storage.buffer
-            && let Some(values) = std::sync::Arc::get_mut(data)
-            && let Some(dst) = values.get_mut(span.clone())
-        {
-            if let Some(view) = contiguous
-                && let Some(src) = view.dense()
+    run(
+        "write_slice",
+        Some(storage.id.observe()),
+        T::NAME,
+        count,
+        || {
+            // Source, shape and index correspondence have already been checked.
+            // With a private, injective destination the write cannot fail.
+            if let Some(span) = plan.span()
+                && let crate::storage::Buffer::Dense(data) = &mut storage.buffer
+                && let Some(values) = std::sync::Arc::get_mut(data)
+                && let Some(dst) = values.get_mut(span.clone())
             {
-                crate::cpu::blocks(dst, crate::cpu::GRAIN, 1, |start, block| {
-                    block.copy_from_slice(&src[start..start + block.len()]);
-                    Ok(())
-                })?;
-                #[cfg(feature = "cuda")]
-                if let crate::storage::Buffer::Dense(source) = &view.storage.buffer
-                    && let Some(origin) = view.plan.span()
+                if let Some(view) = contiguous
+                    && let Some(src) = view.dense()
                 {
-                    values.remember_copy(span, source, origin.start);
+                    crate::cpu::blocks(dst, crate::cpu::GRAIN, 1, |start, block| {
+                        block.copy_from_slice(&src[start..start + block.len()]);
+                        Ok(())
+                    })?;
+                    #[cfg(feature = "cuda")]
+                    if let crate::storage::Buffer::Dense(source) = &view.storage.buffer
+                        && let Some(origin) = view.plan.span()
+                    {
+                        values.remember_copy(span, source, origin.start);
+                    }
+                } else {
+                    for (i, x) in dst.iter_mut().enumerate() {
+                        *x = value(i);
+                    }
                 }
-            } else {
-                for (i, x) in dst.iter_mut().enumerate() {
-                    *x = value(i);
-                }
+                return Ok(());
             }
-            return Ok(());
-        }
-        let mut changes: BTreeMap<usize, Scalar<D, T>> = BTreeMap::new();
-        for i in 0..count {
-            let offset = plan.resolve(i);
-            let x = value(i);
-            let locate = |mut e: Error| {
-                e.owner_coordinate = plan.owner_coordinate(offset);
-                e.at(coords(&plan.axes, i).to_vec())
-            };
-            let result = match changes.get(&offset) {
-                None => x,
-                Some(_) if conflict == Conflict::REJECT => {
-                    return Err(locate(Error::new(
-                        "assign",
-                        Category::Conflict,
-                        Reason::Duplicate,
-                        "repeated destination",
-                    )));
-                }
-                Some(old) => old.binary(Op::Add, x).map_err(locate)?,
-            };
-            changes.insert(offset, result);
-        }
-        commit(storage, changes.into_iter())
-    })
+            let mut changes: BTreeMap<usize, Scalar<D, T>> = BTreeMap::new();
+            for i in 0..count {
+                let offset = plan.resolve(i);
+                let x = value(i);
+                let locate = |mut e: Error| {
+                    e.owner_coordinate = plan.owner_coordinate(offset);
+                    e.at(coords(&plan.axes, i).to_vec())
+                };
+                let result = match changes.get(&offset) {
+                    None => x,
+                    Some(_) if conflict == Conflict::REJECT => {
+                        return Err(locate(Error::new(
+                            "write_slice",
+                            Category::Conflict,
+                            Reason::Duplicate,
+                            "repeated destination",
+                        )));
+                    }
+                    Some(old) => old.binary(Op::Add, x).map_err(locate)?,
+                };
+                changes.insert(offset, result);
+            }
+            commit(storage, changes.into_iter())
+        },
+    )
 }
 impl<D: Domain, T: DType, const N: usize> Assignment<D, T, N> for Scalar<D, T> {
     fn apply(
@@ -548,38 +587,42 @@ assign_source!(View<'_, D, T, M>);
 assign_source!(ViewMut<'_, D, T, M>);
 impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     /// Assign a wrapped scalar or aligned source, checking every change before publication.
-    pub fn assign(
+    pub fn write_slice(
         &mut self,
         selection: Selection<N>,
         source: &impl Assignment<D, T, N>,
         conflict: Conflict,
     ) -> Result<()> {
-        source.apply(
-            ViewMut {
-                storage: &mut self.storage,
-                plan: Plan::root(&self.axes, self.lineage.clone()),
-            },
-            selection,
-            conflict,
-        )
+        source
+            .apply(
+                ViewMut {
+                    storage: &mut self.storage,
+                    plan: Plan::root(&self.axes, self.lineage.clone()),
+                },
+                selection,
+                conflict,
+            )
+            .map_err(|e| e.during("write_slice"))
     }
 }
 impl<D: Domain, T: DType, const N: usize> ViewMut<'_, D, T, N> {
     /// Assign through the entire chain of logical mappings to the original owner.
-    pub fn assign(
+    pub fn write_slice(
         &mut self,
         selection: Selection<N>,
         source: &impl Assignment<D, T, N>,
         conflict: Conflict,
     ) -> Result<()> {
-        source.apply(
-            ViewMut {
-                storage: self.storage,
-                plan: self.plan.clone(),
-            },
-            selection,
-            conflict,
-        )
+        source
+            .apply(
+                ViewMut {
+                    storage: self.storage,
+                    plan: self.plan.clone(),
+                },
+                selection,
+                conflict,
+            )
+            .map_err(|e| e.during("write_slice"))
     }
 }
 macro_rules! entrywise {
@@ -741,23 +784,22 @@ impl<D: Domain, T: DType> SelectedValue<D, T> for Scalar<D, T> {
         view: View<'_, D, T, N>,
         selection: Selection<N>,
     ) -> Result<Output<Self>> {
-        #[cfg(feature = "cuda")]
-        if crate::accelerator::required() {
-            let chosen = view.plan.select::<0>(selection, false)?;
-            return run(
-                "select",
-                Some(view.storage.id.observe()),
-                T::NAME,
-                1,
-                || {
-                    let value = view.storage.get(chosen.resolve(0));
+        run(
+            "extract_slice",
+            Some(view.storage.id.observe()),
+            T::NAME,
+            1,
+            || {
+                let chosen = view.plan.select::<0>(selection, false)?;
+                let value = view.storage.get(chosen.resolve(0));
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
                     let result = crate::accelerator::convert::<D, T, T>(&[value])?;
-                    Ok(Output::ready(result[0]))
-                },
-            );
-        }
-        view.select::<Self>(selection, Access::READ)
-            .map(Output::ready)
+                    return Ok(Output::ready(result[0]));
+                }
+                Ok(Output::ready(value))
+            },
+        )
     }
 }
 impl<D: Domain, T: DType, const M: usize> SelectedValue<D, T> for Tensor<D, T, M> {
@@ -765,8 +807,8 @@ impl<D: Domain, T: DType, const M: usize> SelectedValue<D, T> for Tensor<D, T, M
         view: View<'_, D, T, N>,
         selection: Selection<N>,
     ) -> Result<Output<Self>> {
-        view.select::<View<'_, D, T, M>>(selection, Access::READ)?
-            .structural("select")
+        view.borrow_slice::<View<'_, D, T, M>>(selection, Access::READ)?
+            .structural("extract_slice")
     }
 }
 macro_rules! independent_structure {
@@ -782,12 +824,16 @@ macro_rules! independent_structure {
                 .structural("permute")
         }
         /// Own the selected entries, or a scalar when every axis is fixed.
-        pub fn select<R: SelectedValue<D, T>>(self, selection: Selection<N>) -> Result<Output<R>> {
-            let _placement = self.enter("select")?;
+        pub fn extract_slice<R: SelectedValue<D, T>>(
+            self,
+            selection: Selection<N>,
+        ) -> Result<Output<R>> {
+            let _placement = self.enter("extract_slice")?;
             R::own(
                 crate::destination::Slot::get(&self.slot).as_view(),
                 selection,
             )
+            .map_err(|e| e.during("extract_slice"))
         }
         /// Reshape into an independent tensor.
         pub fn reshape<const M: usize>(self, axes: [Axis; M]) -> Result<Output<Tensor<D, T, M>>> {

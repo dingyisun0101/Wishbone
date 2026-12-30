@@ -69,11 +69,11 @@ fn ordered_kernels_across_pools() -> Result<()> {
                 .operations()
                 .all(|(_, _, _, r)| r.simd == 1 && r.parallel == u64::from(threads > 1))
         );
-        assert_eq!(t.read(Address::flat(1))?, scalar!(Real, F64, -5.0)?);
-        assert_eq!(t.read(Address::flat(n))?, b);
+        assert_eq!(t.read_component(Flat(1))?, scalar!(Real, F64, -5.0)?);
+        assert_eq!(t.read_component(Flat(n))?, b);
         // In canonical order, each block cancels the preceding small residual.
         for i in 1..=67 * 17 {
-            assert_eq!(m.read(Address::flat(i))?, scalar!(Real, F64, 1.0)?);
+            assert_eq!(m.read_component(Flat(i))?, scalar!(Real, F64, 1.0)?);
         }
         let actual = (bytes(&t)?, bytes(&m)?);
         if let Some(expected) = &reference {
@@ -131,6 +131,6 @@ fn ordered_kernels_across_pools() -> Result<()> {
     let last = runtime.statistics().events().last().unwrap().clone();
     assert!(last.parallel && last.simd);
     assert_eq!(floats.describe().storage.id, original);
-    assert_eq!(floats.read(Address::flat(n))?, scalar!(Real, F32, 2.0)?);
+    assert_eq!(floats.read_component(Flat(n))?, scalar!(Real, F32, 2.0)?);
     Ok(())
 }

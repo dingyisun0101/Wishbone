@@ -21,7 +21,7 @@ Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same pa
 | Interpret | Use `Family::from_tensor(data, roles)?` on each tensor with the particle axis for membership and the component axis for each vector. | Two owned families of vectors |
 | Compute displacement | `(&velocities).result_in(NEW_OBJ).scalar_multiplication(&step)?.finish()` | A new displacement family. Velocities are unchanged. |
 | Advance positions | `(&mut positions).result_in(SAME_OBJ).componentwise_addition(&displacements, Pairing::ALIGNED)?.finish()` | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
-| Inspect | Read each `member` by identity. Use `result_in(NEW_OBJ)`, `reduce` with `Reduction::SUM` on the particle axis and `finish()`. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
+| Inspect | Use `borrow_member` with `ByIndex` for each particle. Use `result_in(NEW_OBJ)`, `reduce` with `Reduction::SUM` on the particle axis and `finish()`. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
 
 Replacing the velocity particle set with an independently created set containing the same labels must fail at alignment. The position family must retain its original entries.
 
@@ -46,9 +46,9 @@ After the first update, select positions in order $B,A$ through a read view. Kee
 
 | Read | Source $A,B$ | View $B,A$ |
 | --- | --- | --- |
-| `Address::by_index` for $(B,x)$ | 4 at $(2,1)$ | 4 at $(1,1)$ |
-| `Address::canonical` at $(2,1)$ | 4 for $B$ | 2 for $A$ |
-| `Address::flat` at position 4 | 4 for $B$ | 2 for $A$ |
+| `ByIndex` for $(B,x)$ | 4 at $(2,1)$ | 4 at $(1,1)$ |
+| `Canonical` at $(2,1)$ | 4 for $B$ | 2 for $A$ |
+| `Flat` at position 4 | 4 for $B$ | 2 for $A$ |
 
 Use `NEW_OBJ` to add the existing displacements in order $B,A$ to the view with `Pairing::ALIGNED` pairing. Expect $B=(4,3,10)$ followed by $A=(3,2,1)$. Reusing the source's reversed correspondence here would swap the displacements. The original positions must remain at step one.
 
@@ -88,7 +88,7 @@ Check three invalid particle pairings separately. Omit the matrix for $B$, use a
 
 ### Changing particle membership
 
-On a separate copy of the particle example after the first update, retain the original indices for $A$ and $B$. Use [`edit`](objects.md#indexed-families) to remove $A$ from positions alone. The same index for $B$ now finds $(4,4,8)$ at position 1. Looking up $A$ in positions fails. Its velocity remains $(2,0,-2)$.
+On a separate copy of the particle example after the first update, retain the original indices for $A$ and $B$. Use [`edit_membership`](objects.md#indexed-families) to remove $A$ from positions alone. The same index for $B$ now finds $(4,4,8)$ at position 1. Looking up $A$ in positions fails. Its velocity remains $(2,0,-2)$.
 
 A whole-family update with both velocities must fail before changing positions. Select the singleton $B$ in both families, with write access to positions and read access to velocities. Repeat the update to obtain $(4,3,10)$ for $B$. Release both views.
 
@@ -98,7 +98,7 @@ For an equal-length check, start with a shared particle set $A,B,C$ and active m
 
 ### Adding a particle to several families
 
-Start with a shared particle set $A,B,C$ and three owned families containing $A,B$. Positions and velocities each hold three-component vectors. Masses hold scalars. Use the same index for $C$ in all three changes in one [`Family.edit`](objects.md#independent-and-grouped-edits) call.
+Start with a shared particle set $A,B,C$ and three owned families containing $A,B$. Positions and velocities each hold three-component vectors. Masses hold scalars. Use the same index for $C$ in all three changes in one [`Family.edit_membership`](objects.md#independent-and-grouped-edits) call.
 
 | Trial | Position for $C$ | Velocity for $C$ | Mass for $C$ | Expected result |
 | --- | --- | --- | --- | --- |
@@ -115,7 +115,7 @@ Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family
 
 ### Breaking symmetry
 
-Use `Matrix::from_tensor(data, roles, Property::SYMMETRIC)?` for $A$ with rows $(1,2)$ and $(2,3)$ and positional axes. For $x=(1,1)^{\mathsf T}$, both $Ax$ and $A^{\mathsf T}x$ give $(3,5)^{\mathsf T}$. Release the transposed view. Use `write` to set $A_{12}=7$. Read back $A_{21}=2$. Check that `describe` no longer lists symmetry. Calling `matrix.declare_properties(Property::SYMMETRIC)` now returns `Constraint` and preserves both entries.
+Use `Matrix::from_tensor(data, roles, Property::SYMMETRIC)?` for $A$ with rows $(1,2)$ and $(2,3)$ and positional axes. For $x=(1,1)^{\mathsf T}$, both $Ax$ and $A^{\mathsf T}x$ give $(3,5)^{\mathsf T}$. Release the transposed view. Use `write_component` to set $A_{12}=7$. Read back $A_{21}=2$. Check that `describe` no longer lists symmetry. Calling `matrix.declare_properties(Property::SYMMETRIC)` now returns `Constraint` and preserves both entries.
 
 Repeat both products with a fresh transposed view. Expect $Ax=(8,5)^{\mathsf T}$ and $A^{\mathsf T}x=(3,10)^{\mathsf T}$. These distinct answers check that Wishbone has stopped using symmetry even when the [edit](../objects.md#checking-a-matrix-edit) required no storage change.
 
@@ -169,7 +169,7 @@ A [nonlinear stencil](tensors.md#local-arithmetic) can multiply two neighboring 
 
 ## Tensor contraction
 
-Create the array with rows $(1,2)$ and $(3,4)$ and labelled axes. Use `select` with `AxisSelection::members` to read the rows in reverse order, keeping both columns. Use `result_in(NEW_OBJ)` on the original tensor and pass this view to `tensor_contraction`, pairing rows with rows and columns with columns by identity. The result is the `Scalar` $1^2+2^2+3^2+4^2=30$.
+Create the array with rows $(1,2)$ and $(3,4)$ and labelled axes. Use `borrow_slice` with `AxisSelection::members` to read the rows in reverse order, keeping both columns. Use `result_in(NEW_OBJ)` on the original tensor and pass this view to `tensor_contraction`, pairing rows with rows and columns with columns by identity. The result is the `Scalar` $1^2+2^2+3^2+4^2=30$.
 
 ## Graph computation
 

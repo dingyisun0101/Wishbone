@@ -51,7 +51,9 @@ The caller can specify an index directly for one operation or supply a reusable 
 | --- | --- | --- |
 | Canonical | One position per axis, numbered from 1 in logical axis order | (2, 1) |
 | Flat | Position in the lexicographic enumeration of all entries | 4 |
-| Custom | An explicit mapping from the caller's index set to logical coordinates | (B, x), or (1, 0) with explicitly zero-based indices |
+| ByIndex | One identity from each declared set | `ByIndex([&b, &x])` |
+| ByAxis | One position or identity per axis | `ByAxis([Identity(&b), Position(1)])` |
+| Mapped | An explicit mapping from the caller's index set to logical coordinates | (B, x), or (1, 0) with explicitly zero-based indices |
 
 Custom indexers can use arithmetic, lookup tables or caller-defined functions. They can compose, for example by mapping particle labels to rows and reversing the component order. Canonical and flat access must work without constructing or consulting a custom mapping.
 
@@ -117,7 +119,7 @@ Reuse a prepared mapping only while its source and target still satisfy the assu
 | Reject a grouped family edit | The original axes and their correspondence remain valid. |
 | Deserialize a snapshot | Recover shared set identities and each axis's encoded order. Validate mappings against the reconstructed axes before use. |
 
-An explicit custom indexer follows its declared rule. For example, a rule that always selects the first row keeps selecting row 1 after a reorder. Use `Address::by_index` to follow a particle through the change. Reject an incompatible supplied mapping before accessing data.
+An explicit custom indexer follows its declared rule. For example, a rule that always selects the first row keeps selecting row 1 after a reorder. Use `ByIndex` to follow a particle through the change. Reject an incompatible supplied mapping before accessing data.
 
 ## Invalid indices and collisions
 

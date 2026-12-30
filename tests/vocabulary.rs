@@ -61,9 +61,9 @@ fn arithmetic_distinguishes_scalar_componentwise_and_matrix_operations() -> Resu
         ]
     );
 
-    assert_eq!(b.read(Address::flat(2))?, four);
-    assert_eq!(c.read(Address::flat(1))?, scalar!(Real, I8, 5)?);
-    assert_eq!(a.read(Address::flat(1))?, one);
+    assert_eq!(b.read_component(Flat(2))?, four);
+    assert_eq!(c.read_component(Flat(1))?, scalar!(Real, I8, 5)?);
+    assert_eq!(a.read_component(Flat(1))?, one);
 
     let mut x = Tensor::new(
         [Axis::new(2, None, None)?],
@@ -80,6 +80,6 @@ fn arithmetic_distinguishes_scalar_componentwise_and_matrix_operations() -> Resu
         runtime.statistics().events().last().unwrap().operation,
         err.operation
     );
-    assert_eq!(x.read(Address::flat(1))?, one);
+    assert_eq!(x.read_component(Flat(1))?, one);
     Ok(())
 }

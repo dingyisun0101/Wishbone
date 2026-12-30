@@ -13,24 +13,27 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Set up Wishbone and inspect measurements](runtime.md) | `Runtime::setup`, `RuntimeConfig`, `Runtime::current`, `Statistics` |
 | [Declare values and access storage](values.md) | `Scalar<Domain, DType>`, `Storage<Domain, DType>` |
 | [Create indices and address data](tensors.md#indices-and-axes) | `IndexSet`, `Index`, `Indexer`, `Axis`, `Address` |
+| [Read or replace a component](tensors.md#component-addresses) | `read_component`, `write_component` |
+| [Work with a slice](tensors.md#selecting-entries) | `borrow_slice`, `extract_slice`, `write_slice` |
+| [Borrow a family member or a subset](objects.md#indexed-families) | `borrow_member`, `borrow_members` |
 | [Construct, inspect and transform tensors](tensors.md#tensors) | `Tensor`, `View`, `ViewMut`, `Selection` |
 | [Calculate with tensors](tensors.md#arithmetic) | Explicit arithmetic methods, axis pairs, reductions and result destinations |
 | [Evaluate a local formula](tensors.md#local-arithmetic) | `map`, `stencil`, `convolution`, `Boundary` |
 | [Construct vectors and matrices](objects.md#construction-and-access) | `Vector.new`, `Matrix.new`, `Vector.from_tensor`, `Matrix.from_tensor`, `Vector.borrow`, `Matrix.borrow` |
 | [Construct an indexed family](objects.md#constructing-a-family) | `Family.new`, `Family.from_members`, `Family.from_tensor`, `Family.borrow` |
 | [Declare matrix properties](objects.md#declaring-matrix-properties) | `Matrix.new`, `Matrix.from_tensor`, `Matrix.borrow`, `Matrix.declare_properties`, `Matrix.describe` |
-| [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit` |
+| [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit_membership` |
 | [Construct a graph](graphs.md#construction-from-an-edge-list) | `Graph<Direction, Arity>`, `Graph.from_edges`, `Graph.new`, `GraphRecords` |
 | [Convert between graphs and numerical representations](graphs.md#conversion-in-either-direction) | `Graph.represent`, `Graph.new`, `Representation`, `Projection` |
 | [Read or update numerical graph attributes](graphs.md#typed-attribute-keys) | `AttributeKey<Domain, DType, Order>`, `Graph.attribute`, `Access::READ`, `Access::WRITE` |
 | [Serialize, verify and deserialize objects](datasets.md) | `Dataset`, `Snapshot` |
 | [Follow a complete calculation](workloads.md) | Caller walkthroughs for the seven release workloads |
 
-Examples assume imports from the crate root, `wishbone`. In a table, `Tensor.new` identifies the owner and operation. A Rust call uses `Tensor::new(axes, values)?` for construction and method syntax such as `tensor.read(address)?` on an existing object. Argument columns list inputs after any required destination selection. A dash means the operation takes no additional input.
+Examples assume imports from the crate root, `wishbone`. In a table, `Tensor.new` identifies the owner and operation. A Rust call uses `Tensor::new(axes, values)?` for construction and method syntax such as `tensor.read_component(Flat(1))?` on an existing object. Argument columns list inputs after any required destination selection. A dash means the operation takes no additional input.
 
 ## Argument names
 
-Express a fixed choice as an associated constant on the type that describes the choice. Use `Type::NAME` even when the method accepts several different kinds of arguments. For example, in `tensor.select(selection, Access::READ)`, the first argument selects the entries and the second specifies the permission.
+Express a fixed choice as an associated constant on the type that describes the choice. Use `Type::NAME` even when the method accepts several different kinds of arguments. For example, in `tensor.borrow_slice(selection, Access::READ)`, the first argument selects the entries and the second specifies the permission.
 
 | Intent | Argument | Meaning |
 | --- | --- | --- |
@@ -40,7 +43,7 @@ Express a fixed choice as an associated constant on the type that describes the 
 | [Query graph incidences](graphs.md#records-and-queries) | `RoleFilter::ALL` | Include every incidence role. |
 | [Restore a snapshot](datasets.md#deserialization) | `Roots::ALL` | Restore all named roots together. |
 
-When the caller supplies data, use a constructor such as `Address::flat(position)` or `AxisSelection::members(indices)`. Types keep their ordinary spelling in `Scalar<Real, F64>` and `Graph<Directed, Binary>`. A [dtype conversion](values.md#conversion-and-arithmetic) takes only the target dtype, as in `.convert(F32)`.
+When the caller supplies data, use a constructor such as `Flat(position)` or `AxisSelection::members(indices)`. Types keep their ordinary spelling in `Scalar<Real, F64>` and `Graph<Directed, Binary>`. A [dtype conversion](values.md#conversion-and-arithmetic) takes only the target dtype, as in `.convert(F32)`.
 
 The two [result destinations](#where-a-result-goes) are the exception. Write `result_in(SAME_OBJ)` or `result_in(NEW_OBJ)`. The method already identifies the choice and appears in every calculation.
 
@@ -111,7 +114,7 @@ Each successful step takes effect immediately and lets the caller continue the c
 
 If a step fails, it returns the error and ends the chain. The caller skips `finish()` on that path. `NEW_OBJ` leaves the source unchanged and returns no partial result. `SAME_OBJ` preserves all previous successful updates. If the chain took ownership of the object, return it with the error in its state immediately before the failed step. Dropping a chain neither finishes it nor reverses completed steps.
 
-Constructing an object from inputs, reading an entry, borrowing a view, editing specified entries, declaring matrix properties, transferring ownership and converting to or from a serialized representation are direct actions. They do not start a calculation. For example, `write` stores an already wrapped value while `componentwise_addition` computes a result and requires a destination.
+Constructing an object from inputs, reading an entry, borrowing a view, editing specified entries, declaring matrix properties, transferring ownership and converting to or from a serialized representation are direct actions. They do not start a calculation. For example, `write_component` stores an already wrapped value while `componentwise_addition` computes a result and requires a destination.
 
 ### Ownership and independent copies
 

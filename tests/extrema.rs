@@ -31,7 +31,7 @@ fn ties_unordered_terms_and_grouped_products() -> Result<()> {
         data[2 * first + 1] = nan;
         data[2 * n - 1] = nan;
         let x = Tensor::new([axis.clone(), Axis::new(2, None, None)?], Values(data))?;
-        let view: View<_, _, 1> = x.select(
+        let view: View<_, _, 1> = x.borrow_slice(
             Selection([AxisSelection::ALL, AxisSelection::fix(2)]),
             Access::READ,
         )?;
@@ -62,7 +62,7 @@ fn ties_unordered_terms_and_grouped_products() -> Result<()> {
                 .collect::<Vec<_>>(),
         ),
     )?;
-    let view: View<_, _, 1> = padded.select(
+    let view: View<_, _, 1> = padded.borrow_slice(
         Selection([AxisSelection::ALL, AxisSelection::fix(1)]),
         Access::READ,
     )?;

@@ -64,9 +64,9 @@ fn main() -> Result<()> {
         (a, [two, two, two]),
         (b, [four, four, scalar!(Real, F64, 8.0)?]),
     ] {
-        let position = positions.member(index, Access::READ)?;
+        let position = positions.borrow_member(ByIndex([&index]), Access::READ)?;
         for (i, component) in expected.into_iter().enumerate() {
-            assert_eq!(position.read(Address::flat(i + 1))?, component);
+            assert_eq!(position.read_component(Flat(i + 1))?, component);
         }
     }
     println!("Verified positions A = (2, 2, 2) and B = (4, 4, 8)");

@@ -93,7 +93,7 @@ pub fn gather(t: &Trial) -> Result<()> {
             |x| {
                 Ok((&*x)
                     .result_in(NEW_OBJ)
-                    .select(Selection([
+                    .extract_slice(Selection([
                         AxisSelection::ALL,
                         AxisSelection::range(1, 3, 2),
                     ]))?

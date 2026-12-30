@@ -191,19 +191,35 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         )
     }
     /// Resolve a logical address and return its scalar.
-    pub fn read(&self, address: Address<N>) -> Result<Scalar<D, T>> {
-        run("read", Some(self.storage.id.observe()), T::NAME, 1, || {
-            Ok(self
-                .storage
-                .get(address.offset(&self.axes, || self.lineage.clone())?))
-        })
+    pub fn read_component(&self, address: impl Address<N>) -> Result<Scalar<D, T>> {
+        run(
+            "read_component",
+            Some(self.storage.id.observe()),
+            T::NAME,
+            1,
+            || {
+                Ok(self
+                    .storage
+                    .get(crate::address::offset(address, &self.axes, || {
+                        self.lineage.clone()
+                    })?))
+            },
+        )
     }
     /// Replace one addressed value. No implicit conversion or layout argument.
-    pub fn write(&mut self, address: Address<N>, value: Scalar<D, T>) -> Result<()> {
-        run("write", Some(self.storage.id.observe()), T::NAME, 1, || {
-            self.storage
-                .set(address.offset(&self.axes, || self.lineage.clone())?, value)
-        })
+    pub fn write_component(&mut self, address: impl Address<N>, value: Scalar<D, T>) -> Result<()> {
+        run(
+            "write_component",
+            Some(self.storage.id.observe()),
+            T::NAME,
+            1,
+            || {
+                self.storage.set(
+                    crate::address::offset(address, &self.axes, || self.lineage.clone())?,
+                    value,
+                )
+            },
+        )
     }
     pub(crate) fn map<U: DType>(
         &self,

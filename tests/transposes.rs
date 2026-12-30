@@ -84,6 +84,6 @@ fn transposes_preserve_logical_order_and_component_bits() -> Result<()> {
         .transpose(Transpose::CONJUGATE)
         .unwrap_err();
     assert_eq!((err.coordinate, err.reason), (vec![1, 3], Reason::Overflow));
-    assert_eq!(m.read(Address::flat(3))?, neg);
+    assert_eq!(m.read_component(Flat(3))?, neg);
     Ok(())
 }

@@ -217,8 +217,8 @@ impl<D: Domain, T: DType> Storage<D, T> {
         }
     }
     /// Read one wrapped value by one-based position.
-    pub fn read(&self, p: usize) -> Result<Scalar<D, T>> {
-        run("read", Some(self.id.observe()), T::NAME, 1, || {
+    pub fn read_entry(&self, p: usize) -> Result<Scalar<D, T>> {
+        run("read_entry", Some(self.id.observe()), T::NAME, 1, || {
             Ok(self.get(position(p, self.len)?))
         })
     }
@@ -242,8 +242,8 @@ impl<D: Domain, T: DType> Storage<D, T> {
         matches!(&mut self.buffer,Buffer::Dense(v) if Arc::strong_count(v)==1)
     }
     /// Replace one value. Materialize only when the sparse positions no longer save space.
-    pub fn write(&mut self, p: usize, value: Scalar<D, T>) -> Result<()> {
-        run("write", Some(self.id.observe()), T::NAME, 1, || {
+    pub fn write_entry(&mut self, p: usize, value: Scalar<D, T>) -> Result<()> {
+        run("write_entry", Some(self.id.observe()), T::NAME, 1, || {
             self.set(position(p, self.len)?, value)
         })
     }

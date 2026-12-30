@@ -55,7 +55,7 @@ fn ordered_determinants() -> Result<()> {
         (err.operation, err.reason),
         ("determinant", Reason::Overflow)
     );
-    assert_eq!(overflowing.read(Address::flat(1))?, big);
+    assert_eq!(overflowing.read_component(Flat(1))?, big);
 
     let real = (&integer.as_tensor())
         .result_in(NEW_OBJ)

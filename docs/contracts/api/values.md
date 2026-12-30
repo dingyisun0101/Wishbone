@@ -64,8 +64,8 @@ Callers read, edit and iterate over logical entries. Only [internal components](
 | --- | --- | --- |
 | `new` | Length, initial contents | Owned storage. Choose `Fill` with a scalar, `Values` in order or `Exceptions` with a background and position–value pairs. |
 | `describe` | — | Identity, scalar type, logical length, current storage category and occupied bytes |
-| `read` | Position | One scalar by value, including a background value where applicable |
-| `write` | Position, scalar | Replace one entry with exclusive access. Preserve the scalar type. |
+| `read_entry` | Position | One scalar by value, including a background value where applicable |
+| `write_entry` | Position, scalar | Replace one entry with exclusive access. Preserve the scalar type. |
 | `fill` | Scalar | Replace all logical values with exclusive access. Preserve the length. |
 | `iter` | — | Borrow storage for reading. Yield one wrapped scalar by value per logical position in ascending order. |
 | `copy` | — | `NEW_OBJ` only. [Independent owned storage](README.md#ownership-and-independent-copies) with the same length, scalar type and logical values. |
@@ -76,8 +76,8 @@ Infer the domain and dtype from the typed inputs or the expected `Storage` type.
 
 ### Logical iteration
 
-Each item of `storage.iter()` has the same domain, dtype and component bits as a successful `read` at that position. Include the background at every position without an exception. Empty storage yields no items. Neither iteration nor reading an entry requires a [calculation destination](README.md#where-a-result-goes).
+Each item of `storage.iter()` has the same domain, dtype and component bits as a successful `read_entry` at that position. Include the background at every position without an exception. Empty storage yields no items. Neither iteration nor reading an entry requires a [calculation destination](README.md#where-a-result-goes).
 
-For example, a store of length four with background 7 and an exception of 2 at position 3 yields the wrapped values $7,7,2,7$. The iterator can produce them directly from the compressed representation. It must not require a dense copy of the entire store. Use `write` or `fill` for changes after releasing the borrow.
+For example, a store of length four with background 7 and an exception of 2 at position 3 yields the wrapped values $7,7,2,7$. The iterator can produce them directly from the compressed representation. It must not require a dense copy of the entire store. Use `write_entry` or `fill` for changes after releasing the borrow.
 
 For an [independent copy](../../readme/result-in.md#borrowing-and-copying), use `(&storage).result_in(NEW_OBJ).copy()?.finish()`. Its entries can change independently of the source. Report a conflicting live borrow directly. For a memory shortage, apply the [runtime's waiting rules](runtime.md#waiting-for-memory).

@@ -30,10 +30,10 @@ fn explicit_changes_match_scalar_bits_and_preserve_the_first_failure() -> Result
             .convert(F32)?
             .finish();
         let z = (&y).result_in(NEW_OBJ).convert(F64)?.finish();
-        assert_eq!(y.as_bytes(), out.read(Address::flat(i + 1))?.as_bytes());
+        assert_eq!(y.as_bytes(), out.read_component(Flat(i + 1))?.as_bytes());
         assert_eq!(
             z.as_bytes(),
-            restored.read(Address::flat(i + 1))?.as_bytes()
+            restored.read_component(Flat(i + 1))?.as_bytes()
         );
     }
     let small = scalar!(Complex, F64, 0.1, -0.0)?;
@@ -51,15 +51,15 @@ fn explicit_changes_match_scalar_bits_and_preserve_the_first_failure() -> Result
     let mut input = failed.input;
     assert_eq!(input.describe().storage.id, id);
     for i in [2, 32769, 65536, 257 * 257 - 1] {
-        assert_eq!(input.read(Address::flat(i + 1))?, high);
-        input.write(Address::flat(i + 1), small)?;
+        assert_eq!(input.read_component(Flat(i + 1))?, high);
+        input.write_component(Flat(i + 1), small)?;
     }
     let converted = input.result_in(SAME_OBJ).convert(F32).unwrap().finish();
     assert_eq!(converted.describe().storage.id, id);
     let scalar = (&small).result_in(NEW_OBJ).convert(F32)?.finish();
     for i in [1, 8, 257 * 257] {
         assert_eq!(
-            converted.read(Address::flat(i))?.as_bytes(),
+            converted.read_component(Flat(i))?.as_bytes(),
             scalar.as_bytes()
         );
     }

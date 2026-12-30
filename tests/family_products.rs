@@ -83,7 +83,7 @@ fn shared_and_member_transforms() -> Result<()> {
                             .scalar_addition(&term(j, j)?)?
                             .finish();
                     }
-                    assert_eq!(dots.read(Address::flat(p + 1))?, sum);
+                    assert_eq!(dots.read_component(Flat(p + 1))?, sum);
                     if let Some(t) = &cross {
                         for i in 0..3 {
                             let (j, k) = ((i + 1) % 3, (i + 2) % 3);
@@ -91,7 +91,7 @@ fn shared_and_member_transforms() -> Result<()> {
                                 .result_in(NEW_OBJ)
                                 .scalar_subtraction(&term(k, j)?)?
                                 .finish();
-                            assert_eq!(t.read(Address::canonical([p + 1, i + 1]))?, element);
+                            assert_eq!(t.read_component(Canonical([p + 1, i + 1]))?, element);
                         }
                     }
                 }
@@ -109,7 +109,7 @@ fn shared_and_member_transforms() -> Result<()> {
                                     .scalar_addition(&term)?
                                     .finish();
                             }
-                            assert_eq!(t.read(Address::flat(p * m + r + 1))?, expected);
+                            assert_eq!(t.read_component(Flat(p * m + r + 1))?, expected);
                         }
                     }
                 }

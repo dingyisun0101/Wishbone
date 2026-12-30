@@ -19,7 +19,7 @@ fn long_norms() -> Result<()> {
         [shape()?, Axis::new(2, None, None)?],
         Values(items.iter().flat_map(|&x| [x, big]).collect::<Vec<_>>()),
     )?;
-    let y: View<_, _, 1> = interleaved.select(
+    let y: View<_, _, 1> = interleaved.borrow_slice(
         Selection([AxisSelection::ALL, AxisSelection::fix(1)]),
         Access::READ,
     )?;
@@ -42,7 +42,7 @@ fn long_norms() -> Result<()> {
         let size = f64::from_ne_bytes(norm.as_bytes().try_into().unwrap());
         assert!((size - ((n.div_ceil(4) * 25) as f64).sqrt()).abs() < 1.0e-10);
         assert_eq!(norm.as_bytes(), view.as_bytes());
-        let first = unit.read(Address::flat(1))?;
+        let first = unit.read_component(Flat(1))?;
         assert_eq!(
             f64::from_ne_bytes(first.as_bytes().try_into().unwrap()),
             3. / size
@@ -68,7 +68,7 @@ fn long_norms() -> Result<()> {
                 .frobenius_normalization()
                 .unwrap_err();
             assert_eq!(failure.reason, Reason::OutOfRange);
-            assert_eq!(t.read(Address::flat(1))?.as_bytes(), first.as_bytes());
+            assert_eq!(t.read_component(Flat(1))?.as_bytes(), first.as_bytes());
         }
     }
     let c = scalar!(Complex, F32, 3.0, 4.0)?;
@@ -77,7 +77,7 @@ fn long_norms() -> Result<()> {
     let lengths: Family<Scalar<Real, F32>, 1> =
         (&family).result_in(NEW_OBJ).memberwise_l2_norm()?.finish();
     for i in 1..=3 {
-        let r = lengths.read(Address::flat(i))?;
+        let r = lengths.read_component(Flat(i))?;
         let actual = f32::from_ne_bytes(r.as_bytes().try_into().unwrap());
         assert!((actual - 5. * (n as f32).sqrt()).abs() < 0.002);
     }

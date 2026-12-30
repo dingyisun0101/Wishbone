@@ -90,7 +90,7 @@ For a graph with signed 8-bit weights, read the weight at `edge_address` before 
 let weight = AttributeKey::<Real, I8, 1>::new("weight")?;
 let factor = scalar!(Real, I8, 3)?;
 let before = graph.attribute(edges, weight, Access::READ)?
-    .read(edge_address)?;
+    .read_component(edge_address)?;
 
 let mut weights = (&mut graph).attribute(edges, weight, Access::WRITE)?;
 (&mut weights)
@@ -99,7 +99,7 @@ let mut weights = (&mut graph).attribute(edges, weight, Access::WRITE)?;
     .finish();
 ```
 
-The `read` returns a `Scalar<Real, I8>` by value, so the read borrow ends before the write borrow begins. The update preserves the attribute's type, shape, index identities and order. Only the selected values can change. A zero weight leaves its edge in the graph. End the borrow before a conflicting graph edit. See [weight updates and overflow](workloads.md#updating-edge-weights).
+The `read_component` call returns a `Scalar<Real, I8>` by value, so the read borrow ends before the write borrow begins. The update preserves the attribute's type, shape, index identities and order. Only the selected values can change. A zero weight leaves its edge in the graph. End the borrow before a conflicting graph edit. See [weight updates and overflow](workloads.md#updating-edge-weights).
 
 ## Conversion in either direction
 

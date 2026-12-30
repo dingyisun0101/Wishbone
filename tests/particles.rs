@@ -81,10 +81,10 @@ fn reordered_and_aligned_particle_steps() -> Result<()> {
         assert_eq!(id, r.describe().storage.id);
         assert_ne!(dr.describe().storage.id, v.describe().storage.id);
         for (i, value) in [two, two, two, four, four, eight].into_iter().enumerate() {
-            assert_eq!(r.read(Address::flat(i + 1))?, value);
+            assert_eq!(r.read_component(Flat(i + 1))?, value);
         }
         for (i, value) in [six, six, ten].into_iter().enumerate() {
-            assert_eq!(sums.read(Address::flat(i + 1))?, value);
+            assert_eq!(sums.read_component(Flat(i + 1))?, value);
         }
         let bx = [b.clone(), components.index("x")?];
         assert_eq!(
@@ -92,17 +92,17 @@ fn reordered_and_aligned_particle_steps() -> Result<()> {
             [2, 1]
         );
         assert_eq!(r.indexer(["particle", "component"])?.inverse([2, 1])?, bx);
-        assert_eq!(r.read(Address::by_index(bx.clone()))?, four);
+        assert_eq!(r.read_component(ByIndex(bx.each_ref()))?, four);
         assert_eq!(
-            r.read(Address::mapped(&r.indexer(["particle", "component"])?, bx))?,
+            r.read_component(Mapped(
+                &r.indexer(["particle", "component"])?,
+                bx.each_ref()
+            ))?,
             four
         );
         assert!(
-            r.read(Address::by_index([
-                particles.index("C")?,
-                components.index("x")?
-            ]))
-            .is_err()
+            r.read_component(ByIndex([&particles.index("C")?, &components.index("x")?]))
+                .is_err()
         );
         let other = IndexSet::new(["A", "B"])?;
         let fake = Tensor::new(
@@ -117,7 +117,7 @@ fn reordered_and_aligned_particle_steps() -> Result<()> {
             .componentwise_addition(&fake, Pairing::ALIGNED)
             .unwrap_err();
         assert_eq!(err.category, Category::Index);
-        assert_eq!(r.read(Address::canonical([2, 1]))?, four);
+        assert_eq!(r.read_component(Canonical([2, 1]))?, four);
         (&mut r)
             .result_in(SAME_OBJ)
             .componentwise_addition(&dr, Pairing::ALIGNED)?

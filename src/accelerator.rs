@@ -72,7 +72,7 @@ pub(crate) fn enter(
                 | "complex_conjugate"
                 | "convert"
                 | "copy"
-                | "select"
+                | "extract_slice"
                 | "permute"
                 | "reshape"
                 | "flatten"

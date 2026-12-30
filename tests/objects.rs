@@ -46,8 +46,8 @@ fn matrix_application_and_declarations() -> Result<()> {
             .matrix_vector_product(&reverse, Pairing::ALIGNED)?
             .finish(),
     ] {
-        assert_eq!(result.read(Address::flat(1))?, scalar!(Real, I16, -2)?);
-        assert_eq!(result.read(Address::flat(2))?, a);
+        assert_eq!(result.read_component(Flat(1))?, scalar!(Real, I16, -2)?);
+        assert_eq!(result.read_component(Flat(2))?, a);
         assert_ne!(result.describe().storage.id, original);
     }
     assert!(
@@ -61,11 +61,11 @@ fn matrix_application_and_declarations() -> Result<()> {
         .matrix_vector_product(&rot, Pairing::ALIGNED)?
         .finish();
     assert_eq!(v.describe().storage.id, original);
-    assert_eq!(v.read(Address::flat(1))?, scalar!(Real, I16, -2)?);
-    assert_eq!(v.read(Address::flat(2))?, a);
+    assert_eq!(v.read_component(Flat(1))?, scalar!(Real, I16, -2)?);
+    assert_eq!(v.read_component(Flat(2))?, a);
     let mut symmetric = Matrix::new(axis.clone(), rev, Values([b, a, c, b]), Property::SYMMETRIC)?;
-    symmetric.write(Address::canonical([1, 1]), d)?;
-    assert_eq!(symmetric.read(Address::canonical([2, 2]))?, b);
+    symmetric.write_component(Canonical([1, 1]), d)?;
+    assert_eq!(symmetric.read_component(Canonical([2, 2]))?, b);
     assert_eq!(symmetric.describe().properties, Property::GENERAL);
     assert_eq!(
         symmetric
@@ -80,7 +80,7 @@ fn matrix_application_and_declarations() -> Result<()> {
         Values([a, z, z, c]),
         [Property::DIAGONAL, Property::UPPER_TRIANGULAR],
     )?;
-    diag.write(Address::canonical([1, 2]), b)?;
+    diag.write_component(Canonical([1, 2]), b)?;
     assert_eq!(diag.describe().properties, Property::UPPER_TRIANGULAR);
     let n = Axis::new(3, None, None)?;
     let sparse = Matrix::new(
@@ -125,7 +125,7 @@ fn matrix_application_and_declarations() -> Result<()> {
         .matrix_vector_product(&im, Pairing::ALIGNED)?
         .finish();
     assert_eq!(
-        value.read(Address::flat(1))?,
+        value.read_component(Flat(1))?,
         scalar!(Complex, F64, -1.0, 1.0)?
     );
     let inner = (&iv)
@@ -150,7 +150,7 @@ fn matrix_application_and_declarations() -> Result<()> {
         [Axis::new(2, None, None)?, Axis::new(6, None, None)?],
         Values([c, m, d, m, z, m, z, m, a, m, z, m]),
     )?;
-    let rows = padded.select::<View<'_, _, _, 2>>(
+    let rows = padded.borrow_slice::<View<'_, _, _, 2>>(
         Selection([AxisSelection::ALL, AxisSelection::members([1, 3, 5])]),
         Access::READ,
     )?;

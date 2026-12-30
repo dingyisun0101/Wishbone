@@ -25,7 +25,7 @@ fn conjugated_vectors() -> Result<()> {
                 Values(data.iter().flat_map(|&y| [x, y]).collect::<Vec<_>>()),
             )?;
             let column = |j| {
-                let v: View<_, _, 1> = paired.select(
+                let v: View<_, _, 1> = paired.borrow_slice(
                     Selection([AxisSelection::ALL, AxisSelection::fix(j)]),
                     Access::READ,
                 )?;

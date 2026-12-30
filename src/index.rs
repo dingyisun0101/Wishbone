@@ -275,52 +275,6 @@ impl Axis {
         }
     }
 }
-/// Explicit address in logical space, independent of storage.
-#[derive(Debug, Clone)]
-pub struct Address<const N: usize>(AddressKind<N>);
-#[derive(Debug, Clone)]
-enum AddressKind<const N: usize> {
-    Canonical([usize; N]),
-    Flat(usize),
-    ByIndex([Index; N]),
-    Mapped(Box<crate::mapping::Mapped<N>>),
-}
-impl<const N: usize> Address<N> {
-    /// One-based position per axis.
-    pub fn canonical(coords: [usize; N]) -> Self {
-        Self(AddressKind::Canonical(coords))
-    }
-    /// One-based position with the last index varying fastest.
-    pub fn flat(position: usize) -> Self {
-        Self(AddressKind::Flat(position))
-    }
-    /// One declared identity per axis.
-    pub fn by_index(indices: [Index; N]) -> Self {
-        Self(AddressKind::ByIndex(indices))
-    }
-    /// Apply an explicit reusable mapping.
-    pub fn mapped<const S: usize>(indexer: &crate::Indexer<N, S>, indices: [Index; S]) -> Self {
-        Self(AddressKind::Mapped(Box::new(indexer.address(indices))))
-    }
-    pub(crate) fn offset(
-        &self,
-        axes: &[Axis; N],
-        lineage: impl FnOnce() -> Option<Arc<crate::selection::Lineage>>,
-    ) -> Result<usize> {
-        match &self.0 {
-            AddressKind::Canonical(c) => flat(axes, *c),
-            AddressKind::Flat(p) => position(*p, length(axes)?),
-            AddressKind::ByIndex(indices) => {
-                let mut c = [0; N];
-                for (i, index) in indices.iter().enumerate() {
-                    c[i] = axes[i].position(index)? + 1;
-                }
-                flat(axes, c)
-            }
-            AddressKind::Mapped(request) => request.offset(axes, lineage),
-        }
-    }
-}
 pub(crate) fn length(axes: &[Axis]) -> Result<usize> {
     if axes.iter().any(|a| a.len == 0) {
         return Ok(0);

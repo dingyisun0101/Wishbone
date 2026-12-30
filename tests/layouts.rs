@@ -14,7 +14,7 @@ fn observed_layouts_are_committed_and_costs_are_separate() -> Result<()> {
     let id = s.describe().id;
     let before = rt.statistics();
     for i in 1..=16 {
-        s.write(i, one)?;
+        s.write_entry(i, one)?;
     }
     let interval = rt.statistics().since(&before)?;
     let changes: Vec<_> = interval.events().filter_map(|e| e.layouts).collect();
@@ -23,7 +23,7 @@ fn observed_layouts_are_committed_and_costs_are_separate() -> Result<()> {
     assert_eq!((a.from, a.to), (Layout::Uniform, Layout::Sparse));
     assert_eq!((b.from, b.to), (Layout::Sparse, Layout::Dense));
     let (owner, op, _, r) = interval.operations().next().unwrap();
-    assert_eq!((owner, op, r.calls), (Some(id), "write", 16));
+    assert_eq!((owner, op, r.calls), (Some(id), "write_entry", 16));
     assert_eq!((r.layout_changes, r.fused_changes), (2, 0));
     assert_eq!(r.layout_elapsed, a.elapsed + b.elapsed);
     assert!(r.layout_elapsed <= r.elapsed);
@@ -31,7 +31,7 @@ fn observed_layouts_are_committed_and_costs_are_separate() -> Result<()> {
     assert_eq!(b.output_bytes, 128);
     let dense = rt.statistics();
     for i in 1..=16 {
-        s.write(i, zero)?;
+        s.write_entry(i, zero)?;
     }
     assert_eq!(s.describe().layout, Layout::Dense);
     let steady = rt.statistics().since(&dense)?;
@@ -62,7 +62,10 @@ fn observed_layouts_are_committed_and_costs_are_separate() -> Result<()> {
         memory_budget: 1,
         ..config
     })?;
-    assert_eq!(s.write(1, zero).unwrap_err().category, Category::Resources);
+    assert_eq!(
+        s.write_entry(1, zero).unwrap_err().category,
+        Category::Resources
+    );
     let failed = rt.statistics();
     let event = failed.events().last().unwrap();
     assert!(event.failure.is_some() && event.layouts.is_none());

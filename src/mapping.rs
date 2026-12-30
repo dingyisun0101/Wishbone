@@ -188,10 +188,10 @@ impl<const N: usize, const S: usize> Indexer<N, S> {
                 .is_none_or(|t| t.reverse.values().all(Option::is_some)),
         )
     }
-    fn resolve_flat(&self, indices: [Index; S]) -> Result<usize> {
+    fn resolve_flat(&self, indices: [&Index; S]) -> Result<usize> {
         let mut k = 0;
         for (axis, index) in self.source.iter().zip(indices) {
-            k = k * axis.len + axis.position(&index)?;
+            k = k * axis.len + axis.position(index)?;
         }
         if let Some(t) = &self.table {
             lookup(&t.forward, k)
@@ -201,7 +201,7 @@ impl<const N: usize, const S: usize> Indexer<N, S> {
     }
     /// Resolve indices into canonical one-based target coordinates.
     pub fn resolve(&self, indices: [Index; S]) -> Result<[usize; N]> {
-        Ok(coords(&self.target, self.resolve_flat(indices)?))
+        Ok(coords(&self.target, self.resolve_flat(indices.each_ref())?))
     }
     /// Recover the unique set members, reporting absent and ambiguous preimages separately.
     pub fn inverse(&self, positions: [usize; N]) -> Result<[Index; S]> {
@@ -291,12 +291,21 @@ impl<const N: usize, const S: usize> Indexer<N, S> {
             table,
         })
     }
-    pub(crate) fn address(&self, indices: [Index; S]) -> Mapped<N> {
-        Mapped {
-            target: self.target.clone(),
-            exact: self.exact.clone(),
-            index: self.resolve_flat(indices),
+    /// Mapped access checks the target and its origin on every use.
+    /// Resolve borrowed indices without copying the index set or the target axes.
+    pub(crate) fn component_offset(
+        &self,
+        indices: [&Index; S],
+        axes: &[Axis; N],
+        history: impl FnOnce() -> Option<Arc<Lineage>>,
+    ) -> Result<usize> {
+        if axes != &self.target || self.exact.is_some() && self.exact != history() {
+            return Err(problem(
+                Reason::Mismatch,
+                "incompatible target axes or view mapping",
+            ));
         }
+        self.resolve_flat(indices)
     }
     pub(crate) fn derived(
         target: [Axis; N],
@@ -359,27 +368,5 @@ impl<const N: usize, const S: usize> Indexer<N, S> {
             table,
             exact: if guard { history } else { None },
         })
-    }
-}
-/// Store the checked offset without making Address generic over the source order.
-#[derive(Debug, Clone)]
-pub(crate) struct Mapped<const N: usize> {
-    target: [Axis; N],
-    exact: Option<Arc<Lineage>>,
-    index: Result<usize>,
-}
-impl<const N: usize> Mapped<N> {
-    pub(crate) fn offset(
-        &self,
-        axes: &[Axis; N],
-        history: impl FnOnce() -> Option<Arc<Lineage>>,
-    ) -> Result<usize> {
-        if axes != &self.target || self.exact.is_some() && self.exact != history() {
-            return Err(problem(
-                Reason::Mismatch,
-                "incompatible target axes or view mapping",
-            ));
-        }
-        self.index.clone()
     }
 }

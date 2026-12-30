@@ -26,7 +26,7 @@ fn exercise() -> Result<()> {
         let y = (&x).result_in(NEW_OBJ).convolution(&k, [1], edge)?.finish();
         assert_ne!(y.describe().storage.id, x.describe().storage.id);
         for (i, value) in expected.into_iter().enumerate() {
-            assert_eq!(y.read(Address::flat(i + 1))?, value);
+            assert_eq!(y.read_component(Flat(i + 1))?, value);
         }
     }
     let id = x.describe().storage.id;
@@ -44,7 +44,7 @@ fn exercise() -> Result<()> {
     assert_eq!(builds, 1);
     assert_eq!(x.describe().storage.id, id);
     for (i, value) in [eight, b, six, z].into_iter().enumerate() {
-        assert_eq!(x.read(Address::flat(i + 1))?, value);
+        assert_eq!(x.read_component(Flat(i + 1))?, value);
     }
     let mut grid = Tensor::new(
         [axis(2)?, Axis::new(3, None, Some("space"))?],
@@ -54,13 +54,13 @@ fn exercise() -> Result<()> {
         .result_in(NEW_OBJ)
         .convolution(&k, ["space"], Boundary::ZERO)?
         .finish();
-    assert_eq!(y.read(Address::flat(5))?, scalar!(Real, I8, 8)?);
+    assert_eq!(y.read_component(Flat(5))?, scalar!(Real, I8, 8)?);
     let corner = Tensor::new([axis(3)?, axis(3)?], Values([z, z, z, z, z, z, z, a, z]))?;
     let corner_out = (&grid)
         .result_in(NEW_OBJ)
         .convolution(&corner, [2, 1], Boundary::PERIODIC)?
         .finish();
-    assert_eq!(corner_out.read(Address::flat(1))?, c);
+    assert_eq!(corner_out.read_component(Flat(1))?, c);
     let err = (&mut grid)
         .result_in(SAME_OBJ)
         .convolution(&corner, [2, 2], Boundary::ZERO)
@@ -72,7 +72,7 @@ fn exercise() -> Result<()> {
         .convolution(&even, [1], Boundary::ZERO)
         .unwrap_err();
     assert_eq!(err.reason, Reason::Mismatch);
-    let mut col: ViewMut<_, _, 1> = (&mut grid).select(
+    let mut col: ViewMut<_, _, 1> = (&mut grid).borrow_slice(
         Selection([AxisSelection::ALL, AxisSelection::fix(2)]),
         Access::WRITE,
     )?;
@@ -85,14 +85,14 @@ fn exercise() -> Result<()> {
         (err.coordinate, err.owner_coordinate),
         (vec![2], vec![2, 2])
     );
-    assert_eq!(col.read(Address::flat(1))?, b);
+    assert_eq!(col.read_component(Flat(1))?, b);
     (&mut col)
         .result_in(SAME_OBJ)
         .stencil(Boundary::PERIODIC, |n| n.offset([1]))?
         .finish();
-    assert_eq!(grid.read(Address::flat(2))?, c);
-    assert_eq!(grid.read(Address::flat(5))?, b);
-    assert_eq!(grid.read(Address::flat(6))?, d);
+    assert_eq!(grid.read_component(Flat(2))?, c);
+    assert_eq!(grid.read_component(Flat(5))?, b);
+    assert_eq!(grid.read_component(Flat(6))?, d);
     let big = scalar!(Real, I8, 127)?;
     let mut v = Vector::new(axis(3)?, Values([z, b, big]))?;
     let err = (&mut v)
@@ -101,16 +101,16 @@ fn exercise() -> Result<()> {
         .unwrap_err();
     assert_eq!(err.reason, Reason::Overflow);
     assert_eq!(err.coordinate, [3]);
-    assert_eq!(v.as_tensor().read(Address::flat(2))?, b);
+    assert_eq!(v.as_tensor().read_component(Flat(2))?, b);
     let mut family: Family<Vector<Real, I8>> =
         Family::new(axis(2)?, axis(3)?, Values([a, b, c, b, c, d]))?;
     (&mut family)
         .result_in(SAME_OBJ)
         .convolution(&k, [2], Boundary::PERIODIC)?
         .finish();
-    assert_eq!(family.read(Address::canonical([1, 1]))?, eight);
+    assert_eq!(family.read_component(Canonical([1, 1]))?, eight);
     assert_eq!(
-        family.read(Address::canonical([2, 1]))?,
+        family.read_component(Canonical([2, 1]))?,
         scalar!(Real, I8, 11)?
     );
     let mut matrix = Matrix::new(axis(2)?, axis(2)?, Values([a, z, z, b]), Property::DIAGONAL)?;
@@ -130,21 +130,24 @@ fn exercise() -> Result<()> {
         .result_in(NEW_OBJ)
         .stencil(Boundary::ZERO, |n| n.offset([isize::MIN]))?
         .finish();
-    assert_eq!(outside.read(Address::flat(2))?, z);
+    assert_eq!(outside.read_component(Flat(2))?, z);
     let preserved = (&uniform)
         .result_in(NEW_OBJ)
         .stencil(Boundary::PRESERVE, |n| {
             n.offset([isize::MAX]).scalar_division(&z)
         })?
         .finish();
-    assert_eq!(preserved.read(Address::flat(2))?, a);
+    assert_eq!(preserved.read_component(Flat(2))?, a);
     let scalar = scalar!(Complex, F32, 2.0, 3.0)?;
     let complex = Tensor::new([axis(2)?], Values([scalar, scalar]))?;
     let y = (&complex)
         .result_in(NEW_OBJ)
         .map(|x| x.scalar_multiplication(x.complex_conjugate()))?
         .finish();
-    assert_eq!(y.read(Address::flat(1))?, scalar!(Complex, F32, 13.0, 0.0)?);
+    assert_eq!(
+        y.read_component(Flat(1))?,
+        scalar!(Complex, F32, 13.0, 0.0)?
+    );
     let half = scalar!(Real, F64, 0.5)?;
     let zero = scalar!(Real, F64, 0.0)?;
     let huge = scalar!(Real, F64, bits 0x7fef_ffff_ffff_ffff)?;
@@ -163,8 +166,8 @@ fn exercise() -> Result<()> {
         .convolution(&weights, [1], Boundary::PRESERVE)?
         .finish();
     for i in 2..=6 {
-        assert_ne!(sum.read(Address::flat(i))?, huge);
-        assert_eq!(weighted.read(Address::flat(i))?, huge);
+        assert_ne!(sum.read_component(Flat(i))?, huge);
+        assert_eq!(weighted.read_component(Flat(i))?, huge);
     }
     let one = scalar!(Real,F16,bits 0x3c00)?;
     let two = scalar!(Real,F16,bits 0x4000)?;
@@ -173,14 +176,14 @@ fn exercise() -> Result<()> {
         .result_in(NEW_OBJ)
         .map(|v| v.scalar_addition(&one))?
         .finish();
-    assert_eq!(y.read(Address::flat(1))?, two);
+    assert_eq!(y.read_component(Flat(1))?, two);
     let u = scalar!(Real, U128, 1)?;
     let huge = Tensor::new([axis(2)?], Values([u, u]))?;
     let y = (&huge)
         .result_in(NEW_OBJ)
         .map(|v| v.scalar_addition(&u))?
         .finish();
-    assert_eq!(y.read(Address::flat(1))?, scalar!(Real, U128, 2)?);
+    assert_eq!(y.read_component(Flat(1))?, scalar!(Real, U128, 2)?);
     packets_and_edges()
 }
 
@@ -264,7 +267,7 @@ fn local_cpu() -> Result<()> {
         .stencil(Boundary::ZERO, |n| n.offset([1]))
         .unwrap_err();
     assert_eq!(err.category, Category::Resources);
-    assert_eq!(t.read(Address::flat(4))?, scalar!(Real, F64, 9.0)?);
+    assert_eq!(t.read_component(Flat(4))?, scalar!(Real, F64, 9.0)?);
     Ok(())
 }
 #[cfg(feature = "cuda")]

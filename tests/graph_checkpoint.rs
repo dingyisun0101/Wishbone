@@ -120,7 +120,7 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
     );
     assert_eq!(
         g.attribute(Entity::Edges, weights, Access::READ)?
-            .read(Address::flat(1))?,
+            .read_component(Flat(1))?,
         scale
     );
     let mut w = (&mut g).attribute(Entity::Edges, weights, Access::WRITE)?;
@@ -128,10 +128,10 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
         .result_in(SAME_OBJ)
         .scalar_multiplication(&scale)?
         .finish();
-    assert_eq!(w.read(Address::flat(1))?, scalar!(Real, I16, 4)?);
+    assert_eq!(w.read_component(Flat(1))?, scalar!(Real, I16, 4)?);
     assert_eq!(
         g.attribute(Entity::Edges, phases, Access::READ)?
-            .read(Address::canonical([2, 2]))?,
+            .read_component(Canonical([2, 2]))?,
         phase
     );
     let next = Dataset::new([("graph", &g)], Metadata::new())?.serialize(Purpose::CHECKPOINT)?;
@@ -139,12 +139,12 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
     let g2 = reborn.get::<Graph<Mixed, Hyper>>("graph")?;
     assert_eq!(
         g2.attribute(Entity::Edges, weights, Access::READ)?
-            .read(Address::flat(1))?,
+            .read_component(Flat(1))?,
         scalar!(Real, I16, 4)?
     );
     assert_eq!(
         g2.attribute(Entity::Edges, phases, Access::READ)?
-            .read(Address::flat(1))?,
+            .read_component(Flat(1))?,
         phase
     );
     let frozen = snap.deserialize(Roots::Named(&["graph"]), Restore::READ)?;
@@ -152,7 +152,7 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
     assert_eq!(
         graph
             .attribute(Entity::Edges, weights, Access::READ)?
-            .read(Address::flat(1))?,
+            .read_component(Flat(1))?,
         scale
     );
     let mut missing = parts.clone();

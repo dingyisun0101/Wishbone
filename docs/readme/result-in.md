@@ -92,7 +92,7 @@ let mut owned = (&tensor).result_in(NEW_OBJ).permute(order)?.finish();
 
 Changing $(2,1)$ in `owned` to 9 leaves $(1,2)$ in `tensor` equal to 2. You can also keep `owned` after releasing the source. Swapping the axes changes the tensor's defining axes, so `SAME_OBJ` cannot perform this permutation.
 
-The same choice applies to `select`, `reshape`, `flatten` and `broadcast`. A borrowed broadcast is always read-only because several positions can refer to one entry. Choose `NEW_OBJ` to change those positions independently.
+For a slice, use `borrow_slice(selection, access)` to access the source or `result_in(NEW_OBJ).extract_slice(selection)?.finish()` to keep an independent result. The same ownership choice applies to `reshape`, `flatten` and `broadcast`. A borrowed broadcast is always read-only because several positions can refer to one entry. Choose `NEW_OBJ` to change those positions independently.
 
 ## Do I need to copy before calculating?
 

@@ -29,7 +29,7 @@ The following operations are common to vectors, matrices and [families](#indexed
 | `describe` | — | Underlying tensor identity, scalar type, roles, shape and current declarations for a matrix |
 | `as_tensor` | — | A read view of the same data |
 | `into_tensor` | — | Consume the owned wrapper and return its tensor. |
-| `read`, `write`, `assign` | Same arguments as the [tensor methods](tensors.md#tensors) | Read entries or apply checked edits in the object's logical coordinates |
+| `read_component`, `write_component`, `write_slice` | Same arguments as the [tensor methods](tensors.md#tensors) | Read entries or apply checked edits in the object's logical coordinates |
 | `copy` | — | `NEW_OBJ` only. An independent owned object preserving the declared interpretation. |
 
 Use `convert(dtype)` to change the component type of an entire vector, matrix or family. The domain and axes remain fixed. An independent result may come from a borrow. To retain the object identity, consume the complete owner and rebind it. For example, `let positions = positions.result_in(SAME_OBJ).convert(F64)?.finish();` preserves the family's identity. A conversion error returns the unchanged input in `Failed::input`. Matrix properties are checked against the converted values.
@@ -57,7 +57,7 @@ A false declaration returns [`Err` with category `Constraint`](README.md#failure
 
 A declaration describes the current values. A valid edit can break symmetry. Wishbone then drops the symmetry declaration, keeps the matrix type and [preserves the operation history](../runtime.md#independent-matrix-edits). If symmetry returns, the caller can declare it again. Redeclaring symmetry does not force recompression. Changing storage alone never changes a declaration.
 
-A `write` to $A_{12}$ leaves $A_{21}$ unchanged. To change both, write each one explicitly or use `assign` on a block containing both. The same rule applies to a writable view and to a matrix selected from a family. Wishbone [expands storage automatically](../storage.md#expanding-structured-storage) when needed. See the [matrix edit examples](../objects.md#checking-a-matrix-edit).
+A `write_component` to $A_{12}$ leaves $A_{21}$ unchanged. To change both, write each one explicitly or use `write_slice` on a block containing both. The same rule applies to a writable view and to a matrix selected from a family. Wishbone [expands storage automatically](../storage.md#expanding-structured-storage) when needed. See the [matrix edit examples](../objects.md#checking-a-matrix-edit).
 
 ## Products and reductions
 
@@ -105,12 +105,19 @@ An owned `Family` has [variable membership and a fixed member type](../objects.m
 
 | Operation | Arguments | Result |
 | --- | --- | --- |
-| `edit` | One or more explicit membership changes | Apply all changes together. Return success or an error with every participating family unchanged. |
-| `member` | One address on the family axes, access | One scalar or a borrowed member with its declared interpretation. Write access is checked. |
-| `select` | Selection on family axes, access | A borrowed family over the remaining family axes, or one member when all are fixed |
+| `edit_membership` | One or more explicit membership changes | Apply all changes together. Return success or an error with every participating family unchanged. |
+| `borrow_member` | One address on the family axes, access | One scalar or a borrowed member with its declared interpretation. Write access is checked. |
+| `borrow_members` | Selection on family axes, access | A borrowed family over the remaining family axes, or one member when all are fixed |
 | `reduce` | Reduction, selected family axes | `NEW_OBJ` only. Combine matching member components across those axes. Return a family if family axes remain or a single result otherwise. |
 
-When several membership axes are present, pass their positions or identities together. For example, `velocities.member([time, particle], Access::READ)?` borrows the selected vector. To retain all particles at one time, use `Selection([AxisSelection::fix(time), AxisSelection::ALL])`. Member axes are implicit in both calls.
+Address one member with `Canonical`, `ByIndex` or `ByAxis` on the membership axes. The member's own axes stay free. A scalar member read returns a value. A vector or matrix member keeps its mathematical interpretation.
+
+```rust
+let velocity = velocities.borrow_member(ByIndex([&time, &particle]), Access::READ)?;
+let y = velocity.read_component(Canonical([2]))?;
+```
+
+To retain all particles at one time, pass `Selection([AxisSelection::fix(&time), AxisSelection::ALL])` to `borrow_members` with the required access. To address a single component directly, include every membership and component axis. For example, `velocities.read_component(ByAxis([Identity(&time), Identity(&particle), Position(2)]))?` reads the same value as the two calls above. `write_slice` likewise takes a selection on all visible axes.
 
 The expected type describes the free axes of the result. A dot product over components leaves a family of scalars. Reducing its last membership axis then produces a scalar.
 
@@ -159,7 +166,7 @@ For an empty vector family, use `new` with an empty particle axis, the component
 
 ### Independent and grouped edits
 
-Use `Family.edit` for one family or several. Each change names the owned family, its membership axis, insertions with their values and removals by identity. The caller supplies exclusive access to each target. As with `write`, this is a direct edit and takes no calculation destination.
+Use `Family.edit_membership` for one family or several. Each change names the owned family, its membership axis, insertions with their values and removals by identity. The caller supplies exclusive access to each target. As with `write_component`, this is a direct edit and takes no calculation destination.
 
 Use the same `Index` across targets to add or remove the same member. Targets can have different domains, dtypes, member shapes and logical orders. Validate each value against its own family. If a family has several membership axes, inserting one index on an axis supplies a complete slice over the others. For example, adding a time point to a time-by-particle family requires one value for every current particle.
 
@@ -210,6 +217,6 @@ Pass a family of matrices to use each particle's own rotation.
     .finish();
 ```
 
-Both forms also support `NEW_OBJ`. A family containing just one matrix still pairs by identity. To share that matrix across all particles, pass the matrix obtained with `member`.
+Both forms also support `NEW_OBJ`. A family containing just one matrix still pairs by identity. To share that matrix across all particles, pass the matrix obtained with `borrow_member`.
 
 Each call is [one bulk operation](../backends.md#applying-matrices-across-a-family). An error in any member fails the entire step. See the [particle rotation walkthrough](workloads.md#rotating-particle-velocities) and [the same operation at two times](workloads.md#sharing-rotations-across-time).

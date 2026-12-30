@@ -14,7 +14,7 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
     let set = IndexSet::new(["x", "y"])?;
     let axis = Axis::new(2, Some((&set, set.members().to_vec())), None)?;
     let mut t = Tensor::new([axis.clone(), axis.clone()], Values([a, b, c, d]))?;
-    let rev = t.select::<View<'_, _, _, 2>>(
+    let rev = t.borrow_slice::<View<'_, _, _, 2>>(
         Selection([AxisSelection::members([2, 1]), AxisSelection::ALL]),
         Access::READ,
     )?;
@@ -44,7 +44,7 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
             .tensor_contraction(&wrong, [(2, 1)])
             .is_err()
     );
-    assert_eq!(t.read(Address::flat(1))?, a);
+    assert_eq!(t.read_component(Flat(1))?, a);
     (&mut t)
         .result_in(SAME_OBJ)
         .tensor_contraction(&rot, [(2, 1)])?
@@ -54,10 +54,10 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
         .into_iter()
         .enumerate()
     {
-        assert_eq!(t.read(Address::flat(i + 1))?, v);
-        assert_eq!(result.read(Address::flat(i + 1))?, v);
+        assert_eq!(t.read_component(Flat(i + 1))?, v);
+        assert_eq!(result.read_component(Flat(i + 1))?, v);
     }
-    let mut single = (&mut t).select::<ViewMut<'_, _, _, 2>>(
+    let mut single = (&mut t).borrow_slice::<ViewMut<'_, _, _, 2>>(
         Selection([AxisSelection::members([1]), AxisSelection::ALL]),
         Access::WRITE,
     )?;
@@ -65,8 +65,8 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
         .result_in(SAME_OBJ)
         .tensor_contraction(&rot, [(2, 1)])?
         .finish();
-    assert_eq!(t.read(Address::flat(1))?, m);
-    assert_eq!(t.read(Address::flat(3))?, scalar!(Real, I16, -4)?);
+    assert_eq!(t.read_component(Flat(1))?, m);
+    assert_eq!(t.read_component(Flat(3))?, scalar!(Real, I16, -4)?);
     let empty = Axis::new(0, None, None)?;
     let lhs = Tensor::new([axis.clone(), empty.clone()], Fill(a))?;
     let rhs = Tensor::new([empty, axis], Fill(a))?;

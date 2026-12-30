@@ -719,12 +719,12 @@ pub fn multiply(t: &Trial) -> Result<()> {
                     let left = a.as_tensor();
                     let right = b.as_tensor();
                     let x = Matrix::borrow(
-                        left.select::<View<'_, _, _, 2>>(columns(k), Access::READ)?,
+                        left.borrow_slice::<View<'_, _, _, 2>>(columns(k), Access::READ)?,
                         [Role::ROW, Role::COLUMN],
                         Property::GENERAL,
                     )?;
                     let y = Matrix::borrow(
-                        right.select::<View<'_, _, _, 2>>(columns(n), Access::READ)?,
+                        right.borrow_slice::<View<'_, _, _, 2>>(columns(n), Access::READ)?,
                         [Role::ROW, Role::COLUMN],
                         Property::GENERAL,
                     )?;

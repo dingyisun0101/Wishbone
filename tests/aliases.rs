@@ -35,7 +35,7 @@ fn repeated_roots_share_one_checked_binding() -> Result<()> {
     assert_eq!(partial.parts().regions.len(), 1);
     assert_eq!(partial.verify(Roots::Named(&["position"]))?.regions, 1);
     let read = snapshot.deserialize(Roots::Named(&["x"]), Restore::READ)?;
-    assert_eq!(read.get::<T>("x")?.read(Address::flat(2))?, v);
+    assert_eq!(read.get::<T>("x")?.read_component(Flat(2))?, v);
     assert!(read.get::<T>("position").is_err());
     let mut work = snapshot.deserialize(Roots::ALL, Restore::WORKING)?;
     assert!(std::ptr::eq(
@@ -47,8 +47,8 @@ fn repeated_roots_share_one_checked_binding() -> Result<()> {
     let mut extracted = work.take::<T>("position")?;
     assert!(work.get::<T>("position").is_err());
     assert!(work.take::<T>("x").is_err());
-    extracted.write(Address::flat(1), scalar!(Real, I32, 6)?)?;
-    assert_eq!(work.get::<T>("copy")?.read(Address::flat(1))?, v);
-    assert_eq!(read.get::<T>("x")?.read(Address::flat(1))?, v);
+    extracted.write_component(Flat(1), scalar!(Real, I32, 6)?)?;
+    assert_eq!(work.get::<T>("copy")?.read_component(Flat(1))?, v);
+    assert_eq!(read.get::<T>("x")?.read_component(Flat(1))?, v);
     Ok(())
 }

@@ -22,7 +22,7 @@ fn fixed_partitions() -> Result<()> {
         [v, Axis::new(2, None, None)?],
         Values(values.iter().flat_map(|&x| [x, z]).collect::<Vec<_>>()),
     )?;
-    let col: View<_, _, 1> = interleaved.select(
+    let col: View<_, _, 1> = interleaved.borrow_slice(
         Selection([AxisSelection::ALL, AxisSelection::fix(1)]),
         Access::READ,
     )?;
@@ -50,7 +50,7 @@ fn fixed_partitions() -> Result<()> {
                 .collect::<Vec<_>>(),
         ),
     )?;
-    let view: View<_, _, 2> = padded.select(
+    let view: View<_, _, 2> = padded.borrow_slice(
         Selection([AxisSelection::ALL, AxisSelection::range(1, 3, 1)]),
         Access::READ,
     )?;

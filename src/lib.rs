@@ -39,7 +39,11 @@ pub use encoding::Format;
 pub use scalar::{Complex, Domain, Real, Scalar};
 mod index;
 mod storage;
-pub use index::{Address, Axis, Index, IndexSet, Key};
+pub use index::{Axis, Index, IndexSet, Key};
+mod address;
+pub use address::{
+    Address, ByAxis, ByIndex, Canonical, Coordinate, Flat, Identity, Mapped, Position,
+};
 mod mapping;
 pub use mapping::{AxisRef, Indexer, Mapping};
 pub use storage::{Exceptions, Fill, Initial, Layout, Storage, StorageInfo, Values};

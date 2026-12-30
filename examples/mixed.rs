@@ -66,9 +66,9 @@ fn main() -> Result<()> {
             .unwrap();
         assert!(product.device.is_some() && multiplication.device.is_none());
         for (i, expected) in [minus_one, half, zero].into_iter().enumerate() {
-            assert_eq!(rotated.read(Address::canonical([count, i + 1]))?, expected);
+            assert_eq!(rotated.read_component(Canonical([count, i + 1]))?, expected);
         }
     }
-    assert_eq!(vectors.read(Address::canonical([count, 1]))?, one);
+    assert_eq!(vectors.read_component(Canonical([count, 1]))?, one);
     Ok(())
 }

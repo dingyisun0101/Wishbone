@@ -20,29 +20,29 @@ fn composed_positions_and_original_identities() -> Result<()> {
     let ay = [particles.index("A")?, components.index("y")?];
     let by = [particles.index("B")?, components.index("y")?];
     let mut t = Tensor::new([p.clone(), c.clone()], Fill(zero))?;
-    t.write(Address::by_index(ay.clone()), one)?;
+    t.write_component(ByIndex(ay.each_ref()), one)?;
     let select = Selection([AxisSelection::members([3, 1]), AxisSelection::ALL]);
     let shape = [Axis::new(3, None, None)?, Axis::new(2, None, None)?];
-    let rows = t.select::<View<'_, _, _, 2>>(select.clone(), Access::READ)?;
+    let rows = t.borrow_slice::<View<'_, _, _, 2>>(select.clone(), Access::READ)?;
     let v = rows.reshape(shape.clone(), Access::READ)?;
     let map = v.indexer(["particle", "component"])?;
     assert_eq!(map.resolve(ay.clone())?, [3, 1]);
     assert_eq!(map.inverse([3, 1])?, ay);
     assert_eq!(map.resolve(by).unwrap_err().reason, Reason::Missing);
-    assert_eq!(v.read(Address::mapped(&map, ay.clone()))?, one);
-    let other = t.select::<View<'_, _, _, 2>>(
+    assert_eq!(v.read_component(Mapped(&map, ay.each_ref()))?, one);
+    let other = t.borrow_slice::<View<'_, _, _, 2>>(
         Selection([AxisSelection::members([1, 3]), AxisSelection::ALL]),
         Access::READ,
     )?;
     let other = other.reshape(shape.clone(), Access::READ)?;
-    assert!(other.read(Address::mapped(&map, ay.clone())).is_err());
+    assert!(other.read_component(Mapped(&map, ay.each_ref())).is_err());
     let copied = (&t)
         .result_in(NEW_OBJ)
-        .select::<Tensor<_, _, 2>>(select)?
+        .extract_slice::<Tensor<_, _, 2>>(select)?
         .reshape(shape)?
         .finish();
     let indexer = copied.indexer(["particle", "component"])?;
-    assert_eq!(copied.read(Address::mapped(&indexer, ay.clone()))?, one);
+    assert_eq!(copied.read_component(Mapped(&indexer, ay.each_ref()))?, one);
     let f = copied.flatten(Access::READ)?;
     let original = f.indexer(["component", "particle"])?;
     assert_eq!(original.resolve([ay[1].clone(), ay[0].clone()])?, [5]);
@@ -72,7 +72,10 @@ fn composed_positions_and_original_identities() -> Result<()> {
         let data = restored.get::<Tensor<Real, I16, 2>>(name)?;
         let idx = data.indexer(["particle", "component"])?;
         assert_eq!(idx.resolve(restored_ay.clone())?, [3, 1]);
-        assert_eq!(data.read(Address::mapped(&idx, restored_ay.clone()))?, one);
+        assert_eq!(
+            data.read_component(Mapped(&idx, restored_ay.each_ref()))?,
+            one
+        );
     }
     let objects = Dataset::new(
         [
@@ -96,10 +99,7 @@ fn composed_positions_and_original_identities() -> Result<()> {
     assert_eq!(y, &roots.get::<Axis>("c")?.describe().1.unwrap()[1]);
     let idx = roots.get::<Indexer<2>>("indexer")?;
     let data = roots.get::<Tensor<Real, I16, 2>>("data")?;
-    assert_eq!(
-        data.read(Address::mapped(idx, [a.clone(), y.clone()]))?,
-        one
-    );
+    assert_eq!(data.read_component(Mapped(idx, [a, y]))?, one);
     assert!(roots.get::<Indexer<2>>("periodic").is_err());
     assert_eq!(
         roots
