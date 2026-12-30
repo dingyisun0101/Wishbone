@@ -1,10 +1,9 @@
 //! The same component blocks and combination order apply to every worker
 //! count. Noncontiguous inputs are gathered one block at a time.
-use crate::{DType, Domain, Real, Result, Runtime, Scalar, View, memory::Claim, storage::buffer};
+use crate::{DType, Domain, Real, Result, Scalar, View, storage::buffer};
 use zerocopy::{FromBytes, IntoBytes};
 
-const BLOCK: usize = 4096;
-const BLOCKS_PER_TASK: usize = 4;
+use super::reduction::{BLOCK, partials};
 
 /// One scalar per member. A complex value contributes its two real parts.
 pub(crate) fn lengths<D: Domain, T: DType, const N: usize>(
@@ -79,7 +78,7 @@ pub(crate) fn lengths<D: Domain, T: DType, const N: usize>(
                 }
                 length * largest
             };
-            let mut collect = |values: Option<&[$f]>| {
+            let collect = |values: Option<&[$f]>| {
                 for member in 0..count {
                     let first = member * blocks;
                     let get = |i| values.map_or_else(|| partial(i), |p| p[i]);
@@ -93,25 +92,7 @@ pub(crate) fn lengths<D: Domain, T: DType, const N: usize>(
                     out.push(Scalar::read_from_bytes(length.as_bytes()).expect("real norm layout"));
                 }
             };
-            if total >= 8
-                && Runtime::current()?.cpu_threads() > 1
-                && let Ok(_claim) = Claim::workspace::<$f>(total)
-            {
-                let mut values = Vec::new();
-                values
-                    .try_reserve_exact(total)
-                    .map_err(|_| crate::Error::capacity("norm"))?;
-                values.resize(total, 0. as $f);
-                super::blocks(&mut values, BLOCKS_PER_TASK, BLOCK, |start, chunk| {
-                    for (i, v) in chunk.iter_mut().enumerate() {
-                        *v = partial(start + i);
-                    }
-                    Ok(())
-                })?;
-                collect(Some(&values));
-            } else {
-                collect(None);
-            }
+            partials(total, partial, collect)?;
         }};
     }
     match T::NAME {

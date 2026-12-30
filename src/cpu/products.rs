@@ -5,7 +5,7 @@ use crate::{
     storage::{Buffer, buffer},
 };
 use faer_ext::IntoFaer;
-use ndarray::{ArrayView1, ArrayView2, ShapeBuilder};
+use ndarray::{ArrayView2, ShapeBuilder};
 use zerocopy::{FromBytes, IntoBytes};
 
 pub(crate) struct Matrix<'a, D: Domain, T: DType> {
@@ -167,49 +167,6 @@ pub(crate) fn cross<D: Domain, T: DType>(
         "F32" => typed!(f32),
         "F64" => typed!(f64),
         _ => Ok(None),
-    }
-}
-
-pub(crate) fn dot<D: Domain, T: DType>(
-    a: &[Scalar<D, T>],
-    b: &[Scalar<D, T>],
-) -> Option<Scalar<D, T>> {
-    if D::COUNT != 1 {
-        return None;
-    }
-    let rt = Runtime::current().ok()?;
-    let ordered = rt.bitwise_policy();
-    macro_rules! dot {
-        ($f:ty) => {{
-            let x = <[$f]>::ref_from_bytes(a.as_bytes()).ok()?;
-            let y = <[$f]>::ref_from_bytes(b.as_bytes()).ok()?;
-            let value = if ordered {
-                x.iter().zip(y).fold(0., |s, (&a, &b)| s + a * b)
-            } else if x.len() >= 131072 && rt.cpu_threads() > 1 {
-                const TILE: usize = 32768;
-                let n = x.len().div_ceil(TILE);
-                let _workspace = crate::memory::Claim::workspace::<$f>(n).ok()?;
-                let mut sums = vec![0.; n];
-                super::blocks(&mut sums, 1, TILE, |start, chunk| {
-                    for (i, result) in chunk.iter_mut().enumerate() {
-                        let a = (start + i) * TILE;
-                        let b = (a + TILE).min(x.len());
-                        *result = ArrayView1::from(&x[a..b]).dot(&ArrayView1::from(&y[a..b]));
-                    }
-                    Ok(())
-                })
-                .ok()?;
-                sums.into_iter().sum::<$f>()
-            } else {
-                ArrayView1::from(x).dot(&ArrayView1::from(y))
-            };
-            Scalar::read_from_bytes(value.as_bytes()).ok()
-        }};
-    }
-    match T::NAME {
-        "F32" => dot!(f32),
-        "F64" => dot!(f64),
-        _ => None,
     }
 }
 
