@@ -396,11 +396,12 @@ impl Engine {
             .checked_add(align(output.len())?)
             .ok_or(Failure::Capacity)?;
         let extra = 4 * 1024 * 1024;
-        let dot = plan.op == Op::Inner && plan.rows == 1;
+        let dot = matches!(plan.op, Op::Inner | Op::InnerLeft | Op::InnerRight)
+            && plan.rows == 1
+            && plan.batches == 1;
         let use_blas = (plan.op == Op::Product || dot)
             && plan.library
-            && !plan.format.complex
-            && plan.batches == 1
+            && matches!(plan.format.component, Precision::F32 | Precision::F64)
             && status.saturating_add(extra) <= self.capacity
             && self.blas()?;
         self.reserve(
@@ -465,25 +466,33 @@ impl Engine {
                         self.blas,
                         CUBLAS_POINTER_MODE_DEVICE,
                     ))?;
-                    let code = match plan.format.component {
-                        Precision::F32 => blas::cublasSdot_v2(
-                            self.blas,
-                            k,
-                            a as *const _,
-                            1,
-                            b as *const _,
-                            1,
-                            z as *mut _,
-                        ),
-                        Precision::F64 => blas::cublasDdot_v2(
-                            self.blas,
-                            k,
-                            a as *const _,
-                            1,
-                            b as *const _,
-                            1,
-                            z as *mut _,
-                        ),
+                    // cuBLAS conjugates the first vector. Swapping the inputs
+                    // implements the convention that conjugates the right one.
+                    let (x, y) = if plan.op == Op::InnerRight {
+                        (b, a)
+                    } else {
+                        (a, b)
+                    };
+                    macro_rules! dot {
+                        ($call:ident) => {
+                            blas::$call(
+                                self.blas,
+                                k,
+                                x as *const _,
+                                1,
+                                y as *const _,
+                                1,
+                                z as *mut _,
+                            )
+                        };
+                    }
+                    let code = match (plan.format.component, plan.format.complex, plan.op) {
+                        (Precision::F32, false, _) => dot!(cublasSdot_v2),
+                        (Precision::F64, false, _) => dot!(cublasDdot_v2),
+                        (Precision::F32, true, Op::Inner) => dot!(cublasCdotu_v2),
+                        (Precision::F64, true, Op::Inner) => dot!(cublasZdotu_v2),
+                        (Precision::F32, true, _) => dot!(cublasCdotc_v2),
+                        (Precision::F64, true, _) => dot!(cublasZdotc_v2),
                     };
                     library(blas::cublasSetPointerMode_v2(
                         self.blas,
@@ -491,38 +500,69 @@ impl Engine {
                     ))?;
                     code
                 } else {
-                    match plan.format.component {
-                        Precision::F32 => blas::cublasSgemm_v2(
-                            self.blas,
-                            nn,
-                            nn,
-                            n,
-                            m,
-                            k,
-                            &1.,
-                            b as *const _,
-                            n,
-                            a as *const _,
-                            k,
-                            &0.,
-                            z as *mut _,
-                            n,
+                    macro_rules! gemm {
+                        ($single:ident,$batched:ident,$one:expr,$zero:expr) => {
+                            if plan.batches == 1 {
+                                blas::$single(
+                                    self.blas,
+                                    nn,
+                                    nn,
+                                    n,
+                                    m,
+                                    k,
+                                    &$one,
+                                    b as *const _,
+                                    n,
+                                    a as *const _,
+                                    k,
+                                    &$zero,
+                                    z as *mut _,
+                                    n,
+                                )
+                            } else {
+                                // The checked plan bounds each complete batch
+                                // and all batch strides in elements.
+                                blas::$batched(
+                                    self.blas,
+                                    nn,
+                                    nn,
+                                    n,
+                                    m,
+                                    k,
+                                    &$one,
+                                    b as *const _,
+                                    n,
+                                    i64::from(n) * i64::from(k),
+                                    a as *const _,
+                                    k,
+                                    i64::from(k) * i64::from(m),
+                                    &$zero,
+                                    z as *mut _,
+                                    n,
+                                    i64::from(n) * i64::from(m),
+                                    plan.batches as i32,
+                                )
+                            }
+                        };
+                    }
+                    match (plan.format.component, plan.format.complex) {
+                        (Precision::F32, false) => {
+                            gemm!(cublasSgemm_v2, cublasSgemmStridedBatched, 1., 0.)
+                        }
+                        (Precision::F64, false) => {
+                            gemm!(cublasDgemm_v2, cublasDgemmStridedBatched, 1., 0.)
+                        }
+                        (Precision::F32, true) => gemm!(
+                            cublasCgemm_v2,
+                            cublasCgemmStridedBatched,
+                            blas::float2 { x: 1., y: 0. },
+                            blas::float2 { x: 0., y: 0. }
                         ),
-                        Precision::F64 => blas::cublasDgemm_v2(
-                            self.blas,
-                            nn,
-                            nn,
-                            n,
-                            m,
-                            k,
-                            &1.,
-                            b as *const _,
-                            n,
-                            a as *const _,
-                            k,
-                            &0.,
-                            z as *mut _,
-                            n,
+                        (Precision::F64, true) => gemm!(
+                            cublasZgemm_v2,
+                            cublasZgemmStridedBatched,
+                            blas::double2 { x: 1., y: 0. },
+                            blas::double2 { x: 0., y: 0. }
                         ),
                     }
                 };

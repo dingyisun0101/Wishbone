@@ -136,6 +136,7 @@ fn cuda_conformance() -> Result<()> {
         .result_in(SAME_OBJ)
         .apply_matrix(&m, ALIGNED)?
         .finish();
+    assert!(rt.statistics().events().last().unwrap().blas);
     assert_eq!(f.read(Address::flat(2))?, ip);
     let t = Tensor::new([a.clone(), a], Values([one, two, three, four]))?;
     let d: Tensor<Real, F64, 1> = (&t)
@@ -162,6 +163,38 @@ fn cuda_conformance() -> Result<()> {
         (&c).result_in(NEW_OBJ).multiply(&c)?.finish(),
         scalar!(Complex, F32, -3.0, 4.0)?
     );
+    let axis = Axis::new(2, None, None)?;
+    let i = scalar!(Complex, F32, 0.0, 1.0)?;
+    let e = scalar!(Complex, F32, 1.0, 0.0)?;
+    let x = Vector::new(axis.clone(), Values([e, c]))?;
+    let y = Vector::new(axis.clone(), Values([i, e]))?;
+    for side in [InnerProduct::LEFT, InnerProduct::RIGHT] {
+        let reference = (&x)
+            .result_in(NEW_OBJ)
+            .execute_on(CPU)
+            .inner_product(&y, ALIGNED, side)?
+            .finish();
+        let device = (&x)
+            .result_in(NEW_OBJ)
+            .inner_product(&y, ALIGNED, side)?
+            .finish();
+        assert!(rt.statistics().events().last().unwrap().blas);
+        assert_eq!(device, reference);
+    }
+    let b = Matrix::new(axis.clone(), axis, Values([e, c, i, e]), Property::GENERAL)?;
+    let device = (&b).result_in(NEW_OBJ).multiply(&b, ALIGNED)?.finish();
+    assert!(rt.statistics().events().last().unwrap().blas);
+    let reference = (&b)
+        .result_in(NEW_OBJ)
+        .execute_on(CPU)
+        .multiply(&b, ALIGNED)?
+        .finish();
+    for i in 1..=4 {
+        assert_eq!(
+            device.read(Address::flat(i))?,
+            reference.read(Address::flat(i))?
+        );
+    }
     // Automatic placement may change between calculations, and never
     // replays one request. A cold dot pays more to upload than to run locally.
     let axis = Axis::new(1 << 20, None, None)?;
