@@ -23,7 +23,17 @@ For a homogeneous collection, resolve the value type once for the collection. A 
 2. **Select execution.** The planner matches these requirements and the active numerical policy against kernel capabilities. Follow [automatic emulation](../../README.md#automatic-software-emulation) at the requested precision. A type can support storage and exact copying even when no kernel supports the requested operation.
 3. **Execute and report.** Apply the same rules to a standalone operation and to every participating entry of a bulk operation. Check data-dependent failures during execution. The calling layer adds the logical position when known and enforces the [destination and failure rules](api/README.md#where-a-result-goes). A failed step cannot expose a partial update.
 
-Ordinary arithmetic requires matching domains and dtypes. Enforce equality through the public static types. When a backend receives runtime type information, check compatibility before dispatch. Every arithmetic step preserves the declared dtype. An [explicit dtype conversion](api/values.md#conversion-and-arithmetic) supplies the target encoding and conversion rule and preserves the domain. The [destination](api/README.md#where-a-result-goes) determines whether the object retains its identity. Copying, changing layout and lossless serialization preserve both parameters and all component bits, including signed zeros and NaN payloads.
+Ordinary arithmetic requires matching domains and dtypes. Enforce equality through the public static types. When a backend receives runtime type information, check compatibility before dispatch. Every arithmetic step preserves the declared dtype. Copying, changing layout and lossless serialization preserve both parameters and all component bits, including signed zeros and NaN payloads.
+
+## Explicit dtype conversion
+
+The caller [supplies only the target dtype](api/values.md#conversion-and-arithmetic). Preserve the domain and component roles. The [destination](api/README.md#where-a-result-goes) determines whether the object retains its identity. Apply the following rule to each current component value.
+
+1. Preserve the value exactly whenever the target can represent it. A conversion can succeed even if some other values of the source dtype would fail.
+2. For a finite value within the target's range that falls between two representable values, choose the nearer one. Break a tie by choosing the even integer or the floating-point value whose significand ends in a zero bit. Round directly from the source value to the target precision.
+3. Report `Conversion` for a finite value outside the target's range or a special value the target cannot represent, such as infinity for an integer target. Check range before rounding. Never clamp or wrap.
+
+These rules specify the result. A backend can use a single operation when it produces that result. A conversion that requires rounding succeeds. A failed component prevents any partial update to the scalar or tensor.
 
 ## Checks for alternative implementations
 
@@ -31,12 +41,14 @@ Ordinary arithmetic requires matching domains and dtypes. Enforce equality throu
 | --- | --- |
 | Add `Scalar<Real, F16>` and `Scalar<Real, BF16>` | Reject the dtype mismatch. Equal widths do not authorize conversion. |
 | Add `Scalar<Real, F64>` and `Scalar<Complex, F64>` with zero imaginary part | Reject the domain mismatch. The component values cannot trigger a conversion. |
-| Convert the component dtype of $3+4i$ from `F64` to `F32` with `Exact` | Return `Scalar<Complex, F32>` with both components preserved exactly. |
-| Convert `I32` values 16,777,216 and 16,777,217 separately to `F32` with `Exact` | The first succeeds. The second reports `Conversion`. With `SAME_OBJ`, recover the original integer from the failure. With `NEW_OBJ`, the source stays unchanged in both cases. |
+| Convert the component dtype of $3+4i$ from `F64` to `F32` | Return `Scalar<Complex, F32>` with both components preserved exactly. |
+| Convert `I32` values 16,777,216, 16,777,217 and 16,777,219 to `F32` | All succeed. The first is exact. The two ties round to 16,777,216 and 16,777,220 respectively. |
+| Convert `F64` values 2.5, 3.5 and −2.5 to `I32` | Return 2, 4 and −2 respectively. |
+| Convert the `F64` tensor $(1.25,256)$ to `U8` | Entry 2 fails with `Conversion`. With `SAME_OBJ`, recover the unchanged tensor with the error. With `NEW_OBJ`, the source stays unchanged and no result is returned. |
 | Multiply $3+4i$ by $1+2i$ using interleaved and separate component buffers | Both give $-5+10i$. Repeating the request on two uninterpreted pairs gives `Unsupported`. |
 | Starting at signed 8-bit 120, add 5 and then 3 in one `SAME_OBJ` chain | The second addition reports `Arithmetic`. The receiver remains 125. |
 | Add $(1,1)$ to a tensor containing signed 8-bit entries $(1,127)$ using `SAME_OBJ` | Overflow at the second entry fails the whole addition. The tensor remains $(1,127)$. |
-| Convert signed 16-bit 256 to unsigned 8-bit with `Exact` | `Conversion`. The source remains 256. |
+| Convert signed 16-bit 256 to unsigned 8-bit | `Conversion`. The source remains 256. |
 | Copy a `Scalar<Real, F128>` when multiplication is unavailable | The copy preserves all bits. Multiplication needs a compatible native or emulated kernel, otherwise it reports `Unsupported`. |
 
 These checks describe required outcomes. Kernel signatures, concrete Rust representations and allocation strategies remain open.

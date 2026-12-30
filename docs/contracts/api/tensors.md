@@ -54,7 +54,7 @@ An object whose number of axes can change would need a separate mathematical def
 | `assign` | Selection, source, conflict rule | Write an equal-type scalar fill or matching tensor values to the selected entries |
 | `indexer` | Source axis roles or positions | Reusable mapping from the specified indices to logical coordinates. Return the composed mapping on a view. |
 | `copy` | — | `NEW_OBJ` only. Independent owned tensor of the visible values, preserving index sets. |
-| `convert` | Target component dtype, [conversion rule](values.md#conversion-and-arithmetic) | Either destination for an owned tensor. Preserve axes, domain and component roles. A view requires `NEW_OBJ`. |
+| `convert` | Target component dtype | Apply the [scalar conversion rule](../scalar.md#explicit-dtype-conversion) to every component. Either destination for an owned tensor. Preserve axes, domain and component roles. A view requires `NEW_OBJ`. |
 | `access` | Access request | Borrow the selected data in the requested order under the [storage access rules](values.md#standalone-storage) |
 | `into_storage` | — | Consume an owned tensor and return its storage and ordered axis descriptions |
 
@@ -80,7 +80,7 @@ A writable view must map distinct addressed entries to distinct source entries. 
 
 ## Arithmetic
 
-Use [`result_in` and `finish()`](README.md#where-a-result-goes) around every calculation, including `copy` and `convert` above. A read view requires `NEW_OBJ`. Arithmetic through a mutable borrow with `SAME_OBJ` preserves the receiver's type and axes. A `SAME_OBJ` dtype change requires ownership of the complete tensor. If any component fails conversion, the caller receives the unchanged input with the error. A change in [matrix structure](objects.md#editing-a-matrix) can trigger an automatic change of layout.
+Use [`result_in` and `finish()`](README.md#where-a-result-goes) around every calculation, including `copy` and `convert` above. A read view requires `NEW_OBJ`. Arithmetic through a mutable borrow with `SAME_OBJ` preserves the receiver's type and axes. A `SAME_OBJ` dtype change requires ownership of the complete tensor. Rounding an entry is a successful conversion. If any component fails conversion, the entire step fails. A consuming call returns its input with the error. A change in [matrix structure](objects.md#editing-a-matrix) can trigger an automatic change of layout.
 
 The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-entries). `Aligned` pairs corresponding axes and matches their members by identity. `Correspondence` supplies the axis pairs and any explicit member maps. Partial overlaps require selection first. No operation introduces an implicit broadcast or dtype conversion.
 

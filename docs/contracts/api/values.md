@@ -22,7 +22,7 @@ Two real scalars remain separate until the caller constructs a complex value. A 
 | DType | `describe` | — | Component family, width, signedness where applicable and exact encoding |
 | Scalar | `new` | Ordered single-component `Scalar` values | One owned scalar of the requested type. Check the component count and encoding. |
 | Scalar | `components` | — | Ordered single-component `Scalar` values preserving every component bit |
-| Scalar | `convert` | Target component dtype, conversion rule | Either destination. Preserve the domain and component roles. A `SAME_OBJ` dtype change takes ownership. |
+| Scalar | `convert` | Target component dtype | Either destination. Preserve the domain and component roles. A `SAME_OBJ` dtype change takes ownership. |
 | Scalar | `add`, `subtract`, `multiply`, `divide` | Other `Scalar` | Either destination. Both operands must match in domain and dtype and support the operation. |
 
 For existing wrapped components, the result type of `Scalar.new` determines their meaning. A complex scalar takes its real part first and imaginary part second. An ordered group of components without a declared arithmetic interpretation supports exact storage and retrieval. Its length alone never selects an arithmetic operation.
@@ -38,14 +38,16 @@ For wrapped scalars `x`, `y` and `z`, both [destinations](README.md#where-a-resu
 
 The same rule applies to a single step. `x.add(&y)` omits the destination. `(&x).result_in(NEW_OBJ).add(2.0)?.finish()` supplies a raw number. Both are invalid. Ordinary arithmetic requires identical domain and dtype parameters at compile time and preserves both at every step. Even an exact widening requires an explicit conversion.
 
+**Agreed for 0.0.1.** `convert` takes only the target dtype. The [same numerical rule](../scalar.md#explicit-dtype-conversion) applies to both destinations. Preserve each value exactly when possible. Round in-range values to nearest with ties to even when necessary. An out-of-range value or unsupported special value returns `Conversion`. There is no rounding option.
+
 For a `Scalar<Real, F32>` named `x`, the following alternatives both return a `Scalar<Real, F64>`.
 
 | Caller expression | Identity and ownership |
 | --- | --- |
-| `let y = (&x).result_in(NEW_OBJ).convert(F64, Exact)?.finish();` | Keep `x` unchanged. Give `y` independent identity. |
-| `let x = x.result_in(SAME_OBJ).convert(F64, Exact)?.finish();` | Take ownership and bind the converted object again. On failure, return the input with the error. |
+| `let y = (&x).result_in(NEW_OBJ).convert(F64)?.finish();` | Keep `x` unchanged. Give `y` independent identity. |
+| `let x = x.result_in(SAME_OBJ).convert(F64)?.finish();` | Take ownership and bind the converted object again. On failure, return the input with the error. |
 
-The conversion rule applies to the current value of each component, independently of destination. [`Exact`](../../readme/result-in.md#what-does-exact-mean) fails with `Conversion` if any value would lose precision or fall outside the target range. `Round` requires a named direction, chosen from nearest with ties to even, toward zero, toward positive infinity or toward negative infinity. Reject an out-of-range result. Changing the number or meaning of components requires a separate interpretation.
+See [when conversion rounds](../../readme/result-in.md#when-does-conversion-round) for examples. Changing the number or meaning of components requires a separate interpretation.
 
 For integer arithmetic, the affected method [returns an arithmetic error](README.md#failure-information) directly on overflow, division by zero or a nonintegral quotient. Never wrap, saturate or truncate a failed result. For floating-point operations, follow the declared format's numerical rules. Arithmetic on an unsupported format or interpretation returns `Unsupported`. Compatible software emulation is automatic and preserves the requested computation type. Inspect the computation dtype and any emulation in the [`Operations` report](runtime.md#statistics).
 

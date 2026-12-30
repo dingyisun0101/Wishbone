@@ -53,26 +53,29 @@ To calculate $C=A+B$, you need the sum and the original inputs. Cloning $A$ firs
 Yes. Suppose `x` holds the value 3.5 as a `Scalar<Real, F32>`. Both of these conversions produce a `Scalar<Real, F64>`.
 
 ```rust
-let y = (&x).result_in(NEW_OBJ).convert(F64, Exact)?.finish();
-let x = x.result_in(SAME_OBJ).convert(F64, Exact)?.finish();
+let y = (&x).result_in(NEW_OBJ).convert(F64)?.finish();
+let x = x.result_in(SAME_OBJ).convert(F64)?.finish();
 ```
 
 The first line borrows `x` and gives `y` a separate identity. The second takes ownership of `x` and returns that same mathematical object at the new precision. Rust fixes the type of each binding, so the second `let x` [binds the name again](https://doc.rust-lang.org/book/ch03-01-variables-and-mutability.html#shadowing). You could name the result `x64` and it would still be the same Wishbone object.
 
 For a tensor, keeping its identity also keeps its operation history. Wishbone checks which execution choices still apply at the new precision. Ordinary arithmetic always preserves dtype. Only an explicit conversion can change it.
 
-### What does `Exact` mean?
+### When does conversion round?
 
-In `.convert(F64, Exact)`, `F64` selects the target dtype. `Exact` is the [conversion rule](../contracts/api/values.md#conversion-and-arithmetic). It forbids rounding for this conversion, whichever destination you chose.
+You supply just the target dtype. With either destination, [`.convert(F32)`](../contracts/api/values.md#conversion-and-arithmetic) keeps the value exactly when possible. Otherwise, it rounds an in-range value to the nearest representable number. Halfway cases go to the neighbor whose last stored bit is zero.
 
-`Exact` requires the target dtype to represent the current value exactly. Consider two integers stored as `I32`.
+For example, near 16,777,216 the next larger `F32` value is 16,777,218. Here is what happens to three consecutive `I32` values.
 
-| Current value | Conversion to `F32` with `Exact` |
-| --- | --- |
-| 16,777,216 | Succeeds. This value is exactly representable. |
-| 16,777,217 | Returns a conversion error. The neighboring values are 16,777,216 and 16,777,218. |
+| Current value | Result of `.convert(F32)` | Reason |
+| --- | --- | --- |
+| 16,777,216 | 16,777,216 | Exact |
+| 16,777,217 | 16,777,216 | Halfway, rounded to even |
+| 16,777,218 | 16,777,218 | Exact |
 
-If rounding is acceptable, choose `Round` with an explicit direction. Rounding 16,777,217 to nearest with ties to even gives 16,777,216 in `F32`. Converting that result back to `I32` with `Exact` succeeds and gives **16,777,216**. Exactness applies to the value you have now.
+All three conversions succeed. Converting the middle result back to `I32` gives **16,777,216**. The original precision is gone.
+
+An out-of-range value fails. For example, `.convert(U8)` can represent 255, but 256 returns a `Conversion` error. The same error applies to a special value with no target representation, such as infinity in an integer dtype.
 
 ## What survives a failed step?
 

@@ -14,7 +14,7 @@ For each case, specify the reference result, numerical precision, error bounds a
 
 - Preserve component bits through storage changes and [native serialization](serialization.md), including signed zeros and NaN payloads.
 - Preserve index identities, axis roles and object relationships. Check [matrix edits](objects.md#checking-a-matrix-edit) across dense and packed layouts, including [products after symmetry breaks](api/workloads.md#breaking-symmetry).
-- Reject unsupported operations and implicit changes of domain or dtype. Never silently discard numerical information.
+- Reject unsupported operations and implicit changes of domain or dtype. For [explicit dtype conversion](scalar.md#explicit-dtype-conversion), check exact values, rounding in both directions at ties and rejection of out-of-range values. Never silently discard numerical information.
 - Check [direct error reporting](api/README.md#failure-information) with statistics enabled and disabled. Verify both the error and the preserved state for a [failed tensor step](tensor-arithmetic.md#checking-a-writable-view), a failed layout replacement and [invalid serialized input](api/workloads.md#simulation-checkpointing).
 - Verify the [snapshot integrity cases](integrity.md#verification-cases), including rejection of a changed payload and a mismatched manifest digest.
 - For opt-in bitwise execution, [compare output bits across worker counts and schedules](backends.md#checking-worker-independence) on the same hardware and software build. Record the numerical settings, actual worker counts and kernel paths. Check accuracy separately and confirm unsupported requests fail before mutation.

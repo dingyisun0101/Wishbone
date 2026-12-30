@@ -38,7 +38,9 @@ Wishbone's planned scalar layer covers unsigned integers (`u`), signed integers 
 | 128 | `u128` | `i128` | `f128` (binary128) |
 | Pointer width | `usize` | `isize` | — |
 
-The table defines the design scope. [Rust's native numeric types](https://doc.rust-lang.org/reference/types/numeric.html) cover only part of it. Each backend must report which operations it supports for each dtype. Conversions require explicit selection.
+The table defines the design scope. [Rust's native numeric types](https://doc.rust-lang.org/reference/types/numeric.html) cover only part of it. Each backend must report which operations it supports for each dtype.
+
+Arithmetic never casts operands implicitly. To change dtype, call [`convert` with the target dtype](docs/contracts/api/values.md#conversion-and-arithmetic). For example, `.convert(F32)` preserves each value exactly when possible and otherwise rounds in-range values to nearest, breaking ties to even. An out-of-range value causes a conversion error.
 
 Serialization records the component family, actual bit width and exact encoding. This distinguishes [8-bit floating-point formats](https://onnx.ai/onnx/technical/float8.html) and preserves the original width of pointer-sized integers across machines.
 
