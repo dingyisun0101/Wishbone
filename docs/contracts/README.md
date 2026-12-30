@@ -2,7 +2,7 @@
 
 [Project overview](../../README.md) · [User memos](../readme/README.md)
 
-The public API review is complete for all four layers. This specification defines the target behavior for the first working release. Implementation and benchmarking have yet to begin. Backend selection depends on those measurements.
+The public API review is complete for all four layers. This specification defines the target behavior for the first working release. The [current implementation](implementation-plan.md#implementation-status) covers part of the specification. Backend selection awaits performance measurements.
 
 ## Public layers
 

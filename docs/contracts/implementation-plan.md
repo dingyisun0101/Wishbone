@@ -1,8 +1,17 @@
 # Wishbone 0.0.1 implementation plan
 
-The [0.0.1 specification](README.md) defines the required behavior and the [public API](api/README.md) defines names and call patterns. This plan describes the build order and the evidence needed to evaluate the result. Implementation is pending authorization.
+The [0.0.1 specification](README.md) defines the required behavior and the [public API](api/README.md) defines names and call patterns. This plan describes the build order and the evidence needed to evaluate the result. Implementation is in progress.
 
 The first release should let a scientific application construct typed, indexed objects, update them repeatedly, inspect execution costs, serialize a consistent state and resume from its verified representation in memory. Start with CPU execution in one Rust library. Follow the [internal module boundaries](architecture.md) and keep the four [layers](../../README.md#planned-layers) independently usable from the bottom up. A standalone caller should be able to exercise the entire release without NSwan.
+
+## Implementation status
+
+The Rust crate is under development. The contract pages describe the target. Run `cargo test` for the focused checks, including the particle calculation in `tests/particles.rs`. Publication is disabled during development.
+
+- **Runtime.** Explicit process setup, settings, per-operation totals, interval queries and bounded tracing. The CPU path is serial. Allocation checks currently apply per numerical buffer. Shared memory reservations, waiting and adaptive planning remain open.
+- **Values.** All documented widths support exact bit construction and storage. Integer, `F32` and `F64` components support arithmetic. Encoded `F8E4M3FN`, `F8E5M2`, `F16`, `BF16` and `F128` support explicit conversions and report `Unsupported` for arithmetic. The [literal](api/values.md#scalars) requires runtime setup.
+- **Storage and tensors.** Uniform, sparse exception and dense storage, fixed axes, identity alignment, checked arithmetic, explicit conversions and reductions. The current kernel stages a complete dense result before committing each bulk update. The tests cover invalid indices, failed updates and both orders of the particle rows.
+- **Outstanding work.** Views, general mappings, contractions, mathematical wrappers, graphs, serialization and benchmark comparisons remain open. Passing a focused calculation does not establish release readiness.
 
 ## First working calculation
 

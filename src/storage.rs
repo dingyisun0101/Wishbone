@@ -1,0 +1,292 @@
+//! Logical storage with bit-preserving uniform, exception and contiguous layouts.
+use crate::{
+    Calculation, Category, DType, Domain, Error, ObjectId, Reason, Result, Runtime, Scalar,
+    destination::{Independent, Output},
+    index::{mismatch, position},
+    runtime::run,
+};
+
+/// Fill every logical entry with this value.
+pub struct Fill<V>(pub V);
+/// Supply one value for every logical entry, in canonical order.
+pub struct Values<V>(pub V);
+/// Background and one-based position/value exceptions.
+pub struct Exceptions<V>(pub V, pub Vec<(usize, V)>);
+
+/// Checked initialization choices for storage and tensors.
+pub enum Initial<D: Domain, T: DType> {
+    /// Single repeated value.
+    Fill(Scalar<D, T>),
+    /// Ordered values.
+    Values(Vec<Scalar<D, T>>),
+    /// Background with explicit replacements.
+    Exceptions(Scalar<D, T>, Vec<(usize, Scalar<D, T>)>),
+    /// Transfer a compatible existing owner.
+    Storage(Storage<D, T>),
+}
+impl<D: Domain, T: DType> From<Storage<D, T>> for Initial<D, T> {
+    fn from(v: Storage<D, T>) -> Self {
+        Self::Storage(v)
+    }
+}
+impl<D: Domain, T: DType> From<Fill<Scalar<D, T>>> for Initial<D, T> {
+    fn from(v: Fill<Scalar<D, T>>) -> Self {
+        Self::Fill(v.0)
+    }
+}
+impl<D: Domain, T: DType> From<Exceptions<Scalar<D, T>>> for Initial<D, T> {
+    fn from(v: Exceptions<Scalar<D, T>>) -> Self {
+        Self::Exceptions(v.0, v.1)
+    }
+}
+impl<D: Domain, T: DType> From<Values<Vec<Scalar<D, T>>>> for Initial<D, T> {
+    fn from(v: Values<Vec<Scalar<D, T>>>) -> Self {
+        Self::Values(v.0)
+    }
+}
+impl<D: Domain, T: DType, const N: usize> From<Values<[Scalar<D, T>; N]>> for Initial<D, T> {
+    fn from(v: Values<[Scalar<D, T>; N]>) -> Self {
+        Self::Values(v.0.into())
+    }
+}
+
+/// Physical category observed by the caller. The runtime alone selects it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    /// One background for the entire object.
+    Uniform,
+    /// Sorted deviations from a background.
+    Sparse,
+    /// Contiguous logical values.
+    Dense,
+}
+/// Logical identity and current payload use, excluding object metadata.
+#[derive(Clone, Debug)]
+pub struct StorageInfo {
+    /// Stable identity.
+    pub id: ObjectId,
+    /// Number of logical entries.
+    pub length: usize,
+    /// Component type.
+    pub dtype: &'static str,
+    /// Active representation.
+    pub layout: Layout,
+    /// Allocated bytes for payloads and sparse positions.
+    pub bytes: usize,
+}
+#[derive(Debug)]
+enum Buffer<V> {
+    Uniform(V),
+    Sparse(V, Vec<(usize, V)>),
+    Dense(Vec<V>),
+}
+/// Fixed-length logical collection. No access to backend buffers is exposed.
+#[derive(Debug)]
+pub struct Storage<D: Domain, T: DType> {
+    pub(crate) id: ObjectId,
+    pub(crate) len: usize,
+    buffer: Buffer<Scalar<D, T>>,
+}
+
+/// Reserve an entire fallible result before exposing any element.
+pub(crate) fn buffer<V>(n: usize) -> Result<Vec<V>> {
+    Runtime::current()?.check_size::<V>("allocate", n)?;
+    let mut v = Vec::new();
+    v.try_reserve_exact(n)
+        .map_err(|_| Error::capacity("allocate"))?;
+    Ok(v)
+}
+
+impl<D: Domain, T: DType> Storage<D, T> {
+    /// Validate the logical length and initial values. No implicit numeric casts.
+    pub fn new(length: usize, initial: impl Into<Initial<D, T>>) -> Result<Self> {
+        run("storage.new", None, T::NAME, length, || {
+            Self::build(length, initial.into())
+        })
+    }
+    pub(crate) fn build(len: usize, input: Initial<D, T>) -> Result<Self> {
+        let data = match input {
+            Initial::Storage(storage) => {
+                if storage.len != len {
+                    return Err(mismatch("storage length"));
+                }
+                return Ok(storage);
+            }
+            Initial::Values(v) => {
+                if v.len() != len {
+                    return Err(mismatch("initial value count"));
+                }
+                Runtime::current()?.check_size::<Scalar<D, T>>("values", v.capacity())?;
+                Buffer::Dense(v)
+            }
+            Initial::Fill(x) => Buffer::Uniform(x),
+            Initial::Exceptions(background, mut entries) => {
+                entries.sort_unstable_by_key(|&(i, _)| i);
+                if entries.windows(2).any(|w| w[0].0 == w[1].0) {
+                    return Err(Error::new(
+                        "exceptions",
+                        Category::Conflict,
+                        Reason::Duplicate,
+                        "duplicate initial position",
+                    ));
+                }
+                for (p, _) in &mut entries {
+                    *p = position(*p, len)?
+                }
+                entries.retain(|(_, v)| !background.same_bits(v));
+                Runtime::current()?
+                    .check_size::<(usize, Scalar<D, T>)>("exceptions", entries.capacity())?;
+                if entries.is_empty() {
+                    Buffer::Uniform(background)
+                } else {
+                    Buffer::Sparse(background, entries)
+                }
+            }
+        };
+        Ok(Self {
+            id: ObjectId::fresh(),
+            len,
+            buffer: data,
+        })
+    }
+    pub(crate) fn dense(id: ObjectId, v: Vec<Scalar<D, T>>) -> Self {
+        Self {
+            id,
+            len: v.len(),
+            buffer: Buffer::Dense(v),
+        }
+    }
+    /// Report logical length and physical use without exposing memory.
+    pub fn describe(&self) -> StorageInfo {
+        let (layout, bytes) = match &self.buffer {
+            Buffer::Uniform(_) => (Layout::Uniform, size_of::<Scalar<D, T>>()),
+            Buffer::Sparse(_, v) => (
+                Layout::Sparse,
+                size_of::<Scalar<D, T>>() + v.capacity() * size_of::<(usize, Scalar<D, T>)>(),
+            ),
+            Buffer::Dense(v) => (Layout::Dense, v.capacity() * size_of::<Scalar<D, T>>()),
+        };
+        StorageInfo {
+            id: self.id,
+            length: self.len,
+            dtype: T::NAME,
+            layout,
+            bytes,
+        }
+    }
+    pub(crate) fn get(&self, i: usize) -> Scalar<D, T> {
+        match &self.buffer {
+            Buffer::Uniform(v) => *v,
+            Buffer::Dense(v) => v[i],
+            Buffer::Sparse(bg, v) => v
+                .binary_search_by_key(&i, |e| e.0)
+                .map(|k| v[k].1)
+                .unwrap_or(*bg),
+        }
+    }
+    /// Read one wrapped value by one-based position.
+    pub fn read(&self, p: usize) -> Result<Scalar<D, T>> {
+        run("read", Some(self.id), T::NAME, 1, || {
+            Ok(self.get(position(p, self.len)?))
+        })
+    }
+    /// Iterate in canonical order, visiting a sparse exception at most once.
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = Scalar<D, T>> + '_ {
+        let mut next = 0;
+        (0..self.len).map(move |i| match &self.buffer {
+            Buffer::Uniform(v) => *v,
+            Buffer::Dense(v) => v[i],
+            Buffer::Sparse(bg, v) => {
+                if next < v.len() && v[next].0 == i {
+                    next += 1;
+                    v[next - 1].1
+                } else {
+                    *bg
+                }
+            }
+        })
+    }
+    /// Replace one value. Materialize only when the sparse positions no longer save space.
+    pub fn write(&mut self, p: usize, value: Scalar<D, T>) -> Result<()> {
+        run("write", Some(self.id), T::NAME, 1, || {
+            self.set(position(p, self.len)?, value)
+        })
+    }
+    pub(crate) fn set(&mut self, i: usize, value: Scalar<D, T>) -> Result<()> {
+        let (base, used) = match &mut self.buffer {
+            Buffer::Dense(v) => {
+                v[i] = value;
+                return Ok(());
+            }
+            Buffer::Uniform(bg) => (*bg, 0),
+            Buffer::Sparse(bg, v) => {
+                if let Ok(k) = v.binary_search_by_key(&i, |e| e.0) {
+                    if value.same_bits(bg) {
+                        v.remove(k);
+                    } else {
+                        v[k].1 = value
+                    }
+                    return Ok(());
+                }
+                (*bg, v.len())
+            }
+        };
+        if value.same_bits(&base) {
+            return Ok(());
+        }
+        let max =
+            self.len.saturating_mul(size_of::<Scalar<D, T>>()) / size_of::<(usize, Scalar<D, T>)>();
+        if used >= max {
+            let mut v = buffer(self.len)?;
+            v.extend(self.iter());
+            v[i] = value;
+            self.buffer = Buffer::Dense(v);
+        } else if let Buffer::Sparse(_, v) = &mut self.buffer {
+            Runtime::current()?.check_size::<(usize, Scalar<D, T>)>("write", used + 1)?;
+            v.try_reserve_exact(1)
+                .map_err(|_| Error::capacity("write"))?;
+            v.insert(v.partition_point(|e| e.0 < i), (i, value));
+        } else {
+            let mut v = buffer(1)?;
+            v.push((i, value));
+            self.buffer = Buffer::Sparse(base, v);
+        }
+        Ok(())
+    }
+    /// Set every entry without allocating a full collection.
+    pub fn fill(&mut self, value: Scalar<D, T>) -> Result<()> {
+        run("fill", Some(self.id), T::NAME, self.len, || {
+            self.buffer = Buffer::Uniform(value);
+            Ok(())
+        })
+    }
+    pub(crate) fn duplicate(&self) -> Result<Self> {
+        let data = match &self.buffer {
+            Buffer::Uniform(x) => Buffer::Uniform(*x),
+            Buffer::Sparse(x, entries) => {
+                let mut v = buffer(entries.len())?;
+                v.extend_from_slice(entries);
+                Buffer::Sparse(*x, v)
+            }
+            Buffer::Dense(entries) => {
+                let mut v = buffer(entries.len())?;
+                v.extend_from_slice(entries);
+                Buffer::Dense(v)
+            }
+        };
+        Ok(Self {
+            id: ObjectId::fresh(),
+            len: self.len,
+            buffer: data,
+        })
+    }
+}
+impl<D: Domain, T: DType, S: Independent<Storage<D, T>>> Calculation<Storage<D, T>, S> {
+    /// Duplicate the logical values with a fresh identity and independent writes.
+    pub fn copy(self) -> Result<Output<Storage<D, T>>> {
+        let src = self.slot.get();
+        run("copy", Some(src.id), T::NAME, src.len, || {
+            src.duplicate().map(Output::ready)
+        })
+    }
+}

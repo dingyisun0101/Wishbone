@@ -1,0 +1,416 @@
+//! Fixed-order tensors and destination-aware calculations.
+use crate::{
+    Address, Axis, Calculation, Category, DType, Domain, Error, Indexer, Initial, ObjectId, Reason,
+    Result, ResultIn, Scalar, Storage, StorageInfo,
+    destination::{Independent, Output, Recovery, SameObject, Slot, Transfer},
+    dtype::Op,
+    index::{coords, length, mismatch, position, problem},
+    runtime::run,
+    storage::buffer,
+};
+
+/// Correspondence for axes of equal order.
+#[derive(Clone, Debug)]
+pub struct Pairing(Option<Vec<(usize, Vec<usize>)>>);
+impl Pairing {
+    /// Pair corresponding axes by index identity or two unlabelled axes by position.
+    pub const ALIGNED: Self = Self(None);
+    /// For each left axis, supply a one-based right axis and a permutation of right positions.
+    pub fn correspondence(pairs: Vec<(usize, Vec<usize>)>) -> Self {
+        Self(Some(pairs))
+    }
+}
+
+/// Associating logical axes once permits reuse throughout the component loop.
+pub(crate) struct Alignment<const N: usize> {
+    order: [usize; N],
+    maps: [Option<Vec<usize>>; N],
+    direct: bool,
+}
+impl<const N: usize> Alignment<N> {
+    pub(crate) fn new(left: &[Axis; N], right: &[Axis; N], pairing: Pairing) -> Result<Self> {
+        let mut order = std::array::from_fn(|i| i);
+        let mut maps = std::array::from_fn(|_| None);
+        if let Some(pairs) = pairing.0 {
+            if pairs.len() != N {
+                return Err(mismatch("expected one correspondence for each axis"));
+            }
+            let mut used = [false; N];
+            for (i, (p, mut map)) in pairs.into_iter().enumerate() {
+                let j = position(p, N)?;
+                if used[j] {
+                    return Err(problem(Reason::Duplicate, "paired axis"));
+                }
+                used[j] = true;
+                order[i] = j;
+                if map.len() != left[i].len || map.len() != right[j].len {
+                    return Err(mismatch("correspondence length"));
+                }
+                let mut seen = buffer(map.len())?;
+                seen.resize(map.len(), false);
+                for item in &mut map {
+                    *item = position(*item, right[j].len)?;
+                    if seen[*item] {
+                        return Err(problem(Reason::Duplicate, "paired member"));
+                    }
+                    seen[*item] = true;
+                }
+                maps[i] = Some(map);
+            }
+        } else {
+            for i in 0..N {
+                maps[i] = left[i].pair(&right[i])?;
+            }
+        }
+        Ok(Self {
+            order,
+            direct: maps.iter().all(Option::is_none),
+            maps,
+        })
+    }
+    pub(crate) fn offset(&self, left: &[Axis; N], right: &[Axis; N], i: usize) -> usize {
+        if self.direct {
+            return i;
+        }
+        let c = coords(left, i);
+        let mut target = [0; N];
+        for k in 0..N {
+            let p = c[k] - 1;
+            target[self.order[k]] = self.maps[k].as_ref().map_or(p, |m| m[p]);
+        }
+        right.iter().zip(target).fold(0, |n, (a, t)| n * a.len + t)
+    }
+}
+
+/// Reduction along the selected one-based axes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reduction {
+    /// Checked sum, starting at zero.
+    SUM,
+    /// Checked product, starting at one.
+    PRODUCT,
+    /// Minimum of a nonempty ordered domain.
+    MINIMUM,
+    /// Maximum of a nonempty ordered domain.
+    MAXIMUM,
+}
+
+/// A numerical object with immutable axes and a single logical storage identity.
+#[derive(Debug)]
+pub struct Tensor<D: Domain, T: DType, const N: usize> {
+    pub(crate) axes: [Axis; N],
+    pub(crate) storage: Storage<D, T>,
+}
+/// Logical and physical properties at the time of inspection.
+#[derive(Debug)]
+pub struct TensorInfo<const N: usize> {
+    /// Ordered immutable axis descriptions.
+    pub axes: [Axis; N],
+    /// Logical extents.
+    pub shape: [usize; N],
+    /// Identity, component dtype, element count and storage use.
+    pub storage: StorageInfo,
+}
+
+impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
+    /// Validate fixed axes and initialization before publishing the tensor.
+    pub fn new(axes: [Axis; N], input: impl Into<Initial<D, T>>) -> Result<Self> {
+        let n = length(&axes)?;
+        run("tensor.new", None, T::NAME, n, || {
+            if N == 0 {
+                return Err(mismatch("use Scalar when no indices are free"));
+            }
+            Ok(Self {
+                axes,
+                storage: Storage::build(n, input.into())?,
+            })
+        })
+    }
+    /// Inspect axes without granting access to storage buffers.
+    pub fn describe(&self) -> TensorInfo<N> {
+        TensorInfo {
+            axes: self.axes.clone(),
+            shape: std::array::from_fn(|i| self.axes[i].len),
+            storage: self.storage.describe(),
+        }
+    }
+    /// Transfer logical storage and its original axes.
+    pub fn into_storage(self) -> (Storage<D, T>, [Axis; N]) {
+        (self.storage, self.axes)
+    }
+    /// Build a reusable identity mapping over the current axes.
+    pub fn indexer(&self) -> Result<Indexer<N>> {
+        Indexer::new(self.axes.clone())
+    }
+    /// Resolve a logical address and return its scalar.
+    pub fn read(&self, address: Address<N>) -> Result<Scalar<D, T>> {
+        run("read", Some(self.storage.id), T::NAME, 1, || {
+            Ok(self.storage.get(address.offset(&self.axes)?))
+        })
+    }
+    /// Replace one addressed value. No implicit conversion or layout argument.
+    pub fn write(&mut self, address: Address<N>, value: Scalar<D, T>) -> Result<()> {
+        run("write", Some(self.storage.id), T::NAME, 1, || {
+            self.storage.set(address.offset(&self.axes)?, value)
+        })
+    }
+    pub(crate) fn map<U: DType>(
+        &self,
+        id: ObjectId,
+        mut f: impl FnMut(usize, Scalar<D, T>) -> Result<Scalar<D, U>>,
+    ) -> Result<Tensor<D, U, N>> {
+        let mut data = buffer(self.storage.len)?;
+        for (i, x) in self.storage.iter().enumerate() {
+            data.push(f(i, x).map_err(|e| e.at(coords(&self.axes, i).to_vec()))?);
+        }
+        Ok(Tensor {
+            axes: self.axes.clone(),
+            storage: Storage::dense(id, data),
+        })
+    }
+    pub(crate) fn observed<R>(
+        &self,
+        operation: &'static str,
+        work: impl FnOnce() -> Result<R>,
+    ) -> Result<R> {
+        run(
+            operation,
+            Some(self.storage.id),
+            T::NAME,
+            self.storage.len,
+            work,
+        )
+    }
+    pub(crate) fn identity(&self, same: bool) -> ObjectId {
+        if same {
+            self.storage.id
+        } else {
+            ObjectId::fresh()
+        }
+    }
+    pub(crate) fn binary(&self, rhs: &Self, pairing: Pairing, op: Op, same: bool) -> Result<Self> {
+        let align = Alignment::new(&self.axes, &rhs.axes, pairing)?;
+        self.map(self.identity(same), |i, x| {
+            x.binary(op, rhs.storage.get(align.offset(&self.axes, &rhs.axes, i)))
+        })
+    }
+    pub(crate) fn scaled(&self, factor: Scalar<D, T>, same: bool) -> Result<Self> {
+        self.map(self.identity(same), |_, x| x.binary(Op::Multiply, factor))
+    }
+    pub(crate) fn duplicate(&self) -> Result<Self> {
+        Ok(Self {
+            axes: self.axes.clone(),
+            storage: self.storage.duplicate()?,
+        })
+    }
+}
+
+type Next<D, T, const N: usize, S> =
+    Calculation<Tensor<D, T, N>, <S as Slot<Tensor<D, T, N>>>::Next>;
+impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
+    Calculation<Tensor<D, T, N>, S>
+{
+    fn binary(
+        self,
+        other: &Tensor<D, T, N>,
+        pairing: Pairing,
+        op: Op,
+        name: &'static str,
+    ) -> Result<Next<D, T, N, S>> {
+        self.step(|a| a.observed(name, || a.binary(other, pairing, op, S::SAME)))
+    }
+    /// Add entries after validating every axis correspondence.
+    pub fn add(self, rhs: &Tensor<D, T, N>, pairing: Pairing) -> Result<Next<D, T, N, S>> {
+        self.binary(rhs, pairing, Op::Add, "add")
+    }
+    /// Subtract corresponding entries in the receiver's order.
+    pub fn subtract(self, rhs: &Tensor<D, T, N>, pairing: Pairing) -> Result<Next<D, T, N, S>> {
+        self.binary(rhs, pairing, Op::Subtract, "subtract")
+    }
+    /// Multiply paired entries without contracting indices.
+    pub fn componentwise_multiply(
+        self,
+        rhs: &Tensor<D, T, N>,
+        pairing: Pairing,
+    ) -> Result<Next<D, T, N, S>> {
+        self.binary(rhs, pairing, Op::Multiply, "componentwise_multiply")
+    }
+    /// Multiply every entry by one wrapped scalar.
+    pub fn scale(self, factor: &Scalar<D, T>) -> Result<Next<D, T, N, S>> {
+        self.step(|a| a.observed("scale", || a.scaled(*factor, S::SAME)))
+    }
+}
+
+/// The result type determines how many indices must remain free.
+pub trait FreeIndices<D: Domain, T: DType>: Sized {
+    /// Expected output order. Zero selects a scalar.
+    const ORDER: usize;
+    #[doc(hidden)]
+    fn assemble(axes: Vec<Axis>, values: Vec<Scalar<D, T>>) -> Result<Self>;
+}
+impl<D: Domain, T: DType> FreeIndices<D, T> for Scalar<D, T> {
+    const ORDER: usize = 0;
+    fn assemble(axes: Vec<Axis>, mut values: Vec<Self>) -> Result<Self> {
+        if !axes.is_empty() || values.len() != 1 {
+            return Err(mismatch("scalar result expected"));
+        }
+        Ok(values.pop().unwrap())
+    }
+}
+impl<D: Domain, T: DType, const M: usize> FreeIndices<D, T> for Tensor<D, T, M> {
+    const ORDER: usize = M;
+    fn assemble(axes: Vec<Axis>, values: Vec<Scalar<D, T>>) -> Result<Self> {
+        if M == 0 || axes.len() != M || length(&axes)? != values.len() {
+            return Err(mismatch("result tensor order or size"));
+        }
+        Ok(Self {
+            axes: axes.try_into().unwrap(),
+            storage: Storage::dense(ObjectId::fresh(), values),
+        })
+    }
+}
+impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
+    pub(crate) fn reduced<R: FreeIndices<D, T>>(
+        &self,
+        reduction: Reduction,
+        axes: &[usize],
+    ) -> Result<R> {
+        let mut selected = [false; N];
+        for &axis in axes {
+            let i = position(axis, N)?;
+            if selected[i] {
+                return Err(problem(Reason::Duplicate, "reduction axis"));
+            }
+            selected[i] = true;
+        }
+        let free: Vec<Axis> = self
+            .axes
+            .iter()
+            .zip(selected)
+            .filter(|(_, s)| !*s)
+            .map(|(a, _)| a.clone())
+            .collect();
+        if axes.is_empty() || free.len() != R::ORDER {
+            return Err(mismatch("unexpected number of free indices"));
+        }
+        let n = length(&free)?;
+        let mut output = buffer(n)?;
+        let initial = match reduction {
+            Reduction::SUM => Scalar::zero(),
+            Reduction::PRODUCT => Scalar::one(),
+            _ if D::COUNT != 1 => {
+                return Err(Error::new(
+                    "reduce",
+                    Category::Unsupported,
+                    Reason::NoKernel,
+                    "unordered domain",
+                ));
+            }
+            _ if self.storage.len == 0 && n != 0 => return Err(mismatch("empty extremum")),
+            _ => Scalar::zero(),
+        };
+        output.resize(n, initial);
+        // Iterating the input in canonical order also fixes each output's integer intermediate order.
+        for (i, x) in self.storage.iter().enumerate() {
+            let c = coords(&self.axes, i);
+            let mut dest = 0;
+            let mut first = true;
+            for j in 0..N {
+                if selected[j] {
+                    first &= c[j] == 1;
+                } else {
+                    dest = dest * self.axes[j].len + (c[j] - 1)
+                }
+            }
+            let old = output[dest];
+            output[dest] = match reduction {
+                Reduction::SUM => old.binary(Op::Add, x),
+                Reduction::PRODUCT => old.binary(Op::Multiply, x),
+                _ if first => Ok(x),
+                _ => x.compare(&old).map(|o| {
+                    if (reduction == Reduction::MINIMUM && o.is_lt())
+                        || (reduction == Reduction::MAXIMUM && o.is_gt())
+                    {
+                        x
+                    } else {
+                        old
+                    }
+                }),
+            }
+            .map_err(|e| e.at(c.to_vec()))?;
+        }
+        R::assemble(free, output)
+    }
+}
+impl<D: Domain, T: DType, const N: usize, S: Independent<Tensor<D, T, N>>>
+    Calculation<Tensor<D, T, N>, S>
+{
+    /// Reduce selected axes, preserving dtype. Specify a scalar or fixed-order tensor result.
+    pub fn reduce<R: FreeIndices<D, T>>(
+        self,
+        reduction: Reduction,
+        axes: impl AsRef<[usize]>,
+    ) -> Result<Output<R>> {
+        let t = self.slot.get();
+        t.observed("reduce", || {
+            t.reduced(reduction, axes.as_ref()).map(Output::ready)
+        })
+    }
+    /// Produce an independent duplicate including all index identities.
+    pub fn copy(self) -> Result<Output<Tensor<D, T, N>>> {
+        let t = self.slot.get();
+        t.observed("copy", || t.duplicate().map(Output::ready))
+    }
+    /// Convert each component in an independent result.
+    pub fn convert<U: DType>(self, _: U) -> Result<Output<Tensor<D, U, N>>> {
+        let t = self.slot.get();
+        t.observed("convert", || {
+            t.map(t.identity(S::SAME), |_, x| x.cast())
+                .map(Output::ready)
+        })
+    }
+}
+impl<D: Domain, T: DType, const N: usize> ResultIn<SameObject> for Tensor<D, T, N> {
+    type Chain = Calculation<Self, Transfer<Self>>;
+    fn result_in(self, _: SameObject) -> Self::Chain {
+        Calculation::new(Transfer(self))
+    }
+}
+impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<Tensor<D, T, N>>> {
+    /// Convert under the same identity. Recover the complete owner on failure.
+    pub fn convert<U: DType>(self, _: U) -> Recovery<Tensor<D, T, N>, Tensor<D, U, N>> {
+        self.transfer(|t| t.observed("convert", || t.map(t.storage.id, |_, x| x.cast())))
+    }
+    /// Scale under the current type, retaining the converted input on failure.
+    pub fn scale(self, factor: &Scalar<D, T>) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
+        self.transfer(|t| t.observed("scale", || t.scaled(*factor, true)))
+    }
+    /// Add to the transferred tensor.
+    pub fn add(
+        self,
+        rhs: &Tensor<D, T, N>,
+        pairing: Pairing,
+    ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
+        self.transfer(|t| t.observed("add", || t.binary(rhs, pairing, Op::Add, true)))
+    }
+    /// Subtract from the transferred tensor.
+    pub fn subtract(
+        self,
+        rhs: &Tensor<D, T, N>,
+        pairing: Pairing,
+    ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
+        self.transfer(|t| t.observed("subtract", || t.binary(rhs, pairing, Op::Subtract, true)))
+    }
+    /// Multiply corresponding entries in the transferred tensor.
+    pub fn componentwise_multiply(
+        self,
+        rhs: &Tensor<D, T, N>,
+        pairing: Pairing,
+    ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
+        self.transfer(|t| {
+            t.observed("componentwise_multiply", || {
+                t.binary(rhs, pairing, Op::Multiply, true)
+            })
+        })
+    }
+}

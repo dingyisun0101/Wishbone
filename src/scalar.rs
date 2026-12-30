@@ -1,0 +1,279 @@
+//! Typed numerical entries. The same component kernels serve standalone and bulk operations.
+use crate::{
+    Calculation, Category, DType, Error, Reason, Result, ResultIn,
+    destination::{Independent, Output, Recovery, SameObject, Slot, Transfer},
+    dtype::Op,
+    encoding::convert,
+    runtime::run,
+};
+use std::fmt::Debug;
+
+/// Mathematical real values, with one component per entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Real;
+/// Cartesian complex values, with real component followed by imaginary component.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Complex;
+mod sealed {
+    pub trait Domain {}
+    impl Domain for super::Real {}
+    impl Domain for super::Complex {}
+}
+/// Meaning and fixed component count of an entry.
+pub trait Domain:
+    sealed::Domain + Debug + Clone + Copy + PartialEq + Send + Sync + 'static
+{
+    /// Statically sized component array with no per-entry discriminant.
+    type Parts<T: Copy + Debug + PartialEq + Send + Sync>: AsRef<[T]>
+        + AsMut<[T]>
+        + Copy
+        + Debug
+        + PartialEq
+        + Send
+        + Sync;
+    /// Construct an ordered component array of this domain's length.
+    fn array<T: Copy + Debug + PartialEq + Send + Sync>(
+        f: impl FnMut(usize) -> T,
+    ) -> Self::Parts<T>;
+    /// Number of components in an entry.
+    const COUNT: usize;
+}
+impl Domain for Real {
+    type Parts<T: Copy + Debug + PartialEq + Send + Sync> = [T; 1];
+    fn array<T: Copy + Debug + PartialEq + Send + Sync>(
+        f: impl FnMut(usize) -> T,
+    ) -> Self::Parts<T> {
+        std::array::from_fn(f)
+    }
+    const COUNT: usize = 1;
+}
+impl Domain for Complex {
+    type Parts<T: Copy + Debug + PartialEq + Send + Sync> = [T; 2];
+    fn array<T: Copy + Debug + PartialEq + Send + Sync>(
+        f: impl FnMut(usize) -> T,
+    ) -> Self::Parts<T> {
+        std::array::from_fn(f)
+    }
+    const COUNT: usize = 2;
+}
+
+/// A value with static domain and component encoding. Arithmetic requires a destination.
+#[repr(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Scalar<D: Domain, T: DType> {
+    parts: D::Parts<T::Word>,
+}
+impl<D: Domain, T: DType> Scalar<D, T> {
+    /// Assemble existing real components in mathematical order.
+    pub fn new(parts: D::Parts<Scalar<Real, T>>) -> Result<Self> {
+        run("scalar.new", None, T::NAME, 1, || {
+            let mut value = Self::zero();
+            for (out, part) in value.parts.as_mut().iter_mut().zip(parts.as_ref()) {
+                *out = part.parts[0];
+            }
+            Ok(value)
+        })
+    }
+    /// Ordered real components with the original bits.
+    pub fn components(&self) -> D::Parts<Scalar<Real, T>> {
+        D::array(|i| Scalar {
+            parts: [self.parts.as_ref()[i]],
+        })
+    }
+    #[doc(hidden)]
+    pub fn __literal(parts: D::Parts<T::Word>) -> Result<Self>
+    where
+        T: NativeLiteral,
+    {
+        crate::Runtime::current().map_err(|e| e.during("scalar"))?;
+        Ok(Self { parts })
+    }
+    #[doc(hidden)]
+    pub fn __bits(parts: D::Parts<u128>) -> Result<Self> {
+        crate::Runtime::current().map_err(|e| e.during("scalar"))?;
+        let mut s = Self::zero();
+        for (out, &bits) in s.parts.as_mut().iter_mut().zip(parts.as_ref()) {
+            if bits.checked_shr(T::FORMAT.bits()).unwrap_or(0) != 0 {
+                return Err(Error::new(
+                    "scalar",
+                    Category::Conversion,
+                    Reason::OutOfRange,
+                    T::NAME,
+                ));
+            }
+            *out = T::decode(bits);
+        }
+        Ok(s)
+    }
+    pub(crate) fn zero() -> Self {
+        Self {
+            parts: D::array(|_| T::Word::default()),
+        }
+    }
+    pub(crate) fn one() -> Self {
+        let mut s = Self::zero();
+        s.parts.as_mut()[0] = T::ONE;
+        s
+    }
+    pub(crate) fn bits(&self) -> impl Iterator<Item = u128> + '_ {
+        self.parts.as_ref().iter().copied().map(T::bits)
+    }
+    pub(crate) fn same_bits(&self, rhs: &Self) -> bool {
+        self.bits().eq(rhs.bits())
+    }
+    pub(crate) fn cast<U: DType>(&self) -> Result<Scalar<D, U>> {
+        let mut out = Scalar::<D, U>::zero();
+        for (target, bits) in out.parts.as_mut().iter_mut().zip(self.bits()) {
+            *target = U::decode(convert(bits, T::FORMAT, U::FORMAT)?);
+        }
+        Ok(out)
+    }
+    pub(crate) fn compare(&self, rhs: &Self) -> Result<std::cmp::Ordering> {
+        if D::COUNT == 1
+            && (matches!(
+                T::FORMAT,
+                crate::Format::Signed(_) | crate::Format::Unsigned(_)
+            ) || matches!(T::NAME, "F32" | "F64"))
+            && let Some(o) = self.parts.as_ref()[0].partial_cmp(&rhs.parts.as_ref()[0])
+        {
+            return Ok(o);
+        }
+        Err(Error::new(
+            "compare",
+            Category::Unsupported,
+            Reason::NoKernel,
+            "unordered components",
+        ))
+    }
+    /// Scalar kernel with no runtime lookup. The calling bulk operation supplies coordinates.
+    pub(crate) fn binary(self, op: Op, rhs: Self) -> Result<Self> {
+        let (x, y) = (self.parts.as_ref(), rhs.parts.as_ref());
+        let mut value = Self::zero();
+        let out = value.parts.as_mut();
+        if D::COUNT == 1 || matches!(op, Op::Add | Op::Subtract) {
+            for i in 0..D::COUNT {
+                out[i] = T::apply(op, x[i], y[i])?;
+            }
+        } else {
+            let mul = |a, b| T::apply(Op::Multiply, a, b);
+            let add = |a, b| T::apply(Op::Add, a, b);
+            let sub = |a, b| T::apply(Op::Subtract, a, b);
+            let (a, b, c, d) = (x[0], x[1], y[0], y[1]);
+            match op {
+                Op::Multiply => {
+                    out[0] = sub(mul(a, c)?, mul(b, d)?)?;
+                    out[1] = add(mul(a, d)?, mul(b, c)?)?;
+                }
+                Op::Divide => {
+                    let norm = add(mul(c, c)?, mul(d, d)?)?;
+                    out[0] = T::apply(op, add(mul(a, c)?, mul(b, d)?)?, norm)?;
+                    out[1] = T::apply(op, sub(mul(b, c)?, mul(a, d)?)?, norm)?;
+                }
+                _ => unreachable!(),
+            }
+        }
+        Ok(value)
+    }
+}
+/// Native literals are compiled at the requested dtype. Other encodings require a bit pattern.
+pub trait NativeLiteral: DType {}
+macro_rules! native {($($t:ident),*)=>{$(impl NativeLiteral for crate::$t{})*}}
+native!(
+    I8, I16, I32, I64, I128, Isize, U8, U16, U32, U64, U128, Usize, F32, F64
+);
+
+/// Construct a checked numerical literal. Use the bits form for explicit encodings.
+///
+/// ```
+/// # use wishbone::*;
+/// # fn main()->wishbone::Result<()> {
+/// Runtime::setup(RuntimeConfig::default())?;
+/// let a = scalar!(Real, F64, 0.5)?;
+/// let z = scalar!(Complex, F32, 3.0, 4.0)?;
+/// let h = scalar!(Real, F16, bits 0x3c00)?;
+/// # Ok(()) }
+/// ```
+/// ```compile_fail
+/// use wishbone::*;
+/// let a = scalar!(Real, F32, 1.0).unwrap();
+/// let b = scalar!(Real, F64, 1.0).unwrap();
+/// let _ = (&a).result_in(NEW_OBJ).add(&b);
+/// ```
+#[macro_export]
+macro_rules! scalar{
+    ($d:ty,$t:ty,bits $($n:literal),+ $(,)?)=>{ $crate::Scalar::<$d,$t>::__bits([$($n),+]) };
+    ($d:ty,$t:ty,$($n:literal),+ $(,)?)=>{ $crate::Scalar::<$d,$t>::__literal([$($n),+]) };
+}
+impl<D: Domain, T: DType> ResultIn<SameObject> for Scalar<D, T> {
+    type Chain = Calculation<Self, Transfer<Self>>;
+    fn result_in(self, _: SameObject) -> Self::Chain {
+        Calculation::new(Transfer(self))
+    }
+}
+type Next<D, T, S> = Calculation<Scalar<D, T>, <S as Slot<Scalar<D, T>>>::Next>;
+impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
+    fn binary(self, rhs: &Scalar<D, T>, op: Op) -> Result<Next<D, T, S>> {
+        self.step(|x| run(op.name(), None, T::NAME, 1, || x.binary(op, *rhs)))
+    }
+    /// Sum two values of the same type.
+    #[allow(
+        clippy::should_implement_trait,
+        reason = "checked arithmetic with a destination requires named methods"
+    )]
+    pub fn add(self, rhs: &Scalar<D, T>) -> Result<Next<D, T, S>> {
+        self.binary(rhs, Op::Add)
+    }
+    /// Subtract the argument from the receiver.
+    pub fn subtract(self, rhs: &Scalar<D, T>) -> Result<Next<D, T, S>> {
+        self.binary(rhs, Op::Subtract)
+    }
+    /// Multiply in the declared mathematical domain.
+    pub fn multiply(self, rhs: &Scalar<D, T>) -> Result<Next<D, T, S>> {
+        self.binary(rhs, Op::Multiply)
+    }
+    /// Divide. Integer division requires an integral quotient.
+    pub fn divide(self, rhs: &Scalar<D, T>) -> Result<Next<D, T, S>> {
+        self.binary(rhs, Op::Divide)
+    }
+}
+impl<D: Domain, T: DType, S: Independent<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
+    /// Convert to another encoding, rounding in-range values to nearest with ties to even.
+    pub fn convert<U: DType>(self, _: U) -> Result<Output<Scalar<D, U>>> {
+        run("convert", None, T::NAME, 1, || {
+            self.slot.get().cast().map(Output::ready)
+        })
+    }
+    /// Create an independent value with identical component bits.
+    pub fn copy(self) -> Result<Output<Scalar<D, T>>> {
+        Ok(Output::ready(*self.slot.get()))
+    }
+}
+impl<D: Domain, T: DType> Calculation<Scalar<D, T>, Transfer<Scalar<D, T>>> {
+    /// Keep the mathematical object and change its component dtype. Failure returns the input.
+    pub fn convert<U: DType>(self, _: U) -> Recovery<Scalar<D, T>, Scalar<D, U>> {
+        self.transfer(|input| run("convert", None, T::NAME, 1, || input.cast()))
+    }
+    fn arithmetic(self, rhs: &Scalar<D, T>, op: Op) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+        self.transfer(|input| run(op.name(), None, T::NAME, 1, || input.binary(op, *rhs)))
+    }
+    /// Add to the transferred value, retaining ownership on failure.
+    #[allow(
+        clippy::should_implement_trait,
+        reason = "fallible operation with input recovery"
+    )]
+    pub fn add(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+        self.arithmetic(rhs, Op::Add)
+    }
+    /// Subtract from the transferred value.
+    pub fn subtract(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+        self.arithmetic(rhs, Op::Subtract)
+    }
+    /// Multiply the transferred value.
+    pub fn multiply(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+        self.arithmetic(rhs, Op::Multiply)
+    }
+    /// Divide the transferred value.
+    pub fn divide(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+        self.arithmetic(rhs, Op::Divide)
+    }
+}

@@ -1,0 +1,27 @@
+//! Wishbone provides typed arithmetic with explicit result identity.
+//! Set up one runtime per process before constructing numerical objects.
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+mod destination;
+mod error;
+mod runtime;
+
+pub use destination::{Calculation, NEW_OBJ, ResultIn, SAME_OBJ};
+pub use error::{Category, Error, Failed, Reason, Result};
+pub use runtime::{Collection, Event, ObjectId, Record, Runtime, RuntimeConfig, Statistics};
+mod dtype;
+mod encoding;
+mod scalar;
+pub use dtype::{
+    BF16, DType, F8E4M3FN, F8E5M2, F16, F32, F64, F128, I8, I16, I32, I64, I128, Isize, U8, U16,
+    U32, U64, U128, Usize,
+};
+pub use encoding::Format;
+pub use scalar::{Complex, Domain, Real, Scalar};
+mod index;
+mod storage;
+pub use index::{Address, Axis, Index, IndexSet, Indexer, Key};
+pub use storage::{Exceptions, Fill, Initial, Layout, Storage, StorageInfo, Values};
+mod tensor;
+pub use tensor::{Pairing, Reduction, Tensor, TensorInfo};

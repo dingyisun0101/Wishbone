@@ -8,7 +8,7 @@
 
 `DType` identifies the representation of one component. Choose a named encoding from the [component table](../../../README.md#component-dtypes). A width alone cannot distinguish the two 16-bit floating-point formats or the 8-bit formats. A pointer-sized integer retains its original width through serialization.
 
-Declare the scalar directly with [domain and dtype](README.md#domain-and-dtype) as separate parameters. Wishbone derives its [internal description](../scalar.md#one-entry) from that pair. The literal follows the same parameter order as the result type.
+Declare the scalar directly with [domain and dtype](README.md#domain-and-dtype) as separate parameters. Wishbone derives its [internal description](../scalar.md#one-entry) from that pair. The literal follows the same parameter order as the result type. Use `?` to propagate setup or encoding errors, for example `let dt = scalar!(Real, F64, 0.5)?;`. The table gives the successful value type.
 
 | Literal | Result type | Meaning |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Declare the scalar directly with [domain and dtype](README.md#domain-and-dtype) 
 
 Two real scalars remain separate until the caller constructs a complex value. A complex scalar whose imaginary part is zero keeps its domain. Numerals belong to the literal syntax. Arithmetic methods require wrapped values.
 
-Interpret a floating-point literal directly in its declared component dtype at compile time. When an in-range numeral falls between representable values, round to nearest with ties to even. For example, `scalar!(Real, F32, 16777217.0)` represents 16,777,216. An exact bit-pattern literal must identify its encoding and match its width.
+Interpret a floating-point literal directly in its declared component dtype at compile time. When an in-range numeral falls between representable values, round to nearest with ties to even. For example, `scalar!(Real, F32, 16777217.0)` represents 16,777,216. An exact bit-pattern literal must identify its encoding and fit its width, as in `scalar!(Real, F16, bits 0x3c00)?`.
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |

@@ -1,0 +1,145 @@
+//! Statically selected component kernels. Raw representations stay inside this module.
+use crate::{Category, Error, Format, Reason, Result};
+use std::fmt::Debug;
+
+#[derive(Debug, Clone, Copy)]
+pub enum Op {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+}
+impl Op {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Add => "add",
+            Self::Subtract => "subtract",
+            Self::Multiply => "multiply",
+            Self::Divide => "divide",
+        }
+    }
+}
+/// Internal component storage and kernel entry points. Sealed by module privacy.
+pub trait Kernel {
+    type Word: Copy + Default + Debug + PartialEq + PartialOrd + Send + Sync + 'static;
+    const ONE: Self::Word;
+    fn bits(v: Self::Word) -> u128;
+    fn decode(v: u128) -> Self::Word;
+    fn apply(op: Op, x: Self::Word, y: Self::Word) -> Result<Self::Word>;
+}
+/// A concrete component dtype. Only the crate's encoding markers implement this trait.
+pub trait DType: Kernel + Copy + Debug + PartialEq + Send + Sync + 'static {
+    /// Unambiguous encoding name for reports.
+    const NAME: &'static str;
+    /// Component format, including width for pointer-sized integers.
+    const FORMAT: Format;
+    /// Inspect this encoding independently of a numerical object.
+    fn describe(self) -> Format {
+        Self::FORMAT
+    }
+}
+macro_rules! marker {
+    ($name:ident,$format:expr) => {
+        #[doc=concat!("Component type ",stringify!($name),".")]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct $name;
+        impl DType for $name {
+            const NAME: &'static str = stringify!($name);
+            const FORMAT: Format = $format;
+        }
+    };
+}
+macro_rules! integers{
+    ($($name:ident:$word:ty,$bits:ty,$family:ident);*)=>{$(
+        marker!($name,Format::$family(<$word>::BITS));
+        impl Kernel for $name{
+            type Word=$word;
+            const ONE:$word=1;
+            fn bits(v:$word)->u128{(v as $bits) as u128}
+            fn decode(v:u128)->$word{v as $word}
+            fn apply(op:Op,x:$word,y:$word)->Result<$word>{
+                let err=|reason|Error::new(op.name(),Category::Arithmetic,reason,Self::NAME);
+                match op{
+                    Op::Add=>x.checked_add(y),
+                    Op::Subtract=>x.checked_sub(y),
+                    Op::Multiply=>x.checked_mul(y),
+                    Op::Divide if y==0=>return Err(err(Reason::DivisionByZero)),
+                    Op::Divide if x.checked_rem(y).is_some_and(|r|r!=0)=>return Err(err(Reason::NonIntegral)),
+                    Op::Divide=>x.checked_div(y),
+                }.ok_or_else(||err(Reason::Overflow))
+            }
+        }
+    )*}
+}
+integers!(U8:u8,u8,Unsigned;U16:u16,u16,Unsigned;U32:u32,u32,Unsigned;U64:u64,u64,Unsigned;U128:u128,u128,Unsigned;Usize:usize,usize,Unsigned;
+I8:i8,u8,Signed;I16:i16,u16,Signed;I32:i32,u32,Signed;I64:i64,u64,Signed;I128:i128,u128,Signed;Isize:isize,usize,Signed);
+
+macro_rules! floating {
+    ($name:ident,$word:ty,$raw:ty,$e:literal,$f:literal) => {
+        marker!(
+            $name,
+            Format::Binary {
+                exponent: $e,
+                fraction: $f,
+                finite_only: false
+            }
+        );
+        impl Kernel for $name {
+            type Word = $word;
+            const ONE: $word = 1.0;
+            fn bits(v: $word) -> u128 {
+                v.to_bits() as u128
+            }
+            fn decode(v: u128) -> $word {
+                <$word>::from_bits(v as $raw)
+            }
+            fn apply(op: Op, x: $word, y: $word) -> Result<$word> {
+                Ok(match op {
+                    Op::Add => x + y,
+                    Op::Subtract => x - y,
+                    Op::Multiply => x * y,
+                    Op::Divide => x / y,
+                })
+            }
+        }
+    };
+}
+floating!(F32, f32, u32, 8, 23);
+floating!(F64, f64, u64, 11, 52);
+
+// These encodings always allow bit-exact storage. Unsupported arithmetic fails explicitly.
+macro_rules! encoded {
+    ($name:ident,$raw:ty,$e:literal,$f:literal,$finite:literal) => {
+        marker!(
+            $name,
+            Format::Binary {
+                exponent: $e,
+                fraction: $f,
+                finite_only: $finite
+            }
+        );
+        impl Kernel for $name {
+            type Word = $raw;
+            const ONE: $raw = ((1 << ($e - 1)) - 1) << $f;
+            fn bits(v: $raw) -> u128 {
+                v as u128
+            }
+            fn decode(v: u128) -> $raw {
+                v as $raw
+            }
+            fn apply(op: Op, _: $raw, _: $raw) -> Result<$raw> {
+                Err(Error::new(
+                    op.name(),
+                    Category::Unsupported,
+                    Reason::NoKernel,
+                    Self::NAME,
+                ))
+            }
+        }
+    };
+}
+encoded!(F8E4M3FN, u8, 4, 3, true);
+encoded!(F8E5M2, u8, 5, 2, false);
+encoded!(F16, u16, 5, 10, false);
+encoded!(BF16, u16, 8, 7, false);
+encoded!(F128, u128, 15, 112, false);

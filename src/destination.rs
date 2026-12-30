@@ -1,0 +1,145 @@
+//! The destination is part of the chain's static type. Only completed steps can finish.
+use crate::{Failed, Result};
+use std::marker::PhantomData;
+
+/// Select independent result identity.
+#[derive(Debug)]
+pub struct NewObject;
+/// Select continued result identity.
+#[derive(Debug)]
+pub struct SameObject;
+/// Borrow the source for an independent calculation.
+pub const NEW_OBJ: NewObject = NewObject;
+/// Update an exclusive receiver or consume an owner for dtype conversion.
+pub const SAME_OBJ: SameObject = SameObject;
+
+/// Select an identity once, before any numerical method.
+pub trait ResultIn<D>: Sized {
+    /// Permitted chain for this receiver and destination.
+    type Chain;
+    /// Start a calculation without running work or allocating a result.
+    fn result_in(self, destination: D) -> Self::Chain;
+}
+
+/// Operation sequence with a type-checked source and destination.
+#[must_use = "finish a successful calculation to obtain its result"]
+#[derive(Debug)]
+pub struct Calculation<T, S> {
+    pub(crate) slot: S,
+    marker: PhantomData<T>,
+}
+impl<T, S> Calculation<T, S> {
+    pub(crate) fn new(slot: S) -> Self {
+        Self {
+            slot,
+            marker: PhantomData,
+        }
+    }
+}
+/// Ownership transfer permits a dtype change without a new identity.
+#[derive(Debug)]
+pub struct Transfer<T>(pub(crate) T);
+/// Failed consuming steps give back the typed input. A successful transfer remains SAME_OBJ.
+pub type Recovery<T, U> = std::result::Result<Calculation<U, Transfer<U>>, Failed<T>>;
+impl<T> Calculation<T, Transfer<T>> {
+    pub(crate) fn transfer<U>(self, work: impl FnOnce(&T) -> Result<U>) -> Recovery<T, U> {
+        let input = self.slot.0;
+        match work(&input) {
+            Ok(value) => Ok(Calculation::new(Transfer(value))),
+            Err(error) => Err(Failed {
+                input,
+                error: Box::new(error),
+            }),
+        }
+    }
+    /// Rebind the owned object at its current static dtype.
+    pub fn finish(self) -> T {
+        self.slot.0
+    }
+}
+/// Intermediate owned result after a successful independent step.
+#[derive(Debug)]
+pub struct Owned<T>(pub(crate) T);
+/// A calculation with an independent result.
+pub type Output<T> = Calculation<T, Owned<T>>;
+impl<T> Output<T> {
+    pub(crate) fn ready(value: T) -> Self {
+        Self::new(Owned(value))
+    }
+    /// Take the completed result without further computation.
+    pub fn finish(self) -> T {
+        self.slot.0
+    }
+}
+impl<T> Calculation<T, &mut T> {
+    /// End exclusive access. Every successful step already took effect.
+    pub fn finish(self) {}
+}
+impl<'a, T> ResultIn<NewObject> for &'a T {
+    type Chain = Calculation<T, &'a T>;
+    fn result_in(self, _: NewObject) -> Self::Chain {
+        Calculation::new(self)
+    }
+}
+impl<'a, T> ResultIn<SameObject> for &'a mut T {
+    type Chain = Calculation<T, &'a mut T>;
+    fn result_in(self, _: SameObject) -> Self::Chain {
+        Calculation::new(self)
+    }
+}
+
+/// Internal transition rules. The backend computes a candidate before committing it.
+pub trait Slot<T>: Sized {
+    /// Source of the next calculation.
+    type Next: Slot<T>;
+    /// Whether to retain identity.
+    const SAME: bool;
+    /// Obtain read-only access for evaluation.
+    fn get(&self) -> &T;
+    /// Publish only a complete successful step.
+    fn commit(self, value: T) -> Self::Next;
+}
+/// Destinations permitting an independent result of another mathematical type.
+pub trait Independent<T>: Slot<T> {}
+impl<T> Independent<T> for &T {}
+impl<T> Independent<T> for Owned<T> {}
+impl<T> Slot<T> for &T {
+    type Next = Owned<T>;
+    const SAME: bool = false;
+    fn get(&self) -> &T {
+        self
+    }
+    fn commit(self, value: T) -> Self::Next {
+        Owned(value)
+    }
+}
+impl<T> Slot<T> for Owned<T> {
+    type Next = Self;
+    const SAME: bool = true;
+    fn get(&self) -> &T {
+        &self.0
+    }
+    fn commit(self, value: T) -> Self {
+        Owned(value)
+    }
+}
+impl<T> Slot<T> for &mut T {
+    type Next = Self;
+    const SAME: bool = true;
+    fn get(&self) -> &T {
+        self
+    }
+    fn commit(self, value: T) -> Self {
+        *self = value;
+        self
+    }
+}
+impl<T, S: Slot<T>> Calculation<T, S> {
+    pub(crate) fn step(
+        self,
+        work: impl FnOnce(&T) -> Result<T>,
+    ) -> Result<Calculation<T, S::Next>> {
+        let value = work(self.slot.get())?;
+        Ok(Calculation::new(self.slot.commit(value)))
+    }
+}

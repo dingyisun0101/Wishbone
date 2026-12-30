@@ -1,0 +1,9 @@
+[package]
+name = "wishbone"
+version = "0.0.1"
+edition = "2024"
+description = "Typed numerical objects with explicit result identity and mathematical indexing"
+repository = "https://github.com/dingyisun0101/Wishbone"
+publish = false
+
+[dependencies]
