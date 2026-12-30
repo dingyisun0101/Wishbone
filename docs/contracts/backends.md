@@ -58,6 +58,43 @@ Apply the same [working block rules](storage.md#working-blocks) to every backend
 4. Separate initial preparation and conversion from steady execution. Repeat measurements and report variation, sustained throughput, peak memory, [workspace costs](runtime.md#kernel-workspace) and any recurring conversions. Include all work needed to deliver the result.
 5. Choose by projected time for the [recurring operation mix](runtime.md#optimization). Keep unsupported or unmeasured cases visible. The comparison makes no assumption that a single backend wins every workload.
 
+## Running the comparison harness
+
+Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 26 supported combinations runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
+
+| Case | One step | Small / medium / large | Backends |
+| --- | --- | --- | --- |
+| `add` | Update a real F32 vector in place, including a partial SIMD block | 19 / 65,539 / 1,048,579 entries | All three |
+| `dot` | Real inner product with a reversed input | 19 / 65,539 / 1,048,579 entries | All three |
+| `dense` | Multiply an $m$ by $m+1$ matrix by an $m+1$ by $m+3$ matrix | $m$ = 5 / 128 / 384 | All three |
+| `strided` | Same product on every second column of both source matrices | $m$ = 5 / 128 / 384 | All three |
+| `sparse` | Apply a cyclic two-entry-per-row operator and its transpose | 11 / 4,096 / 65,537 rows | Rust and Wishbone |
+| `particles` | Advance positions by half the velocity, align reversed member labels and sum each coordinate | 5 / 16,387 / 262,147 particles | All three |
+| `field` | Replace each interior site by the mean of its two old neighbors, with zero endpoints | 9 / 8,195 / 131,075 sites | All three |
+| `contract` | Contract an $n$ by 3 by 4 tensor with a 4 by 3 matrix over both matched axes | $n$ = 7 / 4,099 / 65,539 | All three |
+| `graph` | Query weighted incidences in the last group, preserving parallel edges and both ends of a zero-weight loop | 2 / 1,024 / 16,384 groups of three vertices | Rust and Wishbone |
+| `checkpoint` | Serialize a field in memory, verify the supplied parts, restore a working owner and double its values | 13 / 8,195 / 262,147 entries | Wishbone only |
+
+All cases except `add` use real F64 values. The Rust reference operates on plain arrays or lists. The `ndarray` reference uses the development dependency pinned in `Cargo.lock`. The harness rejects unsupported combinations. A comparable external checkpoint implementation would have to preserve the same identities and integrity checks.
+
+### Collecting measurements
+
+Use `--measure CASE SIZE BACKEND WORKERS STEPS SAMPLES STATS` to time one configuration per process. Select `small`, `medium` or `large`, 1 to 1,000,000 recurring steps and 3 to 101 samples. The following commands compare the same medium product with a single worker and statistics disabled.
+
+```sh
+cargo bench --locked --bench compare -- --measure dense medium rust 1 10 7 disabled
+cargo bench --locked --bench compare -- --measure dense medium ndarray 1 10 7 disabled
+cargo bench --locked --bench compare -- --measure dense medium wishbone 1 10 7 disabled
+```
+
+For Wishbone, repeat with `summary` to isolate collection costs. Vary the Rayon worker count separately to study scaling. The two references run with one worker. Record the CPU, available cores, build revision, `rustc -Vv`, `Cargo.lock` and compiler flags alongside each comparison. If using `RUSTFLAGS="-C target-cpu=native"`, rebuild every candidate with that setting on the same machine.
+
+Each sample starts with fresh data. The harness records input preparation, first use and the entire recurring loop separately. Process startup, runtime and pool creation, reference generation, statistics queries and validation fall outside those intervals. The loop includes per-step outputs and intermediate allocations. It releases intermediate results and retains the last output for checking. A failed first or last check prevents publication of the timing record.
+
+The JSON record includes raw per-sample nanoseconds, the minimum, median and maximum recurring duration, steps per second based on the median, shape, dtype, build features and worker count. With `summary`, each sample includes counts of calls, parallel dispatches, SIMD use, layout changes and cumulative bytes reserved during recurring work. The Wishbone peak includes tracked numerical allocations during setup and validation across the process. Measure whole-process memory separately for comparisons.
+
+These are application-level comparisons. For example, the direct particle reference knows the reversal in advance and can combine the update and summation. Wishbone resolves the member correspondence through its public API. Isolating dispatch overhead will require running the same kernel with a fixed plan. These checks alone cannot choose an adaptive layout or establish a release speed target.
+
 ## Representative workloads
 
 Exercise all seven families at small, medium and large sizes. Designate the representative sustained cases before collecting results. Report each case separately under the [release criteria](release.md).

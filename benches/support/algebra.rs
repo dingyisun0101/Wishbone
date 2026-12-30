@@ -1,0 +1,392 @@
+//! The Rust reference owns plain row-major arrays. ndarray uses its normal
+//! views and dot products. Every backend returns the complete numerical output.
+use crate::runner::*;
+use ndarray::{Array1, Array2, Array3, s};
+use wishbone::*;
+
+/// In-place F32 addition with independent lanes and an uneven final block.
+pub fn add(t: &Trial) -> Result<()> {
+    let n = t.extent([19, 65_539, 1_048_579]);
+    let input = |i| [-2_f32, -1., 0., 1., 2.][key(i)];
+    // All partial sums fit the consecutive integer range of binary32.
+    let expected = |step: usize| (0..n).map(move |i| input(i) + (step as f32) * input(n - 1 - i));
+    match t.backend {
+        Backend::Rust => t.run(
+            &[n],
+            || {
+                Ok((
+                    (0..n).map(input).collect::<Vec<_>>(),
+                    (0..n).rev().map(input).collect::<Vec<_>>(),
+                ))
+            },
+            |(x, y)| {
+                for (a, b) in x.iter_mut().zip(y) {
+                    *a += *b;
+                }
+                Ok(())
+            },
+            |(x, _), (), step| {
+                assert!(x.iter().copied().eq(expected(step)));
+                Ok(())
+            },
+        ),
+        Backend::Ndarray => t.run(
+            &[n],
+            || {
+                Ok((
+                    Array1::from_iter((0..n).map(input)),
+                    Array1::from_iter((0..n).rev().map(input)),
+                ))
+            },
+            |(x, y)| {
+                *x += &*y;
+                Ok(())
+            },
+            |(x, _), (), step| {
+                assert!(x.iter().copied().eq(expected(step)));
+                Ok(())
+            },
+        ),
+        Backend::Wishbone => t.run(
+            &[n],
+            || {
+                let table = [
+                    scalar!(Real, F32, -2.0)?,
+                    scalar!(Real, F32, -1.0)?,
+                    scalar!(Real, F32, 0.0)?,
+                    scalar!(Real, F32, 1.0)?,
+                    scalar!(Real, F32, 2.0)?,
+                ];
+                let values = |i| table[key(i)];
+                let x = Vector::new(axis(n)?, Values((0..n).map(values).collect::<Vec<_>>()))?;
+                let y = Vector::new(
+                    axis(n)?,
+                    Values((0..n).rev().map(values).collect::<Vec<_>>()),
+                )?;
+                let id = x.describe().storage.id;
+                Ok((x, y, id))
+            },
+            |(x, y, _)| {
+                (&mut *x)
+                    .result_in(SAME_OBJ)
+                    .add(y, Pairing::ALIGNED)?
+                    .finish();
+                Ok(())
+            },
+            |(x, _, id), (), step| {
+                use zerocopy::IntoBytes;
+                assert_eq!(x.describe().storage.id, *id);
+                for (i, target) in expected(step).enumerate() {
+                    let actual = x.read(Address::flat(i + 1))?;
+                    assert_eq!(
+                        f32::from_ne_bytes(actual.as_bytes().try_into().unwrap()),
+                        target
+                    );
+                }
+                Ok(())
+            },
+        ),
+    }
+}
+
+/// Real dot product including a non-vector-width tail.
+pub fn dot(t: &Trial) -> Result<()> {
+    let n = t.extent([19, 65_539, 1_048_579]);
+    let expected = (0..n).map(|i| value(i) * value(n - 1 - i)).sum::<f64>();
+    match t.backend {
+        Backend::Rust => t.run(
+            &[n],
+            || Ok((native(n), native(n).into_iter().rev().collect::<Vec<_>>())),
+            |(x, y)| Ok(x.iter().zip(y).map(|(a, b)| a * *b).sum::<f64>()),
+            |_, out, _| {
+                assert_eq!(out, expected);
+                Ok(())
+            },
+        ),
+        Backend::Ndarray => t.run(
+            &[n],
+            || {
+                Ok((
+                    Array1::from(native(n)),
+                    Array1::from_iter(native(n).into_iter().rev()),
+                ))
+            },
+            |(x, y)| Ok(x.dot(y)),
+            |_, out, _| {
+                assert_eq!(out, expected);
+                Ok(())
+            },
+        ),
+        Backend::Wishbone => t.run(
+            &[n],
+            || {
+                Ok((
+                    Vector::new(axis(n)?, Values(numbers(n)?))?,
+                    Vector::new(
+                        axis(n)?,
+                        Values(numbers(n)?.into_iter().rev().collect::<Vec<_>>()),
+                    )?,
+                ))
+            },
+            |(x, y)| {
+                Ok((&*x)
+                    .result_in(NEW_OBJ)
+                    .inner_product(y, Pairing::ALIGNED, InnerProduct::EUCLIDEAN)?
+                    .finish())
+            },
+            |_, out, _| {
+                assert_eq!(real(out), expected);
+                Ok(())
+            },
+        ),
+    }
+}
+
+/// The strided case reads every second column without prepacking the inputs.
+pub fn multiply(t: &Trial) -> Result<()> {
+    let m = t.extent([5, 128, 384]);
+    let (k, n) = (m + 1, m + 3);
+    let stride: usize = if t.case == Case::Strided { 2 } else { 1 };
+    let shape = [m, k, n, stride];
+    let expected: Vec<f64> = (0..m * n)
+        .map(|p| {
+            (0..k)
+                .map(|i| value((p / n * k + i) * stride) * value((i * n + p % n) * stride))
+                .sum()
+        })
+        .collect();
+    match t.backend {
+        Backend::Rust => t.run(
+            &shape,
+            || Ok((native(m * k * stride), native(k * n * stride))),
+            |(a, b)| {
+                let mut c = vec![0.0; m * n];
+                for i in 0..m {
+                    for p in 0..k {
+                        let x = a[(i * k + p) * stride];
+                        for j in 0..n {
+                            c[i * n + j] += x * b[(p * n + j) * stride];
+                        }
+                    }
+                }
+                Ok(c)
+            },
+            |_, out, _| {
+                assert_eq!(out, expected);
+                Ok(())
+            },
+        ),
+        Backend::Ndarray => t.run(
+            &shape,
+            || {
+                Ok((
+                    Array2::from_shape_vec((m, k * stride), native(m * k * stride)).unwrap(),
+                    Array2::from_shape_vec((k, n * stride), native(k * n * stride)).unwrap(),
+                ))
+            },
+            |(a, b)| {
+                let s = isize::try_from(stride).unwrap();
+                Ok(a.slice(s![..,..;s]).dot(&b.slice(s![..,..;s])))
+            },
+            |_, out, _| {
+                assert!(out.iter().copied().eq(expected.iter().copied()));
+                Ok(())
+            },
+        ),
+        Backend::Wishbone => {
+            let matrix = |rows, cols| {
+                Matrix::new(
+                    axis(rows)?,
+                    axis(cols * stride)?,
+                    Values(numbers(rows * cols * stride)?),
+                    Property::GENERAL,
+                )
+            };
+            t.run(
+                &shape,
+                || Ok((matrix(m, k)?, matrix(k, n)?)),
+                |(a, b)| {
+                    if stride == 1 {
+                        return Ok((&*a)
+                            .result_in(NEW_OBJ)
+                            .multiply(b, Pairing::ALIGNED)?
+                            .finish());
+                    }
+                    let columns =
+                        |len| Selection([AxisSelection::ALL, AxisSelection::range(1, len * 2, 2)]);
+                    let left = a.as_tensor();
+                    let right = b.as_tensor();
+                    let x = Matrix::borrow(
+                        left.select::<View<'_, _, _, 2>>(columns(k), Access::READ)?,
+                        [Role::ROW, Role::COLUMN],
+                        Property::GENERAL,
+                    )?;
+                    let y = Matrix::borrow(
+                        right.select::<View<'_, _, _, 2>>(columns(n), Access::READ)?,
+                        [Role::ROW, Role::COLUMN],
+                        Property::GENERAL,
+                    )?;
+                    Ok((&x)
+                        .result_in(NEW_OBJ)
+                        .multiply(&y, Pairing::ALIGNED)?
+                        .finish())
+                },
+                |_, out, _| {
+                    verify(out.into_tensor(), &expected);
+                    Ok(())
+                },
+            )
+        }
+    }
+}
+
+/// An operator with two stored coefficients per row. Return both orientations
+/// in each step. The direct loop also traverses the same list of exceptions.
+pub fn sparse(t: &Trial) -> Result<()> {
+    let n = t.extent([11, 4096, 65_537]);
+    let expected: Vec<_> = (0..n).map(|i| 2. * value(i) - value((i + 1) % n)).collect();
+    let dual: Vec<_> = (0..n)
+        .map(|i| 2. * value(i) - value((i + n - 1) % n))
+        .collect();
+    let shape = [n, n, 2 * n];
+    let positions = |i| (i * n + i, i * n + (i + 1) % n);
+    match t.backend {
+        Backend::Rust => t.run(
+            &shape,
+            || {
+                let mut entries = Vec::with_capacity(2 * n);
+                for i in 0..n {
+                    let (p, q) = positions(i);
+                    entries.extend([(p, 2.0), (q, -1.0)]);
+                }
+                Ok((entries, native(n)))
+            },
+            |(entries, x)| {
+                let (mut y, mut z) = (vec![0.0; n], vec![0.0; n]);
+                for &(p, a) in entries.iter() {
+                    y[p / n] += a * x[p % n];
+                }
+                for &(p, a) in entries.iter() {
+                    z[p % n] += a * x[p / n];
+                }
+                Ok((y, z))
+            },
+            |_, (y, z), _| {
+                assert_eq!(y, expected);
+                assert_eq!(z, dual);
+                Ok(())
+            },
+        ),
+        Backend::Wishbone => t.run(
+            &shape,
+            || {
+                let mut entries = Vec::with_capacity(2 * n);
+                let a = scalar!(Real, F64, 2.0)?;
+                let b = scalar!(Real, F64, -1.0)?;
+                for i in 0..n {
+                    let (p, q) = positions(i);
+                    entries.extend([(p + 1, a), (q + 1, b)]);
+                }
+                Ok((
+                    Matrix::new(
+                        axis(n)?,
+                        axis(n)?,
+                        Exceptions(scalar!(Real, F64, 0.0)?, entries),
+                        Property::GENERAL,
+                    )?,
+                    Vector::new(axis(n)?, Values(numbers(n)?))?,
+                ))
+            },
+            |(a, x)| {
+                let transpose =
+                    Matrix::borrow(a.as_tensor(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
+                Ok((
+                    (&*a)
+                        .result_in(NEW_OBJ)
+                        .multiply(x, Pairing::ALIGNED)?
+                        .finish(),
+                    (&transpose)
+                        .result_in(NEW_OBJ)
+                        .multiply(x, Pairing::ALIGNED)?
+                        .finish(),
+                ))
+            },
+            |(a, _), (y, z), _| {
+                assert_eq!(a.describe().tensor.storage.layout, Layout::Sparse);
+                verify(y.into_tensor(), &expected);
+                verify(z.into_tensor(), &dual);
+                Ok(())
+            },
+        ),
+        Backend::Ndarray => unreachable!(),
+    }
+}
+
+/// Contract the two trailing axes of A against B in reverse axis order.
+pub fn contract(t: &Trial) -> Result<()> {
+    let n = t.extent([7, 4099, 65_539]);
+    let shape = [n, 3, 4];
+    let expected: Vec<f64> = (0..n)
+        .map(|i| {
+            (0..12)
+                .map(|j| value(i * 12 + j) * value(j % 4 * 3 + j / 4))
+                .sum()
+        })
+        .collect();
+    match t.backend {
+        Backend::Rust => t.run(
+            &shape,
+            || Ok((native(n * 12), native(12))),
+            |(a, b)| {
+                let y: Vec<f64> = a
+                    .as_chunks::<12>()
+                    .0
+                    .iter()
+                    .map(|x| (0..12).map(|i| x[i] * b[i % 4 * 3 + i / 4]).sum())
+                    .collect();
+                Ok(y)
+            },
+            |_, out, _| {
+                assert_eq!(out, expected);
+                Ok(())
+            },
+        ),
+        Backend::Ndarray => t.run(
+            &shape,
+            || {
+                Ok((
+                    Array3::from_shape_vec((n, 3, 4), native(n * 12)).unwrap(),
+                    Array2::from_shape_vec((4, 3), native(12)).unwrap(),
+                ))
+            },
+            |(a, b)| {
+                Ok(Array1::from_iter(a.outer_iter().map(|x| {
+                    x.iter().zip(b.t()).map(|(u, v)| u * v).sum::<f64>()
+                })))
+            },
+            |_, out, _| {
+                assert!(out.iter().copied().eq(expected.iter().copied()));
+                Ok(())
+            },
+        ),
+        Backend::Wishbone => t.run(
+            &shape,
+            || {
+                Ok((
+                    Tensor::new([axis(n)?, axis(3)?, axis(4)?], Values(numbers(n * 12)?))?,
+                    Tensor::new([axis(4)?, axis(3)?], Values(numbers(12)?))?,
+                ))
+            },
+            |(a, b)| {
+                Ok((&*a)
+                    .result_in(NEW_OBJ)
+                    .contract(b, [(2, 2), (3, 1)])?
+                    .finish())
+            },
+            |_, out: Tensor<Real, F64, 1>, _| {
+                verify(out, &expected);
+                Ok(())
+            },
+        ),
+    }
+}

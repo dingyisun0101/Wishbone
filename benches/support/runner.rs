@@ -1,0 +1,220 @@
+//! A case owns its complete state. Initialization, first use and recurring
+//! work have disjoint timing boundaries. Correctness gates all emitted samples.
+use serde_json::json;
+use std::{hint::black_box, time::Instant};
+use wishbone::{Axis, Collection, F64, Real, Result, Runtime, Scalar, Tensor, scalar};
+use zerocopy::IntoBytes;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Case {
+    Add,
+    Dot,
+    Dense,
+    Strided,
+    Sparse,
+    Particles,
+    Field,
+    Contract,
+    Graph,
+    Checkpoint,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Backend {
+    Wishbone,
+    Rust,
+    Ndarray,
+}
+#[derive(Clone, Copy, Debug)]
+pub enum Size {
+    Small,
+    Medium,
+    Large,
+}
+impl Case {
+    pub const ALL: [Self; 10] = [
+        Self::Add,
+        Self::Dot,
+        Self::Dense,
+        Self::Strided,
+        Self::Sparse,
+        Self::Particles,
+        Self::Field,
+        Self::Contract,
+        Self::Graph,
+        Self::Checkpoint,
+    ];
+    pub fn parse(text: &str) -> std::result::Result<Self, &'static str> {
+        Self::ALL
+            .into_iter()
+            .find(|c| format!("{c:?}").eq_ignore_ascii_case(text))
+            .ok_or("unknown case")
+    }
+    pub fn backends(self) -> &'static [Backend] {
+        use Backend::*;
+        match self {
+            Self::Add
+            | Self::Dot
+            | Self::Dense
+            | Self::Strided
+            | Self::Particles
+            | Self::Field
+            | Self::Contract => &[Rust, Ndarray, Wishbone],
+            Self::Sparse | Self::Graph => &[Rust, Wishbone],
+            Self::Checkpoint => &[Wishbone],
+        }
+    }
+}
+impl Backend {
+    pub fn parse(text: &str) -> std::result::Result<Self, &'static str> {
+        match text {
+            "wishbone" => Ok(Self::Wishbone),
+            "rust" => Ok(Self::Rust),
+            "ndarray" => Ok(Self::Ndarray),
+            _ => Err("unknown backend"),
+        }
+    }
+}
+impl Size {
+    pub fn parse(text: &str) -> std::result::Result<Self, &'static str> {
+        match text {
+            "small" => Ok(Self::Small),
+            "medium" => Ok(Self::Medium),
+            "large" => Ok(Self::Large),
+            _ => Err("unknown size"),
+        }
+    }
+}
+#[derive(Debug)]
+pub struct Trial {
+    pub case: Case,
+    pub backend: Backend,
+    pub size: Size,
+    pub measure: Option<(usize, usize)>,
+}
+impl Trial {
+    pub fn extent(&self, options: [usize; 3]) -> usize {
+        options[self.size as usize]
+    }
+
+    /// Small checks perform no timed loop. Every measured sample uses freshly
+    /// prepared state and one validated first step. Keep the final output for verification.
+    pub fn run<S, O>(
+        &self,
+        shape: &[usize],
+        setup: impl Fn() -> Result<S>,
+        step: impl Fn(&mut S) -> Result<O>,
+        check: impl Fn(&S, O, usize) -> Result<()>,
+    ) -> Result<()> {
+        let Some((steps, samples)) = self.measure else {
+            let mut state = setup()?;
+            for i in 1..=3 {
+                let output = step(&mut state)?;
+                check(&state, output, i)?;
+            }
+            println!("checked {:?} {:?} {shape:?}", self.case, self.backend);
+            return Ok(());
+        };
+        let rt = Runtime::current()?;
+        let mut results = Vec::new();
+        let mut durations = Vec::new();
+        for _ in 0..samples {
+            let start = Instant::now();
+            let mut state = setup()?;
+            let setup_ns = start.elapsed().as_nanos();
+            let start = Instant::now();
+            let first = step(black_box(&mut state))?;
+            let first_ns = start.elapsed().as_nanos();
+            check(&state, first, 1)?;
+            let before = rt.statistics();
+            let start = Instant::now();
+            for _ in 1..steps {
+                black_box(step(black_box(&mut state))?);
+            }
+            let last = black_box(step(black_box(&mut state))?);
+            let elapsed = start.elapsed().as_nanos();
+            let stats = rt.statistics().since(&before)?;
+            // Validate the resulting trajectory outside the timed interval.
+            check(&state, last, steps + 1)?;
+            let details = if stats.config().collection == Collection::DISABLED {
+                None
+            } else {
+                let mut counts = [0u128; 5];
+                for (_, _, _, r) in stats.operations() {
+                    counts[0] += u128::from(r.calls);
+                    counts[1] += u128::from(r.parallel);
+                    counts[2] += u128::from(r.simd);
+                    counts[3] += u128::from(r.layout_changes);
+                    counts[4] += r.reserved_bytes;
+                }
+                Some(
+                    json!({"calls":counts[0],"parallel":counts[1],"simd":counts[2],"layout_changes":counts[3],"reserved_bytes":counts[4]}),
+                )
+            };
+            durations.push(elapsed);
+            results.push(json!({"setup_ns":setup_ns,"first_ns":first_ns,"recurring_ns":elapsed,"operations":details}));
+        }
+        durations.sort_unstable();
+        let median = (durations[(samples - 1) / 2] + durations[samples / 2]) as f64 / 2.0;
+        let dtype = if self.case == Case::Add {
+            "real f32"
+        } else {
+            "real f64"
+        };
+        println!(
+            "{}",
+            json!({
+                "case":format!("{:?}",self.case),"shape":shape,"backend":format!("{:?}",self.backend),
+                "size":format!("{:?}",self.size),"dtype":dtype,"workers":rayon::current_num_threads(),
+                "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":(self.backend == Backend::Wishbone).then_some(true),
+                "steps":steps,"samples":results,"median_recurring_ns":median,
+                "min_recurring_ns":durations[0],"max_recurring_ns":durations[samples-1],
+                "steps_per_second":1e9*steps as f64/median,
+                "wishbone_peak_payload_bytes":(self.backend==Backend::Wishbone).then(||rt.memory_usage().1),
+                "target":std::env::consts::ARCH,"os":std::env::consts::OS,
+                "package":env!("CARGO_PKG_VERSION"),"debug_assertions":cfg!(debug_assertions),
+                "compiled_features":{
+                    "sse2":cfg!(target_feature="sse2"), "avx":cfg!(target_feature="avx"),
+                    "avx2":cfg!(target_feature="avx2"), "fma":cfg!(target_feature="fma"),
+                    "neon":cfg!(target_feature="neon"),"simd128":cfg!(target_feature="simd128")
+                },
+            })
+        );
+        Ok(())
+    }
+}
+
+/// Fixtures use exact small integers. Native inputs and wrapped inputs are
+/// constructed independently from the same deterministic sequence of keys.
+pub type Number = Scalar<Real, F64>;
+pub fn axis(n: usize) -> Result<Axis> {
+    Axis::new(n, None, None)
+}
+pub fn key(i: usize) -> usize {
+    (i.wrapping_mul(17) ^ (i / 7) ^ (i / 31)) % 5
+}
+pub fn value(i: usize) -> f64 {
+    [-2., -1., 0., 1., 2.][key(i)]
+}
+pub fn numbers(n: usize) -> Result<Vec<Number>> {
+    let table = [
+        scalar!(Real, F64, -2.0)?,
+        scalar!(Real, F64, -1.0)?,
+        scalar!(Real, F64, 0.0)?,
+        scalar!(Real, F64, 1.0)?,
+        scalar!(Real, F64, 2.0)?,
+    ];
+    Ok((0..n).map(|i| table[key(i)]).collect())
+}
+pub fn native(n: usize) -> Vec<f64> {
+    (0..n).map(value).collect()
+}
+pub fn real(x: Number) -> f64 {
+    f64::from_ne_bytes(x.as_bytes().try_into().unwrap())
+}
+pub fn verify<const N: usize>(x: Tensor<Real, F64, N>, expected: &[f64]) {
+    let (storage, _) = x.into_storage();
+    assert_eq!(storage.describe().length, expected.len());
+    for (actual, &target) in storage.iter().zip(expected) {
+        assert_eq!(real(actual), target);
+    }
+}
