@@ -795,7 +795,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
                         )?[0],
                     ));
                 }
-                if let Some(sum) = crate::cpu::reduction::dot(&a, &b, &alignment)? {
+                if let Some(sum) = crate::cpu::reduction::dot(&a, &b, &alignment, convention)? {
                     return Ok(Output::ready(sum));
                 }
                 let mut sum = Scalar::zero();

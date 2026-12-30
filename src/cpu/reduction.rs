@@ -44,33 +44,102 @@ pub(super) fn partials<V: Copy + Default + Send, O>(
     }
 }
 
-/// Keep the gather allocation off the contiguous path. The same ndarray
-/// inner loop sees identical pairs regardless of how they were stored.
+/// Gather only one logical block for a strided or reordered pair. Dense
+/// inputs stay borrowed and use the same library kernel on matching pairs.
 #[inline(never)]
-fn gathered<F: ndarray::LinalgScalar + FromBytes + Default, D: Domain, T: DType>(
+fn gather_pair<F: bytemuck::Pod + Default, D: Domain, T: DType>(
     a: &View<'_, D, T, 1>,
     b: &View<'_, D, T, 1>,
     map: &Alignment<1>,
-    start: usize,
-    len: usize,
+    indices: std::ops::Range<usize>,
+    dot: impl Fn(&[F], &[F]) -> F,
 ) -> F {
     let mut x = [F::default(); BLOCK];
     let mut y = [F::default(); BLOCK];
-    for i in 0..len {
-        let j = map.offset(&a.plan.axes, &b.plan.axes, start + i);
-        x[i] = F::read_from_bytes(a.get(start + i).as_bytes()).expect("native real entry");
-        y[i] = F::read_from_bytes(b.get(j).as_bytes()).expect("native real entry");
+    let n = indices.len();
+    for (i, j) in indices.enumerate() {
+        let k = map.offset(&a.plan.axes, &b.plan.axes, j);
+        x[i] = bytemuck::pod_read_unaligned(a.get(j).as_bytes());
+        y[i] = bytemuck::pod_read_unaligned(b.get(k).as_bytes());
     }
-    ArrayView1::from(&x[..len]).dot(&ArrayView1::from(&y[..len]))
+    dot(&x[..n], &y[..n])
+}
+
+fn complex_dot<D: Domain, T: DType>(
+    a: &View<'_, D, T, 1>,
+    b: &View<'_, D, T, 1>,
+    map: &Alignment<1>,
+    convention: crate::InnerProduct,
+) -> Result<Option<Scalar<D, T>>> {
+    use faer::{ColRef, Conj, RowRef};
+    let n = a.plan.axes[0].len;
+    if n < 64 || !T::INFALLIBLE {
+        return Ok(None);
+    }
+    let (left, right) = match convention {
+        crate::InnerProduct::LEFT => (Conj::Yes, Conj::No),
+        crate::InnerProduct::RIGHT => (Conj::No, Conj::Yes),
+        crate::InnerProduct::EUCLIDEAN => return Ok(None),
+    };
+    macro_rules! typed {
+        ($z:ty) => {{
+            let dense = if map.direct {
+                a.dense().zip(b.dense()).map(|(x, y)| {
+                    (
+                        bytemuck::cast_slice::<u8, $z>(x.as_bytes()),
+                        bytemuck::cast_slice::<u8, $z>(y.as_bytes()),
+                    )
+                })
+            } else {
+                None
+            };
+            // The same logical block boundaries and summation order are
+            // used for dense inputs, views and the low-memory route.
+            let count = n.div_ceil(BLOCK);
+            let dot = |x: &[$z], y: &[$z]| {
+                faer::linalg::matmul::dot::inner_prod(
+                    RowRef::from_slice(x),
+                    left,
+                    ColRef::from_slice(y),
+                    right,
+                )
+            };
+            let make = |i: usize| {
+                let start = i * BLOCK;
+                let range = start..start.saturating_add(BLOCK).min(n);
+                if let Some((x, y)) = dense {
+                    dot(&x[range.clone()], &y[range])
+                } else {
+                    gather_pair(a, b, map, range, dot)
+                }
+            };
+            let value = partials(count, make, |partial: Option<&[$z]>| {
+                (0..count).fold(<$z>::default(), |sum, i| {
+                    sum + partial.map_or_else(|| make(i), |p| p[i])
+                })
+            })?;
+            crate::runtime::used_faer();
+            Scalar::read_from_bytes(bytemuck::bytes_of(&value)).expect("native complex result")
+        }};
+    }
+    Ok(Some(match T::NAME {
+        "F32" => typed!(faer::c32),
+        "F64" => typed!(faer::c64),
+        _ => return Ok(None),
+    }))
 }
 
 pub(crate) fn dot<D: Domain, T: DType>(
     a: &View<'_, D, T, 1>,
     b: &View<'_, D, T, 1>,
     map: &Alignment<1>,
+    convention: crate::InnerProduct,
 ) -> Result<Option<Scalar<D, T>>> {
     let n = a.plan.axes[0].len;
-    if D::COUNT != 1 || (n < BLOCK && (!map.direct || Runtime::current()?.bitwise_policy())) {
+    if D::COUNT == 2 {
+        return complex_dot(a, b, map, convention);
+    }
+    if n < BLOCK && (!map.direct || Runtime::current()?.bitwise_policy()) {
         return Ok(None);
     }
     macro_rules! typed {
@@ -92,7 +161,9 @@ pub(crate) fn dot<D: Domain, T: DType>(
                 if let Some((x, y)) = dense {
                     ArrayView1::from(&x[start..end]).dot(&ArrayView1::from(&y[start..end]))
                 } else {
-                    gathered::<$f, _, _>(a, b, map, start, end - start)
+                    gather_pair(a, b, map, start..end, |x: &[$f], y| {
+                        ArrayView1::from(x).dot(&ArrayView1::from(y))
+                    })
                 }
             };
             let value = partials(count, make, |values: Option<&[$f]>| {
