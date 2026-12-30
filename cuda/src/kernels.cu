@@ -79,8 +79,22 @@ __device__ Value divide(Value a,Value b) {
 }
 #endif
 #include "determinant.cu"
+// In a mixed-axis reduction, interleave the group and term digits to
+// address the original logical tensor. The host validates both products.
+struct Axes { U dim[32]; };
+__device__ U position(const Axes& axes,U group,U term){
+    U offset=0,stride=1;
+    for(int a=0;axes.dim[a];a++){
+        U d=axes.dim[a], n=d>>1;
+        U& i=(d&1)?term:group;
+        offset+=(i%n)*stride;
+        stride*=n;
+        i/=n;
+    }
+    return offset;
+}
 extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error* fail,
-                                    U n, U ny, U rows, U k, U cols, U op) {
+                                    U n, U ny, U rows, U k, U cols, U op, const Axes axes) {
 #if INTEGER
     Arithmetic ar;
 #else
@@ -121,16 +135,23 @@ extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error
         U batch=i/(rows*k);
         Value v=a[batch*rows*k+(i%rows)*k+((i/rows)%k)];
         out[i]=op==9?conjv(v):v;
-    }else if(op<=13) {
-        Value v=op==10?scalar(0):op==11?scalar(1):a[i*k];
+    }else if(op<=13 || op>=210) {
+        const bool mapped=op>=210;
+        const U what=mapped?op-200:op;
+        Value v=what==11?scalar(1):scalar(0);
         for(U j=0;j<k;j++){
-            Value x=a[i*k+j];
-            if(op==10)v=add(v,x);
-            else if(op==11)v=mul(v,x);
+            const U p=mapped?position(axes,i,j):i*k+j;
+            Value x=a[p];
+            if(what==10)v=add(v,x);
+            else if(what==11)v=mul(v,x);
+            else if(!j)v=x;
 #if !INTEGER
-            else if(j && (isnan(x.re)||isnan(v.re))){atomicMin(fail,(Error(i*k+j)<<8)|4);return;}
+            else if(isnan(x.re)||isnan(v.re)){atomicMin(fail,(Error(p)<<8)|4);return;}
 #endif
-            else if(op==12?x.re<v.re:x.re>v.re)v=x;
+            else if(what==12?x.re<v.re:x.re>v.re)v=x;
+#if INTEGER
+            if(ar.code){atomicMin(fail,(Error(p)<<8)|ar.code);return;}
+#endif
         }
         out[i]=v;
 #if !INTEGER && !EXPONENT
@@ -185,7 +206,13 @@ extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error
         out[i]=a[i*k+i%k];
     }else {
         Value v=scalar(0);
-        for(U j=0;j<k;j++)v=add(v,a[j*rows+i]);
+        for(U j=0;j<k;j++){
+            const U p=j*rows+i;
+            v=add(v,a[p]);
+#if INTEGER
+            if(ar.code){atomicMin(fail,(Error(p)<<8)|ar.code);return;}
+#endif
+        }
         out[i]=v;
     }
 #if INTEGER

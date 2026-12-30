@@ -1,7 +1,7 @@
 //! Context, streams and a reusable, quota-bound allocation.
 //! Each engine is accessed with exclusive ownership. Restore the caller's CUDA
 //! context on all exits, including failures during initialization.
-use crate::{Failure, Format, Op, Plan, Precision, Result};
+use crate::{Failure, Format, Op, Plan, Precision, Result, plan::Axes};
 use cudarc::{cublas::sys as blas, driver::sys as dr};
 use std::ptr::null_mut;
 
@@ -412,7 +412,7 @@ impl Engine {
         output: &mut [u8],
         ids: [Option<crate::InputId>; 2],
     ) -> Result<(bool, usize)> {
-        self.submit(plan, Some((x, y)), [x.len(), y.len()], output, ids)?
+        self.submit(plan, Some((x, y)), [x.len(), y.len()], output, ids, None)?
             .ok_or(Failure::Invalid)
     }
 
@@ -448,8 +448,31 @@ impl Engine {
         output: &mut [u8],
         ids: [Option<crate::InputId>; 2],
     ) -> Result<Option<bool>> {
-        self.submit(plan, None, lengths, output, ids)
+        self.submit(plan, None, lengths, output, ids, None)
             .map(|result| result.map(|(used, _)| used))
+    }
+
+    /// Reduce over interleaved axes without changing the order of input
+    /// storage. Validate the launch descriptor independently of its caller.
+    pub fn reduce_axes(
+        &mut self,
+        plan: Plan,
+        x: &[u8],
+        output: &mut [u8],
+        id: Option<crate::InputId>,
+        axes: &[(usize, bool)],
+    ) -> Result<usize> {
+        let axes = Axes::new(plan, axes)?;
+        self.submit(
+            plan,
+            Some((x, &[])),
+            [x.len(), 0],
+            output,
+            [id, None],
+            Some(&axes),
+        )?
+        .map(|(_, upload)| upload)
+        .ok_or(Failure::Invalid)
     }
 
     fn submit(
@@ -459,6 +482,7 @@ impl Engine {
         [nx, ny]: [usize; 2],
         output: &mut [u8],
         ids: [Option<crate::InputId>; 2],
+        axes: Option<&Axes>,
     ) -> Result<Option<(bool, usize)>> {
         let shape = plan.check(nx, ny, output.len())?;
         let _bound = self.bind()?;
@@ -676,13 +700,23 @@ impl Engine {
                 }
             } else {
                 let function = self.kernel(Some(plan.format))?;
-                let tree = !checked
+                let tree = axes.is_none()
+                    && !checked
                     && !plan.format.component.short()
                     && plan.library
                     && matches!(plan.op, Op::Sum | Op::ColumnSum)
                     && shape.inner >= 256
                     && shape.n <= 65535;
-                let op = plan.op as u32 + if tree { 100 } else { 0 };
+                let op = plan.op as u32
+                    + if axes.is_some() {
+                        200
+                    } else if tree {
+                        100
+                    } else {
+                        0
+                    };
+                static LINEAR: Axes = Axes::LINEAR;
+                let axes = axes.unwrap_or(&LINEAR);
                 macro_rules! arg {
                     ($v:expr) => {
                         std::ptr::from_ref(&$v).cast_mut().cast()
@@ -699,6 +733,7 @@ impl Engine {
                     arg!(shape.inner),
                     arg!(shape.cols),
                     arg!(op),
+                    arg!(*axes),
                 ];
                 let count = if plan.op == Op::Normalize {
                     shape.n / shape.inner

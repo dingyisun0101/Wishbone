@@ -278,6 +278,47 @@ pub(crate) fn cached<D: Domain, T: DType, O: Domain>(
     Ok(out)
 }
 
+/// Reduce the original tensor in canonical order. The regular kernels
+/// handle the common layouts without per-term index arithmetic.
+pub(crate) fn reduce<D: Domain, T: DType, const N: usize>(
+    view: &View<'_, D, T, N>,
+    selected: [bool; N],
+    reduction: crate::Reduction,
+    groups: usize,
+) -> Result<Vec<Scalar<D, T>>> {
+    use crate::Reduction;
+    let input = values(view)?;
+    let count = selected.iter().filter(|&&s| s).count();
+    let columns = reduction == Reduction::SUM && selected[..count].iter().all(|&s| s);
+    let op = match reduction {
+        Reduction::SUM if columns => Op::ColumnSum,
+        Reduction::SUM => Op::Sum,
+        Reduction::PRODUCT => Op::ReduceProduct,
+        Reduction::MINIMUM => Op::Min,
+        Reduction::MAXIMUM => Op::Max,
+    };
+    let dims = [groups, input.len() / groups, 1, 1];
+    if columns || selected[N - count..].iter().all(|&s| s) {
+        return cached(op, dims, &input, &[], groups, [key(view), None]);
+    }
+    let axes: [_; N] = std::array::from_fn(|i| (view.plan.axes[i].len, selected[i]));
+    let (card, plan) = request::<D, T>(op, dims)?;
+    let mut out = buffer(groups)?;
+    out.resize(groups, Scalar::zero());
+    let upload = card
+        .lock()?
+        .reduce_axes(
+            plan,
+            input.as_bytes(),
+            out.as_mut_slice().as_mut_bytes(),
+            key(view),
+            &axes,
+        )
+        .map_err(error)?;
+    crate::runtime::used_gpu(card.info, false, upload, size_of_val(out.as_slice()));
+    Ok(out)
+}
+
 /// Share contiguous host data during transfer. A noncanonical view is packed
 /// in mathematical order without changing its backing object.
 pub(crate) fn values<'a, D: Domain, T: DType, const N: usize>(

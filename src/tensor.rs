@@ -701,52 +701,22 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
         _ if values.len() == 0 && n != 0 => return Err(mismatch("empty extremum")),
         _ => Scalar::zero(),
     };
+    let locate = |mut error: Error, offset| {
+        if !view.plan.contiguous() {
+            error.owner_coordinate = view.plan.owner_coordinate(view.plan.resolve(offset));
+        }
+        error.at(coords(input, offset).to_vec())
+    };
     #[cfg(feature = "cuda")]
     if crate::accelerator::required() && n > 0 && values.len() > 0 {
-        use crate::accelerator::{self as gpu, Op};
-        let width = values.len() / n;
-        if let Some(data) = dense {
-            if reduction == Reduction::SUM && selected[..axes.len()].iter().all(|&s| s) {
-                let reduced = gpu::cached(
-                    Op::ColumnSum,
-                    [n, width, 1, 1],
-                    data,
-                    &[],
-                    n,
-                    [gpu::key(view), None],
-                )?;
-                return R::assemble(free, reduced);
+        let reduced = crate::accelerator::reduce(view, selected, reduction, n).map_err(|e| {
+            if let [index] = e.coordinate[..] {
+                locate(e, index - 1)
+            } else {
+                e
             }
-            if selected[N - axes.len()..].iter().all(|&s| s) {
-                let op = match reduction {
-                    Reduction::SUM => Op::Sum,
-                    Reduction::PRODUCT => Op::ReduceProduct,
-                    Reduction::MINIMUM => Op::Min,
-                    Reduction::MAXIMUM => Op::Max,
-                };
-                let reduced =
-                    gpu::cached(op, [n, width, 1, 1], data, &[], n, [gpu::key(view), None])?;
-                return R::assemble(free, reduced);
-            }
-        }
-        let mut packed = buffer(values.len())?;
-        packed.resize(values.len(), initial);
-        for (i, x) in values.enumerate() {
-            let (mut group, mut term) = (0, 0);
-            for (j, c) in coords(input, i).into_iter().enumerate() {
-                let loc = if selected[j] { &mut term } else { &mut group };
-                *loc = *loc * input[j].len + (c - 1);
-            }
-            packed[group * width + term] = x;
-        }
-        let op = match reduction {
-            Reduction::SUM => Op::Sum,
-            Reduction::PRODUCT => Op::ReduceProduct,
-            Reduction::MINIMUM => Op::Min,
-            Reduction::MAXIMUM => Op::Max,
-        };
-        let data = gpu::dispatch(op, [n, width, 1, 1], &packed, &[], n)?;
-        return R::assemble(free, data);
+        })?;
+        return R::assemble(free, reduced);
     }
     if n > 0
         && reduction == Reduction::SUM
@@ -785,7 +755,7 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
                 }
             }),
         }
-        .map_err(|e| e.at(c.to_vec()))?;
+        .map_err(|e| locate(e, i))?;
     }
     R::assemble(free, output)
 }

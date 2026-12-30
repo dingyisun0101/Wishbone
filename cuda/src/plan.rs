@@ -100,6 +100,43 @@ pub struct Plan {
     /// Allow the library product where the requested numerical contract permits it.
     pub library: bool,
 }
+/// Compact canonical index map. Each nontrivial dimension consumes at
+/// least one bit of a validated 31-bit element count. The low bit selects
+/// the reduced index. The trailing zero terminates the map.
+#[derive(Clone, Copy, Default)]
+#[repr(C)]
+pub(crate) struct Axes([u32; 32]);
+impl Axes {
+    pub(crate) const LINEAR: Self = Self([0; 32]);
+    pub(crate) fn new(plan: Plan, axes: &[(usize, bool)]) -> Result<Self> {
+        if !matches!(plan.op, Op::Sum | Op::ReduceProduct | Op::Min | Op::Max) || plan.batches != 1
+        {
+            return Err(Failure::Invalid);
+        }
+        let mut result = Self::default();
+        let mut count = 0;
+        let mut sizes = [1usize; 2];
+        for &(n, reduced) in axes.iter().rev() {
+            if n == 1 {
+                continue;
+            }
+            if n == 0 || n > i32::MAX as usize || count >= 31 {
+                return Err(Failure::Invalid);
+            }
+            let size = &mut sizes[usize::from(reduced)];
+            *size = size
+                .checked_mul(n)
+                .filter(|s| *s <= i32::MAX as usize)
+                .ok_or(Failure::Invalid)?;
+            result.0[count] = ((n as u32) << 1) | u32::from(reduced);
+            count += 1;
+        }
+        if sizes != [plan.rows, plan.inner] {
+            return Err(Failure::Invalid);
+        }
+        Ok(result)
+    }
+}
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Shape {
     pub n: u32,
@@ -170,5 +207,35 @@ impl Plan {
             inner: k as u32,
             cols: c as u32,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reduction_axes_must_cover_input_and_output_exactly() {
+        let mut p = Plan {
+            format: Format {
+                component: Precision::F64,
+                complex: false,
+            },
+            op: Op::Sum,
+            rows: 3,
+            inner: 4,
+            cols: 1,
+            batches: 1,
+            library: false,
+        };
+        let valid = [(2, true), (3, false), (1, false), (2, true)];
+        let axes = Axes::new(p, &valid).unwrap();
+        assert_eq!(axes.0[..4], [5, 6, 5, 0]);
+        assert!(Axes::new(p, &[(4, false), (3, true)]).is_err());
+        assert!(Axes::new(p, &[(4, true), (3, false), (0, true)]).is_err());
+        assert!(Axes::new(p, &[(2, true); 32]).is_err());
+        assert!(Axes::new(p, &[(usize::MAX, true)]).is_err());
+        p.op = Op::Product;
+        assert!(Axes::new(p, &valid).is_err());
     }
 }

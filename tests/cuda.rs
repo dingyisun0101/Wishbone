@@ -97,6 +97,7 @@ fn cuda_conformance() -> Result<()> {
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(summed.read(Address::flat(3))?, scalar!(Real, F64, 38.0)?);
+    check_reduction_locations(rt)?;
     check_determinants()?;
     check_short(rt)?;
     let m = Matrix::new(
@@ -681,5 +682,111 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
     assert_eq!(result.read(Address::flat(1))?, scalar!(Real, I8, 4)?);
     assert_eq!(result.read(Address::flat(2))?, z);
     assert_eq!(result.read(Address::flat(n))?, two);
+    Ok(())
+}
+
+fn check_reduction_locations(rt: &Runtime) -> Result<()> {
+    let a = Axis::new(2, None, None)?;
+    let b = Axis::new(3, None, None)?;
+    let big = scalar!(Real, I8, 120)?;
+    let small = scalar!(Real, I8, 4)?;
+    let middle = scalar!(Real, I8, 6)?;
+    // Column two fails first, even though column one also fails later.
+    let x = Tensor::new(
+        [b.clone(), a.clone()],
+        Values([big, big, small, big, middle, small]),
+    )?;
+    let v = x.permute([2, 1], Access::READ)?;
+    let nan = scalar!(Real,F32,bits 0x7fc00001)?;
+    let zero = scalar!(Real, F32, 0.0)?;
+    let unordered = Tensor::new(
+        [b.clone(), a.clone()],
+        Values([zero, nan, zero, zero, nan, zero]),
+    )?;
+    for target in [Execution::from(CPU), Execution::from(GPU)] {
+        let error = (&x)
+            .result_in(NEW_OBJ)
+            .execute_on(target)
+            .reduce::<Tensor<Real, I8, 1>>(Reduction::SUM, [1])
+            .unwrap_err();
+        assert_eq!(
+            (error.reason, error.coordinate),
+            (Reason::Overflow, vec![2, 2])
+        );
+        let error = (&v)
+            .result_in(NEW_OBJ)
+            .execute_on(target)
+            .reduce::<Tensor<Real, I8, 1>>(Reduction::SUM, [2])
+            .unwrap_err();
+        assert_eq!(
+            (error.reason, error.coordinate),
+            (Reason::Overflow, vec![1, 3])
+        );
+        assert_eq!(error.owner_coordinate, [3, 1]);
+        for op in [Reduction::MINIMUM, Reduction::MAXIMUM] {
+            let error = (&unordered)
+                .result_in(NEW_OBJ)
+                .execute_on(target)
+                .reduce::<Tensor<Real, F32, 1>>(op, [1])
+                .unwrap_err();
+            assert_eq!(
+                (error.reason, error.coordinate),
+                (Reason::NoKernel, vec![2, 2])
+            );
+        }
+    }
+    let interleaved = Tensor::new(
+        [a.clone(), b.clone(), a.clone()],
+        Values([
+            big, small, big, big, small, small, small, middle, small, small, big, big,
+        ]),
+    )?;
+    for target in [Execution::from(CPU), Execution::from(GPU)] {
+        let error = (&interleaved)
+            .result_in(NEW_OBJ)
+            .execute_on(target)
+            .reduce::<Tensor<Real, I8, 1>>(Reduction::SUM, [3, 1])
+            .unwrap_err();
+        assert_eq!(
+            (error.reason, error.coordinate),
+            (Reason::Overflow, vec![1, 2, 2])
+        );
+    }
+    let one = scalar!(Real, I8, 1)?;
+    let two = scalar!(Real, I8, 2)?;
+    let data = Tensor::new(
+        [a.clone(), b, a],
+        Values([one, two, two, one, one, one, two, one, one, two, one, two]),
+    )?;
+    for (j, op) in [
+        Reduction::SUM,
+        Reduction::PRODUCT,
+        Reduction::MINIMUM,
+        Reduction::MAXIMUM,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let reference = (&data)
+            .result_in(NEW_OBJ)
+            .execute_on(CPU)
+            .reduce::<Tensor<Real, I8, 1>>(op, [1, 3])?
+            .finish();
+        let device = (&data)
+            .result_in(NEW_OBJ)
+            .execute_on(GPU)
+            .reduce::<Tensor<Real, I8, 1>>(op, [3, 1])?
+            .finish();
+        assert_eq!(
+            rt.statistics().events().last().unwrap().upload_bytes,
+            if j == 0 { 12 } else { 0 }
+        );
+        for i in 1..=3 {
+            assert_eq!(
+                device.read(Address::flat(i))?,
+                reference.read(Address::flat(i))?
+            );
+        }
+    }
     Ok(())
 }
