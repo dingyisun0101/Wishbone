@@ -1145,10 +1145,16 @@ impl Engine {
                 // per-block shared memory. F64 benefits more from keeping
                 // one independent accumulator per lane on the measured GPU.
                 let tiled = plan.format.component == Precision::F32
-                    && plan.rows >= 64
-                    && plan.cols >= 64
-                    && plan.inner >= 64
-                    && plan.rows.saturating_mul(plan.cols) >= 65536;
+                    && ((plan.rows >= 64
+                        && plan.cols >= 64
+                        && plan.inner >= 64
+                        && plan.rows.saturating_mul(plan.cols) >= 65536)
+                        || (plan.batches > 1
+                            && shape.n >= 8192
+                            && plan.rows.min(plan.cols) >= 32
+                            && plan.inner >= 32
+                            && plan.rows.max(plan.cols).max(plan.inner)
+                                <= if plan.format.complex { 112 } else { 64 }));
                 #[cfg(test)]
                 let tiled = self.force_tiles.unwrap_or(tiled);
                 let tiled = tiled

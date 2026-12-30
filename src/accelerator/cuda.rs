@@ -707,7 +707,29 @@ fn ordered_product(
     fp32_to_fp64: u32,
 ) -> bool {
     if batches != 1 {
-        return false;
+        // Tiny matrix pairs cannot amortize a general batched GEMM.
+        // The F64 device rate also matters on consumer hardware.
+        if batches == 0 || m < 2 || n < 2 || !matches!(component, Precision::F32 | Precision::F64) {
+            return false;
+        }
+        let largest = m.max(n);
+        let outputs = m.saturating_mul(n).saturating_mul(batches);
+        return (largest <= 32 && k <= 24)
+            || (outputs <= 32768 && k <= 128 && largest <= 256)
+            || (component == Precision::F32
+                && !complex
+                && m.min(n) <= 32
+                && largest <= 64
+                && k <= 160)
+            || (component == Precision::F64 && fp32_to_fp64 >= 64 && largest <= 256 && k <= 512)
+            || (component == Precision::F32
+                && m.min(n) >= 32
+                && k >= 32
+                && if complex {
+                    largest <= 112 && k <= 112
+                } else {
+                    largest <= 64 && k <= 64
+                });
     }
     if complex {
         // A complex term updates two accumulators. Single precision

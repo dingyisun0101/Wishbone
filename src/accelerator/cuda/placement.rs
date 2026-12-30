@@ -549,7 +549,7 @@ mod tests {
     fn ordered_complex_products_respect_shape_and_hardware() {
         for format in [COMPLEX32, COMPLEX64] {
             assert!(ordered_product(format, [31, 33, 63, 1], 64));
-            assert!(!ordered_product(format, [31, 33, 63, 2], 64));
+            assert!(ordered_product(format, [31, 33, 63, 2], 64));
             assert!(!ordered_product(format, [31, 33, 1, 1], 64));
             assert!(!ordered_product(format, [64, 512, 64, 1], 64));
         }
@@ -562,6 +562,20 @@ mod tests {
         assert!(!ordered_product(COMPLEX32, large, 64));
         assert!(!ordered_product(COMPLEX64, large, 2));
         assert!(ordered_product(COMPLEX64, large, 64));
+    }
+    #[test]
+    fn batched_products_distinguish_member_shape_and_device() {
+        for f in [REAL32, REAL64, COMPLEX32, COMPLEX64] {
+            assert!(ordered_product(f, [3, 3, 3, 32771], 64));
+            assert!(!ordered_product(f, [3, 3, 1, 32771], 64));
+            assert!(!ordered_product(f, [384, 385, 387, 3], 64));
+        }
+        assert!(ordered_product(REAL32, [32, 151, 48, 41], 64));
+        assert!(!ordered_product(COMPLEX32, [32, 151, 48, 41], 64));
+        assert!(ordered_product(COMPLEX32, [96, 97, 99, 33], 64));
+        assert!(!ordered_product(REAL32, [96, 97, 99, 33], 64));
+        assert!(ordered_product(REAL64, [96, 97, 99, 33], 64));
+        assert!(!ordered_product(REAL64, [96, 97, 99, 33], 2));
     }
     #[test]
     fn fused_products_charge_transfers_and_follow_available_workers() {

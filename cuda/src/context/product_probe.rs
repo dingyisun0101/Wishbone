@@ -239,6 +239,98 @@ fn compare_complex_products() {
     }
 }
 
+/// Compare matched matrix pairs at fixed and irregular dimensions. Vary
+/// both the number of members and the GPU allocation.
+#[test]
+#[ignore = "requires CUDA hardware and driver"]
+fn compare_batched_products() {
+    let units = devices().unwrap()[0].units;
+    for limit in [units * 2 / 5, units / 5] {
+        let mut engine = Engine::new(0, limit, 512 << 20).unwrap();
+        let regular = [2, 3, 4, 5, 7, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256]
+            .into_iter()
+            .map(|s| ((131072 / (s * s)).max(3) + 1, s, s, s));
+        for (batches, rows, inner, cols) in regular.chain([
+            (3, 3, 3, 3),
+            (65, 3, 3, 3),
+            (32771, 3, 3, 3),
+            (256, 3, 4, 3),
+            (3, 8, 8, 8),
+            (33, 8, 8, 8),
+            (33, 16, 16, 16),
+            (17, 32, 32, 32),
+            (31, 7, 23, 9),
+            (512, 11, 12, 16),
+            (257, 15, 17, 19),
+            (2, 32, 64, 32),
+            (115, 17, 129, 63),
+            (57, 65, 33, 35),
+            (4, 64, 64, 64),
+            (33, 96, 97, 99),
+            (8, 128, 128, 128),
+            (11, 32, 256, 256),
+            (11, 256, 256, 32),
+            (17, 48, 512, 63),
+            (3, 256, 64, 256),
+            (3, 127, 256, 129),
+            (2, 256, 256, 256),
+            // Additional shapes for checking the selection rule.
+            (129, 2, 7, 4),
+            (131071, 2, 2, 2),
+            (2049, 9, 9, 9),
+            (59, 21, 17, 31),
+            (113, 32, 48, 64),
+            (33, 48, 64, 48),
+            (32, 72, 71, 69),
+            (25, 111, 112, 97),
+            (6, 101, 63, 103),
+            (7, 160, 160, 160),
+            (11, 65, 193, 96),
+            (3, 192, 128, 255),
+            (13, 95, 257, 99),
+            (45, 31, 65, 33),
+            (4, 17, 29, 63),
+            (2, 256, 97, 32),
+            // Separate validation grid, chosen after fitting the policy.
+            (17, 21, 151, 59),
+            (41, 24, 128, 55),
+            (33, 16, 159, 48),
+            (57, 12, 33, 35),
+            (19, 23, 87, 31),
+            (4, 127, 119, 32),
+            (7, 128, 33, 29),
+            (2, 111, 97, 99),
+            (96, 8, 13, 11),
+            (1027, 6, 5, 6),
+            (2047, 4, 4, 4),
+            (3, 33, 48, 35),
+            (2, 65, 95, 67),
+            (16, 112, 112, 111),
+            (5, 129, 127, 129),
+            (9, 192, 96, 121),
+        ]) {
+            for complex in [false, true] {
+                let mut p = Plan {
+                    format: Format {
+                        component: Precision::F32,
+                        complex,
+                    },
+                    op: Op::Product,
+                    rows,
+                    inner,
+                    cols,
+                    batches,
+                    library: true,
+                };
+                let tiles = rows >= 32 && cols >= 32 && inner >= 32;
+                measure::<f32>(&mut engine, p, tiles);
+                p.format.component = Precision::F64;
+                measure::<f64>(&mut engine, p, tiles);
+            }
+        }
+    }
+}
+
 fn measure<T>(engine: &mut Engine, mut p: Plan, tiles: bool)
 where
     T: Copy + Debug + FromBytes + IntoBytes + Immutable + From<i16> + PartialEq,
@@ -251,16 +343,25 @@ where
     let a = |i| (i % 17usize) as i16 - 8;
     let b = |i| (i % 11usize) as i16 - 5;
     let parts = if p.format.complex { 2 } else { 1 };
-    let len = rows * cols * parts;
-    let x: Vec<T> = (0..rows * inner * parts).map(|i| a(i).into()).collect();
-    let y: Vec<T> = (0..inner * cols * parts).map(|i| b(i).into()).collect();
-    let expected: Vec<T> = (0..17 * cols * parts)
+    let batches = p.batches;
+    let len = batches * rows * cols * parts;
+    let x: Vec<T> = (0..batches * rows * inner * parts)
+        .map(|i| a(i).into())
+        .collect();
+    let y: Vec<T> = (0..batches * inner * cols * parts)
+        .map(|i| b(i).into())
+        .collect();
+    // The right matrix repeats after eleven members. Combine that
+    // period with the seventeen possible left rows to check every cell.
+    let period = 17 * cols * parts;
+    let expected: Vec<T> = (0..batches.min(11) * period)
         .map(|i| {
-            let cell = i / parts;
+            let batch = i / period;
+            let cell = (i % period) / parts;
             let sum = (0..inner)
                 .map(|k| {
                     let u = (cell / cols * inner + k) * parts;
-                    let v = (k * cols + cell % cols) * parts;
+                    let v = ((batch * inner + k) * cols + cell % cols) * parts;
                     i32::from(if parts == 1 {
                         a(u) * b(v)
                     } else if i.is_multiple_of(2) {
@@ -273,7 +374,12 @@ where
             i16::try_from(sum).unwrap().into()
         })
         .collect();
-    let expected: Vec<T> = expected.iter().copied().cycle().take(len).collect();
+    let expected: Vec<T> = (0..len)
+        .map(|i| {
+            let batch = i / (rows * cols * parts);
+            expected[(batch % 11) * period + i % period]
+        })
+        .collect();
     let ids = std::array::from_fn(|_| {
         Some(InputId {
             generation: Arc::new(()),
@@ -282,7 +388,9 @@ where
     });
     let mut block = engine.pinned(len * size_of::<T>()).unwrap();
     let paths = if cols == 1 || tiles { 3 } else { 2 };
-    let count = if p.format.complex {
+    let count = if batches > 1 {
+        (8_388_608 / (len * size_of::<T>())).clamp(1, 19)
+    } else if p.format.complex {
         (120_000_000 / (rows * inner * cols)).clamp(1, 48)
     } else if tiles {
         (500_000_000 / (rows * inner * cols)).clamp(3, 48)
@@ -319,7 +427,17 @@ where
                 block = out.recycle();
             }
         }
-        if round != 0 {
+        if round != 0 && batches > 1 {
+            println!(
+                "batch,{},{:?},{},{batches},{rows},{inner},{cols},{round},{count},{},{},{}",
+                engine.units(),
+                p.format.component,
+                p.format.complex,
+                ns[0],
+                ns[1],
+                ns[2]
+            );
+        } else if round != 0 {
             println!(
                 "product,{:?},{rows},{inner},{cols},{round},{count},{},{},{}",
                 p.format.component, ns[0], ns[1], ns[2]
