@@ -173,6 +173,24 @@ impl<D: Domain, T: DType> Scalar<D, T> {
     pub(crate) fn bits(&self) -> impl Iterator<Item = u128> + '_ {
         self.parts.as_ref().iter().copied().map(T::bits)
     }
+    pub(crate) fn finite(&self) -> bool {
+        let crate::Format::Binary {
+            exponent,
+            fraction,
+            finite_only,
+        } = T::FORMAT
+        else {
+            return true;
+        };
+        // E4M3FN reserves just the last significand. For IEEE formats
+        // every all-ones exponent denotes an infinity or NaN.
+        let mask = if finite_only {
+            (1u128 << (exponent + fraction)) - 1
+        } else {
+            ((1u128 << exponent) - 1) << fraction
+        };
+        self.bits().all(|part| part & mask != mask)
+    }
     fn change_sign(mut self, start: usize) -> Result<Self> {
         for x in &mut self.parts.as_mut()[start..] {
             *x = if matches!(T::FORMAT, crate::Format::Binary { .. }) {

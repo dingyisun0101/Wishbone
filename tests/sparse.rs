@@ -1,5 +1,6 @@
 //! Nonzero coordinates can jump across many empty rows or output blocks.
 use wishbone::prelude::*;
+use zerocopy::IntoBytes;
 #[test]
 fn sparse_gaps_and_complex_transpose() -> Result<()> {
     let workers = std::thread::available_parallelism().unwrap().get().min(4);
@@ -49,5 +50,59 @@ fn sparse_gaps_and_complex_transpose() -> Result<()> {
     assert_eq!(v.read(Address::flat(1))?, scalar!(Complex, F64, 3.0, 1.0)?);
     assert_eq!(v.read(Address::flat(2))?, scalar!(Complex, F64, 2.0, 2.0)?);
     assert_eq!(v.read(Address::flat(3))?, b);
+    check_implicit_zero()
+}
+
+// A zero which is absent from storage still contributes 0 * infinity.
+// Mutations must invalidate finite and nonfinite results alike.
+fn check_implicit_zero() -> Result<()> {
+    let row = Axis::new(1, None, None)?;
+    let pair = Axis::new(2, None, None)?;
+    let z = scalar!(Real, F64, 0.0)?;
+    let one = scalar!(Real, F64, 1.0)?;
+    let infinity = scalar!(Real,F64,bits 0x7ff0000000000000)?;
+    let m = Matrix::new(
+        row.clone(),
+        pair.clone(),
+        Exceptions(z, vec![(1, one)]),
+        Property::GENERAL,
+    )?;
+    let nan = |v: Scalar<Real, F64>| f64::from_ne_bytes(v.as_bytes().try_into().unwrap()).is_nan();
+    let mut vector = Vector::new(pair, Values([one, one]))?;
+    for second in [one, infinity, one] {
+        vector.write(Address::flat(2), second)?;
+        for _ in 0..2 {
+            let y = (&m).result_in(NEW_OBJ).multiply(&vector, ALIGNED)?.finish();
+            let value = y.read(Address::flat(1))?;
+            if second == infinity {
+                assert!(nan(value));
+            } else {
+                assert_eq!(value, one);
+            }
+        }
+    }
+    let data = Tensor::new([Axis::new(3, None, None)?], Values([one, one, infinity]))?;
+    for start in [1, 2, 1] {
+        let window: View<_, _, 1> = data.select(
+            Selection([AxisSelection::range(start, start + 1, 1)]),
+            Access::READ,
+        )?;
+        let part = Vector::borrow(window, [Role::COMPONENT])?;
+        let y = (&m).result_in(NEW_OBJ).multiply(&part, ALIGNED)?.finish();
+        assert_eq!(nan(y.read(Address::flat(1))?), start == 2);
+    }
+    let view: View<_, _, 1> = data.select(Selection([AxisSelection::ALL]), Access::READ)?;
+    let whole = Vector::borrow(view, [Role::COMPONENT])?;
+    let wide = Matrix::new(
+        row,
+        Axis::new(3, None, None)?,
+        Exceptions(z, vec![(1, one)]),
+        Property::GENERAL,
+    )?;
+    let y = (&wide)
+        .result_in(NEW_OBJ)
+        .multiply(&whole, ALIGNED)?
+        .finish();
+    assert!(nan(y.read(Address::flat(1))?));
     Ok(())
 }

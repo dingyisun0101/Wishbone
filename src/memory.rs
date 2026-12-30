@@ -121,6 +121,8 @@ impl Drop for Claim {
 #[derive(Debug)]
 pub(crate) struct Allocation<T> {
     data: Vec<T>,
+    // A complete dense operand can participate in many sparse products.
+    finite: std::sync::OnceLock<bool>,
     #[cfg(feature = "cuda")]
     generation: std::sync::OnceLock<std::sync::Arc<()>>,
     #[cfg(feature = "cuda")]
@@ -136,6 +138,7 @@ impl<T> Allocation<T> {
         let claim = Runtime::current()?.budget.claim(bytes, false)?;
         Ok(Self {
             data,
+            finite: Default::default(),
             #[cfg(feature = "cuda")]
             generation: Default::default(),
             #[cfg(feature = "cuda")]
@@ -191,6 +194,7 @@ impl<T> Allocation<T> {
         })
     }
     fn invalidate(&mut self) {
+        self.finite.take();
         #[cfg(feature = "cuda")]
         {
             self.generation.take();
@@ -218,6 +222,15 @@ impl<T> Allocation<T> {
             self.data.insert(k, value);
         }
         Ok(())
+    }
+}
+impl<D: crate::Domain, T: crate::DType> Allocation<crate::Scalar<D, T>> {
+    /// Check all components of this allocation. Any writable access
+    /// invalidates both positive and negative answers.
+    pub(crate) fn all_finite(&self) -> bool {
+        *self
+            .finite
+            .get_or_init(|| self.iter().fold(true, |ok, x| ok & x.finite()))
     }
 }
 impl<T> Deref for Allocation<T> {

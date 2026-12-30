@@ -121,22 +121,22 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
     if *bg != Scalar::zero() {
         return Ok(None);
     }
-    if let crate::Format::Binary {
-        exponent, fraction, ..
-    } = T::FORMAT
-    {
+    if matches!(T::FORMAT, crate::Format::Binary { .. }) {
         if !T::INFALLIBLE && !matches!(T::NAME, "F16" | "F8E5M2" | "BF16") {
             return Ok(None);
         }
-        let mask = (1u128 << exponent) - 1;
-        let nonfinite = if let Some(data) = b.dense() {
-            data.iter().fold(false, |bad, v| {
-                bad | v.bits().any(|part| ((part >> fraction) & mask) == mask)
-            })
+        // An implicit zero still contributes a NaN when multiplied by
+        // infinity or NaN. Cache only a complete contiguous owner.
+        let finite = if let crate::storage::Buffer::Dense(values) = &b.storage.buffer
+            && b.plan.span() == Some(0..values.len())
+        {
+            values.all_finite()
+        } else if let Some(data) = b.dense() {
+            data.iter().all(Scalar::finite)
         } else {
-            (0..k).any(|i| b.get(i).bits().any(|x| (x >> fraction) & mask == mask))
+            (0..k).all(|i| b.get(i).finite())
         };
-        if nonfinite {
+        if !finite {
             return Ok(None);
         }
     }
