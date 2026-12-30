@@ -88,7 +88,7 @@ impl<'a, T> ResultIn<SameObject> for &'a mut T {
     }
 }
 
-/// Internal transition rules. The backend computes a candidate before committing it.
+/// Internal transition rules. A step commits only after all fallible work succeeds.
 pub trait Slot<T>: Sized {
     /// Source of the next calculation.
     type Next: Slot<T>;
@@ -100,6 +100,13 @@ pub trait Slot<T>: Sized {
     fn get(&self) -> &T;
     /// Publish only a complete successful step.
     fn commit(self, value: T) -> Self::Next;
+    /// Move the arguments into exactly one branch, retaining exclusive access when available.
+    fn dispatch<A>(
+        self,
+        arg: A,
+        create: impl FnOnce(&T, A) -> Result<T>,
+        update: impl FnOnce(&mut T, A) -> Result<()>,
+    ) -> Result<Self::Next>;
 }
 /// Destinations permitting an independent result of another mathematical type.
 pub trait Independent<T>: Slot<T> {}
@@ -111,6 +118,14 @@ impl<T> Slot<T> for &T {
     fn get(&self) -> &T {
         self
     }
+    fn dispatch<A>(
+        self,
+        arg: A,
+        create: impl FnOnce(&T, A) -> Result<T>,
+        _: impl FnOnce(&mut T, A) -> Result<()>,
+    ) -> Result<Self::Next> {
+        create(self, arg).map(Owned)
+    }
     fn commit(self, value: T) -> Self::Next {
         Owned(value)
     }
@@ -120,6 +135,15 @@ impl<T> Slot<T> for Owned<T> {
     const SAME: bool = true;
     fn get(&self) -> &T {
         &self.0
+    }
+    fn dispatch<A>(
+        mut self,
+        arg: A,
+        _: impl FnOnce(&T, A) -> Result<T>,
+        update: impl FnOnce(&mut T, A) -> Result<()>,
+    ) -> Result<Self> {
+        update(&mut self.0, arg)?;
+        Ok(self)
     }
     fn commit(self, value: T) -> Self {
         Owned(value)
@@ -132,12 +156,31 @@ impl<T> Slot<T> for &mut T {
     fn get(&self) -> &T {
         self
     }
+    fn dispatch<A>(
+        self,
+        arg: A,
+        _: impl FnOnce(&T, A) -> Result<T>,
+        update: impl FnOnce(&mut T, A) -> Result<()>,
+    ) -> Result<Self> {
+        update(self, arg)?;
+        Ok(self)
+    }
     fn commit(self, value: T) -> Self {
         *self = value;
         self
     }
 }
 impl<T, S: Slot<T>> Calculation<T, S> {
+    pub(crate) fn dispatch<A>(
+        self,
+        arg: A,
+        create: impl FnOnce(&T, A) -> Result<T>,
+        update: impl FnOnce(&mut T, A) -> Result<()>,
+    ) -> Result<Calculation<T, S::Next>> {
+        self.slot
+            .dispatch(arg, create, update)
+            .map(Calculation::new)
+    }
     pub(crate) fn step(
         self,
         work: impl FnOnce(&T) -> Result<T>,

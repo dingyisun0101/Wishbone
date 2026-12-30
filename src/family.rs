@@ -298,31 +298,42 @@ type Next<M, const N: usize, S> = Calculation<Family<M, N>, <S as Slot<Family<M,
 impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M, N>, S> {
     /// Scale all members as one tensor operation.
     pub fn scale(self, factor: &Value<M>) -> Result<Next<M, N, S>> {
-        self.step(|f| {
-            f.data.observed("scale", || {
-                f.data.scaled(*factor, S::SAME).map(Family::wrap)
-            })
-        })
+        self.dispatch(
+            *factor,
+            |f, k| {
+                f.data
+                    .observed("scale", || f.data.scaled(k, false).map(Family::wrap))
+            },
+            |f, k| f.data.update_scale(k),
+        )
     }
     /// Add aligned families in one step.
     pub fn add(self, rhs: &Family<M, N>, pairing: Pairing) -> Result<Next<M, N, S>> {
-        self.step(|f| {
-            f.data.observed("add", || {
-                f.data
-                    .binary(&rhs.data, pairing, Op::Add, S::SAME)
-                    .map(Family::wrap)
-            })
-        })
+        self.dispatch(
+            pairing,
+            |f, p| {
+                f.data.observed("add", || {
+                    f.data
+                        .binary(&rhs.data, p, Op::Add, false)
+                        .map(Family::wrap)
+                })
+            },
+            |f, p| f.data.update_binary(&rhs.data, p, Op::Add, "add"),
+        )
     }
     /// Subtract aligned families in one step.
     pub fn subtract(self, rhs: &Family<M, N>, pairing: Pairing) -> Result<Next<M, N, S>> {
-        self.step(|f| {
-            f.data.observed("subtract", || {
-                f.data
-                    .binary(&rhs.data, pairing, Op::Subtract, S::SAME)
-                    .map(Family::wrap)
-            })
-        })
+        self.dispatch(
+            pairing,
+            |f, p| {
+                f.data.observed("subtract", || {
+                    f.data
+                        .binary(&rhs.data, p, Op::Subtract, false)
+                        .map(Family::wrap)
+                })
+            },
+            |f, p| f.data.update_binary(&rhs.data, p, Op::Subtract, "subtract"),
+        )
     }
 }
 impl<D: Domain, T: DType, S: Independent<Family<Vector<D, T>>>>

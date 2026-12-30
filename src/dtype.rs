@@ -32,6 +32,8 @@ pub trait Kernel {
         + zerocopy::Immutable
         + 'static;
     const ONE: Self::Word;
+    // Only these kernels can commit each component without a rollback buffer.
+    const INFALLIBLE: bool = false;
     fn bits(v: Self::Word) -> u128;
     fn decode(v: u128) -> Self::Word;
     fn apply(op: Op, x: Self::Word, y: Self::Word) -> Result<Self::Word>;
@@ -96,6 +98,7 @@ macro_rules! floating {
         impl Kernel for $name {
             type Word = $word;
             const ONE: $word = 1.0;
+            const INFALLIBLE: bool = true;
             fn bits(v: $word) -> u128 {
                 v.to_bits() as u128
             }

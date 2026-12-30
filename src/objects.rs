@@ -562,11 +562,19 @@ macro_rules! componentwise {
                 op: Op,
                 name: &'static str,
             ) -> Result<Calculation<$object<D, T>, S::Next>> {
-                self.step(|x| {
-                    x.data.observed(name, || {
-                        Ok(x.replacing(x.data.binary(&rhs.data, pairing, op, S::SAME)?))
-                    })
-                })
+                self.dispatch(
+                    pairing,
+                    |x, p| {
+                        x.data.observed(name, || {
+                            Ok(x.replacing(x.data.binary(&rhs.data, p, op, false)?))
+                        })
+                    },
+                    |x, p| {
+                        x.data.update_binary(&rhs.data, p, op, name)?;
+                        x.refresh();
+                        Ok(())
+                    },
+                )
             }
             /// Add after validating the component correspondences.
             pub fn add(
@@ -597,12 +605,18 @@ macro_rules! componentwise {
                 self,
                 factor: &Scalar<D, T>,
             ) -> Result<Calculation<$object<D, T>, S::Next>> {
-                self.step(|x| {
-                    x.data.observed(
-                        "scale",
-                        || Ok(x.replacing(x.data.scaled(*factor, S::SAME)?)),
-                    )
-                })
+                self.dispatch(
+                    *factor,
+                    |x, f| {
+                        x.data
+                            .observed("scale", || Ok(x.replacing(x.data.scaled(f, false)?)))
+                    },
+                    |x, f| {
+                        x.data.update_scale(f)?;
+                        x.refresh();
+                        Ok(())
+                    },
+                )
             }
         }
         impl<D: Domain, T: DType, S: Independent<$object<D, T>>> Calculation<$object<D, T>, S> {
@@ -617,6 +631,8 @@ macro_rules! componentwise {
     };
 }
 impl<D: Domain, T: DType> Vector<D, T> {
+    // Vectors have no entry-dependent declarations to recheck after a value update.
+    fn refresh(&mut self) {}
     fn replacing(&self, t: Tensor<D, T, 1>) -> Self {
         Self::wrap(t)
     }

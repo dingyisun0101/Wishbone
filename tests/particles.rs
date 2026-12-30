@@ -73,6 +73,11 @@ fn reordered_and_aligned_particle_steps() -> Result<()> {
                 .operations()
                 .all(|(_, _, _, r)| r.calls == 1 && r.entries == 6)
         );
+        let (_, _, _, add) = period
+            .operations()
+            .find(|(owner, op, _, _)| *owner == Some(id) && *op == "add")
+            .unwrap();
+        assert_eq!(add.reserved_bytes, 0);
         assert_eq!(id, r.describe().storage.id);
         assert_ne!(dr.describe().storage.id, v.describe().storage.id);
         for (i, value) in [two, two, two, four, four, eight].into_iter().enumerate() {

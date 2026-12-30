@@ -16,6 +16,10 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
             .category,
         Category::Resources
     );
+    assert_eq!(
+        (&mut t).result_in(SAME_OBJ).scale(&x).unwrap_err().category,
+        Category::Resources
+    );
     assert_eq!(t.read(Address::flat(1))?, x);
     assert_eq!(rt.memory_usage(), (64, 64));
     assert!(Storage::new(1, Values([x])).is_err());
@@ -27,6 +31,23 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
         .is_err()
     );
     drop(snap);
+    let rhs = Tensor::new([Axis::new(8, None, None)?], Fill(x))?;
+    let start = rt.statistics();
+    (&mut t)
+        .result_in(SAME_OBJ)
+        .scale(&x)?
+        .subtract(&rhs, Pairing::ALIGNED)?
+        .componentwise_multiply(&rhs, Pairing::ALIGNED)?
+        .finish();
+    let period = rt.statistics().since(&start)?;
+    assert_eq!(period.operations().count(), 3);
+    assert!(
+        period
+            .operations()
+            .all(|(_, _, _, s)| s.reserved_bytes == 0)
+    );
+    assert_eq!(t.read(Address::flat(8))?, scalar!(Real, F64, 4.0)?);
+    assert_eq!(rt.memory_usage(), (64, 64));
     t.write(Address::flat(1), scalar!(Real, F64, 1.0)?)?;
     drop(t);
     assert_eq!(rt.memory_usage().0, 0);

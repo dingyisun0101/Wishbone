@@ -235,6 +235,67 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     pub(crate) fn scaled(&self, factor: Scalar<D, T>, same: bool) -> Result<Self> {
         self.transform(self.identity(same), |x| x.binary(Op::Multiply, factor))
     }
+    pub(crate) fn update_binary(
+        &mut self,
+        rhs: &Self,
+        pairing: Pairing,
+        op: Op,
+        name: &'static str,
+    ) -> Result<()> {
+        run(
+            name,
+            Some(self.storage.id),
+            T::NAME,
+            self.storage.len,
+            || {
+                if T::INFALLIBLE
+                    && let crate::storage::Buffer::Dense(data) = &mut self.storage.buffer
+                    && let Some(values) = std::sync::Arc::get_mut(data)
+                {
+                    // Validate every correspondence before changing the first component.
+                    let align = Alignment::new(&self.axes, &rhs.axes, pairing)?;
+                    if align.direct
+                        && let crate::storage::Buffer::Dense(right) = &rhs.storage.buffer
+                    {
+                        for (x, y) in values.iter_mut().zip(right.iter()) {
+                            *x = x.binary(op, *y).expect("infallible floating-point kernel");
+                        }
+                    } else {
+                        for (i, x) in values.iter_mut().enumerate() {
+                            let y = rhs.storage.get(align.offset(&self.axes, &rhs.axes, i));
+                            *x = x.binary(op, y).expect("infallible floating-point kernel");
+                        }
+                    }
+                } else {
+                    *self = self.binary(rhs, pairing, op, true)?;
+                }
+                Ok(())
+            },
+        )
+    }
+    pub(crate) fn update_scale(&mut self, factor: Scalar<D, T>) -> Result<()> {
+        run(
+            "scale",
+            Some(self.storage.id),
+            T::NAME,
+            self.storage.len,
+            || {
+                if T::INFALLIBLE
+                    && let crate::storage::Buffer::Dense(data) = &mut self.storage.buffer
+                    && let Some(values) = std::sync::Arc::get_mut(data)
+                {
+                    for x in values.iter_mut() {
+                        *x = x
+                            .binary(Op::Multiply, factor)
+                            .expect("infallible floating-point kernel");
+                    }
+                } else {
+                    *self = self.scaled(factor, true)?;
+                }
+                Ok(())
+            },
+        )
+    }
     pub(crate) fn duplicate(&self) -> Result<Self> {
         Ok(Self {
             axes: self.axes.clone(),
@@ -255,7 +316,11 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
         op: Op,
         name: &'static str,
     ) -> Result<Next<D, T, N, S>> {
-        self.step(|a| a.observed(name, || a.binary(other, pairing, op, S::SAME)))
+        self.dispatch(
+            pairing,
+            |a, p| a.observed(name, || a.binary(other, p, op, false)),
+            |a, p| a.update_binary(other, p, op, name),
+        )
     }
     /// Add entries after validating every axis correspondence.
     pub fn add(self, rhs: &Tensor<D, T, N>, pairing: Pairing) -> Result<Next<D, T, N, S>> {
@@ -275,7 +340,11 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
     }
     /// Multiply every entry by one wrapped scalar.
     pub fn scale(self, factor: &Scalar<D, T>) -> Result<Next<D, T, N, S>> {
-        self.step(|a| a.observed("scale", || a.scaled(*factor, S::SAME)))
+        self.dispatch(
+            *factor,
+            |a, f| a.observed("scale", || a.scaled(f, false)),
+            Tensor::update_scale,
+        )
     }
 }
 
