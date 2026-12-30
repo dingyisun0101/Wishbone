@@ -8,7 +8,7 @@
 
 `DType` identifies the representation of one component. Choose a named encoding from the [component table](../../README.md#component-dtypes). A width alone cannot distinguish the two 16-bit floating-point formats or the 8-bit formats. A pointer-sized integer retains its original width on export.
 
-`ValueType` describes one logical entry. It combines a `DType` with a component interpretation. The initial choices are `Single`, `CartesianComplex` and `Components` with a positive count. A Cartesian complex value carries real and imaginary components in that order. An arbitrary pair of components acquires complex arithmetic only through an explicit interpretation.
+`ValueType` describes one logical entry. It combines a `DType` with a component interpretation. The initial choices are `Single`, `CartesianComplex` and `Components` with a positive count. A Cartesian complex value carries real and imaginary components in that order. An arbitrary pair of components acquires complex arithmetic only through an explicit interpretation. The [internal scalar contract](../scalar.md#one-entry) illustrates the difference using the same component values.
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |

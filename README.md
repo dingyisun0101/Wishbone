@@ -128,7 +128,7 @@ See [Runtime statistics and layout selection](docs/runtime.md) for collection mo
 
 ## Planned layers
 
-Each layer can be used independently of the layers above it.
+Each layer can be used independently of the layers above it. The [internal module boundaries](docs/architecture.md) describe how these layers share execution and I/O services.
 
 | Layer | Responsibility |
 | --- | --- |

@@ -1,0 +1,33 @@
+# Internal module boundaries
+
+Wishbone owns each numerical object. A backend borrows the data needed for an operation. The nine modules below divide responsibility within one crate. The [four public layers](../README.md#planned-layers) describe what a caller can use independently.
+
+## Ownership
+
+| Module | Owns | Supplies to other modules |
+| --- | --- | --- |
+| [Scalar](scalar.md) | Component encodings, logical value types, arithmetic and conversion rules | The exact meaning of one entry and the requirements for computing a result |
+| [Index](indexing.md) | Index sets, member identity and logical addressing | Validated correspondences between identities and logical coordinates |
+| [Storage](storage.md) | Buffers, physical layouts, structural compression, conversions and access lifetimes | Feasible layouts, their resource needs and permitted access to values |
+| [Tensor](tensor-arithmetic.md) | Fixed axes, shape, views and tensor operations | Validated operand alignment, operation and result requirements |
+| [Concepts](objects.md) | Vectors, matrices, families, [graphs](graphs.md) and their invariants | Operations and constraints on the underlying data, plus the identities needed for reconstruction |
+| [Kernels](backends.md) | Numerical implementations and their capabilities | Supported combinations of operation, type, layout, precision and workspace, plus execution on compatible data |
+| [Planner](runtime.md#choosing-a-layout-for-one-tensor) | Choice of feasible layouts and kernels for the known workload | A reusable execution choice with its conditions for reuse |
+| [Runtime](runtime.md) | Process policy, scheduling, resource accounting and observation | The active budget, operation history and access to execution and I/O services |
+| [I/O](serialization.md) | Snapshot capture, encoding, [integrity](integrity.md), publication and restoration | Verified revisions and the outcome of each transfer |
+
+## Dependencies
+
+Scalar and Index are independent foundations. An index can identify a particle without numerical storage. A scalar has a value without an index. Storage uses Scalar's entry description. Tensor combines logical axes with storage. Concepts build on those facilities and retain their own mathematical guarantees.
+
+The [public entry point](api/runtime.md#runtime-access) checks runtime readiness before work begins. Internal rules for values and indices can be evaluated without looking up a runtime. A bulk operation checks policy and selects its execution path outside the element loop. A kernel can specialize for a concrete encoding and layout without calling the public scalar API for each entry.
+
+The planner receives requirements, observed costs and available capabilities. Storage performs approved layout changes. Kernels receive compatible access to operands, a permitted destination and bounded workspace. Backend-specific types stay within their adapters. Changing the planner leaves these access rules and kernel behavior intact.
+
+For a checkpoint, the object supplies its meaning and relationships. Storage secures the corresponding buffer revisions. I/O encodes and verifies that state under the runtime's scheduling and memory policy. A background writer can retain immutable revisions through publication without borrowing the caller's live object.
+
+## Check a backend replacement
+
+Use the [particle update](implementation-plan.md#first-working-calculation) with positions in order $A,B$ and velocities in order $B,A$. Index supplies the correspondence. Tensor applies it when defining the update. Storage can expose a suitable traversal or a kernel can use the mapping directly. Either way, the kernel must pair each particle with its own velocity.
+
+Run the same request through each eligible backend. Check both particle positions individually, the component encoding, the destination and the unchanged identities. Equal component sums alone would miss a pairing error. Compare [sustained costs](backends.md#comparison-plan) only after those checks pass.

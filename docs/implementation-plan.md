@@ -2,7 +2,7 @@
 
 **Status** — Implementation is pending authorization. This plan describes how to build and evaluate Wishbone. The [public API](api/README.md) defines names and call patterns. No Rust implementation, backend selection or performance results exist yet.
 
-The first release should let a scientific application construct typed, indexed objects, update them repeatedly, inspect execution costs, save a verified checkpoint and resume from it. Start with CPU execution in one Rust library. Keep the four [layers](../README.md#planned-layers) independently usable from the bottom up. A standalone caller should be able to exercise the entire release without NSwan.
+The first release should let a scientific application construct typed, indexed objects, update them repeatedly, inspect execution costs, save a verified checkpoint and resume from it. Start with CPU execution in one Rust library. Follow the [internal module boundaries](architecture.md) and keep the four [layers](../README.md#planned-layers) independently usable from the bottom up. A standalone caller should be able to exercise the entire release without NSwan.
 
 ## First working calculation
 
