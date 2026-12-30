@@ -115,7 +115,7 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     let Ok(fleet) = rt.fleet() else {
         return false;
     };
-    let Some(card) = fleet.0.first() else {
+    let Some(card) = fleet.cards.first() else {
         return false;
     };
     let Ok(engine) = card.engine.try_lock() else {
@@ -200,7 +200,7 @@ pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
         return false;
     }
     let Some(id) = key(x) else { return false };
-    let Some(card) = rt.fleet().ok().and_then(|fleet| fleet.0.first()) else {
+    let Some(card) = rt.fleet().ok().and_then(|fleet| fleet.cards.first()) else {
         return false;
     };
     let Ok(engine) = card.engine.try_lock() else {

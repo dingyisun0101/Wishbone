@@ -296,14 +296,29 @@ pub(crate) fn selection() -> Option<Execution> {
 }
 /// Dynamic scope only covers immediate work for one calculation step. No state
 /// survives its return, even when an error or panic unwinds the operation.
-pub(crate) struct Scope(Option<Execution>);
+pub(crate) struct Scope {
+    previous: Option<Execution>,
+    #[cfg(feature = "cuda")]
+    _lease: Option<crate::accelerator::Lease<'static>>,
+}
 impl Scope {
     pub(crate) fn enter(value: Option<Execution>) -> Self {
-        Self(OVERRIDE.replace(value))
+        Self {
+            previous: OVERRIDE.replace(value),
+            #[cfg(feature = "cuda")]
+            _lease: None,
+        }
+    }
+    #[cfg(feature = "cuda")]
+    pub(crate) fn assigned(device: Device, lease: crate::accelerator::Lease<'static>) -> Self {
+        Self {
+            previous: OVERRIDE.replace(Some(Execution::device(device))),
+            _lease: Some(lease),
+        }
     }
 }
 impl Drop for Scope {
     fn drop(&mut self) {
-        OVERRIDE.set(self.0);
+        OVERRIDE.set(self.previous);
     }
 }

@@ -87,8 +87,7 @@ pub(crate) fn enter(
                 | "reduce"
                 | "update"
         ) {
-            Runtime::current()?.check_selection(target)?;
-            return Ok(crate::policy::Scope::enter(placement));
+            return Runtime::current()?.gpu_scope(target);
         }
         return Err(unsupported("no eligible GPU kernel").during(operation));
     }

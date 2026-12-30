@@ -47,6 +47,8 @@ Use `GPU` for required accelerator execution and `Execution::device(handle)` for
 
 `limit(GPU, devices(n))` caps device count. `limit(GPU, units(n))` or `limit(GPU, percent(n))` bounds streaming multiprocessors per device. `limit(VRAM, per_device(gib(n)))` or `limit(VRAM, percent(n))` caps numerical memory on each device. Accelerator limits require a compatible backend. Processor and VRAM ceilings are fixed at startup. To adjust observation or host memory during a calculation, start from the effective configuration returned by `runtime.statistics().config()`.
 
+With several admitted GPUs, simultaneous calls that require `GPU` use the device with the fewest outstanding required calls. Ties favor the first device. The runtime excludes devices with a smaller numerical memory allowance than the first device, unless you select one explicitly. Bitwise execution keeps unpinned calls on the first device. A specific `Execution::device(handle)` always stays on that device. Each step runs on one device. Automatic placement currently considers the CPU and the first admitted GPU.
+
 ### CUDA execution
 
 Enable the `cuda` feature for NVIDIA devices. The backend loads the driver at run time. Make NVRTC available for compiled kernels, cuBLAS for dense products and cuSPARSE for sparse matrix–vector products. The CUDA libraries and their dependencies must be discoverable through the system loader. To qualify a host, run `cargo test --locked --features cuda --test cuda --test cuda_driver -- --ignored`. These tests need a device that supports a partition of at most 40% of its streaming multiprocessors.

@@ -494,6 +494,43 @@ fn cuda_conformance() -> Result<()> {
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().device, None);
     assert_eq!(changed, scalar!(Real, F64, 1048577.0)?);
+    // Concurrent local overrides share one immutable input and must not
+    // affect the placement of a different thread or the process default.
+    let device = usage[0].device;
+    let start = rt.statistics();
+    let barrier = std::sync::Barrier::new(4);
+    std::thread::scope(|scope| {
+        for placement in [
+            Execution::from(CPU),
+            Execution::device(device),
+            Execution::from(GPU),
+            Execution::from(CPU),
+        ] {
+            let input = &large;
+            let barrier = &barrier;
+            scope.spawn(move || {
+                barrier.wait();
+                for _ in 0..4 {
+                    let total: Scalar<Real, F64> = (&input.as_tensor())
+                        .result_in(NEW_OBJ)
+                        .execute_on(placement)
+                        .reduce(Reduction::SUM, [1])
+                        .unwrap()
+                        .finish();
+                    assert_eq!(total, changed);
+                }
+            });
+        }
+    });
+    let interval = rt.statistics().since(&start)?;
+    let calls = interval
+        .events()
+        .filter(|e| e.operation == "reduce")
+        .collect::<Vec<_>>();
+    assert_eq!(calls.len(), 16);
+    assert_eq!(calls.iter().filter(|e| e.device == Some(device)).count(), 8);
+    assert_eq!(calls.iter().filter(|e| e.device.is_none()).count(), 8);
+    assert_eq!(interval.config().execution, Execution::from(GPU));
     Ok(())
 }
 

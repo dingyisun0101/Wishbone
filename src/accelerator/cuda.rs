@@ -2,6 +2,8 @@
 //! serialized independently, including workspace growth and library calls.
 mod convert;
 mod placement;
+mod queue;
+pub(crate) use queue::Lease;
 mod sparse;
 use super::*;
 use crate::{Category, Error, Reason, policy::invalid};
@@ -68,7 +70,10 @@ pub(crate) fn devices() -> Result<Vec<Device>> {
 }
 
 #[derive(Debug)]
-pub(crate) struct Fleet(Vec<Card>);
+pub(crate) struct Fleet {
+    cards: Vec<Card>,
+    queue: queue::Queue,
+}
 struct Card {
     info: Device,
     engine: Mutex<Engine>,
@@ -125,10 +130,15 @@ impl Fleet {
                 history: Default::default(),
             });
         }
-        Ok(Self(cards))
+        let queue = queue::Queue::new(
+            cards
+                .iter_mut()
+                .map(|card| (card.info, card.engine.get_mut().unwrap().capacity())),
+        );
+        Ok(Self { cards, queue })
     }
     pub(crate) fn usage(&self) -> Result<Vec<GpuUsage>> {
-        self.0
+        self.cards
             .iter()
             .map(|c| {
                 let e = c.lock()?;
@@ -142,7 +152,7 @@ impl Fleet {
             .collect()
     }
     fn select(&self, target: Execution) -> Result<&Card> {
-        self.0
+        self.cards
             .iter()
             .find(|c| match target {
                 Execution::Device(d) => c.info == d,
@@ -158,6 +168,16 @@ impl Runtime {
             .get_or_init(|| Fleet::new(self.ceilings, AUTOMATIC))
             .as_ref()
             .map_err(Clone::clone)
+    }
+    pub(crate) fn gpu_scope(&'static self, target: Execution) -> Result<crate::policy::Scope> {
+        let fleet = self.fleet()?;
+        // The common one-device case needs neither a queue lock nor a lease.
+        if fleet.cards.len() < 2 {
+            fleet.select(target)?;
+            return Ok(crate::policy::Scope::enter(Some(target)));
+        }
+        let (device, lease) = fleet.queue.admit(target, self.bitwise_policy())?;
+        Ok(crate::policy::Scope::assigned(device, lease))
     }
     pub(crate) fn check_selection(&self, target: Execution) -> Result<()> {
         if target.required() {
