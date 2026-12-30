@@ -1,0 +1,149 @@
+//! Projection for host-visible dense products. A prior on compute time and
+//! transfer bandwidth avoids running synthetic work in an application.
+//! Repeated inputs can amortize one upload over successive operations.
+use super::*;
+use wishbone_cuda::InputId;
+
+#[derive(Default)]
+pub(super) struct History {
+    last: Option<([InputId; 2], [usize; 3])>,
+    repetitions: u32,
+}
+impl History {
+    fn horizon(&mut self, keys: [InputId; 2], dims: [usize; 3]) -> f64 {
+        if self
+            .last
+            .as_ref()
+            .is_some_and(|(old, shape)| *old == keys && *shape == dims)
+        {
+            self.repetitions = self.repetitions.saturating_add(1);
+        } else {
+            self.repetitions = 1;
+            self.last = Some((keys, dims));
+        }
+        match self.repetitions {
+            1 => 1.,
+            2..=4 => 16.,
+            _ => 64.,
+        }
+    }
+}
+
+/// A conservative starting estimate in nanoseconds. These constants are
+/// tunable backend policy and have no effect on explicit placements.
+fn estimate(
+    [m, k, n]: [usize; 3],
+    width: usize,
+    workers: usize,
+    units: usize,
+    horizon: f64,
+    hit: bool,
+) -> bool {
+    let input = ((m + n) * k * width) as f64;
+    let output = (m * n * width) as f64;
+    let precision = if width == 4 { 2.0 } else { 1.0 };
+    let lanes = (units as f64 / 50.).clamp(0.05, 3.);
+    let (cpu, compute) = if m == 1 && n == 1 {
+        let streams = workers.min(6) as f64;
+        (
+            input / (62. * streams) + if streams > 1. { 12000. } else { 0. },
+            input / (700. * lanes),
+        )
+    } else {
+        let strips = workers.min((m / 80).max(1)) as f64;
+        let work = 2. * (m as f64) * (n as f64) * (k as f64);
+        let peak = if width == 4 { 5800. } else { 236. };
+        (
+            work / (67. * precision * strips) + output / 32.,
+            work / (peak * lanes),
+        )
+    };
+    let upload = if hit { 0. } else { input / (11. * horizon) };
+    let device = 14000. + compute + output / 13. + upload;
+    // Avoid changing plans on small projected differences.
+    device * 1.08 < cpu
+}
+
+/// Automatic dispatch is restricted to real native products with a suitable
+/// workspace and canonical correspondence. A busy device stays undisturbed.
+pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
+    x: &View<'_, D, T, L>,
+    y: &View<'_, D, T, R>,
+    [m, k, n]: [usize; 3],
+) -> bool {
+    if crate::policy::selection() != Some(AUTOMATIC)
+        || D::COUNT != 1
+        || !T::INFALLIBLE
+        || k == 0
+        || m == 0
+        || n == 0
+        || (m == 1 && n == 1 && k < 131072)
+        || ((m != 1 || n != 1)
+            && (m < 32 || n < 32 || k < 32 || m.saturating_mul(k).saturating_mul(n) < 2_000_000))
+    {
+        return false;
+    }
+    let Ok(rt) = Runtime::current() else {
+        return false;
+    };
+    if rt.bitwise_policy() {
+        return false;
+    }
+    let (Some(a), Some(b)) = (key(x), key(y)) else {
+        return false;
+    };
+    let width = size_of::<Scalar<D, T>>();
+    let sizes = [
+        m.saturating_mul(k),
+        k.saturating_mul(n),
+        m.saturating_mul(n),
+    ];
+    if sizes.iter().any(|&n| n > i32::MAX as usize) {
+        return false;
+    }
+    let [left, right, out] = sizes.map(|v| v.saturating_mul(width));
+    let Ok(fleet) = rt.fleet() else {
+        return false;
+    };
+    let Some(card) = fleet.0.first() else {
+        return false;
+    };
+    let Ok(engine) = card.engine.try_lock() else {
+        return false;
+    };
+    let needed = left
+        .saturating_add(right)
+        .saturating_add(out)
+        .saturating_add((4 << 20) + 3 * 256);
+    if needed > engine.capacity() {
+        return false;
+    }
+    let hit = engine.has_inputs([&a, &b], [left, right]);
+    let horizon = if crate::runtime::observing() {
+        card.history.lock().unwrap().horizon([a, b], [m, k, n])
+    } else {
+        1.
+    };
+    estimate(
+        [m, k, n],
+        width,
+        rt.cpu_threads(),
+        engine.units(),
+        horizon,
+        hit,
+    ) && Engine::has_blas()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn transfers_and_capacity_change_the_preference() {
+        let dot = [1, 1 << 20, 1];
+        assert!(!estimate(dot, 8, 1, 50, 1., false));
+        assert!(estimate(dot, 8, 1, 50, 16., false));
+        assert!(estimate(dot, 8, 12, 50, 1., true));
+        assert!(estimate([1024; 3], 4, 8, 50, 1., false));
+        assert!(!estimate([384; 3], 8, 12, 50, 1., false));
+    }
+}

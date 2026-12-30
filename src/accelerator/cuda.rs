@@ -1,7 +1,9 @@
 //! CUDA driver handles stay behind the process runtime. Each stream is
 //! serialized independently, including workspace growth and library calls.
+mod placement;
 use super::*;
 use crate::{Category, Error, Reason, policy::invalid};
+pub(crate) use placement::prefer;
 use std::sync::{Mutex, MutexGuard};
 use wishbone_cuda::{Engine, Failure};
 
@@ -45,6 +47,7 @@ pub(crate) struct Fleet(Vec<Card>);
 struct Card {
     info: Device,
     engine: Mutex<Engine>,
+    history: Mutex<placement::History>,
 }
 impl std::fmt::Debug for Card {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -94,6 +97,7 @@ impl Fleet {
             cards.push(Card {
                 info,
                 engine: Mutex::new(engine),
+                history: Default::default(),
             });
         }
         Ok(Self(cards))

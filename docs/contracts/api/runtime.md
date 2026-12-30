@@ -69,7 +69,7 @@ let product = (&a).result_in(NEW_OBJ).multiply(&b, ALIGNED)?.finish();
 
 The first device path supports real and complex `F32` and `F64` arithmetic, vector products, matrix products, transpose and adjoint, diagonal, trace, contractions, reductions and norms, including batched members. Real single-matrix products and real vector inner products use cuBLAS where available and permitted. Bitwise mode uses ordered sums. The host resolves index identity, packs irregular views and commits successful results. Consecutive products and pointwise binary operations can reuse unchanged inputs on the device. A mutable borrow of the underlying allocation invalidates its cached generation. Outputs return to host memory before the operation completes. Use the trace fields `device`, `blas`, `upload_bytes` and `download_bytes` to inspect successful dispatches.
 
-For now, `AUTOMATIC` uses the host. Use a local placement override for GPU work. A required device operation without a kernel reports `NoKernel`. This includes type conversion, determinant and structural copies. Storage, graph queries and serialization remain host services.
+In ordinary mode, `AUTOMATIC` compares the projected cost of eligible real dense products and large vector inner products. The estimate accounts for CPU parallelism, device units, workspace capacity, transfer volume and consecutive input reuse. The current coefficients come from one host and one GPU. Other operations and automatic bitwise calculations run on the CPU. An explicit GPU selection bypasses the cost estimate. A required device operation without a kernel reports `NoKernel`. This includes type conversion, determinant and structural copies. Storage, graph queries and serialization remain host services.
 
 ### CPU execution
 

@@ -162,5 +162,24 @@ fn cuda_conformance() -> Result<()> {
         (&c).result_in(NEW_OBJ).multiply(&c)?.finish(),
         scalar!(Complex, F32, -3.0, 4.0)?
     );
+    // Automatic placement may change between calculations, and never
+    // replays one request. A cold dot pays more to upload than to run locally.
+    let axis = Axis::new(1 << 20, None, None)?;
+    let large = Vector::new(axis, Values(vec![one; 1 << 20]))?;
+    let start = rt.statistics();
+    for _ in 0..7 {
+        let r = (&large)
+            .result_in(NEW_OBJ)
+            .execute_on(AUTOMATIC)
+            .inner_product(&large, ALIGNED, InnerProduct::EUCLIDEAN)?
+            .finish();
+        assert_eq!(r, scalar!(Real, F64, 1048576.0)?);
+    }
+    let interval = rt.statistics().since(&start)?;
+    assert_eq!(interval.events().count(), 7);
+    assert_eq!(interval.events().next().unwrap().device, None);
+    let last = interval.events().last().unwrap();
+    assert_eq!(last.device, Some(usage[0].device));
+    assert_eq!(last.upload_bytes, 0);
     Ok(())
 }

@@ -303,13 +303,31 @@ impl Engine {
         self.modules.insert(fmt, (module, function));
         Ok(function)
     }
+    /// Availability check only. No library handle or allocation is created.
+    pub fn has_blas() -> bool {
+        // SAFETY: only probes for the dynamically loaded cuBLAS library.
+        static PRESENT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *PRESENT.get_or_init(|| unsafe { blas::is_culib_present() })
+    }
+    /// Both exact generations and the device byte regions must still agree.
+    pub fn has_inputs(&self, keys: [&crate::InputId; 2], sizes: [usize; 2]) -> bool {
+        let Ok(offset) = align(sizes[0]) else {
+            return false;
+        };
+        let offsets = [0, offset];
+        self.inputs.iter().enumerate().all(|(i, entry)| {
+            entry.as_ref().is_some_and(|(id, start, len)| {
+                id == keys[i] && *start == offsets[i] && *len == sizes[i]
+            })
+        })
+    }
     fn blas(&mut self) -> Result<bool> {
         if !self.blas.is_null() {
             return Ok(true);
         }
         // SAFETY: the handle is bound once to this engine's private stream.
         unsafe {
-            if !blas::is_culib_present() {
+            if !Self::has_blas() {
                 return Ok(false);
             }
             let mut handle = null_mut();
