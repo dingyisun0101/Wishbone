@@ -13,6 +13,8 @@ pub enum Case {
     DenseF32,
     ComplexF32,
     ComplexF64,
+    Transpose,
+    Adjoint,
     Strided,
     Family,
     Scale,
@@ -51,6 +53,7 @@ pub enum Profile {
     Faer,
     RustCsr,
     RustStencil,
+    Transpose,
     CuSparse,
     CuSparsePinned,
     Gpu,
@@ -69,13 +72,15 @@ pub enum Size {
     Rows(usize),
 }
 impl Case {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 32] = [
         Self::Add,
         Self::Dot,
         Self::Dense,
         Self::DenseF32,
         Self::ComplexF32,
         Self::ComplexF64,
+        Self::Transpose,
+        Self::Adjoint,
         Self::Strided,
         Self::Family,
         Self::Scale,
@@ -116,6 +121,8 @@ impl Case {
             | Self::DenseF32
             | Self::ComplexF32
             | Self::ComplexF64
+            | Self::Transpose
+            | Self::Adjoint
             | Self::Strided
             | Self::Family
             | Self::Scale
@@ -261,7 +268,7 @@ impl Trial {
         }
         durations.sort_unstable();
         let median = (durations[(samples - 1) / 2] + durations[samples / 2]) as f64 / 2.0;
-        let dtype = if self.case == Case::ComplexF32 {
+        let dtype = if matches!(self.case, Case::ComplexF32 | Case::Adjoint) {
             "complex f32"
         } else if self.case == Case::ComplexF64 {
             "complex f64"
@@ -279,6 +286,7 @@ impl Trial {
         let reference = match self.profile {
             Profile::Faer => Some("faer"),
             Profile::CuBlas | Profile::CuBlasReuse | Profile::CuBlasPinned => Some("cuBLAS"),
+            Profile::Transpose => Some("transpose"),
             Profile::RustCsr => Some("Rust CSR"),
             Profile::RustStencil => Some("Rust stencil"),
             Profile::CuSparse | Profile::CuSparsePinned => Some("cuSPARSE"),

@@ -11,12 +11,15 @@ mod movement;
 mod operators;
 #[path = "support/runner.rs"]
 mod runner;
+#[path = "support/transpose.rs"]
+mod transposes;
 
 use runner::{Backend, Case, Profile, Size, Trial};
 use wishbone::prelude::*;
 
 fn execute(trial: &Trial) -> Result<()> {
     match trial.case {
+        Case::Transpose | Case::Adjoint => transposes::run(trial),
         Case::Add => algebra::add(trial),
         Case::Scale => algebra::scale(trial),
         Case::Sum => algebra::sum(trial),
@@ -79,6 +82,13 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         measure: None,
                     }),
                 )
+                .chain([Case::Transpose, Case::Adjoint].map(|case| Trial {
+                    case,
+                    profile: Profile::Transpose,
+                    backend: Backend::Rust,
+                    size: Size::Small,
+                    measure: None,
+                }))
                 .collect::<Vec<_>>();
             (trials, 2, Collection::SUMMARY)
         }
@@ -113,6 +123,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     ) =>
                 {
                     (Backend::Wishbone, Profile::Faer)
+                }
+                "transpose" if matches!(case, Case::Transpose | Case::Adjoint) => {
+                    (Backend::Rust, Profile::Transpose)
                 }
                 "rust-stencil" if case == Case::Sparse => (Backend::Wishbone, Profile::RustStencil),
                 "rust-csr" if case == Case::Sparse => (Backend::Wishbone, Profile::RustCsr),
@@ -210,9 +223,12 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 );
             }
             let partitioned = backend == Backend::Rust
+                && !matches!(profile, Profile::Transpose)
                 && matches!(
                     case,
-                    Case::AxisSum
+                    Case::Transpose
+                        | Case::Adjoint
+                        | Case::AxisSum
                         | Case::AxisProduct
                         | Case::AxisMin
                         | Case::AxisMax

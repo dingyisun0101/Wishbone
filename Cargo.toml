@@ -26,6 +26,9 @@ bytemuck = "1.25.0"
 faer = { version = "0.24.4", default-features = false, features = ["std","rayon"] }
 faer-ext = { version = "0.8.0", features = ["ndarray"] }
 
+[dev-dependencies]
+transpose = "0.2.3"
+
 [[bench]]
 name = "compare"
 harness = false
