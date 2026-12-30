@@ -302,7 +302,9 @@ fn cuda_conformance() -> Result<()> {
     }
     let b = Matrix::new(axis.clone(), axis, Values([e, c, i, e]), Property::GENERAL)?;
     let device = (&b).result_in(NEW_OBJ).multiply(&b, ALIGNED)?.finish();
-    assert!(rt.statistics().events().last().unwrap().blas);
+    let event = rt.statistics().events().last().unwrap().clone();
+    assert!(event.device.is_some() && !event.blas);
+    check_complex_matrix(rt)?;
     let reference = (&b)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
@@ -1752,5 +1754,38 @@ fn check_partial_placement(rt: &Runtime) -> Result<()> {
         assert!(rt.statistics().events().last().unwrap().device.is_none());
     }
     rt.configure(config)?;
+    Ok(())
+}
+
+fn check_complex_matrix(rt: &Runtime) -> Result<()> {
+    let side = Axis::new(128, None, None)?;
+    let inner = Axis::new(129, None, None)?;
+    let a = scalar!(Complex, F32, 2.0, -1.0)?;
+    let b = scalar!(Complex, F32, 3.0, 4.0)?;
+    let left = Matrix::new(
+        side.clone(),
+        inner.clone(),
+        Values(vec![a; 128 * 129]),
+        Property::GENERAL,
+    )?;
+    let right = Matrix::new(inner, side, Values(vec![b; 129 * 128]), Property::GENERAL)?;
+    for upload in [2 * 128 * 129 * 8, 0] {
+        let product = (&left)
+            .result_in(NEW_OBJ)
+            .multiply(&right, ALIGNED)?
+            .finish();
+        let event = rt.statistics().events().last().unwrap().clone();
+        assert!(event.device.is_some() && event.blas);
+        assert_eq!(
+            (event.upload_bytes, event.download_bytes),
+            (upload, 128 * 128 * 8)
+        );
+        for i in 1..=128 * 128 {
+            assert_eq!(
+                product.read(Address::flat(i))?,
+                scalar!(Complex, F32, 1290.0, 645.0)?
+            );
+        }
+    }
     Ok(())
 }

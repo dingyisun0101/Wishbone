@@ -120,6 +120,72 @@ fn compare_ordered_products() {
     }
 }
 
+#[test]
+#[ignore = "requires CUDA hardware and driver"]
+fn compare_complex_products() {
+    let units = devices().unwrap()[0].units;
+    for limit in [units * 2 / 5, units / 5] {
+        let mut engine = Engine::new(0, limit, 512 << 20).unwrap();
+        println!("units,{}", engine.units());
+        for (rows, inner, cols) in [
+            (3, 3, 3),
+            (16, 16, 16),
+            (31, 33, 63),
+            (32, 32, 32),
+            (64, 64, 64),
+            (64, 65, 64),
+            (96, 96, 96),
+            (128, 128, 128),
+            (128, 129, 131),
+            (192, 192, 192),
+            (256, 256, 256),
+            (257, 257, 257),
+            (384, 384, 384),
+            (384, 385, 387),
+            (512, 512, 512),
+            (768, 768, 768),
+            (33, 256, 2049),
+            (2049, 256, 33),
+            (4099, 128, 64),
+            (257, 16, 512),
+            (1024, 32, 512),
+            (512, 65, 513),
+            (1024, 512, 256),
+            (512, 768, 64),
+            (256, 512, 1024),
+            (64, 512, 64),
+            (128, 512, 128),
+            (32, 1024, 32),
+            (256, 1024, 256),
+            (256, 4096, 256),
+            (512, 512, 16),
+            (256, 512, 32),
+            (64, 128, 512),
+            (65, 256, 1025),
+            (64, 64, 1024),
+            (192, 256, 384),
+            (128, 96, 1024),
+            (255, 513, 255),
+        ] {
+            let mut p = Plan {
+                format: Format {
+                    component: Precision::F32,
+                    complex: true,
+                },
+                op: Op::Product,
+                rows,
+                inner,
+                cols,
+                batches: 1,
+                library: false,
+            };
+            measure::<f32>(&mut engine, p, true);
+            p.format.component = Precision::F64;
+            measure::<f64>(&mut engine, p, true);
+        }
+    }
+}
+
 fn measure<T>(engine: &mut Engine, mut p: Plan, tiles: bool)
 where
     T: Copy + Debug + FromBytes + IntoBytes + Immutable + From<i16> + PartialEq,
@@ -131,26 +197,41 @@ where
     // reduction order, including FMA, can affect these answers.
     let a = |i| (i % 17usize) as i16 - 8;
     let b = |i| (i % 11usize) as i16 - 5;
-    let x: Vec<T> = (0..rows * inner).map(|i| a(i).into()).collect();
-    let y: Vec<T> = (0..inner * cols).map(|i| b(i).into()).collect();
-    let expected: Vec<T> = (0..17 * cols)
+    let parts = if p.format.complex { 2 } else { 1 };
+    let len = rows * cols * parts;
+    let x: Vec<T> = (0..rows * inner * parts).map(|i| a(i).into()).collect();
+    let y: Vec<T> = (0..inner * cols * parts).map(|i| b(i).into()).collect();
+    let expected: Vec<T> = (0..17 * cols * parts)
         .map(|i| {
+            let cell = i / parts;
             let sum = (0..inner)
-                .map(|k| i32::from(a(i / cols * inner + k) * b(k * cols + i % cols)))
+                .map(|k| {
+                    let u = (cell / cols * inner + k) * parts;
+                    let v = (k * cols + cell % cols) * parts;
+                    i32::from(if parts == 1 {
+                        a(u) * b(v)
+                    } else if i.is_multiple_of(2) {
+                        a(u) * b(v) - a(u + 1) * b(v + 1)
+                    } else {
+                        a(u) * b(v + 1) + a(u + 1) * b(v)
+                    })
+                })
                 .sum::<i32>();
             i16::try_from(sum).unwrap().into()
         })
         .collect();
-    let expected: Vec<T> = expected.iter().copied().cycle().take(rows * cols).collect();
+    let expected: Vec<T> = expected.iter().copied().cycle().take(len).collect();
     let ids = std::array::from_fn(|_| {
         Some(InputId {
             generation: Arc::new(()),
             region: [0; 4],
         })
     });
-    let mut block = engine.pinned(rows * cols * size_of::<T>()).unwrap();
+    let mut block = engine.pinned(len * size_of::<T>()).unwrap();
     let paths = if cols == 1 || tiles { 3 } else { 2 };
-    let count = if tiles {
+    let count = if p.format.complex {
+        (120_000_000 / (rows * inner * cols)).clamp(1, 48)
+    } else if tiles {
         (500_000_000 / (rows * inner * cols)).clamp(3, 48)
     } else {
         (32_000_000 / (rows * inner + rows * cols)).clamp(8, 64)

@@ -135,7 +135,14 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     } else {
         Precision::F64
     };
-    let ordered = ordered_product(component, [m, k, n, 1], card.info.fp32_to_fp64);
+    let ordered = ordered_product(
+        Format {
+            component,
+            complex: false,
+        },
+        [m, k, n, 1],
+        card.info.fp32_to_fp64,
+    );
     let scratch = if ordered { 8 } else { 4 << 20 };
     let needed = left
         .saturating_add(right)
@@ -381,11 +388,53 @@ mod tests {
         assert!(partial_estimate(Op::Sum, n * 168, n, 12, 50, 1., true));
     }
     #[test]
+    fn ordered_complex_products_respect_shape_and_hardware() {
+        let single = Format {
+            component: Precision::F32,
+            complex: true,
+        };
+        let double = Format {
+            component: Precision::F64,
+            complex: true,
+        };
+        for format in [single, double] {
+            assert!(ordered_product(format, [31, 33, 63, 1], 64));
+            assert!(!ordered_product(format, [31, 33, 63, 2], 64));
+            assert!(!ordered_product(format, [31, 33, 1, 1], 64));
+            assert!(!ordered_product(format, [64, 512, 64, 1], 64));
+        }
+        let large = [384, 385, 387, 1];
+        assert!(!ordered_product(single, large, 64));
+        assert!(!ordered_product(double, large, 2));
+        assert!(ordered_product(double, large, 64));
+    }
+    #[test]
     fn fused_products_charge_transfers_and_follow_available_workers() {
         let dims = [384, 385, 387];
-        assert!(ordered_product(Precision::F64, [384, 385, 387, 1], 64));
-        assert!(!ordered_product(Precision::F64, [384, 385, 387, 1], 2));
-        assert!(!ordered_product(Precision::F64, [384, 385, 387, 2], 64));
+        assert!(ordered_product(
+            Format {
+                component: Precision::F64,
+                complex: false
+            },
+            [384, 385, 387, 1],
+            64
+        ));
+        assert!(!ordered_product(
+            Format {
+                component: Precision::F64,
+                complex: false
+            },
+            [384, 385, 387, 1],
+            2
+        ));
+        assert!(!ordered_product(
+            Format {
+                component: Precision::F64,
+                complex: false
+            },
+            [384, 385, 387, 2],
+            64
+        ));
         assert!(!estimate(dims, 8, true, 4, 50, 1., false));
         assert!(estimate(dims, 8, true, 4, 50, 16., false));
         assert!(!estimate(dims, 8, true, 4, 24, 16., false));

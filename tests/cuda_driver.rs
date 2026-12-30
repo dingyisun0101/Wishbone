@@ -668,6 +668,39 @@ fn check_fused_products(engine: &mut Engine) {
                         .unwrap()
                 );
                 assert_eq!(result, answer);
+
+                // Cancel in both components. The last left operand
+                // is real in batch zero and imaginary in batch one.
+                let mut x = vec![[0 as $t; 2]; left.len()];
+                let mut y = vec![[0 as $t; 2]; right.len()];
+                for batch in 0..batches {
+                    let component = batch % 2;
+                    for row in 0..rows {
+                        let start = (batch * rows + row) * inner;
+                        x[start] = [left[start]; 2];
+                        x[start + inner - 1][component] = left[start + inner - 1];
+                    }
+                    for col in 0..cols {
+                        let start = batch * inner * cols + col;
+                        let last = start + (inner - 1) * cols;
+                        y[start][0] = right[start];
+                        y[last] = [right[last]; 2];
+                        if component == 1 {
+                            y[last][1] = -right[last];
+                        }
+                    }
+                }
+                let mut z = vec![[0 as $t; 2]; answer.len()];
+                let mut p = p;
+                p.format.complex = true;
+                assert!(
+                    !engine
+                        .run(p, x.as_bytes(), y.as_bytes(), z.as_mut_bytes())
+                        .unwrap()
+                );
+                for (value, expected) in z.iter().zip(answer) {
+                    assert_eq!(*value, [expected; 2]);
+                }
             }
         }};
     }

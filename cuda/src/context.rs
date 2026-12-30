@@ -1145,7 +1145,6 @@ impl Engine {
                 let tiled = tiled
                     && plan.op == Op::Product
                     && plan.cols > 1
-                    && !plan.format.complex
                     && matches!(plan.format.component, Precision::F32 | Precision::F64);
                 let mapped = axes.is_some()
                     && matches!(plan.format.component, Precision::F32 | Precision::F64);

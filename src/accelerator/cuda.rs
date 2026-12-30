@@ -698,16 +698,28 @@ fn precision<T: DType>() -> Result<Precision> {
         }
     })
 }
-// Compare kernels after choosing the device. Only an ordinary real
-// product can use these shape rules. A bitwise product always uses
+// Compare kernels after choosing the device. Only ordinary products
+// use these shape rules. A bitwise product always uses
 // the fixed arithmetic order, independent of the partition size.
 fn ordered_product(
-    component: Precision,
+    Format { component, complex }: Format,
     [m, k, n, batches]: [usize; 4],
     fp32_to_fp64: u32,
 ) -> bool {
     if batches != 1 {
         return false;
+    }
+    if complex {
+        // A complex term updates two accumulators. Single precision
+        // benefits from cuBLAS tiling earlier than double precision.
+        if !matches!(component, Precision::F32 | Precision::F64) || m < 2 || n < 2 {
+            return false;
+        }
+        return m.max(n).max(k) <= 96
+            || (component == Precision::F64
+                && fp32_to_fp64 >= 64
+                && m.min(n) >= 32
+                && (k <= 256 || (k <= 1024 && m.saturating_mul(n) >= 32768)));
     }
     // A modest real product can finish sooner in a single launch.
     // Larger F64 products benefit on devices with low relative F64
@@ -759,11 +771,12 @@ fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'sta
         .fleet()?
         .select(crate::policy::selection().unwrap_or(AUTOMATIC))?;
     let [rows, inner, cols, batches] = dimensions;
+    let format = Format {
+        component,
+        complex: D::COUNT == 2,
+    };
     let plan = Plan {
-        format: Format {
-            component,
-            complex: D::COUNT == 2,
-        },
+        format,
         op,
         rows,
         inner,
@@ -773,9 +786,7 @@ fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'sta
         // requires subnormal lengths and hypot's infinity precedence.
         library: op != Op::Norm
             && !rt.bitwise_policy()
-            && !(op == Op::Product
-                && D::COUNT == 1
-                && ordered_product(component, dimensions, card.info.fp32_to_fp64)),
+            && !(op == Op::Product && ordered_product(format, dimensions, card.info.fp32_to_fp64)),
     };
     Ok((card, plan))
 }

@@ -1,4 +1,4 @@
-// Explicit single rounding inside one real contraction. Retain k order
+// Explicit single rounding inside one contraction. Retain k order
 // regardless of block scheduling. Separate multiply and reduce calls
 // still round at their own operation boundaries.
 __device__ float accumulate(float a, float b, float c) {
@@ -8,13 +8,23 @@ __device__ double accumulate(double a, double b, double c) {
     return __fma_rn(a, b, c);
 }
 
+__device__ Value multiply_add(Value a, Value b, Value c) {
+    c.re = accumulate(a.re, b.re, c.re);
+#if COMPLEX
+    c.re = accumulate(-a.im, b.im, c.re);
+    c.im = accumulate(a.re, b.im, c.im);
+    c.im = accumulate(a.im, b.re, c.im);
+#endif
+    return c;
+}
+
 // Eight warps share two input tiles. Partial tiles still take both
 // barriers. Do not evaluate extra multiply-adds for padding.
 extern "C" __global__ void ordered_tiles(const Value* a, const Value* b, Value* out,
     Error*, U, U, U rows, U k, U cols) {
-    constexpr U M=32, N=64, K=32;
-    __shared__ W left[M][K];
-    __shared__ W right[K][N];
+    constexpr U M=32, N=64, K=COMPLEX ? 16 : 32;
+    __shared__ Value left[M][K];
+    __shared__ Value right[K][N];
     const U horizontal=(cols+N-1)/N, vertical=(rows+M-1)/M;
     const U batch=blockIdx.x/(horizontal*vertical);
     const U r0=((blockIdx.x/horizontal)%vertical)*M;
@@ -23,17 +33,17 @@ extern "C" __global__ void ordered_tiles(const Value* a, const Value* b, Value* 
     a+=batch*rows*k;
     b+=batch*k*cols;
     out+=batch*rows*cols;
-    W acc[M/8][N/32]={};
+    Value acc[M/8][N/32]={};
     for (U base=0; base<k; base+=K) {
         #pragma unroll
         for (U s=0; s<M*K; s+=256) {
             const U r=(t+s)/K, j=(t+s)%K;
-            left[r][j]=r0+r<rows && base+j<k ? a[(r0+r)*k+base+j].re : 0;
+            left[r][j]=r0+r<rows && base+j<k ? a[(r0+r)*k+base+j] : Value{};
         }
         #pragma unroll
         for (U s=0; s<K*N; s+=256) {
             const U j=(t+s)/N, c=(t+s)%N;
-            right[j][c]=base+j<k && c0+c<cols ? b[(base+j)*cols+c0+c].re : 0;
+            right[j][c]=base+j<k && c0+c<cols ? b[(base+j)*cols+c0+c] : Value{};
         }
         __syncthreads();
         #pragma unroll
@@ -43,7 +53,7 @@ extern "C" __global__ void ordered_tiles(const Value* a, const Value* b, Value* 
                 for (U r=0; r<M/8; ++r) {
                     #pragma unroll
                     for (U c=0; c<N/32; ++c) {
-                        acc[r][c]=accumulate(left[warp+r*8][j],right[j][lane+c*32],acc[r][c]);
+                        acc[r][c]=multiply_add(left[warp+r*8][j],right[j][lane+c*32],acc[r][c]);
                     }
                 }
             }
@@ -55,7 +65,7 @@ extern "C" __global__ void ordered_tiles(const Value* a, const Value* b, Value* 
         #pragma unroll
         for (U c=0; c<N/32; ++c) {
             const U row=r0+warp+r*8, col=c0+lane+c*32;
-            if (row<rows && col<cols) out[row*cols+col].re=acc[r][c];
+            if (row<rows && col<cols) out[row*cols+col]=acc[r][c];
         }
     }
 }
