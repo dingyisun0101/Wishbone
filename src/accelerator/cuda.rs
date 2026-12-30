@@ -17,6 +17,11 @@ fn error(f: Failure) -> Error {
         Failure::Invalid => invalid("incompatible CUDA request"),
         Failure::Unavailable(msg) => unsupported(&msg),
         Failure::Driver(msg) => Error::new("gpu", Category::Device, Reason::Driver, msg),
+        Failure::Product { output, term, code } => error(Failure::Arithmetic {
+            index: output,
+            code,
+        })
+        .at(vec![output + 1, term + 1]),
         Failure::Arithmetic { index, code: 4 } => {
             unsupported("unordered components").at(vec![index + 1])
         }
@@ -34,6 +39,22 @@ fn error(f: Failure) -> Error {
         .at(vec![index + 1]),
     }
 }
+/// Family operations identify the output member and component. Products
+/// additionally carry a contraction term which does not enter that address.
+pub(crate) fn result_position(e: Error, members: &[crate::Axis], axes: &[crate::Axis]) -> Error {
+    if let [first, ..] = e.coordinate[..] {
+        let mut flat = first - 1;
+        let mut pos = vec![0; members.len() + axes.len()];
+        for (axis, c) in members.iter().chain(axes).rev().zip(pos.iter_mut().rev()) {
+            *c = flat % axis.len + 1;
+            flat /= axis.len;
+        }
+        e.at(pos)
+    } else {
+        e
+    }
+}
+
 pub(crate) fn devices() -> Result<Vec<Device>> {
     wishbone_cuda::devices().map_err(error).map(|list| {
         list.into_iter()

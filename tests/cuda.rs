@@ -98,6 +98,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(summed.read(Address::flat(3))?, scalar!(Real, F64, 38.0)?);
     check_reduction_locations(rt)?;
+    check_contraction_locations()?;
     check_determinants()?;
     check_short(rt)?;
     let m = Matrix::new(
@@ -787,6 +788,62 @@ fn check_reduction_locations(rt: &Runtime) -> Result<()> {
                 reference.read(Address::flat(i))?
             );
         }
+    }
+    Ok(())
+}
+
+fn check_contraction_locations() -> Result<()> {
+    let a = Axis::new(2, None, None)?;
+    let large = scalar!(Real, I8, 120)?;
+    let two = scalar!(Real, I8, 2)?;
+    let z = scalar!(Real, I8, 0)?;
+    let one = scalar!(Real, I8, 1)?;
+    let x = Tensor::new(
+        [a.clone(), a.clone(), a.clone()],
+        Values([one, one, one, one, large, one, one, large]),
+    )?;
+    let rhs = Tensor::new([a.clone(), a.clone()], Values([one, two, one, two]))?;
+    let trace = Matrix::new(
+        a.clone(),
+        a.clone(),
+        Values([large, z, z, large]),
+        Property::GENERAL,
+    )?;
+    let input: Family<Matrix<Real, I8>, 3> = Family::new(
+        a.clone(),
+        [a.clone(), a.clone()],
+        Values([one, z, z, one, one, z, z, large]),
+    )?;
+    let other: Family<Matrix<Real, I8>, 3> = Family::new(
+        a.clone(),
+        [a.clone(), a],
+        Values([two, z, z, two, two, z, z, two]),
+    )?;
+    for target in [Execution::from(CPU), Execution::from(GPU)] {
+        let e = (&x)
+            .result_in(NEW_OBJ)
+            .execute_on(target)
+            .contract::<Tensor<Real, I8, 3>, 2>(&rhs, [(1, 1)])
+            .unwrap_err();
+        assert_eq!((e.reason, e.coordinate), (Reason::Overflow, vec![2, 1, 1]));
+        let e = (&x)
+            .result_in(NEW_OBJ)
+            .execute_on(target)
+            .tensor_product::<Tensor<Real, I8, 5>, 2>(&rhs)
+            .unwrap_err();
+        assert_eq!((e.reason, e.coordinate), (Reason::Overflow, vec![2, 1, 1]));
+        let e = (&trace)
+            .result_in(NEW_OBJ)
+            .execute_on(target)
+            .trace(ALIGNED)
+            .unwrap_err();
+        assert_eq!((e.reason, e.coordinate), (Reason::Overflow, vec![2, 2]));
+        let e = (&input)
+            .result_in(NEW_OBJ)
+            .execute_on(target)
+            .multiply::<_, 3, 3>(&other, ALIGNED)
+            .unwrap_err();
+        assert_eq!((e.reason, e.coordinate), (Reason::Overflow, vec![2, 2, 2]));
     }
     Ok(())
 }

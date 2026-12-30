@@ -238,6 +238,32 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
     failure.map_or(Ok(Some(values)), Err)
 }
 
+/// Recover a canonical operand address for a packed row and term. The
+/// failure path uses this same mapping even when the data stayed resident.
+fn operand_offset<const N: usize>(
+    axes: &[Axis; N],
+    used: &[bool; N],
+    pairs: &[Pair],
+    right: bool,
+    mut f: usize,
+    mut s: usize,
+) -> usize {
+    let mut c = [0; N];
+    for j in (0..N).rev() {
+        if !used[j] {
+            c[j] = f % axes[j].len;
+            f /= axes[j].len;
+        }
+    }
+    for p in pairs.iter().rev() {
+        let j = if right { p.j } else { p.i };
+        let t = s % axes[j].len;
+        s /= axes[j].len;
+        c[j] = if right { p.matched(t) } else { t };
+    }
+    offset(axes, &c)
+}
+
 /// Matrix axes on either side of a flattened contraction. Materialize only
 /// operands whose logical index order differs from the product's order.
 fn operand<'a, D: Domain, T: DType, const N: usize>(
@@ -267,25 +293,12 @@ fn operand<'a, D: Domain, T: DType, const N: usize>(
     }
     let free = n / k;
     crate::cpu::generate(n, N, |i| {
-        let (mut f, mut s) = if right {
+        let (f, s) = if right {
             (i % free, i / free)
         } else {
             (i / k, i % k)
         };
-        let mut c = [0; N];
-        for j in (0..N).rev() {
-            if !used[j] {
-                c[j] = f % axes[j].len;
-                f /= axes[j].len;
-            }
-        }
-        for p in pairs.iter().rev() {
-            let j = if right { p.j } else { p.i };
-            let t = s % axes[j].len;
-            s /= axes[j].len;
-            c[j] = if right { p.matched(t) } else { t };
-        }
-        Ok(v.get(offset(axes, &c)))
+        Ok(v.get(operand_offset(axes, &used, pairs, right, f, s)))
     })
     .map(std::borrow::Cow::Owned)
 }
@@ -383,15 +396,28 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
         let keys = [key_x, key_y];
         let sizes = [length(a)?, length(b)?];
         let dims = [sizes[0] / k, k, sizes[1] / k, 1];
+        let locate = |mut e: crate::Error| {
+            let (row, term) = match e.coordinate[..] {
+                [out, term] => ((out - 1) / dims[2], term - 1),
+                [out] if tensor_product => ((out - 1) / dims[2], 0),
+                _ => return e,
+            };
+            let p = operand_offset(a, &used_a, &contracted, false, row, term);
+            if !left.plan.contiguous() {
+                e.owner_coordinate = left.plan.owner_coordinate(left.plan.resolve(p));
+            }
+            e.at(coords(a, p).to_vec())
+        };
         if keys.iter().all(Option::is_some)
             && (left.dense().is_none() || right.dense().is_none())
-            && let Some(data) = gpu::resident::<D, T>(op, dims, sizes, n, keys.clone())?
+            && let Some(data) =
+                gpu::resident::<D, T>(op, dims, sizes, n, keys.clone()).map_err(locate)?
         {
             return O::assemble(free, data);
         }
         let x = operand(left, used_a, &contracted, false, k)?;
         let y = operand(right, used_b, &contracted, true, k)?;
-        let data = gpu::cached(op, dims, &x, &y, n, keys)?;
+        let data = gpu::cached(op, dims, &x, &y, n, keys).map_err(locate)?;
         return O::assemble(free, data);
     }
     if !tensor_product
@@ -513,7 +539,7 @@ pub(crate) fn trace<D: Domain, T: DType, const N: usize, O: FreeIndices<D, T>>(
     if crate::accelerator::required() && n > 0 && a[i].len > 0 {
         use crate::accelerator::{self as gpu, Op};
         let k = a[i].len;
-        let packed = crate::cpu::generate(n * k, N, |idx| {
+        let diagonal = |idx: usize| {
             let mut c = [0; N];
             let mut rem = idx / k;
             for axis in (0..N).rev() {
@@ -524,9 +550,21 @@ pub(crate) fn trace<D: Domain, T: DType, const N: usize, O: FreeIndices<D, T>>(
             }
             c[i] = idx % k;
             c[j] = pair.matched(idx % k);
-            Ok(view.get(offset(a, &c)))
+            offset(a, &c)
+        };
+        let packed = crate::cpu::generate(n * k, N, |idx| Ok(view.get(diagonal(idx))))?;
+        let data = gpu::dispatch(Op::Sum, [n, k, 1, 1], &packed, &[], n).map_err(|mut e| {
+            if let [index] = e.coordinate[..] {
+                let p = diagonal(index - 1);
+                if !view.plan.contiguous() {
+                    e.owner_coordinate = view.plan.owner_coordinate(view.plan.resolve(p));
+                }
+                e.at(coords(a, p).to_vec())
+            } else {
+                e
+            }
         })?;
-        return O::assemble(free, gpu::dispatch(Op::Sum, [n, k, 1, 1], &packed, &[], n)?);
+        return O::assemble(free, data);
     }
     let values = crate::cpu::generate(n, a[i].len, |index| {
         let mut rem = index;

@@ -9,7 +9,15 @@ pub enum Failure {
     Driver(String),
     Capacity,
     Invalid,
-    Arithmetic { index: usize, code: u32 },
+    Arithmetic {
+        index: usize,
+        code: u32,
+    },
+    Product {
+        output: usize,
+        term: usize,
+        code: u32,
+    },
 }
 /// Immutable host generation plus an affine element selection. Keeping the
 /// generation alive prevents allocator address reuse from yielding a hit.

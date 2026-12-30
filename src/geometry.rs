@@ -121,7 +121,8 @@ fn cross<D: Domain, T: DType, const N: usize, const K: usize>(
         let rhs = cpu::generate(n, 1, |i| {
             Ok(b.get(3 * members.offset(i / 3) + positions[i % 3]))
         })?;
-        return gpu::dispatch(gpu::Op::Cross, [n / 3, 3, 1, 1], &gpu::values(a)?, &rhs, n);
+        return gpu::dispatch(gpu::Op::Cross, [n / 3, 3, 1, 1], &gpu::values(a)?, &rhs, n)
+            .map_err(|e| gpu::result_position(e, &[], x));
     }
     cpu::generate(length(x)?, 2, |i| {
         let m = i / 3;

@@ -129,7 +129,17 @@ extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error
     }else if(op==7) {
         U row=i/cols,col=i%cols,base=(row/rows)*k*cols;
         Value sum=scalar(0);
-        for(U j=0;j<k;j++)sum=add(sum,mul(a[row*k+j],b[base+j*cols+col]));
+        for(U j=0;j<k;j++){
+            sum=add(sum,mul(a[row*k+j],b[base+j*cols+col]));
+#if INTEGER
+            // The first failed output, then its first failed term. Both
+            // indices are below 2^31 and the checked codes occupy two bits.
+            if(ar.code){
+                atomicMin(fail,(Error(i)<<33)|(Error(j)<<2)|ar.code);
+                return;
+            }
+#endif
+        }
         out[i]=sum;
     }else if(op<=9) {
         U batch=i/(rows*k);

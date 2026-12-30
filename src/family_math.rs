@@ -150,7 +150,8 @@ impl<
                         &gpu::values(&a)?,
                         &y,
                         batch,
-                    )?;
+                    )
+                    .map_err(|e| gpu::result_position(e, members, &[]))?;
                     return assembled(members, &[], values).map(Output::ready);
                 }
                 collect(members, &[], |m, _| {
@@ -211,7 +212,8 @@ impl<
                         &gpu::values(&a)?,
                         &y,
                         n,
-                    )?;
+                    )
+                    .map_err(|e| gpu::result_position(e, members, &axes))?;
                     return assembled(members, &axes, values).map(Output::ready);
                 }
                 collect(members, &axes, |m, k| {
@@ -290,7 +292,8 @@ fn products<
                     &gpu::values(&a)?,
                     &y,
                     count,
-                )?;
+                )
+                .map_err(|e| gpu::result_position(e, members, &axes))?;
                 return assembled(members, &axes, values);
             }
             collect(members, &axes, |m, k| {

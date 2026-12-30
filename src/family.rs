@@ -831,7 +831,8 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
                 Ok(input.get(i / cols * cols + aligned.offset(&left, &right, i % cols)))
             })?)
         };
-        let data = gpu::dispatch(gpu::Op::Product, [rows.len, cols, 1, batch], &x, &y, n)?;
+        let data = gpu::dispatch(gpu::Op::Product, [rows.len, cols, 1, batch], &x, &y, n)
+            .map_err(|e| gpu::result_position(e, &[], &axes))?;
         let id = if same {
             input.storage.id.clone()
         } else {

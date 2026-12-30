@@ -768,6 +768,13 @@ impl Engine {
                     8,
                 ))?;
                 if code != u64::MAX {
+                    if plan.op == Op::Product {
+                        return Err(Failure::Product {
+                            output: (code >> 33) as usize,
+                            term: ((code >> 2) & 0x7fff_ffff) as usize,
+                            code: (code & 3) as u32,
+                        });
+                    }
                     return Err(Failure::Arithmetic {
                         index: (code >> 8) as usize,
                         code: (code & 255) as u32,
