@@ -68,7 +68,8 @@ __device__ Value divide(Value a,Value b) {
 #endif
 }
 #endif
-extern "C" __global__ void calculate(const Value* a, const Value* b, Value* out, Error* fail,
+#include "determinant.cu"
+extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error* fail,
                                     U n, U ny, U rows, U k, U cols, U op) {
 #if INTEGER
     Arithmetic ar;
@@ -90,6 +91,10 @@ extern "C" __global__ void calculate(const Value* a, const Value* b, Value* out,
         return;
     }
 #endif
+    if(op==26 && k>=3){
+        determinant(a,out,fail,k);
+        return;
+    }
     U i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=n)return;
     if(op<=3) {
@@ -157,6 +162,15 @@ extern "C" __global__ void calculate(const Value* a, const Value* b, Value* out,
         Value v=scalar(0);
         for(U j=0;j<k;j++)v=add(v,a[(i*k+j)*k+j]);
         out[i]=v;
+    }else if(op==26) {
+        if(k==1){out[i]=a[i];return;}
+        const Value first=mul(a[4*i],a[4*i+3]);
+        const Value second=mul(a[4*i+1],a[4*i+2]);
+        out[i]=sub(first,second);
+#if INTEGER
+        if(ar.code)atomicMin(fail,(Error(4*i)<<8)|ar.code);
+#endif
+        return;
     }else if(op==24) {
         out[i]=a[i*k+i%k];
     }else {

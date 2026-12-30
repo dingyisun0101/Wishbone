@@ -71,6 +71,7 @@ pub(crate) fn enter(
                 | "unary"
                 | "multiply"
                 | "trace"
+                | "determinant"
                 | "apply_matrix"
                 | "transpose"
                 | "inner_product"

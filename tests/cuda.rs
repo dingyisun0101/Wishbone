@@ -70,6 +70,7 @@ fn cuda_conformance() -> Result<()> {
     let failure = (&view).result_in(NEW_OBJ).convert(I8).unwrap_err();
     assert_eq!(failure.coordinate, [2, 1]);
     assert_eq!(failure.owner_coordinate, [1, 2]);
+    check_determinants()?;
     let m = Matrix::new(
         a.clone(),
         a.clone(),
@@ -428,5 +429,76 @@ fn cuda_conformance() -> Result<()> {
     let last = interval.events().last().unwrap();
     assert_eq!(last.device, Some(usage[0].device));
     assert_eq!(last.upload_bytes, 0);
+    Ok(())
+}
+
+fn check_determinants() -> Result<()> {
+    let pair = Axis::new(2, None, None)?;
+    let axis = Axis::new(3, None, None)?;
+    let (z, a, b, c, d) = (
+        scalar!(Real, I16, 0)?,
+        scalar!(Real, I16, 1)?,
+        scalar!(Real, I16, 2)?,
+        scalar!(Real, I16, 3)?,
+        scalar!(Real, I16, 4)?,
+    );
+    let input = [z, b, a, b, z, a, a, c, d];
+    let m = Matrix::new(axis.clone(), axis.clone(), Values(input), Property::GENERAL)?;
+    assert_eq!(
+        (&m).result_in(NEW_OBJ).determinant()?.finish(),
+        scalar!(Real, I16, -8)?
+    );
+    let tensor = (&m.as_tensor()).result_in(NEW_OBJ).convert(F64)?.finish();
+    let float = Matrix::from_tensor(tensor, [Role::ROW, Role::COLUMN], Property::GENERAL).unwrap();
+    assert_eq!(
+        (&float).result_in(NEW_OBJ).determinant()?.finish(),
+        (&float)
+            .result_in(NEW_OBJ)
+            .execute_on(CPU)
+            .determinant()?
+            .finish()
+    );
+    let batch: Family<Matrix<Real, I16>, 3> = Family::new(
+        pair.clone(),
+        [axis.clone(), axis.clone()],
+        Values([z, b, a, b, z, a, a, c, d, b, z, a, z, b, a, a, c, d]),
+    )?;
+    let det: Family<Scalar<Real, I16>, 1> = (&batch).result_in(NEW_OBJ).determinant()?.finish();
+    assert_eq!(det.read(Address::flat(1))?, scalar!(Real, I16, -8)?);
+    assert_eq!(det.read(Address::flat(2))?, scalar!(Real, I16, 8)?);
+    let big = scalar!(Real, I16, 300)?;
+    let fail = Matrix::new(
+        axis.clone(),
+        axis.clone(),
+        Values([big, z, z, z, big, z, z, z, a]),
+        Property::GENERAL,
+    )?;
+    let err = (&fail).result_in(NEW_OBJ).determinant().unwrap_err();
+    assert_eq!((err.reason, err.coordinate), (Reason::Overflow, vec![2, 2]));
+    assert_eq!(fail.read(Address::flat(5))?, big);
+    let mixed: Family<Matrix<Real, I16>, 3> = Family::new(
+        pair.clone(),
+        [pair.clone(), pair.clone()],
+        Values([a, b, c, d, big, z, z, big]),
+    )?;
+    let err = (&mixed).result_in(NEW_OBJ).determinant::<1>().unwrap_err();
+    assert_eq!((err.reason, err.coordinate), (Reason::Overflow, vec![2]));
+    let z = scalar!(Complex, F64, 0.0, 0.0)?;
+    let i = scalar!(Complex, F64, 0.0, 1.0)?;
+    let a = scalar!(Complex, F64, 1.0, 0.0)?;
+    let b = scalar!(Complex, F64, 2.0, 0.0)?;
+    let m = Matrix::new(
+        axis.clone(),
+        axis,
+        Values([i, z, a, z, b, z, a, z, i]),
+        Property::GENERAL,
+    )?;
+    assert_eq!(
+        (&m).result_in(NEW_OBJ).determinant()?.finish(),
+        scalar!(Complex, F64, -4.0, 0.0)?
+    );
+    let empty = Axis::new(0, None, None)?;
+    let m = Matrix::new(empty.clone(), empty, Fill(z), Property::GENERAL)?;
+    assert_eq!((&m).result_in(NEW_OBJ).determinant()?.finish(), a);
     Ok(())
 }

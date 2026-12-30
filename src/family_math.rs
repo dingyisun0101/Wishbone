@@ -395,6 +395,15 @@ impl<
                 if n != v.plan.axes[N - 1].len {
                     return Err(mismatch("determinant requires square matrices"));
                 }
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    return assembled(
+                        &v.plan.axes[..N - 2],
+                        &[],
+                        crate::determinant::device(&v, n)?,
+                    )
+                    .map(Output::ready);
+                }
                 collect(&v.plan.axes[..N - 2], &[], |m, _| {
                     crate::determinant::evaluate(n, |k| v.get(m * n * n + k))
                 })

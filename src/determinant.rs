@@ -28,8 +28,56 @@ pub(crate) fn determinant<D: Domain, T: DType>(matrix: &View<'_, D, T, 2>) -> Re
     if n != cols.len {
         return Err(mismatch("determinant requires a square matrix"));
     }
+    #[cfg(feature = "cuda")]
+    if crate::accelerator::required() {
+        return device(matrix, n).map(|v| v[0]);
+    }
     evaluate(n, |i| matrix.get(i))
 }
+#[cfg(feature = "cuda")]
+pub(crate) fn device<D: Domain, T: DType, const N: usize>(
+    v: &View<'_, D, T, N>,
+    n: usize,
+) -> Result<Vec<Entry<D, T>>> {
+    use crate::accelerator as gpu;
+    let members = &v.plan.axes[..N - 2];
+    let batch = crate::index::length(members)?;
+    if n == 0 {
+        let mut out = buffer(batch)?;
+        out.resize(batch, Scalar::one());
+        return Ok(out);
+    }
+    gpu::dispatch(
+        gpu::Op::Determinant,
+        [n, n, 1, batch],
+        &gpu::values(v)?,
+        &[],
+        batch,
+    )
+    .map_err(|mut e| {
+        if let [index] = e.coordinate.as_slice() {
+            let index = index - 1;
+            let local = index % (n * n);
+            let mut member = index / (n * n);
+            e.coordinate = if members.is_empty() {
+                if local == 0 {
+                    vec![]
+                } else {
+                    vec![local / n + 1, local % n + 1]
+                }
+            } else {
+                let mut result = vec![0; members.len()];
+                for (pos, axis) in result.iter_mut().zip(members).rev() {
+                    *pos = member % axis.len + 1;
+                    member /= axis.len;
+                }
+                result
+            };
+        }
+        e
+    })
+}
+
 /// A strided matrix and a matrix member use identical pivot and rounding rules.
 pub(crate) fn evaluate<D: Domain, T: DType>(
     n: usize,

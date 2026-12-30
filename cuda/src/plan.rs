@@ -75,6 +75,7 @@ pub enum Op {
     Trace,
     Diagonal,
     ColumnSum,
+    Determinant,
 }
 #[derive(Debug, Clone, Copy)]
 pub struct Plan {
@@ -131,6 +132,7 @@ impl Plan {
             Inner | InnerLeft | InnerRight => (left, left, group),
             Outer | OuterLeft | OuterRight => (group, mul(c, b)?, mul(group, c)?),
             Cross if k == 3 => (left, left, left),
+            Determinant if r == k && c == 1 => (left, 0, b),
             Trace | Diagonal if r == k => (left, 0, if self.op == Trace { b } else { group }),
             _ => return Err(Failure::Invalid),
         };

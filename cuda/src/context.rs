@@ -292,6 +292,10 @@ impl Engine {
                 _ => (0, 0, "unsigned int", false),
             };
             let body = include_str!("kernels.cu")
+                .replace(
+                    "#include \"determinant.cu\"",
+                    include_str!("determinant.cu"),
+                )
                 .replace("#include \"integer.cu\"", include_str!("integer.cu"));
             let source = format!(
                 "using W={};\nusing UW={unsigned};\n#define INTEGER {integer}\n#define SIGNED {signed}\n#define COMPLEX {}\n{body}",
@@ -640,7 +644,11 @@ impl Engine {
                 };
                 check(dr::cuLaunchKernel(
                     function,
-                    if tree { count } else { count.div_ceil(256) },
+                    if tree || (plan.op == Op::Determinant && shape.inner >= 3) {
+                        count
+                    } else {
+                        count.div_ceil(256)
+                    },
                     1,
                     1,
                     256,
@@ -674,7 +682,11 @@ impl Engine {
                 output.len(),
             ))?;
         }
-        self.inputs = next;
+        // Elimination writes to the input workspace, so its original
+        // generation cannot be reused by a subsequent operation.
+        if plan.op != Op::Determinant || shape.inner < 3 {
+            self.inputs = next;
+        }
         Ok(Some((use_blas, upload)))
     }
 }
