@@ -333,8 +333,7 @@ impl Engine {
         if let Some(&(_, function)) = self.modules.get(&fmt) {
             return Ok(function);
         }
-        // SAFETY: the loader only probes the configured vendor library.
-        if !unsafe { cudarc::nvrtc::sys::is_culib_present() } {
+        if !Self::has_compiler() {
             return Err(Failure::Unavailable("NVRTC is unavailable".into()));
         }
         let (source, big) = if let Some(fmt) = fmt {
@@ -413,6 +412,12 @@ impl Engine {
         }
         self.modules.insert(fmt, (module, function));
         Ok(function)
+    }
+    /// Avoid loading cuBLAS to select a kernel implemented through NVRTC.
+    pub fn has_compiler() -> bool {
+        static PRESENT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        // SAFETY: the loader probes the configured vendor library.
+        *PRESENT.get_or_init(|| unsafe { cudarc::nvrtc::sys::is_culib_present() })
     }
     /// Availability check only. No library handle or allocation is created.
     pub fn has_blas() -> bool {

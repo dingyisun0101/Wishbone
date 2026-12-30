@@ -39,6 +39,7 @@ impl History {
 fn estimate(
     [m, k, n]: [usize; 3],
     width: usize,
+    ordered: bool,
     workers: usize,
     units: usize,
     horizon: f64,
@@ -59,12 +60,20 @@ fn estimate(
         // faer partitions both output dimensions. Account for decreasing
         // returns as the runtime admits additional CPU workers.
         let active = (workers as f64).min((work / 1_000_000.).max(1.));
-        let effective = 1. + (active - 1.) * 0.60;
-        let peak = if width == 4 { 5800. } else { 236. };
+        let effective = 1. + (active - 1.) * 0.70;
+        // Measure operations per nanosecond on resident inputs. Use
+        // the actual product path, including the ordered F64 kernel.
+        let peak = if width == 4 {
+            5800.
+        } else if ordered {
+            525.
+        } else {
+            236.
+        };
         (
             work / (76. * precision * effective)
-                + output / 32.
-                + if workers > 1 { 25000. } else { 0. },
+                + output / 48.
+                + if workers > 1 { 14000. } else { 0. },
             work / (peak * lanes),
         )
     };
@@ -121,10 +130,17 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     let Ok(engine) = card.engine.try_lock() else {
         return false;
     };
+    let component = if width == 4 {
+        Precision::F32
+    } else {
+        Precision::F64
+    };
+    let ordered = ordered_product(component, [m, k, n, 1], card.info.fp32_to_fp64);
+    let scratch = if ordered { 8 } else { 4 << 20 };
     let needed = left
         .saturating_add(right)
         .saturating_add(out)
-        .saturating_add((4 << 20) + 3 * 256);
+        .saturating_add(scratch + 3 * 256);
     if needed > engine.capacity() {
         return false;
     }
@@ -140,11 +156,16 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     estimate(
         [m, k, n],
         width,
+        ordered,
         rt.cpu_threads(),
         engine.units(),
         horizon,
         hit,
-    ) && Engine::has_blas()
+    ) && if ordered {
+        Engine::has_compiler()
+    } else {
+        Engine::has_blas()
+    }
 }
 
 // Time in nanoseconds. Sums stream a single operand. Norms also do
@@ -248,7 +269,7 @@ mod tests {
         for _ in 0..17 {
             horizon = history.horizon(Work::Product(keys.clone(), dot));
         }
-        assert!(estimate(dot, 8, 12, 50, horizon, false));
+        assert!(estimate(dot, 8, false, 12, 50, horizon, false));
         assert_eq!(
             history.horizon(Work::Product(keys.clone(), [1, 1 << 18, 4])),
             1.
@@ -288,14 +309,27 @@ mod tests {
         assert_eq!(horizon(Op::Norm), 1.);
     }
     #[test]
+    fn fused_products_charge_transfers_and_follow_available_workers() {
+        let dims = [384, 385, 387];
+        assert!(ordered_product(Precision::F64, [384, 385, 387, 1], 64));
+        assert!(!ordered_product(Precision::F64, [384, 385, 387, 1], 2));
+        assert!(!ordered_product(Precision::F64, [384, 385, 387, 2], 64));
+        assert!(!estimate(dims, 8, true, 4, 50, 1., false));
+        assert!(estimate(dims, 8, true, 4, 50, 16., false));
+        assert!(!estimate(dims, 8, true, 4, 24, 16., false));
+        assert!(estimate(dims, 8, true, 6, 50, 16., false));
+        assert!(!estimate(dims, 8, true, 7, 50, 1024., true));
+        assert!(!estimate(dims, 8, true, 12, 50, 1024., true));
+    }
+    #[test]
     fn transfers_and_capacity_change_the_preference() {
         let dot = [1, 1 << 20, 1];
-        assert!(!estimate(dot, 8, 1, 50, 1., false));
-        assert!(estimate(dot, 8, 1, 50, 16., false));
-        assert!(estimate(dot, 8, 12, 50, 1., true));
-        assert!(estimate([1024; 3], 4, 8, 50, 1., false));
-        assert!(!estimate([384; 3], 8, 12, 50, 1., false));
-        assert!(!estimate([384; 3], 8, 12, 50, 16., true));
-        assert!(estimate([384; 3], 8, 1, 50, 1., false));
+        assert!(!estimate(dot, 8, false, 1, 50, 1., false));
+        assert!(estimate(dot, 8, false, 1, 50, 16., false));
+        assert!(estimate(dot, 8, false, 12, 50, 1., true));
+        assert!(estimate([1024; 3], 4, false, 8, 50, 1., false));
+        assert!(!estimate([384; 3], 8, false, 12, 50, 1., false));
+        assert!(!estimate([384; 3], 8, false, 12, 50, 16., true));
+        assert!(estimate([384; 3], 8, false, 1, 50, 1., false));
     }
 }
