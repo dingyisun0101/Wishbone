@@ -2,7 +2,7 @@
 
 [Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
-The application explicitly sets up [one runtime per process](../runtime.md#lifetime-and-scope) before any Wishbone work. Libraries and workers then share it automatically. Ordinary calculations execute immediately without a runtime argument.
+The application explicitly sets up [one runtime per process](../runtime.md#lifetime-and-scope) before any Wishbone work. Libraries and workers then share it automatically. Concurrent startup attempts take turns validating and acquiring resources, so only the winning configuration creates a lasting worker pool and device allocation. A failed attempt releases its resources and permits a retry. Ordinary calculations execute immediately without a runtime argument.
 
 ## Runtime access
 

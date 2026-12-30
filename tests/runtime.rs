@@ -18,27 +18,53 @@ fn setup_once_and_measure_only_actual_calls() -> Result<()> {
         Runtime::setup(bad).unwrap_err().reason,
         Reason::InvalidPolicy
     );
-    let attempts: Vec<_> = (0..8)
-        .map(|_| std::thread::spawn(|| Runtime::setup(RuntimeConfig::default())))
-        .collect();
-    let mut wins = 0;
-    for attempt in attempts {
-        match attempt.join().unwrap() {
-            Ok(rt) => {
-                assert!(std::ptr::eq(rt, Runtime::current()?));
-                wins += 1;
+    let workers = std::thread::available_parallelism().unwrap().get();
+    let policy = Runtime::DEFAULT.limit(CPU, threads(1));
+    assert_eq!(
+        policy
+            .limit(CPU, threads(workers + 1))
+            .start()
+            .unwrap_err()
+            .reason,
+        Reason::InvalidPolicy
+    );
+    assert_eq!(
+        Runtime::current().unwrap_err().reason,
+        Reason::NotInitialized
+    );
+    let barrier = std::sync::Barrier::new(8);
+    let winner = std::thread::scope(|scope| {
+        let attempts: Vec<_> = (1..=8)
+            .map(|i| {
+                let config = policy.limit(RAM, mib(i));
+                let gate = &barrier;
+                scope.spawn(move || {
+                    gate.wait();
+                    (config, config.start())
+                })
+            })
+            .collect();
+        let mut winner = None;
+        for attempt in attempts {
+            match attempt.join().unwrap() {
+                (config, Ok(rt)) => {
+                    assert!(std::ptr::eq(rt, Runtime::current().unwrap()));
+                    assert_eq!(rt.cpu_threads(), 1);
+                    assert_eq!(rt.statistics().config(), config);
+                    assert!(winner.replace(config).is_none());
+                }
+                (_, Err(e)) => assert_eq!(e.reason, Reason::AlreadyInitialized),
             }
-            Err(e) => assert_eq!(e.reason, Reason::AlreadyInitialized),
         }
-    }
-    assert_eq!(wins, 1);
+        winner.unwrap()
+    });
     let rt = Runtime::current()?;
     assert!(rt.configure(bad).is_err());
-    assert_eq!(rt.statistics().config(), RuntimeConfig::default());
+    assert_eq!(rt.statistics().config(), winner);
     rt.configure(RuntimeConfig {
         collection: Collection::TRACE,
         trace_capacity: 2,
-        ..Default::default()
+        ..winner
     })?;
     let before = rt.statistics();
     let mut x = scalar!(Real, I8, 120)?;
@@ -64,7 +90,7 @@ fn setup_once_and_measure_only_actual_calls() -> Result<()> {
     assert!(before.since(&now).is_err());
     rt.configure(RuntimeConfig {
         collection: Collection::DISABLED,
-        ..Default::default()
+        ..winner
     })?;
     assert_eq!(
         (&x).result_in(NEW_OBJ)

@@ -390,6 +390,10 @@ impl Runtime {
                 "one runtime per process",
             )
         };
+        // Serialize construction as well as publication. A losing caller
+        // must never acquire a second worker pool or a device partition.
+        static STARTUP: Mutex<()> = Mutex::new(());
+        let _startup = STARTUP.lock().unwrap_or_else(|e| e.into_inner());
         if PROCESS.get().is_some() {
             return Err(duplicate());
         }
