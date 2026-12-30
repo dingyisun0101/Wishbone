@@ -47,7 +47,7 @@ impl<'a, D: Domain, T: DType> Matrix<'a, D, T> {
 
 /// Dense component transforms have a short, fixed inner loop. Each
 /// output group occupies exactly one vector in its final allocation.
-fn small_apply<D: Domain, T: DType, const WIDTH: usize>(
+fn small_apply<D: Domain, T: DType, const WIDTH: usize, const ROWS: usize>(
     vectors: &[Scalar<D, T>],
     matrices: &[Scalar<D, T>],
     shared: bool,
@@ -57,39 +57,35 @@ fn small_apply<D: Domain, T: DType, const WIDTH: usize>(
             let inputs = <[$f]>::ref_from_bytes(vectors.as_bytes()).expect("native real data");
             let rows = <[$f]>::ref_from_bytes(matrices.as_bytes()).expect("native real matrix");
             let inputs = inputs.as_chunks::<WIDTH>().0;
-            let rows = rows.as_chunks::<WIDTH>().0.as_chunks::<WIDTH>().0;
+            let rows = rows.as_chunks::<WIDTH>().0.as_chunks::<ROWS>().0;
             // Keep the shared coefficients visible to the optimizer across
             // consecutive vectors. An out-of-line call reloads every row.
             #[inline(always)]
-            fn transform<D: Domain, T: DType, const WIDTH: usize>(
+            fn transform<D: Domain, T: DType, const WIDTH: usize, const ROWS: usize>(
                 x: &[$f; WIDTH],
-                a: &[[$f; WIDTH]; WIDTH],
-            ) -> [Scalar<D, T>; WIDTH] {
-                let output: [$f; WIDTH] = std::array::from_fn(|r| {
+                a: &[[$f; WIDTH]; ROWS],
+            ) -> [Scalar<D, T>; ROWS] {
+                let output: [$f; ROWS] = std::array::from_fn(|r| {
                     let mut sum: $f = 0.;
                     for (&coefficient, &value) in a[r].iter().zip(x) {
                         sum += coefficient * value;
                     }
                     sum
                 });
-                <[Scalar<D, T>; WIDTH]>::read_from_bytes(output.as_bytes())
+                <[Scalar<D, T>; ROWS]>::read_from_bytes(output.as_bytes())
                     .expect("matching vector layout")
             }
             if !super::parallel(vectors.len(), super::GRAIN, 1) {
-                let mut out = buffer::<[Scalar<D, T>; WIDTH]>(inputs.len())?;
+                let mut out = buffer::<[Scalar<D, T>; ROWS]>(inputs.len())?;
                 if shared {
                     let a = &rows[0];
-                    for x in inputs {
-                        out.push(transform(x, a));
-                    }
+                    out.extend(inputs.iter().map(|x| transform(x, a)));
                 } else {
-                    for (x, a) in inputs.iter().zip(rows) {
-                        out.push(transform(x, a));
-                    }
+                    out.extend(inputs.iter().zip(rows).map(|(x, a)| transform(x, a)));
                 }
                 return Ok(Some(out.into_flattened()));
             }
-            super::groups::<_, WIDTH>(vectors.len(), false, |i| {
+            super::groups::<_, ROWS>(inputs.len() * ROWS, false, |i| {
                 transform(&inputs[i], &rows[if shared { 0 } else { i }])
             })
         }};
@@ -110,11 +106,15 @@ pub(crate) fn apply<D: Domain, T: DType>(
     if batch == 0 || rows == 0 || cols == 0 || !T::INFALLIBLE {
         return Ok(None);
     }
-    if D::COUNT == 1 && rows == cols {
-        match rows {
-            2 => return small_apply::<_, _, 2>(vectors, matrices, shared),
-            3 => return small_apply::<_, _, 3>(vectors, matrices, shared),
-            4 => return small_apply::<_, _, 4>(vectors, matrices, shared),
+    if D::COUNT == 1 {
+        match (rows, cols) {
+            (2, 2) => return small_apply::<_, _, 2, 2>(vectors, matrices, shared),
+            (3, 3) => return small_apply::<_, _, 3, 3>(vectors, matrices, shared),
+            (4, 4) => return small_apply::<_, _, 4, 4>(vectors, matrices, shared),
+            // One-row matrices represent a single dot product per member.
+            (1, 2) => return small_apply::<_, _, 2, 1>(vectors, matrices, shared),
+            (1, 3) => return small_apply::<_, _, 3, 1>(vectors, matrices, shared),
+            (1, 4) => return small_apply::<_, _, 4, 1>(vectors, matrices, shared),
             _ => {}
         }
     }
@@ -126,6 +126,48 @@ pub(crate) fn apply<D: Domain, T: DType>(
         Matrix::rows(matrices, cols).transpose(),
         [batch, cols, rows],
     )
+}
+
+/// Evaluate each right-handed product once from its six inputs.
+pub(crate) fn cross<D: Domain, T: DType>(
+    x: &[Scalar<D, T>],
+    y: &[Scalar<D, T>],
+) -> Result<Option<Vec<Scalar<D, T>>>> {
+    if D::COUNT != 1 {
+        return Ok(None);
+    }
+    macro_rules! typed {
+        ($f:ty) => {{
+            let x = <[$f]>::ref_from_bytes(x.as_bytes())
+                .expect("native real data")
+                .as_chunks::<3>()
+                .0;
+            let y = <[$f]>::ref_from_bytes(y.as_bytes())
+                .expect("native real data")
+                .as_chunks::<3>()
+                .0;
+            #[inline(always)]
+            fn evaluate<D: Domain, T: DType>(a: &[$f; 3], b: &[$f; 3]) -> [Scalar<D, T>; 3] {
+                let z = [
+                    a[1] * b[2] - a[2] * b[1],
+                    a[2] * b[0] - a[0] * b[2],
+                    a[0] * b[1] - a[1] * b[0],
+                ];
+                <[Scalar<D, T>; 3]>::read_from_bytes(z.as_bytes()).expect("matching vector layout")
+            }
+            if !super::parallel(3 * x.len(), super::GRAIN, 1) {
+                let mut out = buffer::<[Scalar<D, T>; 3]>(x.len())?;
+                out.extend(x.iter().zip(y).map(|(a, b)| evaluate(a, b)));
+                return Ok(Some(out.into_flattened()));
+            }
+            super::groups::<_, 3>(x.len() * 3, false, |i| evaluate(&x[i], &y[i]))
+        }};
+    }
+    match T::NAME {
+        "F32" => typed!(f32),
+        "F64" => typed!(f64),
+        _ => Ok(None),
+    }
 }
 
 pub(crate) fn dot<D: Domain, T: DType>(

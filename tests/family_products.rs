@@ -4,7 +4,7 @@ use wishbone::prelude::*;
 #[test]
 fn shared_and_member_transforms() -> Result<()> {
     let rt = Runtime::DEFAULT.start()?;
-    let members = 12_289;
+    let members = 32_771;
     let member = Axis::new(members, None, None)?;
     let basis = [
         scalar!(Real, F32, -2.0)?,
@@ -35,10 +35,15 @@ fn shared_and_member_transforms() -> Result<()> {
         )?;
         let each: Family<Matrix<Real, F32>, 3> =
             Family::new(member.clone(), [y, x], Values(table.clone()))?;
+        let other: Family<Vector<Real, F32>> = Family::new(
+            member.clone(),
+            Axis::new(n, None, None)?,
+            Values(table[..members * n].to_vec()),
+        )?;
         for bitwise in [false, true] {
             rt.configure(Runtime::DEFAULT.bitwise(bitwise))?;
             for pool in &pools {
-                let (same, different) = pool.install(|| -> Result<_> {
+                let (same, different, reverse, dots, cross) = pool.install(|| -> Result<_> {
                     Ok((
                         (&v).result_in(NEW_OBJ)
                             .apply_matrix(&shared, ALIGNED)?
@@ -46,9 +51,48 @@ fn shared_and_member_transforms() -> Result<()> {
                         (&v).result_in(NEW_OBJ)
                             .apply_matrix(&each, ALIGNED)?
                             .finish(),
+                        (&each)
+                            .result_in(NEW_OBJ)
+                            .multiply::<_, 2, 2>(&v, ALIGNED)?
+                            .finish(),
+                        (&v).result_in(NEW_OBJ)
+                            .inner_product::<_, 1>(&other, ALIGNED, InnerProduct::EUCLIDEAN)?
+                            .finish(),
+                        if n == 3 {
+                            Some(
+                                (&v).result_in(NEW_OBJ)
+                                    .cross_product(&other, ALIGNED)?
+                                    .finish(),
+                            )
+                        } else {
+                            None
+                        },
                     ))
                 })?;
-                for (i, t) in [(0, &same), (1, &different)] {
+                for p in [0, 1, 127, 4095, 4096, members - 1] {
+                    let term = |i: usize, j: usize| -> Result<Scalar<Real, F32>> {
+                        Ok((&components[p * n + i])
+                            .result_in(NEW_OBJ)
+                            .multiply(&table[p * n + j])?
+                            .finish())
+                    };
+                    let mut sum = scalar!(Real, F32, 0.0)?;
+                    for j in 0..n {
+                        (&mut sum).result_in(SAME_OBJ).add(&term(j, j)?)?.finish();
+                    }
+                    assert_eq!(dots.read(Address::flat(p + 1))?, sum);
+                    if let Some(t) = &cross {
+                        for i in 0..3 {
+                            let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+                            let element = (&term(j, k)?)
+                                .result_in(NEW_OBJ)
+                                .subtract(&term(k, j)?)?
+                                .finish();
+                            assert_eq!(t.read(Address::canonical([p + 1, i + 1]))?, element);
+                        }
+                    }
+                }
+                for (i, t) in [(0, &same), (1, &different), (1, &reverse)] {
                     for p in [0, 1, 127, 4095, 4096, members - 1] {
                         for r in 0..m {
                             let mut expected = scalar!(Real, F32, 0.0)?;

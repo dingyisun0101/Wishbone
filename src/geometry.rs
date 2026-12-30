@@ -128,6 +128,13 @@ fn cross<D: Domain, T: DType, const N: usize, const K: usize>(
         )
         .map_err(|e| gpu::result_position(e, &[], x));
     }
+    if pairs.direct
+        && members.direct(N - 1)
+        && let (Some(lhs), Some(rhs)) = (a.dense(), b.dense())
+        && let Some(result) = cpu::products::cross(lhs, rhs)?
+    {
+        return Ok(result);
+    }
     cpu::generate(length(x)?, 2, |i| {
         let m = i / 3;
         let j = (i + 1) % 3;

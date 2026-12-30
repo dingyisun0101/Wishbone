@@ -75,7 +75,6 @@ impl Membership {
         })
     }
 }
-#[cfg(feature = "cuda")]
 fn assembled<M: MemberType, const L: usize>(
     members: &[Axis],
     components: &[Axis],
@@ -167,6 +166,15 @@ impl<
                         [gpu::key(&a), y.key],
                     )
                     .map_err(|e| gpu::result_position(e, members, &[]))?;
+                    return assembled(members, &[], values).map(Output::ready);
+                }
+                if D::COUNT == 1
+                    && axes.direct
+                    && align.direct(members.len())
+                    && let (Some(x), Some(y)) = (a.dense(), b.dense())
+                    && let Some(values) =
+                        crate::cpu::products::apply(y, x, false, [length(members)?, 1, n])?
+                {
                     return assembled(members, &[], values).map(Output::ready);
                 }
                 collect(members, &[], |m, _| {
@@ -316,6 +324,15 @@ fn products<
                     [gpu::key(&a), y.key],
                 )
                 .map_err(|e| gpu::result_position(e, members, &axes))?;
+                return assembled(members, &axes, values);
+            }
+            if cols == 1
+                && paired.direct
+                && align.direct(members.len())
+                && let (Some(x), Some(y)) = (a.dense(), b.dense())
+                && let Some(values) =
+                    crate::cpu::products::apply(y, x, false, [length(members)?, rows, n])?
+            {
                 return assembled(members, &axes, values);
             }
             collect(members, &axes, |m, k| {
