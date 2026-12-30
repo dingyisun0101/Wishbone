@@ -17,6 +17,12 @@ pub enum Case {
     ComplexProductF64,
     ComplexNormF32,
     ComplexNormF64,
+    ComplexAddF32,
+    ComplexAddF64,
+    ComplexMulF32,
+    ComplexMulF64,
+    ComplexScaleF32,
+    ComplexScaleF64,
     Dense,
     DenseF32,
     ComplexF32,
@@ -81,7 +87,7 @@ pub enum Size {
     Matrix(usize, usize),
 }
 impl Case {
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 46] = [
         Self::Add,
         Self::Dot,
         Self::ComplexDotF32,
@@ -92,6 +98,12 @@ impl Case {
         Self::ComplexProductF64,
         Self::ComplexNormF32,
         Self::ComplexNormF64,
+        Self::ComplexAddF32,
+        Self::ComplexAddF64,
+        Self::ComplexMulF32,
+        Self::ComplexMulF64,
+        Self::ComplexScaleF32,
+        Self::ComplexScaleF64,
         Self::Dense,
         Self::DenseF32,
         Self::ComplexF32,
@@ -142,6 +154,12 @@ impl Case {
             | Self::ComplexProductF64
             | Self::ComplexNormF32
             | Self::ComplexNormF64
+            | Self::ComplexAddF32
+            | Self::ComplexAddF64
+            | Self::ComplexMulF32
+            | Self::ComplexMulF64
+            | Self::ComplexScaleF32
+            | Self::ComplexScaleF64
             | Self::Dense
             | Self::DenseF32
             | Self::ComplexF32
@@ -311,6 +329,9 @@ impl Trial {
                 | Case::ComplexSumF32
                 | Case::ComplexProductF32
                 | Case::ComplexNormF32
+                | Case::ComplexAddF32
+                | Case::ComplexMulF32
+                | Case::ComplexScaleF32
         ) {
             "complex f32"
         } else if matches!(
@@ -320,6 +341,9 @@ impl Trial {
                 | Case::ComplexSumF64
                 | Case::ComplexProductF64
                 | Case::ComplexNormF64
+                | Case::ComplexAddF64
+                | Case::ComplexMulF64
+                | Case::ComplexScaleF64
         ) {
             "complex f64"
         } else if matches!(self.case, Case::Add | Case::DenseF32) {

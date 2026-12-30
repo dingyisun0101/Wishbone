@@ -3,6 +3,8 @@
 mod algebra;
 #[path = "support/complex_dot.rs"]
 mod complex_dot;
+#[path = "support/complex_pairs.rs"]
+mod complex_pairs;
 #[path = "support/complex_reductions.rs"]
 mod complex_reductions;
 #[path = "support/formats.rs"]
@@ -35,6 +37,12 @@ fn execute(trial: &Trial) -> Result<()> {
         | Case::ComplexProductF64
         | Case::ComplexNormF32
         | Case::ComplexNormF64 => complex_reductions::run(trial),
+        Case::ComplexAddF32
+        | Case::ComplexAddF64
+        | Case::ComplexMulF32
+        | Case::ComplexMulF64
+        | Case::ComplexScaleF32
+        | Case::ComplexScaleF64 => complex_pairs::run(trial),
         Case::Dot => algebra::dot(trial),
         Case::DenseF32 | Case::ComplexF32 | Case::ComplexF64 => formats::run(trial),
         Case::Dense | Case::Strided | Case::Family => algebra::multiply(trial),
@@ -270,6 +278,12 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         | Case::ComplexProductF64
                         | Case::ComplexNormF32
                         | Case::ComplexNormF64
+                        | Case::ComplexAddF32
+                        | Case::ComplexAddF64
+                        | Case::ComplexMulF32
+                        | Case::ComplexMulF64
+                        | Case::ComplexScaleF32
+                        | Case::ComplexScaleF64
                         | Case::Transpose
                         | Case::Adjoint
                         | Case::AxisSum

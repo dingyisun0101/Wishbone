@@ -63,7 +63,7 @@ Apply the same [working block rules](storage.md#working-blocks) to every backend
 
 ## Running the comparison harness
 
-Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 130 small checks runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
+Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 148 small checks runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
 
 | Case | One step | Small / medium / large | Backends |
 | --- | --- | --- | --- |
@@ -73,6 +73,9 @@ Run `cargo bench --locked --bench compare -- --check` from the crate root. The d
 | `min`, `max` | Find the first minimum or maximum with repeated extrema | 19 / 65,539 / 1,048,579 entries | All three |
 | `product` | Product of signed units and a reciprocal pair of powers of two | 19 / 65,539 / 1,048,579 entries | All three |
 | `complexdotf32`, `complexdotf64` | Complex inner product conjugating the left vector | 19 / 65,539 / 1,048,579 entries | All three |
+| `complexaddf32`, `complexaddf64` | Add a complex tensor to an existing one | 19 / 65,539 / 1,048,579 entries | All three |
+| `complexmulf32`, `complexmulf64` | Multiply complex entries into a new tensor | 19 / 65,539 / 1,048,579 entries | All three |
+| `complexscalef32`, `complexscalef64` | Multiply by one complex scalar into a new tensor | 19 / 65,539 / 1,048,579 entries | All three |
 | `complexsumf32`, `complexsumf64` | Sum of a complex vector | 19 / 65,539 / 1,048,579 entries | All three |
 | `complexproductf32`, `complexproductf64` | Product of a complex vector | 19 / 65,539 / 1,048,579 entries | All three |
 | `complexnormf32`, `complexnormf64` | Euclidean norm of a complex vector | 19 / 65,539 / 1,048,579 entries | All three |
@@ -121,6 +124,8 @@ cargo bench --locked --features cuda --bench compare -- --measure strided large 
 For `contract`, the direct `faer` profile packs the right operand in summation order during setup and performs a matrix–vector product for every step.
 
 For `axissum`, `axisproduct`, `axismin`, `axismax` and `mixedsum`, the direct `rust` reference accepts multiple workers. It distributes independent outputs over a Rayon pool. For minimum and maximum it compares adjacent pairs first and resolves ties in favor of the earlier value.
+
+Complex entrywise addition, multiplication and scaling check each output component against an independent integer formula. Direct Rust accepts one or several workers and ndarray uses one worker.
 
 Complex sums, products and norms use one $1+2i$ and powers of $i$. This keeps every product bounded. Integer arithmetic checks both components of sums and products and the exact squared norm. The norm must agree with the square root to within 32 machine epsilons of relative error. Direct Rust runs on one or several workers for all three operations. Direct faer supports sums and norms, and cuBLAS supports norms. The direct Rust and ndarray norms use the bounded fixture to avoid overflow.
 
