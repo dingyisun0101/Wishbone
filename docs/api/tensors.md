@@ -33,9 +33,9 @@ When an operation names an axis, identify it by its one-based logical position o
 
 ## Tensors
 
-**Tensor order is fixed and appears in the public type.** In the proposed notation `Tensor<F64, 3>`, `F64` names the component encoding and `3` counts the free indices. A tensor of shape $2\times3\times4$ has this order. The [axis extents](../indexing.md#mathematical-conventions) give its shape.
+**Tensor order is fixed and appears in the public type.** In `Tensor<Real, F64, 3>`, `Real` names the mathematical domain, `F64` names the component encoding and `3` counts the free indices. A tensor of shape $2\times3\times4$ has this order. The [axis extents](../indexing.md#mathematical-conventions) give its shape.
 
-The entries or the expected tensor type determine the scalar type. For example, `Tensor<Complex<F64>, 2>` has two axes and complex entries, even when an axis is empty. The two parts of each complex number do not add an axis. Construction requires no separate description of the entries.
+The entries or the expected tensor type determine the [domain and dtype](README.md#domain-and-dtype). For example, `Tensor<Complex, F64, 2>` has two axes and complex entries, even when an axis is empty. The two parts of each complex number do not add an axis. Construction requires no separate description of the entries.
 
 Each extent can be specified at compile time or established at construction. A single tensor can use both. For example, a stress tensor can specify both extents of $3\times3$ at compile time. Particle positions can specify three components at compile time and obtain the particle count $N$ at construction. Validate the supplied axes against all declared extents. Every extent stays fixed for the lifetime of that tensor.
 
@@ -52,7 +52,7 @@ An object whose number of axes can change would need a separate mathematical def
 | `assign` | Selection, source, conflict rule | Write an equal-type scalar fill or matching tensor values to the selected entries |
 | `indexer` | Source axis roles or positions | Reusable mapping from the specified indices to logical coordinates. Return the composed mapping on a view. |
 | `copy` | — | New only. Independent owned tensor of the visible values, preserving index sets. |
-| `convert` | Target component dtype, conversion rule | New only. Owned tensor preserving axes and component interpretation. |
+| `convert` | Target component dtype, conversion rule | New only. Owned tensor preserving axes, domain and component roles. |
 | `access` | Access request | Borrow the selected data in the requested order under the [storage access rules](values.md#standalone-storage) |
 | `into_storage` | — | Consume an owned tensor and return its storage and ordered axis descriptions |
 

@@ -4,11 +4,11 @@ A tensor retains its mathematical identity while Wishbone manages its representa
 
 ## Initial selection
 
-Choose the first representation from the logical shape, index sets, component dtype, initial values, declared constraints and any known access requirements. Use information already available at creation, including compatible layout hints from a restored checkpoint.
+Choose the first representation from the logical shape, index sets, domain, component dtype, initial values, declared constraints and any known access requirements. Use information already available at creation, including compatible layout hints from a restored checkpoint.
 
 | Initial state | Possible storage |
 | --- | --- |
-| No logical entries, for example a $0\times 3$ family | Shape, indices and dtype without an element buffer |
+| No logical entries, for example a $0\times 3$ family | Shape, indices, domain and dtype without an element buffer |
 | A million logical entries all equal to zero | One stored zero and a description of its extent |
 | A common background value and a few differing entries | The background value and the exceptions at their indices |
 | A supplied diagonal operator | Its diagonal and the logical shape |
@@ -25,7 +25,7 @@ An empty index set and a nonempty tensor with no stored exceptions have differen
 
 The final representation is relative to the workload. It may remain sparse throughout. There is no required sequence of intermediate layouts. Optimize for projected sustained performance within the memory budget and numerical contract. Reuse the selected layout on repeated calls.
 
-Preserve values, dtype, shape, [index identities and mappings](indexing.md#what-remains-stable) through each storage change. Refresh affected internal bindings without invalidating live borrows. If no compatible representation fits, requirements conflict or conversion fails, report the failure and leave the tensor and its previously supported operations intact.
+Preserve values, domain, dtype, shape, [index identities and mappings](indexing.md#what-remains-stable) through each storage change. Refresh affected internal bindings without invalidating live borrows. If no compatible representation fits, requirements conflict or conversion fails, report the failure and leave the tensor and its previously supported operations intact.
 
 ## Working blocks
 

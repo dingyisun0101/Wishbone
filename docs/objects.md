@@ -29,7 +29,7 @@ Store a family of equally shaped numerical members with the same representation 
 
 ### Changing membership
 
-An owned family can grow or shrink along a member-selecting axis. An edit preserves the number and roles of the axes and the dtype, interpretation, shape and declared guarantees of each member. Removing the last member leaves an empty family with the same member type. Borrowed families have fixed membership, even when they permit writes to member values.
+An owned family can grow or shrink along a member-selecting axis. An edit preserves the number and roles of the axes and the domain, dtype, interpretation, shape and declared guarantees of each member. Removing the last member leaves an empty family with the same member type. Borrowed families have fixed membership, even when they permit writes to member values.
 
 For example, when a family of three-component positions grows from $N$ to $N+1$ particles, the family replaces its $N\times3$ tensor with an $(N+1)\times3$ tensor. Each tensor has a [fixed order and shape](indexing.md#mathematical-conventions). Storage can reuse compatible buffers.
 
@@ -62,7 +62,7 @@ The diagonal agrees with the two squared speeds. Computing the family result dir
 - **Owned interpretation.** Validate the requested interpretation and transfer ownership of the compatible tensor data. The object retains the underlying tensor's identity and storage.
 - **Borrowed interpretation.** Validate a view of existing tensor data without copying the values. The interpretation lasts for the borrow. A mutable view must preserve the guarantees of its owner and of the view itself.
 
-An interpretation never silently changes dtype, reshapes data or assigns missing index roles. A failed validation leaves the source data intact. Reuse established guarantees for later operations while they remain valid.
+An interpretation preserves domain, dtype and shape and never assigns missing index roles. A failed validation leaves the source data intact. Reuse established guarantees for later operations while they remain valid.
 
 ## Structural constraints
 

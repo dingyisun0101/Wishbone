@@ -19,7 +19,7 @@ The [native data contract](docs/serialization.md#data-contract-during-developmen
 
 ## Mathematical domains and machine types
 
-The mathematical domain and the machine dtype are independent choices. NSwan or another caller defines the mathematical meaning of a value. Wishbone handles its concrete representation. A machine dtype specifies how a component is represented.
+Numerical objects take [two independent parameters](docs/api/README.md#domain-and-dtype) in a consistent order. The mathematical domain comes first and the component dtype second. For example, `Scalar<Real, F64>` and `Scalar<Complex, F64>` share their component encoding. NSwan or another caller supplies any physical meaning.
 
 Every numerical value in the public API uses a [Wishbone scalar](docs/api/values.md#scalars). The dtype names below identify encodings. They never authorize passing raw Rust numbers. Each calculation starts with [`result_in`](docs/api/README.md#where-a-result-goes) to choose a new result or an update to the receiver. Both forms end with `finish()` on success.
 
@@ -65,7 +65,7 @@ Declare a scalar directly. Wishbone derives the component count and meaning from
 | Real amplitude | `f32` | One |
 | Complex amplitude in Cartesian form | `f32` | Two |
 
-An array of 100 complex values still has 100 logical elements. Storage can interleave the components or group them by component. A layout change must preserve the logical shape, component dtype and values.
+An array of 100 complex values still has 100 logical elements. Storage can interleave the components or group them by component. A layout change must preserve the logical shape, domain, component dtype and values.
 
 ## Indexing
 
@@ -99,7 +99,7 @@ See [Graph representations and conversion](docs/graphs.md) for the distinction b
 
 **Wishbone chooses storage from a tensor's initial state and adapts it as the workload becomes known.** The goal is one layout that supports all the operations on that tensor. Once Wishbone has selected a layout for the recurring combination of A and B, alternating them must cause zero further layout changes, regardless of the initial layout.
 
-An empty tensor can start with its shape, index sets and dtype alone. A tensor filled with a constant can store one value. Sparse edits can introduce exceptions to that value. If a new request requires different storage, Wishbone makes the change as part of the request while preserving support for previous operations. The caller continues with the same tensor.
+An empty tensor can start with its shape, index sets, domain and dtype alone. A tensor filled with a constant can store one value. Sparse edits can introduce exceptions to that value. If a new request requires different storage, Wishbone makes the change as part of the request while preserving support for previous operations. The caller continues with the same tensor.
 
 The [runtime estimates the cost of each layout for each tensor](docs/runtime.md#choosing-a-layout-for-one-tensor). Among layouts that meet all access requirements, the numerical contract and the memory budget, choose the one with the lowest projected total time for the recurring workload. Weight each operation's cost by how often it runs. An optional change must also save enough time to cover the cost of moving the data and preparing the new layout.
 

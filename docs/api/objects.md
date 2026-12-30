@@ -6,7 +6,7 @@ Use a mathematical interpretation when the axes have specific roles. An $N\times
 
 ## Construction and access
 
-`Vector`, `Matrix` and `Family` share these method names. The receiving type declares the interpretation.
+`Vector`, `Matrix` and `Family` share these method names. The receiving type declares the interpretation and retains the tensor's [domain and dtype](README.md#domain-and-dtype). For example, a `Tensor<Complex, F64, 2>` with row and column roles can supply a `Matrix<Complex, F64>`.
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ Conjugation choices for an outer product are `Neither`, `Left` and `Right`. A me
 
 The proposed `Family.edit` uses the same call for one family or several. Each change names the owned family, its membership axis, insertions with their values and removals by identity. The caller supplies exclusive access to each target. As with `write`, this is a direct edit and takes no calculation destination.
 
-Use the same `Index` across targets to add or remove the same member. Targets can have different dtypes, member shapes and logical orders. Validate each value against its own family. If a family has several membership axes, inserting one index on an axis supplies a complete slice over the others. For example, adding a time point to a time-by-particle family requires one value for every current particle.
+Use the same `Index` across targets to add or remove the same member. Targets can have different domains, dtypes, member shapes and logical orders. Validate each value against its own family. If a family has several membership axes, inserting one index on an axis supplies a complete slice over the others. For example, adding a time point to a time-by-particle family requires one value for every current particle.
 
 Reject duplicate insertions, unknown removal targets, incompatible values and conflicting requests. An [error](README.md#failure-information) identifies the affected family and index when known. After success, apply the usual [alignment rules](../tensor-arithmetic.md#pairing-entries) to the updated memberships. See the [independent](workloads.md#changing-particle-membership) and [grouped](workloads.md#adding-a-particle-to-several-families) particle examples.
 

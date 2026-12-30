@@ -11,7 +11,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | Caller task | Entry points |
 | --- | --- |
 | [Set up Wishbone and inspect measurements](runtime.md) | `Runtime::setup`, `RuntimeConfig`, `Runtime::current`, `Statistics` |
-| [Declare values and access storage](values.md) | `DType`, `Scalar`, `Storage` |
+| [Declare values and access storage](values.md) | `Scalar<Domain, DType>`, `Storage<Domain, DType>` |
 | [Create indices and address data](tensors.md#indices-and-axes) | `IndexSet`, `Index`, `Indexer`, `Axis`, `Address` |
 | [Construct, inspect and transform tensors](tensors.md#tensors) | `Tensor`, `View`, `ViewMut`, `Selection` |
 | [Calculate with tensors](tensors.md#arithmetic) | Explicit arithmetic methods, axis pairs, reductions and result destinations |
@@ -23,7 +23,21 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 
 The proposed import path is the crate root, `wishbone`. Each section names the type that owns an operation. A name such as `Tensor.new` identifies the owner and method in this reference. Argument columns give the order of inputs after any required destination selection. A dash means the operation takes no additional input.
 
-Type names in the tables omit their parameters for readability. A typed numerical object carries its scalar type, including a statically known component dtype. [Tensors and tensor views](tensors.md#tensors) also carry their fixed order. Infer the scalar type from typed inputs or the expected result when unambiguous. Callers can inspect a saved object's type before requesting it. The public API exposes no kernel handles or backend-specific array types.
+## Domain and dtype
+
+**Agreed.** Numerical types take the mathematical domain first, the component dtype second and any object-specific parameters after them. Both choices are part of the static type. The operation tables abbreviate type names for readability.
+
+| Object | Real entries | Complex entries |
+| --- | --- | --- |
+| [Scalar](values.md#scalars) | `Scalar<Real, F64>` | `Scalar<Complex, F64>` |
+| [Storage](values.md#standalone-storage) | `Storage<Real, F64>` | `Storage<Complex, F64>` |
+| [Tensor of order two](tensors.md#tensors) | `Tensor<Real, F64, 2>` | `Tensor<Complex, F64, 2>` |
+| [Vector](objects.md#construction-and-access) | `Vector<Real, F64>` | `Vector<Complex, F64>` |
+| [Matrix](objects.md#construction-and-access) | `Matrix<Real, F64>` | `Matrix<Complex, F64>` |
+
+Infer either parameter only when typed inputs or the expected result determine it unambiguously. Require the caller to specify any unresolved parameter. `F64` alone leaves the domain open. `Real` alone leaves the component precision open. Conflicting declarations fail without converting the inputs.
+
+Tensor views and numerical families retain the domain and dtype of their entries. A [graph](graphs.md#graph-types) declares its structure separately. Its numerical attributes can have different domains and dtypes. Callers can inspect a saved object's type before requesting it. The public API exposes no kernel handles or backend-specific array types.
 
 ## Rules shared by the API
 

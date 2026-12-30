@@ -1,6 +1,6 @@
 # Tensor arithmetic and contraction
 
-[Index identity](indexing.md) determines which entries correspond. The operation determines which indices remain free, which are summed over and which are introduced. Use explicit methods for mathematical operations. Each operation preserves the [component dtype contract](../README.md#component-dtypes). No operation implicitly casts an operand.
+[Index identity](indexing.md) determines which entries correspond. The operation determines which indices remain free, which are summed over and which are introduced. Use explicit methods for mathematical operations. Check [domain and dtype](api/README.md#domain-and-dtype) independently. No operation implicitly casts an operand.
 
 ## Pairing entries
 

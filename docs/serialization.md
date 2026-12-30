@@ -44,7 +44,7 @@ For example, a simulation stores a mesh, particle identities and masses once. Ea
 
 ## What must survive a round trip
 
-- Preserve logical shape, component grouping, [dtype and exact encoding](../README.md#component-dtypes), including the original width of pointer-sized integers. Record byte order. Preserve component bits, including signed zeros and NaN payloads.
+- Preserve logical shape and component grouping. Record the [mathematical domain and component dtype](api/README.md#domain-and-dtype) independently, even for an empty object. Preserve the [exact encoding](../README.md#component-dtypes), including the original width of pointer-sized integers. Record byte order. Preserve component bits, including signed zeros and NaN payloads.
 - Preserve [index sets, identities and mappings](indexing.md). For a custom indexer, store a reconstructible rule or an equivalent complete mapping. If neither is available, report that a lossless save is unavailable.
 - Preserve [object interpretations and structural constraints](objects.md). For each family, preserve its membership axes, active indices in logical order and member type, including when empty. Families sharing an index set can have different active members.
 - Preserve [declared graph directionality and arity](graphs.md#graph-type) even when there are no edges. Retain identities, incidences, roles, attributes, isolated vertices and zero-weight edges. Preserve all declared metadata and relationships between objects.

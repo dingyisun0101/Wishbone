@@ -8,22 +8,22 @@
 
 `DType` identifies the representation of one component. Choose a named encoding from the [component table](../../README.md#component-dtypes). A width alone cannot distinguish the two 16-bit floating-point formats or the 8-bit formats. A pointer-sized integer retains its original width on export.
 
-Declare the scalar directly. Wishbone derives its [internal description](../scalar.md#one-entry) from the scalar's type. The proposed literal syntax uses the same form for ordinary and complex numbers.
+Declare the scalar directly with [domain and dtype](README.md#domain-and-dtype) as separate parameters. Wishbone derives its [internal description](../scalar.md#one-entry) from that pair. The literal follows the same parameter order as the result type.
 
-| Literal | Meaning |
-| --- | --- |
-| `scalar!(F64, 3.0)` | One binary64 scalar |
-| `scalar!(Complex<F64>, 3.0, 4.0)` | One complex scalar $3+4i$ with binary64 components |
+| Literal | Result type | Meaning |
+| --- | --- | --- |
+| `scalar!(Real, F64, 3.0)` | `Scalar<Real, F64>` | The real number $3$ in binary64 |
+| `scalar!(Complex, F64, 3.0, 4.0)` | `Scalar<Complex, F64>` | The complex number $3+4i$ with binary64 components |
 
-Two separate `F64` values remain two values. Only an explicit complex declaration gives them real and imaginary roles. Numerals belong to the literal syntax. Arithmetic methods require wrapped values. An exact bit-pattern literal must identify its encoding and match its width.
+Two real scalars remain separate until the caller constructs a complex value. A complex scalar whose imaginary part is zero keeps its domain. Numerals belong to the literal syntax. Arithmetic methods require wrapped values. An exact bit-pattern literal must identify its encoding and match its width.
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |
 | DType | `describe` | — | Component family, width, signedness where applicable and exact encoding |
 | Scalar | `new` | Ordered single-component `Scalar` values | One owned scalar of the requested type. Check the component count and encoding. |
 | Scalar | `components` | — | Ordered single-component `Scalar` values preserving every component bit |
-| Scalar | `convert` | Target component dtype, conversion rule | New only. Return a `Scalar` with the original component interpretation. |
-| Scalar | `add`, `subtract`, `multiply`, `divide` | Other `Scalar` | Either destination. Both operands must have the same scalar type and a defined arithmetic interpretation. |
+| Scalar | `convert` | Target component dtype, conversion rule | New only. Preserve the domain and component roles. |
+| Scalar | `add`, `subtract`, `multiply`, `divide` | Other `Scalar` | Either destination. Both operands must match in domain and dtype and support the operation. |
 
 For existing wrapped components, the result type of `Scalar.new` determines their meaning. A complex scalar takes its real part first and imaginary part second. An ordered group of components without a declared arithmetic interpretation supports exact storage and retrieval. Its length alone never selects an arithmetic operation.
 
@@ -56,7 +56,7 @@ For integer arithmetic, report overflow, division by zero and a nonintegral quot
 | `access` | Access request | A temporary guard permitting the requested direct access while it lives |
 | `copy` | — | New only. Independent owned storage with a new identity. |
 
-Infer the scalar type from the typed inputs or the expected `Storage` type. If neither determines it, specify the type once, for example `Storage<F64>` for an empty store. Never infer a type from the numerical magnitude, length or physical layout.
+Infer the domain and dtype from the typed inputs or the expected `Storage` type. For example, a fill with `Scalar<Real, F64>` determines both. An empty store with no other type information requires a declaration such as `Storage<Real, F64>`. Never infer either parameter from numerical magnitude, length or physical layout.
 
 `Values` transfers a compatible collection of `Scalar` values. Its count must match the length. `Exceptions` requires unique, valid positions. All supplied values, including a background, must match the declared type. Empty contents are valid for length zero. No constructor makes uninitialized values readable.
 

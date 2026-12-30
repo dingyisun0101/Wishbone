@@ -35,7 +35,7 @@
 
 For directed binary edges, `Outgoing` follows tail to head and `Incoming` follows head to tail. `Either` includes both directions and undirected edges. For a hyperedge, inspect `incidences` directly or explicitly provide the rule for making pairs as part of the traversal request. Reject a traversal that would require an unspecified projection.
 
-Keep entity identities stable through edits. A vertex removal must account for surviving incidences. Replacing an attribute checks its index set, shape and component encoding. A graph with no edges can still have vertices and attributes. Reject an incompatible edit without changing any records or silently widening the graph type.
+Keep entity identities stable through edits. A vertex removal must account for surviving incidences. Replacing a numerical attribute checks its index set, shape, domain and component dtype. A graph with no edges can still have vertices and attributes. Reject an incompatible edit without changing any records or silently widening the graph type.
 
 ## Conversion in either direction
 

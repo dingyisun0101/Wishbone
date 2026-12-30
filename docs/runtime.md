@@ -64,7 +64,7 @@ Layout A has the faster row update, but its full step costs $90\times 1 + 10\tim
 
 Reuse the selected plan while the workload remains stable. A single rare call or a temporary lead in the counters must not trigger another conversion. A sustained change in the workload can justify reassessment. Keep the complete set of required capabilities even as the frequencies change.
 
-Select the storage representation at runtime and dispatch to a routine specialized for the dtype and layout before entering the numerical loop. Workers reuse that routine throughout the operation. Repeated calls can reuse it while its bindings remain valid. Keep profiling, layout selection and synchronization for storage changes outside the per-element loop.
+Select the storage representation at runtime and dispatch to a routine compatible with the domain, dtype and layout before entering the numerical loop. Workers reuse that routine throughout the operation. Check all three before reusing a plan. Matching component precision alone cannot establish that a real multiplication routine handles complex multiplication. Keep profiling, layout selection and synchronization for storage changes outside the per-element loop.
 
 ### Safe replacement
 
