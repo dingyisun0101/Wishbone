@@ -80,6 +80,6 @@ Use `restore` for all roots with `Working` access. Take the position family with
 
 ## Observing any workload
 
-Use `Runtime.current` and take `statistics` before and after the calculation. Apply `since` to the later observation with the earlier one. Request a `Layouts` report filtered by tensor identity and ordered by total time. Use `Workspace` for packing costs and `Serialization` for checkpoint costs.
+Run the calculation normally. Wishbone initializes the [shared runtime](runtime.md) automatically. To measure an interval, take `Runtime::current().statistics()` snapshots before and after the calculation. Apply `since` to the later snapshot with the earlier one. Filter by tensor identity if other simulations run in the same process.
 
-For a prepared run, give `Runtime.prepare` the known operations, operands, access patterns and repetition estimates. Preparation must report an unsupported request before execution. On success, inspect `Plan.describe` for emulation and use `Plan.run` with the same calculation.
+For the particle example, inspect `Operations` after the first update to identify the computation dtype and any emulation. The first update must put $A$ at $(2,2,2)$. Observation must leave it there until the application requests the next step. Once the workload stabilizes, measure the next interval separately. Request a `Layouts` report ordered by total time, `Workspace` for packing costs and `Serialization` for checkpoint costs.

@@ -4,7 +4,7 @@ A tensor retains its mathematical identity while Wishbone manages its representa
 
 ## Initial selection
 
-Choose the first representation from the logical shape, index sets, component dtype, initial values, declared constraints and any known access requirements. Use information already available at creation. A prepared workload can start directly in the layout selected for the run.
+Choose the first representation from the logical shape, index sets, component dtype, initial values, declared constraints and any known access requirements. Use information already available at creation, including compatible layout hints from a restored checkpoint.
 
 | Initial state | Possible storage |
 | --- | --- |
@@ -18,12 +18,12 @@ An empty index set and a nonempty tensor with no stored exceptions have differen
 
 ## Adapting to requests
 
-1. For a prepared run, consider the known operations together. For standalone calls, retain the requirements discovered as requests arrive.
+1. Retain the requirements discovered as requests arrive. Consider all known operations on the tensor together.
 2. When the current layout cannot serve a request, choose a layout and compatible kernels for the entire known workload. Perform the required change automatically as part of that request. Account for the memory needed during conversion.
-3. When the current layout remains compatible, reuse it by default. The [per-tensor operation profile](runtime.md#choosing-a-layout-for-one-tensor) can justify an optimization during preparation, when a recurring pattern first becomes clear or when the workload changes materially.
+3. When the current layout remains compatible, reuse it by default. The [per-tensor operation profile](runtime.md#choosing-a-layout-for-one-tensor) can justify an optimization when a recurring pattern first becomes clear or when the workload changes materially.
 4. Keep the selected layout for the stable workload. Repeating a known sequence must never cause a cycle of conversions or rebuild a complete alternative representation on each call. Kernels may use [bounded working blocks](#working-blocks).
 
-The final representation is relative to the workload. It may remain sparse throughout. There is no required sequence of intermediate layouts. Optimize for projected sustained performance within the memory budget and numerical contract. Reuse the prepared choice in the repeated calculation.
+The final representation is relative to the workload. It may remain sparse throughout. There is no required sequence of intermediate layouts. Optimize for projected sustained performance within the memory budget and numerical contract. Reuse the selected layout on repeated calls.
 
 Preserve values, dtype, shape, [index identities and mappings](indexing.md#what-remains-stable) through each storage change. Refresh affected internal bindings without invalidating live borrows. If no compatible representation fits, requirements conflict or conversion fails, report the failure and leave the tensor and its previously supported operations intact.
 
@@ -47,7 +47,7 @@ Consider one million masses initialized to the same value. One possible history 
 | Request all masses as a contiguous writable slice | Materialize a contiguous buffer before granting access if needed. |
 | Alternate individual edits, sums, uniform fills and contiguous access | Use the same compatible buffer throughout. A uniform fill must preserve support for the next writable slice. |
 
-If the caller stops after the reductions, the request for a contiguous buffer never arises. If writable contiguous access is known during preparation, Wishbone can skip the intermediate representations.
+If the caller stops after the reductions, the request for a contiguous buffer never arises. If the caller requests writable contiguous access first, Wishbone can skip the intermediate representations.
 
 ## Sparse and structured layouts
 

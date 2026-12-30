@@ -2,6 +2,14 @@
 
 The runtime uses operation frequencies to guide [Wishbone's automatic layout changes](../README.md#automatic-layout-changes). Standalone callers and NSwan can inspect those decisions and their costs through the same statistics interface.
 
+## Lifetime and scope
+
+Wishbone initializes exactly one runtime per process on the first Wishbone call, including simultaneous first calls from different workers. Applications, libraries, all four layers and parallel workers share it. The process can execute independent operations concurrently. Dropping a handle leaves the runtime available until process exit.
+
+Each object participates automatically. The runtime learns from the actual operations on each tensor and reuses compatible execution choices. It never invokes a caller's calculation for discovery, repeats an update for timing or requires a description of future steps. Execution plans stay internal. The [public interface](api/runtime.md#runtime-access) provides access, configuration and observation.
+
+Release an object's active optimization state when its lifetime ends. Keep cumulative process totals and snapshots already taken. Bound the retained detail for completed objects so repeated creation and destruction of temporary results cannot grow the runtime history indefinitely.
+
 ## Collection modes
 
 | Mode | What the runtime collects |
@@ -12,7 +20,7 @@ The runtime uses operation frequencies to guide [Wishbone's automatic layout cha
 
 Count a bulk operation once. Adding two tensors of one million elements each counts as one addition over one million elements. Timing each scalar addition inside that operation would distort the measurement.
 
-Keep statistics separate for each execution context. The caller can read cumulative totals, filter by operation and take snapshots without resetting another caller's counters. Collect a bounded trace or export it incrementally. Report any dropped events so a reader can tell when a trace is incomplete.
+Keep one set of process totals. Callers can filter by object and operation and compare snapshots without resetting another caller's counters. Collect a bounded trace or export it incrementally. Report any dropped events so a reader can tell when a trace is incomplete.
 
 ## Choosing a layout for one tensor
 
@@ -22,7 +30,7 @@ Keep a bounded profile for each active tensor in Summary and Trace modes. Associ
 
 Count operations at the boundary of a numerical call. Distinguish how the tensor participates, including reads, writes and traversal along different axes. For example, multiplying $A x$ and $A^{\mathsf T} y$ can put different demands on the same matrix $A$. Record one call even if several workers execute it. Count each participating tensor once in its own profile without adding the call's duration repeatedly to the overall elapsed time.
 
-Use known repetition counts for a prepared run and observed frequencies for standalone calls. With collection Disabled, use the prepared workload and known access requirements. Required conversions still apply. There is no frequency estimate from unrecorded calls.
+Estimate frequencies from observed calls. With collection Disabled, retain known access requirements and reuse compatible choices. Required conversions still apply. Do not infer frequencies from unrecorded calls.
 
 ### Optimization
 
@@ -35,7 +43,7 @@ $$
 
 Here $f_i$ is the expected number of calls to operation $i$ in that interval. Each $t_i(L)$ estimates the recurring time per call with a compatible kernel, including recurring access and dispatch costs. Timing the current layout alone cannot establish the speed of an alternative.
 
-For an optional change, compare the projected savings over the remaining intervals with the one-time cost of conversion and preparing new bindings. Keep the current layout on a tie or when there is insufficient evidence of a net saving. When the current layout cannot serve a request, apply the [required conversion rules](storage.md#adapting-to-requests) immediately.
+For an optional change, compare projected savings over a conservative estimate of future reuse with the one-time cost of conversion and preparing new bindings. The application supplies no iteration count. Keep the current layout on a tie or when there is insufficient evidence of a net saving. When the current layout cannot serve a request, apply the [required conversion rules](storage.md#adapting-to-requests) immediately.
 
 For example, consider these hypothetical costs per simulation step. Both layouts support both operations.
 
@@ -50,7 +58,7 @@ Layout A has the faster row update, but its full step costs $90\times 1 + 10\tim
 
 Reuse the selected plan while the workload remains stable. A single rare call or a temporary lead in the counters must not trigger another conversion. A sustained change in the workload can justify reassessment. Keep the complete set of required capabilities even as the frequencies change.
 
-Select the storage representation at runtime and dispatch to a routine specialized for the dtype and layout before entering the numerical loop. Workers reuse that routine throughout the operation. A prepared loop can reuse it across iterations while its bindings remain valid. Keep profiling, layout selection and synchronization for storage changes outside the per-element loop.
+Select the storage representation at runtime and dispatch to a routine specialized for the dtype and layout before entering the numerical loop. Workers reuse that routine throughout the operation. Repeated calls can reuse it while its bindings remain valid. Keep profiling, layout selection and synchronization for storage changes outside the per-element loop.
 
 ### Safe replacement
 
@@ -58,7 +66,7 @@ Collecting observations and replacing storage are separate actions. Reads can co
 
 ## Investigating layout changes
 
-Take a snapshot after preparation, run a representative number of steps and take another snapshot. Use differences in counts and cumulative times to separate recurring costs from setup.
+To measure initialization, start an external timer before the first Wishbone call. Accessing the runtime for statistics can itself initialize it. Take snapshots before the first numerical operation, after the workload stabilizes and after a representative interval of further steps. Use differences in counts and cumulative times to separate automatic setup from recurring costs.
 
 Report the [initial storage choice](storage.md#initial-selection) and its allocation cost separately. Count a layout change when a tensor moves from one representation to another. For example, starting directly in contiguous storage incurs no conversion. Expanding an existing uniform representation into a contiguous buffer incurs one.
 
@@ -66,17 +74,21 @@ The Summary API groups layout changes by triggering operation, access requiremen
 
 Sort by count to find frequent conversions, by total time to find the largest cumulative costs and by maximum duration to investigate individual stalls. Use Trace to follow one tensor by its logical identity across storage replacements.
 
+### Checking the shared runtime
+
+Start two workers in a fresh process and have each issue its first call through a different library. Both must observe the same runtime and policy. Under Summary, one update from each worker must produce two updates in the process totals. Each target must reflect exactly one update. Dropping one caller's handle must leave the other caller's observations intact.
+
 ### Checking independent profiles
 
 Use two tensors of the same shape and dtype. On the first, perform 99 row updates and one column reduction. On the second, reverse the counts. Check that each profile records its own counts, including when the calls use views. Verify that both operations remain available on both tensors.
 
-Using the [hypothetical costs above](#optimization) at initial selection, the first tensor should favor A (119 µs versus 202 µs) and the second should favor B (398 µs versus 1,981 µs). For the 90-to-10 mix, verify that an existing layout A stays in place with ten remaining steps and a 700 µs conversion cost.
+Using the [hypothetical costs above](#optimization), the observed mix for the first tensor should favor A (119 µs versus 202 µs) and the second should favor B (398 µs versus 1,981 µs). For the 90-to-10 mix, verify that an existing layout A stays in place when the runtime projects ten more steps and conversion costs 700 µs.
 
 ### Checking that alternating operations reuse one layout
 
 Consider an N × 3 position tensor. The particle update works across each row and the displacement measurement reduces each coordinate column. Wishbone selects a shared layout and kernels that can operate directly on it.
 
-Repeat this check from both interleaved and separate-column storage. For a prepared run, take the first snapshot after preparation. For standalone calls, take it once the layout for the alternating workload is selected. Alternate the two operations for 100 more steps, then take the second snapshot.
+Repeat this check from both interleaved and separate-column storage. Once the runtime has selected the layout for the alternating workload, take a snapshot. Alternate the two operations for 100 more steps, then take another snapshot.
 
 | Statistic for the position tensor | Expected difference between snapshots |
 | --- | ---: |

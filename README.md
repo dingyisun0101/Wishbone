@@ -4,10 +4,12 @@ Wishbone is a Rust project for storing and operating on typed numerical data, in
 
 **Status** — The architectural review is complete. The [0.0.1 public API](docs/api/README.md) is the current review draft. Implementation and benchmarking have not started.
 
+[`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
+
 Start with the [caller walkthroughs](docs/api/workloads.md) to see how the proposed operations fit together. The separate [implementation plan](docs/implementation-plan.md) will follow the API review.
 
 > [!IMPORTANT]
-> **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check the execution plan before a long run.
+> **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check [operation statistics](docs/api/runtime.md#statistics) after the first representative steps of a long run.
 
 ## Pre-1.0 policy
 
@@ -50,7 +52,7 @@ Wishbone selects an implementation for each operation at the requested computati
 
 For example, a machine may store `f128` values but lack native `f128` multiplication. Wishbone uses a compatible software multiplier if available. Substituting `f64` multiplication and widening the result would violate this contract.
 
-For prepared workloads, the execution plan must identify each emulated operation and its computation dtype before the run starts. When comparing backends, measure one-time preparation separately from sustained throughput with emulation active.
+The runtime checks support as each operation arrives. Summary and Trace identify emulated operations and their computation dtypes. When comparing backends, measure one-time setup separately from sustained throughput with emulation active.
 
 ## Logical values and layout
 
@@ -97,7 +99,7 @@ See [Graph representations and conversion](docs/graphs.md) for the distinction b
 
 **Wishbone chooses storage from a tensor's initial state and adapts it as the workload becomes known.** The goal is one layout that supports all the operations on that tensor. Once Wishbone has selected a layout for the recurring combination of A and B, alternating them must cause zero further layout changes, regardless of the initial layout.
 
-An empty tensor can start with its shape, index sets and dtype alone. A tensor filled with a constant can store one value. Sparse edits can introduce exceptions to that value. If a new request requires different storage, Wishbone makes the change as part of the request while preserving support for previous operations. The caller does not have to convert storage, repeat preparation or retry the request.
+An empty tensor can start with its shape, index sets and dtype alone. A tensor filled with a constant can store one value. Sparse edits can introduce exceptions to that value. If a new request requires different storage, Wishbone makes the change as part of the request while preserving support for previous operations. The caller continues with the same tensor.
 
 The [runtime estimates the cost of each layout for each tensor](docs/runtime.md#choosing-a-layout-for-one-tensor). Among layouts that meet all access requirements, the numerical contract and the memory budget, choose the one with the lowest projected total time for the recurring workload. Weight each operation's cost by how often it runs. An optional change must also save enough time to cover the cost of moving the data and preparing the new layout.
 
@@ -116,7 +118,9 @@ Wishbone defines its own [lossless serialization contract](docs/serialization.md
 
 ## Runtime statistics
 
-Wishbone will include a small runtime across all four layers. Its default **Summary** mode lets downstream applications identify which operations trigger layout changes, how often they occur and how much time they take. Applications can query statistics for a run or compare snapshots over a specific interval.
+**One runtime per process** starts automatically on first use. Applications, libraries and parallel workers share it across all four layers. Ordinary calculations require no runtime handle or setup. Wishbone observes actual calls and optimizes each tensor independently, without replaying a simulation step.
+
+The [runtime API](docs/api/runtime.md) offers `Runtime::current()`, `configure` and `statistics`. The default **Summary** mode shows which operations triggered layout changes, how often they occurred and how much time they took. Applications can compare snapshots over an interval and filter by object identity.
 
 See [Runtime statistics and layout selection](docs/runtime.md) for collection modes, timing rules and checks for repeated conversions.
 

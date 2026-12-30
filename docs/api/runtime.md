@@ -2,42 +2,41 @@
 
 [Public API](README.md) · Review draft
 
-Ordinary calls run immediately in the current execution context. The default context uses `Summary` collection and automatic selection. An application may create a separate context for a simulation or prepare the known work before executing it. The same numerical methods apply in each case.
+**Agreed for 0.0.1.** Wishbone starts [one runtime per process](../runtime.md#lifetime-and-scope) on first use. Ordinary calls execute immediately. Applications, libraries and workers share the runtime automatically. A simulation can run from start to finish without calling any runtime method.
 
-## Capabilities and execution
+## Runtime access
 
-| Owner | Operation | Arguments | Result and effect |
-| --- | --- | --- | --- |
-| Runtime | `current` | — | Handle to the active context, including the default when no context was selected |
-| Runtime | `new` | Collection mode, memory budget | Independent context. Use `Disabled`, `Summary` or `Trace` with an event limit. A budget is a byte limit or the system default. |
-| Runtime | `run` | Caller-supplied calculation | Run the calculation in this context and return its result. Restore the preceding context when the call ends. |
-| Runtime | `support` | Operation and argument descriptions | Capability report for the specified types and requirements |
-| Runtime | `prepare` | Workload | Checked `Plan` for this context. Report unsupported operations or incompatible requirements before execution. |
-| Plan | `describe` | — | Ordered operation descriptions, applicable bindings, computation dtypes, emulation, storage requirements and estimated costs where available |
-| Plan | `run` | Caller-supplied calculation | Execute ordinary calls under the prepared context and return the calculation's result |
+| Operation | Arguments | Result and effect |
+| --- | --- | --- |
+| `Runtime::current()` | — | Access the shared runtime. Calling this first initializes the same runtime used by subsequent calculations. |
+| `configure` | Policy settings to change | Apply the requested process-wide settings together or report an error and preserve the previous policy. |
+| `statistics` | — | Return a read-only snapshot of cumulative measurements, effective policy and observation point. |
 
-The capability report distinguishes storage support from arithmetic. For computation it gives `Native`, `Emulated` or `Unsupported` for each applicable backend, with the reason for any restriction. It reports the selected computation dtype. A caller can check for software emulation without running the calculation.
+These are the only public runtime operations. Wishbone manages initialization, planning, reuse and shutdown. The caller writes the calculation once. Observing a call never executes it again. An unsupported request fails at the affected operation before it changes the target. Earlier successful steps retain their [usual effects](README.md#where-a-result-goes).
 
-A workload is an ordered list of operation descriptions. Each specifies the method, object identities and operand roles, axis arguments, access and result requirements, and expected repetition count when known. Value types and shapes come from the operands. The caller can request bitwise reproducibility for a stated execution configuration. Report an unsupported request before starting that work. An estimate may be unavailable. It is never a measurement.
+### Configuration
 
-The plan retains the descriptions needed for execution. Preparation leaves the caller free to edit the values. Running a plan executes the supplied calculation once. Repetition counts inform selection and never cause extra applications of an operation. A newly encountered request follows the same [automatic adaptation rules](../storage.md#adapting-to-requests) as a standalone call. A compatible physical storage replacement does not require the caller to prepare again.
+Automatic selection and `Summary` collection are the defaults. Proposed settings cover collection mode (`Disabled`, `Summary` or bounded `Trace`), memory budget and numerical reproducibility requirements. The application can require bitwise reproducibility for a stated execution configuration. If an operation cannot meet the requirement, return `Unsupported` without weakening it.
+
+Configuration affects all callers in the process. Applications should set policy centrally. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
 
 ## Statistics
 
-| Owner | Operation | Arguments | Result |
-| --- | --- | --- | --- |
-| Runtime | `statistics` | — | Snapshot of cumulative statistics with a context identity and observation point |
-| Statistics | `since` | Earlier snapshot | Statistics for the intervening interval from that context. Reject an unrelated context or reversed interval. |
-| Statistics | `report` | Subject, filters, ordering | Records for the requested measurements |
+| Operation on Statistics | Arguments | Result |
+| --- | --- | --- |
+| `since` | Earlier snapshot | Measurements between observations of the same runtime. Reject reversed intervals or snapshots from different processes. |
+| `report` | Subject, filters, ordering | Records for the requested measurements |
 
-Subjects are `Operations`, `Layouts`, `Workspace`, `Serialization` and `Events`. A filter can restrict the report by logical object identity, operation, access pattern or outcome. Select all entries explicitly to inspect a whole run. Order aggregate reports by count, total time, mean time, maximum time or bytes. Events retain execution order.
+Snapshots include concurrent work from every caller in the process. To examine one simulation, filter by its logical object identities and select the relevant interval. If two simulations use the same tensor, its records include both. There is no implicit division into jobs.
+
+Subjects are `Operations`, `Layouts`, `Workspace`, `Serialization` and `Events`. A filter can restrict the report by logical object identity, operation, access pattern or outcome. Select all entries to inspect the whole process. Order aggregate reports by count, total time, mean time, maximum time or bytes. Events retain execution order.
 
 | Subject | Returned information |
 | --- | --- |
-| Operations | Counts, elapsed times, failures, dtype, emulation and allocations |
+| Operations | Counts, elapsed times, failures, computation dtype, native or emulated execution and allocations |
 | Layouts | Initial choice, conversions, triggering requirements, old and new layouts, time, bytes moved and failures |
 | Workspace | Bytes packed, peak concurrent working memory and measurable packing cost |
 | Serialization | Logical, reused, transferred, copied and hashed bytes, verification failures, temporary memory, checkpoint pause and completion times |
 | Events | Trace entries with timestamps, dependencies, shapes, types and execution details, including a dropped-event count |
 
-Use [the statistics contract](../runtime.md) for counting, timing and scope. Disabled collection reports unavailable measurements. Summary has no individual event history. Report missing information distinctly from a measured zero. The caller can compare snapshots without resetting any other observer's totals.
+Use [the statistics contract](../runtime.md) for counting, timing and scope. Mark gaps in collection explicitly, including intervals when collection was disabled. Summary has no individual event history. Distinguish missing information from a measured zero. The caller can compare snapshots without resetting any other observer's totals.

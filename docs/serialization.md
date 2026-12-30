@@ -19,6 +19,8 @@ Lossless round trips apply to the current contract. Readers must validate the ac
 
 Support individual objects and collections. Report unsupported contracts or encodings explicitly.
 
+Restoring a checkpoint uses the [destination process's runtime](runtime.md#lifetime-and-scope). Validate saved layout and performance hints against the restored objects, available resources and current numerical policy before reuse. Restoration leaves process settings, live object profiles and existing measurement history intact. Account for the restoration itself as work in the destination process.
+
 ## Reconstructing a dataset
 
 A manifest describes a saved snapshot. It identifies the root objects and the exact revisions of the objects, index sets, mappings and data buffers they reference. The manifest can reside with the data or separately. The contract leaves file boundaries and physical placement open.

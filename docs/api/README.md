@@ -17,7 +17,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Interpret data as mathematical objects](objects.md) | `Vector`, `Matrix`, `Family` |
 | [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit` |
 | [Work with graphs and numerical representations](graphs.md) | `Graph<Direction, Arity>`, `GraphRecords`, `Representation`, `Projection` |
-| [Inspect capability, prepare a workload and measure it](runtime.md) | `Runtime`, `Plan`, `Statistics` |
+| [Configure the shared runtime and inspect measurements](runtime.md) | `Runtime`, `Statistics` |
 | [Save, verify and restore objects](datasets.md) | `Store`, `Dataset`, `Snapshot`, `Receipt` |
 | [Follow a complete calculation](workloads.md) | Caller walkthroughs for the seven release workloads |
 
@@ -31,7 +31,7 @@ Type names in the tables omit their parameters for readability. A typed numerica
 - Every scalar input and result is a [`Scalar`](values.md#value-types), including factors, tolerances, weights, individual entries and reductions. Raw Rust numeric types cannot substitute for Wishbone types, even when their bit patterns match. Values of different types require an explicit conversion. A shape never selects a mathematical interpretation.
 - Observations and mathematical inputs borrow their arguments unless an entry explicitly transfers ownership. An owned result is independent of the input. A view retains the identity of its source, and a writable view requires exclusive access to the affected data.
 - A fallible operation returns its stated result or a structured `Error`. A command with no output reports success alone. A failed consuming interpretation returns the original input with the error. A failed update leaves the receiver at the last successful step.
-- Ordinary calls execute immediately. A caller can use the lower layers independently and can perform a calculation without first constructing a plan, selecting a backend or naming a physical layout.
+- Ordinary calls execute immediately. Each layer can be used independently. The [process-wide runtime](runtime.md) starts automatically and handles execution planning, backend selection and physical layout.
 
 Infer the result type when the operands and operation determine it locally. If the number of free indices depends on a choice made at run time, the caller specifies the expected result type and Wishbone checks it. Reject a mismatch. No operation returns a tensor whose order can vary.
 
@@ -64,7 +64,7 @@ An `Error` reports the operation, category and relevant input details. Callers c
 | `Shape`, `Index`, `Conflict` | Expected and supplied extents, axis or index set, offending address or duplicate destination |
 | `Constraint`, `InformationLoss` | Violated mathematical guarantee or information a requested representation would discard |
 | `Unsupported`, `Access`, `Resources` | Unsupported operation and dtype, incompatible access requests or unavailable resources |
-| `Plan`, `Statistics` | Affected binding or execution context and invalid request |
+| `Configuration`, `Statistics` | Invalid policy setting, incompatible snapshots or unavailable measurement |
 | `Format`, `Integrity`, `Publication`, `Io` | Snapshot, object and part when known, and the failed validation or storage action |
 
 One [grouped membership edit](objects.md#independent-and-grouped-edits) is a single operation. On failure, every participant retains its state from before the call. The error identifies the affected family and index when known. Separate calls have separate outcomes.
