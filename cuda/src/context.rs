@@ -312,6 +312,7 @@ impl Engine {
             };
             let encoded = u32::from(fmt.component.storage_only());
             let body = include_str!("kernels.cu")
+                .replace("#include \"extrema.cu\"", include_str!("extrema.cu"))
                 .replace("#include \"norm.cu\"", include_str!("norm.cu"))
                 .replace("#include \"encoded.cu\"", include_str!("encoded.cu"))
                 .replace("#include \"short.cu\"", include_str!("short.cu"))
@@ -593,17 +594,32 @@ impl Engine {
             && matches!(plan.format.component, Precision::F32 | Precision::F64)
             && matches!(
                 reduction,
-                Op::Sum | Op::ColumnSum | Op::Inner | Op::InnerLeft | Op::InnerRight
+                Op::Sum
+                    | Op::ColumnSum
+                    | Op::Inner
+                    | Op::InnerLeft
+                    | Op::InnerRight
+                    | Op::ReduceProduct
+                    | Op::Min
+                    | Op::Max
             )
             && shape.inner >= 256;
+        let extrema = tree && matches!(reduction, Op::Min | Op::Max);
         let mut tiles = if tree && shape.n <= 128 {
             shape.inner.div_ceil(4096).min(256)
         } else {
             1
         };
-        let partials = output_bytes
-            .checked_mul(tiles as usize)
-            .ok_or(Failure::Capacity)?;
+        // Min and max keep a separate status word and one original
+        // input position per tile to break ties in canonical order.
+        let partials = if extrema {
+            (shape.n as usize)
+                .checked_mul(tiles as usize * size_of::<u32>())
+                .and_then(|n| n.checked_add(8))
+        } else {
+            output_bytes.checked_mul(tiles as usize)
+        }
+        .ok_or(Failure::Capacity)?;
         if status.saturating_add(partials) > self.capacity {
             tiles = 1;
         }
@@ -888,7 +904,7 @@ impl Engine {
                 // Reduction kernels use the column argument for the tile
                 // count. Their input stride is already in rows and inner.
                 let columns = if tree { tiles } else { shape.cols };
-                let destination = if tiles > 1 { err } else { z };
+                let destination = if tiles > 1 && !extrema { err } else { z };
                 let mut args = [
                     arg!(a),
                     arg!(b),
@@ -929,14 +945,21 @@ impl Engine {
                 if tiles > 1 {
                     // Exactly one block per output reduces the partials.
                     // The first launch is ordered before this one on the
-                    // private stream. Neither launch touches a status word.
-                    let sum = 100 + Op::Sum as u32;
+                    // private stream. Extrema read winning indices from
+                    // scratch and the corresponding original components.
+                    let combine = match reduction {
+                        Op::Min | Op::Max => 300 + reduction as u32,
+                        Op::ReduceProduct => 100 + Op::ReduceProduct as u32,
+                        _ => 100 + Op::Sum as u32,
+                    };
                     let one = 1u32;
-                    args[0] = arg!(err);
-                    args[2] = arg!(z);
-                    args[7] = arg!(tiles);
-                    args[8] = arg!(one);
-                    args[9] = arg!(sum);
+                    if !extrema {
+                        args[0] = arg!(err);
+                        args[2] = arg!(z);
+                        args[7] = arg!(tiles);
+                        args[8] = arg!(one);
+                    }
+                    args[9] = arg!(combine);
                     check(dr::cuLaunchKernel(
                         function,
                         count,

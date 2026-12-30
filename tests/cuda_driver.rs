@@ -244,6 +244,7 @@ fn driver() {
     check_norm_range(&mut e);
     let norm = check_norms(&mut e);
     let bits = check_trees(&mut e);
+    let extra = check_extrema_and_products(&mut e);
     let first_units = e.units();
     drop(e);
     let mut half = Engine::new(0, first_units / 2, 512 << 20).unwrap();
@@ -252,6 +253,7 @@ fn driver() {
         half.units()
     );
     assert_eq!(bits, check_trees(&mut half));
+    assert_eq!(extra, check_extrema_and_products(&mut half));
     assert_eq!(norm, check_norms(&mut half));
     drop(half);
     check_tiny_tree(device.units * 2 / 5);
@@ -405,6 +407,104 @@ fn check_trees(engine: &mut Engine) -> u32 {
     }
     reference.unwrap()
 }
+fn check_extrema_and_products(engine: &mut Engine) -> u32 {
+    let mut plan = Plan {
+        format: Format {
+            component: Precision::F64,
+            complex: false,
+        },
+        op: Op::Min,
+        rows: 3,
+        inner: 1,
+        cols: 1,
+        batches: 1,
+        library: false,
+    };
+    for n in [255, 256, 257, 4096, 4097, 8193, 1_048_579] {
+        plan.inner = n;
+        for op in [Op::Min, Op::Max] {
+            plan.op = op;
+            let filler = if op == Op::Min {
+                f64::INFINITY
+            } else {
+                f64::NEG_INFINITY
+            };
+            let mut x = vec![filler; 3 * n];
+            // The earlier zero can be in a later lane than its equal.
+            x[193] = -0.;
+            x[n - 1] = 0.;
+            x[n + 71] = 0.;
+            x[2 * n - 3] = -0.;
+            let mut z = [11f64; 3];
+            engine
+                .run(plan, x.as_bytes(), &[], z.as_mut_bytes())
+                .unwrap();
+            assert_eq!(z.map(f64::to_bits), [-0f64, 0., filler].map(f64::to_bits));
+            x[n] = f64::NAN;
+            x[2 * n + 7] = f64::NAN;
+            let mut preserved = [9f64; 3];
+            assert!(
+                matches!(engine.run(plan,x.as_bytes(),&[],preserved.as_mut_bytes()),
+                Err(Failure::Arithmetic {index, code:4}) if index == n+1)
+            );
+            assert_eq!(preserved, [9.; 3]);
+            x[n - 3] = f64::NAN;
+            assert!(
+                matches!(engine.run(plan,x.as_bytes(),&[],preserved.as_mut_bytes()),
+                Err(Failure::Arithmetic {index, code:4}) if index == n-3)
+            );
+        }
+        plan.op = Op::ReduceProduct;
+        let mut x = vec![1f64; 3 * n];
+        x[0] = -2.;
+        x[n - 1] = 0.5;
+        x[n + 1] = -0.;
+        x[3 * n - 1] = 4.;
+        let mut z = [0f64; 3];
+        engine
+            .run(plan, x.as_bytes(), &[], z.as_mut_bytes())
+            .unwrap();
+        assert_eq!(z.map(f64::to_bits), [-1f64, -0., 4.].map(f64::to_bits));
+        if n <= 8193 {
+            let mut v = vec![[1f64, 0.]; n];
+            v[3] = [2., 3.];
+            v[n - 1] = [-1., 2.];
+            let mut z = [0f64; 2];
+            let format = Format {
+                complex: true,
+                ..plan.format
+            };
+            engine
+                .run(
+                    Plan {
+                        format,
+                        rows: 1,
+                        ..plan
+                    },
+                    v.as_bytes(),
+                    &[],
+                    z.as_mut_bytes(),
+                )
+                .unwrap();
+            assert_eq!(z, [-8., 1.]);
+        }
+    }
+    let x = [1.00001f32, 0.99999, -1.00002, 0.99998]
+        .into_iter()
+        .cycle()
+        .take(20311)
+        .collect::<Vec<_>>();
+    plan.format.component = Precision::F32;
+    plan.inner = x.len();
+    plan.rows = 1;
+    let mut z = [0f32];
+    engine
+        .run(plan, x.as_bytes(), &[], z.as_mut_bytes())
+        .unwrap();
+    assert!((z[0].abs() - 1.).abs() < 0.001);
+    z[0].to_bits()
+}
+
 fn check_tiny_tree(units: usize) {
     let n = 8193usize;
     let x = vec![1f64; n];
@@ -436,6 +536,13 @@ fn check_tiny_tree(units: usize) {
         .unwrap();
     assert_eq!(z, [(n as f64).sqrt()]);
     assert_eq!(engine.allocated(), capacity);
+    for op in [Op::Min, Op::Max, Op::ReduceProduct] {
+        engine
+            .run(Plan { op, ..p }, x.as_bytes(), &[], z.as_mut_bytes())
+            .unwrap();
+        assert_eq!(z, [1.0]);
+        assert_eq!(engine.allocated(), capacity);
+    }
 }
 
 fn check_norms(engine: &mut Engine) -> Vec<u64> {
