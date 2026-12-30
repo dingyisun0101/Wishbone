@@ -1012,7 +1012,7 @@ fn library(
                 x,
                 y,
                 keys,
-                Readback::new(t.profile, &mut engine.borrow_mut(), m * n),
+                Readback::<f64>::new(t.profile, &mut engine.borrow_mut(), m * n),
             ))
         },
         |(x, y, keys, out)| {

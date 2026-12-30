@@ -1,6 +1,8 @@
 //! Default to untimed reference checks. Timings require an explicit selection.
 #[path = "support/algebra.rs"]
 mod algebra;
+#[path = "support/formats.rs"]
+mod formats;
 #[path = "support/models.rs"]
 mod models;
 #[path = "support/movement.rs"]
@@ -20,6 +22,7 @@ fn execute(trial: &Trial) -> Result<()> {
         Case::Sum => algebra::sum(trial),
         Case::Min | Case::Max | Case::Product => algebra::reduce(trial),
         Case::Dot => algebra::dot(trial),
+        Case::DenseF32 | Case::ComplexF32 | Case::ComplexF64 => formats::run(trial),
         Case::Dense | Case::Strided | Case::Family => algebra::multiply(trial),
         Case::Norm | Case::Normalize => algebra::norm(trial),
         Case::MemberDot => algebra::member_products::<1>(trial),
@@ -67,6 +70,15 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         measure: None,
                     }),
                 )
+                .chain(
+                    [Case::DenseF32, Case::ComplexF32, Case::ComplexF64].map(|case| Trial {
+                        case,
+                        profile: Profile::Faer,
+                        backend: Backend::Wishbone,
+                        size: Size::Small,
+                        measure: None,
+                    }),
+                )
                 .collect::<Vec<_>>();
             (trials, 2, Collection::SUMMARY)
         }
@@ -89,6 +101,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     if matches!(
                         case,
                         Case::Dense
+                            | Case::DenseF32
+                            | Case::ComplexF32
+                            | Case::ComplexF64
                             | Case::Strided
                             | Case::Family
                             | Case::Sparse
@@ -122,6 +137,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         && matches!(
                             case,
                             Case::Dense
+                                | Case::DenseF32
+                                | Case::ComplexF32
+                                | Case::ComplexF64
                                 | Case::Strided
                                 | Case::Family
                                 | Case::Dot

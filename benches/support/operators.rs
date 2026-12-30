@@ -196,7 +196,9 @@ pub fn cuda(t: &Trial, shape: &[usize], expected: &[f64], dual: &[f64]) -> Resul
                     nnz: 2 * n,
                 },
                 id(),
-                std::array::from_fn(|_| Readback::new(t.profile, &mut engine.borrow_mut(), n)),
+                std::array::from_fn(|_| {
+                    Readback::<f64>::new(t.profile, &mut engine.borrow_mut(), n)
+                }),
             ))
         },
         |(a, x, op, key, [left, right])| {

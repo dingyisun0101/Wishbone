@@ -10,6 +10,9 @@ pub enum Case {
     Add,
     Dot,
     Dense,
+    DenseF32,
+    ComplexF32,
+    ComplexF64,
     Strided,
     Family,
     Scale,
@@ -66,10 +69,13 @@ pub enum Size {
     Rows(usize),
 }
 impl Case {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 30] = [
         Self::Add,
         Self::Dot,
         Self::Dense,
+        Self::DenseF32,
+        Self::ComplexF32,
+        Self::ComplexF64,
         Self::Strided,
         Self::Family,
         Self::Scale,
@@ -107,6 +113,9 @@ impl Case {
             Self::Add
             | Self::Dot
             | Self::Dense
+            | Self::DenseF32
+            | Self::ComplexF32
+            | Self::ComplexF64
             | Self::Strided
             | Self::Family
             | Self::Scale
@@ -252,7 +261,11 @@ impl Trial {
         }
         durations.sort_unstable();
         let median = (durations[(samples - 1) / 2] + durations[samples / 2]) as f64 / 2.0;
-        let dtype = if self.case == Case::Add {
+        let dtype = if self.case == Case::ComplexF32 {
+            "complex f32"
+        } else if self.case == Case::ComplexF64 {
+            "complex f64"
+        } else if matches!(self.case, Case::Add | Case::DenseF32) {
             "real f32"
         } else if self.case == Case::Convert {
             "real f64 to real f32"
@@ -335,17 +348,17 @@ pub fn verify<const N: usize>(x: Tensor<Real, F64, N>, expected: &[f64]) {
 /// Direct references either return a fresh Vec on every step or reuse a
 /// page-locked allocation. Initialization belongs to sample setup.
 #[cfg(feature = "cuda")]
-pub struct Readback {
-    locked: Option<wishbone_cuda::Pinned<f64>>,
+pub struct Readback<T = f64> {
+    locked: Option<wishbone_cuda::Pinned<T>>,
     len: usize,
 }
 #[cfg(feature = "cuda")]
-impl Readback {
+impl<T: Copy + zerocopy::FromBytes + IntoBytes + zerocopy::Immutable> Readback<T> {
     pub fn new(profile: Profile, engine: &mut wishbone_cuda::Engine, len: usize) -> Self {
         Self {
             locked: matches!(profile, Profile::CuBlasPinned | Profile::CuSparsePinned).then(|| {
                 engine
-                    .pinned(len * size_of::<f64>())
+                    .pinned(len * size_of::<T>())
                     .unwrap()
                     .typed()
                     .unwrap()
@@ -353,7 +366,7 @@ impl Readback {
             len,
         }
     }
-    pub fn target<'a>(&'a mut self, out: &'a mut Vec<f64>) -> wishbone_cuda::Target<'a, f64> {
+    pub fn target<'a>(&'a mut self, out: &'a mut Vec<T>) -> wishbone_cuda::Target<'a, T> {
         if let Some(block) = self.locked.take() {
             let fresh = block.recycle().typed().unwrap();
             wishbone_cuda::Target::Locked(self.locked.insert(fresh))
@@ -362,7 +375,7 @@ impl Readback {
             wishbone_cuda::Target::Regular(out, self.len)
         }
     }
-    pub fn result<'a>(&'a self, out: &'a [f64]) -> &'a [f64] {
+    pub fn result<'a>(&'a self, out: &'a [T]) -> &'a [T] {
         self.locked.as_deref().unwrap_or(out)
     }
 }
