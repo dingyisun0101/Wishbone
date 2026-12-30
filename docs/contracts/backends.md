@@ -112,6 +112,16 @@ The JSON record includes raw per-sample nanoseconds, the minimum, median and max
 
 These are application-level comparisons. For example, the direct particle reference knows the reversal in advance and can combine the update and summation. Wishbone resolves the member correspondence through its public API. Isolating dispatch overhead will require running the same kernel with a fixed plan. These checks alone cannot choose an adaptive layout or establish a release speed target.
 
+### Repeating a workload comparison
+
+Build the optimized benchmark with `cargo bench --locked --features cuda --bench compare --no-run`. Run the following command with the executable path printed by Cargo and a new output file. This comparison requires a working GPU and the CUDA libraries. Enforce whole-process CPU and memory limits on the parent process and its children.
+
+```sh
+python3 benches/campaign.py "$COMPARE" target/workloads.jsonl --workers 12
+```
+
+The script runs the small correctness checks, then measures each configuration in a fresh process. It includes both contiguous and strided dense products, fixed CPU and GPU runs with collection disabled and enabled, automatic placement and matching direct references where available. Graph queries and checkpoints use the host. Use `--cases field particles` for a subset or `--samples 15` to change the repetition count. The file stores the argument list and all samples for each completed configuration. A failure stops the comparison and preserves earlier records.
+
 ## Representative workloads
 
 Exercise all seven families at small, medium and large sizes. Designate the representative sustained cases before collecting results. Report each case separately under the [release criteria](release.md).
