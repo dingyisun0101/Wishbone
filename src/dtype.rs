@@ -133,7 +133,7 @@ integers!(U8:u8,u8,Unsigned;U16:u16,u16,Unsigned;U32:u32,u32,Unsigned;U64:u64,u6
 I8:i8,u8,Signed;I16:i16,u16,Signed;I32:i32,u32,Signed;I64:i64,u64,Signed;I128:i128,u128,Signed;Isize:isize,usize,Signed);
 
 macro_rules! floating {
-    ($name:ident,$word:ty,$raw:ty,$e:literal,$f:literal,$lane:ty,$width:literal) => {
+    ($name:ident,$word:ty,$raw:ty,$e:literal,$f:literal,$lane:ty,$width:literal,$complex:ident) => {
         marker!(
             $name,
             Format::Binary {
@@ -171,7 +171,7 @@ macro_rules! floating {
             }
             fn fresh<D:Domain>(left:&[Scalar<D,Self>],right:&[Scalar<D,Self>],op:Op)
                 -> Result<Option<Vec<Scalar<D,Self>>>>{
-                if D::COUNT!=1 {return Ok(None);}
+                if D::COUNT==2 {return crate::cpu::complex::$complex::fresh(left,right,op);}
                 let read=|src:&[Scalar<D,Self>],i:usize|{
                     let row=&src.as_chunks::<$width>().0[i];
                     <$lane>::from_array(std::array::from_fn(|j|row[j].parts.as_ref()[0]))
@@ -195,7 +195,8 @@ macro_rules! floating {
                 })
             }
             fn vector<D:Domain>(x:&mut [Scalar<D,Self>],y:&[Scalar<D,Self>],op:Op,scale:Option<Scalar<D,Self>>) -> usize {
-                if D::COUNT!=1 || x.len()<$width {return 0;}
+                if D::COUNT==2 {return crate::cpu::complex::$complex::update(x,y,op,scale);}
+                if x.len()<$width {return 0;}
                 let rows=x.as_chunks_mut::<$width>().0;
                 let read=|src:&[Scalar<D,Self>;$width]| <$lane>::from_array(std::array::from_fn(|j|src[j].parts.as_ref()[0]));
                 let write=|dst:&mut [Scalar<D,Self>;$width],v:$lane| {
@@ -238,8 +239,8 @@ macro_rules! floating {
         }
     };
 }
-floating!(F32, f32, u32, 8, 23, wide::f32x8, 8);
-floating!(F64, f64, u64, 11, 52, wide::f64x4, 4);
+floating!(F32, f32, u32, 8, 23, wide::f32x8, 8, single);
+floating!(F64, f64, u64, 11, 52, wide::f64x4, 4, double);
 
 /// Emulate one elementary operation on the short IEEE formats. Their largest significand
 /// has 11 bits and their exponent range fits binary64 even for products of subnormals.

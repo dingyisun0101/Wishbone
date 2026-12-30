@@ -482,9 +482,7 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
     {
         if R == 2
             && T::INFALLIBLE
-            && D::COUNT == 1
-            && right.plan.contiguous()
-            && let crate::storage::Buffer::Dense(data) = &right.storage.buffer
+            && let Some(data) = right.dense()
         {
             return O::assemble(free, dense_rows(left, data, pair, b[1].len, n)?);
         }
