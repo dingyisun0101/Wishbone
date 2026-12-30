@@ -27,15 +27,28 @@
 | `records` | — | Read access to the complete logical records |
 | `incidences` | Vertex or edge index, role filter | Matching incidence records, including repeated occurrences. `RoleFilter::ALL` accepts every role. |
 | `neighbors` | Vertex index, traversal direction | Adjacent vertices with the connecting edge and incidence identities. Preserve parallel connections and loops. |
-| `attribute` | Entity set, attribute name, access | [Borrow a numerical attribute](#numerical-attribute-views) as a read or writable tensor view, including any layer or time axes. |
+| `attribute` | Entity set, [typed key](#typed-attribute-keys), access | [Borrow a numerical attribute](#numerical-attribute-views) as a read or writable tensor view, including any layer or time axes. |
 | `edit` | Set of record insertions, replacements and removals | Exclusive checked update. Apply the edits together only if the resulting graph satisfies both type parameters and all record constraints. |
 | `represent` | Representation description, fidelity | `NEW_OBJ` only. Owned `Representation` with numerical data, interpretation and any information loss report. |
 
-`GraphRecords` and `Representation` are public data descriptions. A caller can supply them directly to `Graph.new` or read their named fields after export. Use `edit` for structural changes. When values and topology must change together, include the entity set, attribute name and replacement values in the same change set as the topology edits.
+`GraphRecords` and `Representation` are public data descriptions. A caller can supply them directly to `Graph.new` or read their named fields after export. Use `edit` for structural changes. When numerical values and topology must change together, include the entity set, typed attribute key and replacement values in the same change set as the topology edits.
 
 For directed binary edges, `Traversal::OUTGOING` follows tail to head and `Traversal::INCOMING` follows head to tail. `Traversal::EITHER` includes both directions and undirected edges. For a hyperedge, inspect `incidences` directly or explicitly provide the rule for making pairs as part of the traversal request. Reject a traversal that would require an unspecified projection.
 
 Keep entity identities stable through edits. A vertex removal must account for surviving incidences. Replacing a numerical attribute checks its index set, shape, domain and component dtype. A graph with no edges can still have vertices and attributes. Reject an incompatible edit without changing any records or silently widening the graph type.
+
+### Typed attribute keys
+
+**Agreed for 0.0.1.** Declare a numerical attribute's name and expected type once with `AttributeKey<Domain, DType, Order>`. For example, one real binary64 weight per edge has one axis.
+
+```rust
+let weight = AttributeKey::<Real, F64, 1>::new("weight")?;
+let weights = graph.attribute(edges, weight, Access::READ)?;
+```
+
+The key determines the view's [domain and dtype](README.md#domain-and-dtype) and [tensor order](tensors.md#tensors). Count the entity axis and every additional axis. One weight per edge and time has order two. One complex weight per edge still has order one. The graph supplies the actual extents, index identities and member order.
+
+Creating a key leaves the graph unchanged. At each lookup, the graph and entity set identify where to look for the name. Wishbone [checks the stored type](../graphs.md#updating-numerical-attributes) before granting access. Reuse the same key for reads and writes. The key holds no borrow or permission. Use `graph.describe()` to discover the available names, types and axes.
 
 ### Numerical attribute views
 
@@ -46,19 +59,22 @@ Keep entity identities stable through edits. A vertex removal must account for s
 | `graph.attribute(edges, weight, Access::READ)?` | Read through a `View` or calculate an independent result with `NEW_OBJ`. |
 | `graph.attribute(edges, weight, Access::WRITE)?` | Borrow a `ViewMut` exclusively. Read, write or assign entries, calculate an independent result, or update the attribute with `SAME_OBJ`. |
 
-For example, let `edges` identify the graph's edge set and `weight` its real, signed 8-bit weight attribute. To triple every edge weight in the graph, use the usual [tensor arithmetic](tensors.md#arithmetic).
+For a graph with signed 8-bit weights, read the weight at `edge_address` before using the same key to triple all edge weights.
 
 ```rust
+let weight = AttributeKey::<Real, I8, 1>::new("weight")?;
 let factor = scalar!(Real, I8, 3);
-let mut weights = graph.attribute(edges, weight, Access::WRITE)?;
+let before = graph.attribute(edges, weight, Access::READ)?
+    .read(edge_address)?;
 
+let mut weights = graph.attribute(edges, weight, Access::WRITE)?;
 (&mut weights)
     .result_in(SAME_OBJ)
     .scale(&factor)?
     .finish();
 ```
 
-The update preserves the attribute's type, shape, index identities and order. Only the selected values can change. A zero weight leaves its edge in the graph. An incompatible step follows the [usual failure rules](README.md#failure-information). End the borrow before a conflicting graph edit. See [weight updates and overflow](workloads.md#updating-edge-weights).
+The `read` returns a `Scalar<Real, I8>` by value, so the read borrow ends before the write borrow begins. The update preserves the attribute's type, shape, index identities and order. Only the selected values can change. A zero weight leaves its edge in the graph. End the borrow before a conflicting graph edit. See [weight updates and overflow](workloads.md#updating-edge-weights).
 
 ## Conversion in either direction
 
@@ -66,7 +82,7 @@ Start a conversion with [`result_in(NEW_OBJ)`](README.md#where-a-result-goes), c
 
 | Requested form | Required choices |
 | --- | --- |
-| `Adjacency` | Endpoint axes and directions, `Adjacency::PRESENCE`, `Adjacency::MULTIPLICITY` or `Adjacency::weight(attribute, reduction)`, undirected and loop conventions, and any time or relation axes |
+| `Adjacency` | Endpoint axes and directions, `Adjacency::PRESENCE`, `Adjacency::MULTIPLICITY` or `Adjacency::weight(key, reduction)` with a typed edge attribute key, undirected and loop conventions, and any time or relation axes |
 | `Incidence` | Vertex and edge axes, with membership, occurrence counts or signed contributions |
 | `Endpoints` | Separate tail and head matrices with edge identities and vertex order |
 | `Occurrences` | One tensor or two matrices indexed by individual incidences, with roles and ordering |

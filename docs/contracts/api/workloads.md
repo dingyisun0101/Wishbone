@@ -151,7 +151,7 @@ Repeat from the same initial records declared as `Graph<Directed, Hyper>`. The e
 
 ### Updating edge weights
 
-Use the [original binary graph](../graphs.md#round-trip-checks) with `Scalar<Real, I8>` weights $(2,-2,0)$ in edge order $e_1,e_2,e_3$. Start each trial from these weights. Release the [attribute view](graphs.md#numerical-attribute-views) before inspecting the graph.
+Use the [original binary graph](../graphs.md#round-trip-checks) with `Scalar<Real, I8>` weights $(2,-2,0)$ in edge order $e_1,e_2,e_3$. Declare `weight` with `AttributeKey::<Real, I8, 1>::new("weight")?`. Start each trial from these weights. Release the [attribute view](graphs.md#numerical-attribute-views) before inspecting the graph.
 
 | Request | Expected outcome |
 | --- | --- |
@@ -160,7 +160,18 @@ Use the [original binary graph](../graphs.md#round-trip-checks) with `Scalar<Rea
 | Request `Access::WRITE` and scale by $-64$ with `SAME_OBJ` | The first product $-128$ fits. The second is 128, so `scale` reports `Arithmetic` with reason `Overflow` at $e_2$. All three weights remain $(2,-2,0)$. |
 | Set the weight of $e_1$ to zero through a writable view | Only $e_1$ changes. Both parallel edges from $A$ to $B$ still exist and $e_2$ retains weight $-2$. |
 
-In every trial, verify the original three edge identities, all six incidences, the loop at $B$ and the isolated vertex $C$. Repeat the successful update on a single time slice of an attribute with a time axis and check that other times stay unchanged.
+In every trial, verify the original three edge identities, all six incidences, the loop at $B$ and the isolated vertex $C$. Repeat the successful update on one time slice of an edge-by-time attribute with an order-two key. Check that other times stay unchanged.
+
+### Checking typed keys
+
+Use the same [edge weight key](graphs.md#typed-attribute-keys) to read the original values, request write access, and read the updated values after the write borrow ends. Check these lookups separately.
+
+| Request | Expected outcome |
+| --- | --- |
+| Use the name `weight` with `Complex`, `F64` or order two, changing one parameter at a time | Each lookup fails with `Type` before exposing a view. The three `Real, I8` weights remain unchanged. |
+| Request `weight` on vertices when only edges carry it | Return `Index`. The edge attribute stays untouched. |
+| Remove the last edge while retaining the weight attribute, then reuse the key | The view has order one and extent zero. A mismatched key still fails. |
+| Restore the original graph with `Restore::READ` and use its edge set with the same key | Reading succeeds. A write request fails with `Access`. |
 
 ## Simulation checkpointing
 

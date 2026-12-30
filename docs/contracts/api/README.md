@@ -20,7 +20,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Declare matrix properties](objects.md#declaring-matrix-properties) | `Matrix.new`, `Matrix.from_tensor`, `Matrix.borrow`, `Matrix.declare_properties`, `Matrix.describe` |
 | [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit` |
 | [Work with graphs and numerical representations](graphs.md) | `Graph<Direction, Arity>`, `GraphRecords`, `Representation`, `Projection` |
-| [Read or update numerical graph attributes](graphs.md#numerical-attribute-views) | `Graph.attribute`, `Access::READ`, `Access::WRITE` |
+| [Read or update numerical graph attributes](graphs.md#typed-attribute-keys) | `AttributeKey<Domain, DType, Order>`, `Graph.attribute`, `Access::READ`, `Access::WRITE` |
 | [Serialize, verify and deserialize objects](datasets.md) | `Dataset`, `Snapshot` |
 | [Follow a complete calculation](workloads.md) | Caller walkthroughs for the seven release workloads |
 

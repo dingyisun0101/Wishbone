@@ -36,6 +36,10 @@ Use [standalone indices](indexing.md) for identities. Store numerical attributes
 
 ## Updating numerical attributes
 
+For a [typed key](api/graphs.md#typed-attribute-keys), resolve the entity set and attribute name in the target graph. Check the declared domain, component dtype and order against the stored description, even for an empty set. A missing set or name gives an [`Index` error](api/README.md#failure-information). An incompatible key gives a `Type` error with the expected and actual descriptions. Never create an attribute, cast its values or reshape it during lookup.
+
+The same name may occur on several entity sets. Select only the requested set. Apply these checks to numerical replacements and weighted projections as well as reads and writes. After a graph edit or restore, validate against the current description before reusing any prepared access. A key remains independent of the graph's storage and lifetime.
+
 A [numerical attribute view](api/graphs.md#numerical-attribute-views) borrows the attribute's tensor. Its entity axis addresses individual vertices, edges or incidences by identity. Preserve every additional axis, including time and layer. A write through the view cannot change membership, endpoints, incidence roles, graph type or another attribute. Reject conflicting access, including a write request on a [read-only restoration](api/datasets.md#deserialization).
 
 Use the [tensor calculation rules](tensor-arithmetic.md#one-calculation-step) for each operation. A failed update preserves all entries as they were before that step. Identify the failing attribute and affected entity when known. A successful update must be visible to later reads, numerical representations and snapshots. An independent result made earlier with `NEW_OBJ` retains its previous values.
