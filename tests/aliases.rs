@@ -31,6 +31,9 @@ fn repeated_roots_share_one_checked_binding() -> Result<()> {
     let snapshot = Snapshot::from_parts(snapshot.parts())?;
     let stats = snapshot.verify(Roots::Named(&["x", "position"]))?;
     assert_eq!((stats.objects, stats.regions, stats.bytes), (1, 1, 8));
+    let partial = Snapshot::from_parts((snapshot.parts(), Roots::Named(&["x"])))?;
+    assert_eq!(partial.parts().regions.len(), 1);
+    assert_eq!(partial.verify(Roots::Named(&["position"]))?.regions, 1);
     let read = snapshot.deserialize(Roots::Named(&["x"]), Restore::READ)?;
     assert_eq!(read.get::<T>("x")?.read(Address::flat(2))?, v);
     assert!(read.get::<T>("position").is_err());

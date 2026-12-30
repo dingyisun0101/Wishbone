@@ -32,7 +32,7 @@ During deserialization, validate any encoded layout and performance hints agains
 
 ## Current implementation
 
-The CPU implementation encodes a canonical JSON manifest and an immutable region per distinct root plus independent regions for numerical graph attributes on little-endian systems. SHA-256 covers each exact region and the manifest. The manifest records the contract label, snapshot identity, purpose, caller metadata, root names, component types, logical axes, active keys, declarations, layout, region lengths and digests. The decoder checks the supplied digest before interpreting the manifest, then validates the full set of parts. Only supply a digest obtained from a trusted source.
+The CPU implementation encodes a canonical JSON manifest and an immutable region per distinct root plus independent regions for numerical graph attributes on little-endian systems. SHA-256 covers each exact region and the manifest. The manifest records the contract label, snapshot identity, purpose, caller metadata, root names, component types, logical axes, active keys, declarations, layout, region lengths and digests. The decoder checks the supplied digest before interpreting the manifest, then validates all required parts. An explicit [subset import](api/datasets.md#deserialization) checks and retains just the requested roots and their dependencies. Only supply a digest obtained from a trusted source.
 
 Dense regions retain an immutable shared allocation. A live write to a shared dense buffer first acquires a private copy. Passing `(Purpose::CHECKPOINT, &previous)` to `serialize` reuses checksums of unchanged shared regions. Uniform storage encodes one scalar. Sparse storage encodes its background and ordered exceptions. Each exception has a zero-based 64-bit offset and one value. A selected view packages only its visible entries and the logical mapping back to its source axes. The same mapping survives an independent reshape. External byte regions decode into typed buffers on the first typed request. Calls to `get` and `take` check the requested interpretation and validate matrix declarations before supplying that object.
 
@@ -40,7 +40,7 @@ Standalone `Index`, `IndexSet`, `Axis` and `Indexer` roots share the same recons
 
 Repeated references to one object share a single primary region. The manifest binds each additional name directly to that primary root. The decoder rejects collisions, dangling references and chains of aliases. A subset may request an alias without exposing the primary name. Verification counts each distinct object and its dependencies once.
 
-Cross-platform encoding, additional byte compression and external partial-region imports remain open. See the [implementation status](implementation-plan.md#implementation-status) for the other release gaps.
+Cross-platform encoding and additional byte compression remain open. See the [implementation status](implementation-plan.md#implementation-status) for the other release gaps.
 
 ## Snapshot capture
 

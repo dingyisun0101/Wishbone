@@ -848,6 +848,20 @@ impl<'a> Dataset<'a> {
     }
 }
 
+/// Caller-supplied immutable data and the roots to bind. Passing just the parts
+/// requires a complete snapshot. A tuple can request a smaller set.
+pub struct Import<'a>(Parts, Roots<'a>);
+impl From<Parts> for Import<'_> {
+    fn from(parts: Parts) -> Self {
+        Self(parts, Roots::ALL)
+    }
+}
+impl<'a> From<(Parts, Roots<'a>)> for Import<'a> {
+    fn from((parts, roots): (Parts, Roots<'a>)) -> Self {
+        Self(parts, roots)
+    }
+}
+
 /// A verified snapshot with no I/O or background activity.
 #[derive(Debug)]
 pub struct Snapshot {
@@ -859,6 +873,8 @@ pub struct Snapshot {
 pub struct RootInfo<'a> {
     /// Primary region name. Aliases of one root have the same region.
     pub region: &'a str,
+    /// The object and all its dependencies have been supplied and checked.
+    pub available: bool,
     /// Declared object form.
     pub form: Form,
     /// Ordered extents. Graphs list vertex, edge and incidence counts.
@@ -1057,8 +1073,10 @@ impl Snapshot {
     pub fn parts(&self) -> Parts {
         self.parts.clone()
     }
-    /// Validate a supplied manifest and all its named regions before accepting them.
-    pub fn from_parts(parts: Parts) -> Result<Self> {
+    /// Validate a manifest with all its regions, or pass `(parts, Roots::Named(...))`
+    /// to check and retain only the selected objects and their dependencies.
+    pub fn from_parts<'a>(source: impl Into<Import<'a>>) -> Result<Self> {
+        let Import(parts, requested) = source.into();
         run("from_parts", None, "snapshot", parts.regions.len(), || {
             if checksum(&parts.manifest) != parts.digest {
                 return Err(integrity("manifest"));
@@ -1101,8 +1119,23 @@ impl Snapshot {
             if parts.regions.keys().any(|name| !known.contains(name)) {
                 return Err(format_error("unreferenced region"));
             }
-            let snapshot = Self { parts, schema };
-            snapshot.check(&Roots::ALL)?;
+            let mut snapshot = Self { parts, schema };
+            snapshot.check(&requested)?;
+            if let Roots::Named(_) = requested {
+                let mut needed = HashSet::new();
+                for name in snapshot.names(&requested)?.into_values() {
+                    if needed.insert(name.to_owned()) {
+                        for a in &snapshot.schema.roots[name].attributes {
+                            needed.insert(a.region.clone());
+                        }
+                    }
+                }
+                // Never expose or reuse supplied bytes outside the verified dependency set.
+                snapshot
+                    .parts
+                    .regions
+                    .retain(|name, _| needed.contains(name));
+            }
             Ok(snapshot)
         })
     }
@@ -1129,6 +1162,7 @@ impl Snapshot {
                     name,
                     RootInfo {
                         region,
+                        available: self.parts.regions.contains_key(region),
                         form: s.form,
                         shape: s.axes.iter().map(|a| a.extent).collect(),
                         roles: s.axes.iter().map(|a| a.role.as_deref()).collect(),
@@ -1157,6 +1191,9 @@ impl Snapshot {
         match roots {
             Roots::ALL => Ok(self.bindings().collect()),
             Roots::Named(names) => {
+                if names.is_empty() {
+                    return Err(format_error("select at least one root"));
+                }
                 let mut result = BTreeMap::new();
                 for &name in *names {
                     let (key, primary) =
@@ -1248,7 +1285,11 @@ impl Snapshot {
                     }
                     let entry = self.bind_entry(
                         &self.schema.roots[name],
-                        self.parts.regions[name].clone(),
+                        self.parts
+                            .regions
+                            .get(name)
+                            .ok_or_else(|| integrity(name))?
+                            .clone(),
                         &mut ids,
                     )?;
                     objects.insert(name.to_owned(), entry);

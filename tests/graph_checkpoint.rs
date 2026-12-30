@@ -60,6 +60,45 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
     assert_eq!((check.objects, check.regions), (1, 3));
     let parts = snap.parts();
     assert_eq!(parts.regions.len(), 6);
+    // A verified graph can be supplied alone, including its attributes.
+    let mut selected = parts.clone();
+    selected
+        .regions
+        .retain(|name, _| name == "graph" || info.attributes.iter().any(|a| a.2 == name));
+    let request = || Roots::Named(&["graph"]);
+    let only_graph = Snapshot::from_parts((selected.clone(), request()))?;
+    assert!(only_graph.describe().roots["graph"].available);
+    assert!(!only_graph.describe().roots["vertices"].available);
+    let read = only_graph.deserialize(request(), Restore::READ)?;
+    assert_eq!(
+        read.get::<Graph<Mixed, Hyper>>("graph")?
+            .records()
+            .incidences
+            .len(),
+        6
+    );
+    assert!(only_graph.deserialize(Roots::ALL, Restore::READ).is_err());
+    assert!(only_graph.verify(Roots::ALL).is_err());
+    let dependency = info.attributes[0].2;
+    selected.regions.remove(dependency);
+    assert_eq!(
+        Snapshot::from_parts((selected, request()))
+            .unwrap_err()
+            .detail,
+        dependency
+    );
+    // Unrequested bytes cannot leak into a subsequent restore.
+    let mut extra = parts.clone();
+    extra
+        .regions
+        .insert("vertices".into(), ImmutableRegion::new(vec![0]));
+    let filtered = Snapshot::from_parts((extra, request()))?;
+    assert_eq!(filtered.parts().regions.len(), 3);
+    assert!(
+        filtered
+            .deserialize(Roots::Named(&["vertices"]), Restore::READ)
+            .is_err()
+    );
     let checked = Snapshot::from_parts(parts.clone())?;
     let mut data = checked.deserialize(Roots::ALL, Restore::WORKING)?;
     assert!(data.take::<Graph<Directed, Binary>>("graph").is_err());
