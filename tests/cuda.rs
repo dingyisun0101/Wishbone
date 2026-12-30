@@ -618,6 +618,31 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(calls.iter().filter(|e| e.device == Some(device)).count(), 8);
     assert_eq!(calls.iter().filter(|e| e.device.is_none()).count(), 8);
     assert_eq!(interval.config().execution, Execution::from(GPU));
+
+    // A typed column extraction is strided and keeps its singleton axis.
+    let m = Matrix::new(
+        Axis::new(3, None, None)?,
+        Axis::new(3, None, None)?,
+        Values([one, two, three, two, four, five, three, five, one]),
+        Property::SYMMETRIC,
+    )?;
+    let sub = (&m)
+        .result_in(NEW_OBJ)
+        .extract_slice(Block(2..=3, 2..=3))?
+        .finish();
+    assert_eq!(sub.describe().properties, Property::SYMMETRIC);
+    let column = (&sub)
+        .result_in(NEW_OBJ)
+        .extract_slice(Column(Position(1)))?
+        .finish();
+    let event = rt.statistics().events().last().unwrap().clone();
+    assert_eq!(
+        (event.operation, event.device),
+        ("extract_slice", Some(device))
+    );
+    assert_eq!(column.describe().tensor.shape, [2, 1]);
+    assert_eq!(column.read_component(Flat(1))?, four);
+    assert_eq!(column.read_component(Flat(2))?, five);
     Ok(())
 }
 

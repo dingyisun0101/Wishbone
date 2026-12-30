@@ -54,6 +54,31 @@ impl Property {
         }
         Self(result)
     }
+    /// Apply the same paired-entry test during declaration and after a slice edit.
+    pub(crate) fn retain_at<D: Domain, T: DType>(
+        &mut self,
+        i: usize,
+        j: usize,
+        x: Scalar<D, T>,
+        y: Scalar<D, T>,
+    ) {
+        let mut failed = 0;
+        if i != j && x != Scalar::zero() {
+            failed |= Property::DIAGONAL.0;
+            failed |= if i > j {
+                Property::UPPER_TRIANGULAR.0
+            } else {
+                Property::LOWER_TRIANGULAR.0
+            };
+        }
+        if x != y {
+            failed |= Property::SYMMETRIC.0;
+        }
+        if self.contains(Property::HERMITIAN) && y.conjugate().ok() != Some(x) {
+            failed |= Property::HERMITIAN.0;
+        }
+        self.0 &= !failed;
+    }
     /// Whether all requested declarations remain active.
     pub fn contains(self, property: Self) -> bool {
         self.0 & property.0 == property.0
@@ -103,7 +128,7 @@ pub struct Vector<D: Domain, T: DType, B = Tensor<D, T, 1>> {
 #[derive(Debug)]
 pub struct Matrix<D: Domain, T: DType, B = Tensor<D, T, 2>> {
     pub(crate) data: B,
-    properties: Property,
+    pub(crate) properties: Property,
     marker: PhantomData<(D, T)>,
 }
 /// Current matrix declarations and tensor metadata.
@@ -232,22 +257,7 @@ fn check<D: Domain, T: DType>(
         for j in 0..n {
             let x = v.get(i * n + index(j));
             let y = v.get(j * n + index(i));
-            let mut failed = 0;
-            if i != j && x != Scalar::zero() {
-                failed |= Property::DIAGONAL.0;
-                failed |= if i > j {
-                    Property::UPPER_TRIANGULAR.0
-                } else {
-                    Property::LOWER_TRIANGULAR.0
-                };
-            }
-            if x != y {
-                failed |= Property::SYMMETRIC.0;
-            }
-            if active.contains(Property::HERMITIAN) && y.conjugate().ok() != Some(x) {
-                failed |= Property::HERMITIAN.0;
-            }
-            active.0 &= !failed;
+            active.retain_at(i, j, x, y);
             if strict && active != requested {
                 return Err(
                     invalid("entries contradict the declaration").at(vec![i + 1, index(j) + 1])
@@ -303,7 +313,7 @@ impl<D: Domain, T: DType> Vector<D, T> {
     /// Assign selected components in one checked step.
     pub fn write_slice(
         &mut self,
-        s: Selection<1>,
+        s: impl Into<Selection<1>>,
         v: &impl crate::view::Assignment<D, T, 1>,
         c: Conflict,
     ) -> Result<()> {
@@ -375,14 +385,16 @@ impl<D: Domain, T: DType> Matrix<D, T> {
     }
     /// Write one entry independently, then discard broken declarations.
     pub fn write_component(&mut self, address: impl Address<2>, value: Scalar<D, T>) -> Result<()> {
-        self.data.write_component(address, value)?;
-        self.refresh();
-        Ok(())
+        if self.properties == Property::GENERAL {
+            return self.data.write_component(address, value);
+        }
+        let mut view = crate::view::Writable::writable(&mut self.data);
+        crate::slices::write_matrix_component(&mut view, &mut self.properties, address, value)
     }
     /// Assign a block and evaluate declarations on the complete resulting state.
     pub fn write_slice(
         &mut self,
-        s: Selection<2>,
+        s: impl Into<Selection<2>>,
         v: &impl crate::view::Assignment<D, T, 2>,
         c: Conflict,
     ) -> Result<()> {
@@ -415,7 +427,11 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> Matrix<D, T, B> {
         )?;
         Ok(())
     }
-    pub(crate) fn refresh(&mut self) {
+    pub(crate) fn refresh(&mut self)
+    where
+        B: crate::view::Writable<D, T, 2>,
+    {
+        self.data.refresh_parents();
         // Previously checked axes remain immutable. Only entry-dependent facts can change.
         self.properties =
             check(&self.data.as_view(), self.properties, false).expect("validated axes retained")
@@ -440,7 +456,7 @@ impl<D: Domain, T: DType> Matrix<D, T, ViewMut<'_, D, T, 2>> {
     /// Assign a scalar or aligned tensor through this borrowed object.
     pub fn write_slice(
         &mut self,
-        s: Selection<2>,
+        s: impl Into<Selection<2>>,
         v: &impl crate::view::Assignment<D, T, 2>,
         c: Conflict,
     ) -> Result<()> {
@@ -450,16 +466,14 @@ impl<D: Domain, T: DType> Matrix<D, T, ViewMut<'_, D, T, 2>> {
     }
     /// Edit a visible entry and update the declarations for this borrowed interpretation.
     pub fn write_component(&mut self, address: impl Address<2>, value: Scalar<D, T>) -> Result<()> {
-        self.data.write_component(address, value)?;
-        self.refresh();
-        Ok(())
+        crate::slices::write_matrix_component(&mut self.data, &mut self.properties, address, value)
     }
 }
 impl<D: Domain, T: DType> Vector<D, T, ViewMut<'_, D, T, 1>> {
     /// Assign a scalar or aligned tensor through this borrowed object.
     pub fn write_slice(
         &mut self,
-        s: Selection<1>,
+        s: impl Into<Selection<1>>,
         v: &impl crate::view::Assignment<D, T, 1>,
         c: Conflict,
     ) -> Result<()> {

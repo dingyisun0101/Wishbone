@@ -78,6 +78,8 @@ pub use objects::{
     Conjugation, InnerProduct, Matrix, MatrixInfo, Property, Role, Transpose, Vector,
 };
 mod selection;
+mod slices;
+pub use slices::{Block, Column, Row, SliceAccess};
 mod view;
 pub use selection::{AxisSelection, Member, Selection};
 pub use view::{Access, Conflict, EntryMut, Structure, TensorSource, View, ViewMut};

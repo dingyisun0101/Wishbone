@@ -118,7 +118,7 @@ let independent: Tensor<_, _, 1> = (&t)
 t.write_slice(row, &replacement, Conflict::REJECT)?;
 ```
 
-The view follows the source and must be released before a conflicting write. The independent row keeps its original values after the write. For a matrix or vector, use `as_tensor()` for a shared tensor view, or call `write_slice` directly for replacement. To borrow members of a family, see [indexed families](objects.md#indexed-families).
+The view follows the source and must be released before a conflicting write. The independent row keeps its original values after the write. A two-axis tensor also accepts `Row`, `Column` and `Block` as selections that retain both axes. One-axis tensors accept inclusive ranges. Use [typed slices](objects.md#slicing-vectors-matrices-and-families) directly on a vector, matrix or family to preserve its mathematical interpretation. To borrow members of a family, see [indexed families](objects.md#indexed-families).
 
 | Choice | Effect |
 | --- | --- |

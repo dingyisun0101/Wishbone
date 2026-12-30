@@ -30,9 +30,43 @@ The following operations are common to vectors, matrices and [families](#indexed
 | `as_tensor` | — | A read view of the same data |
 | `into_tensor` | — | Consume the owned wrapper and return its tensor. |
 | `read_component`, `write_component`, `write_slice` | Same arguments as the [tensor methods](tensors.md#tensors) | Read entries or apply checked edits in the object's logical coordinates |
+| `borrow_slice` | Selection, access | Borrow the same type with every axis retained. |
+| `extract_slice` | Selection | `NEW_OBJ` only. Keep an independent object of the same type. |
 | `copy` | — | `NEW_OBJ` only. An independent owned object preserving the declared interpretation. |
 
 Use `convert(dtype)` to change the component type of an entire vector, matrix or family. The domain and axes remain fixed. An independent result may come from a borrow. To retain the object identity, consume the complete owner and rebind it. For example, `let positions = positions.result_in(SAME_OBJ).convert(F64)?.finish();` preserves the family's identity. A conversion error returns the unchanged input in `Failed::input`. Matrix properties are checked against the converted values.
+
+### Slicing vectors, matrices and families
+
+A row of an $m\times n$ matrix is a $1\times n$ matrix. A column is an $m\times1$ matrix. A block with one row and one column is a $1\times1$ matrix. Use `read_component` to obtain the scalar at that position.
+
+| Selector | Meaning |
+| --- | --- |
+| `Row(Position(2))` | Keep the second visible row and all columns. |
+| `Column(Identity(&sensor))` | Keep all rows and the column identified by the declared index. |
+| `Block(2..=4, 3..=6)` | Keep rows 2 through 4 and columns 3 through 6, including both endpoints. |
+| `2..=4` on a vector | Keep three components in a vector. |
+
+Use one-based positions. Both `Row` and `Column` accept `Position` or `Identity`. Inclusive ranges run forward. Use [axis selections](tensors.md#selecting-entries) for steps, reverse order or a list of indices.
+
+For a mutable matrix `a` with at least two rows and three columns, the borrowed row below shares its entries with `a`. The saved column keeps its own values throughout the edit.
+
+```rust
+let saved = (&a)
+    .result_in(NEW_OBJ)
+    .extract_slice(Column(Position(3)))?
+    .finish();
+
+let mut row = (&mut a).borrow_slice(Row(Position(2)), Access::WRITE)?;
+row.write_component(Canonical([1, 3]), replacement)?;
+a.write_slice(Column(Position(3)), &saved, Conflict::REJECT)?;
+```
+
+The final call restores the column. Replacement values must align with the selected axes and match the domain and dtype. A wrapped scalar fills all selected entries. Failed writes leave the source and declarations intact.
+
+A typed borrow or extraction keeps every axis, including a singleton. To remove an axis, use `AxisSelection::fix` on the [tensor view](tensors.md#selecting-entries). To borrow a whole member of a family, use [`borrow_member`](#indexed-families).
+
+A principal submatrix inherits symmetry, Hermitian symmetry and diagonality when declared on its parent. Triangularity also requires the original paired order. [Matrix properties](../objects.md#matrix-properties) explains how matching works for labelled and positional axes.
 
 ### Declaring matrix properties
 
@@ -117,7 +151,18 @@ let velocity = velocities.borrow_member(ByIndex([&time, &particle]), Access::REA
 let y = velocity.read_component(Canonical([2]))?;
 ```
 
-To retain all particles at one time, pass `Selection([AxisSelection::fix(&time), AxisSelection::ALL])` to `borrow_members` with the required access. To address a single component directly, include every membership and component axis. For example, `velocities.read_component(ByAxis([Identity(&time), Identity(&particle), Position(2)]))?` reads the same value as the two calls above. `write_slice` likewise takes a selection on all visible axes.
+To retain all particles at one time, pass `Selection([AxisSelection::fix(&time), AxisSelection::ALL])` to `borrow_members` with the required access. To address a single component directly, include every membership and component axis. For example, `velocities.read_component(ByAxis([Identity(&time), Identity(&particle), Position(2)]))?` reads the same value as the two calls above. For `borrow_slice`, `extract_slice` and `write_slice`, supply a selection on all visible axes. A slice retaining one time, one particle and two components remains a family of vectors. For example, the following result has shape $1\times1\times2$.
+
+```rust
+let sample = (&velocities)
+    .result_in(NEW_OBJ)
+    .extract_slice(Selection([
+        AxisSelection::members([&time]),
+        AxisSelection::members([&particle]),
+        AxisSelection::range(1, 2, 1),
+    ]))?
+    .finish();
+```
 
 The expected type describes the free axes of the result. A dot product over components leaves a family of scalars. Reducing its last membership axis then produces a scalar.
 

@@ -65,6 +65,7 @@ pub struct AxisSelection(Choice);
 enum Choice {
     All,
     Fix(Member),
+    Singleton(Member),
     Members(Vec<Member>),
     Range(usize, usize, isize),
 }
@@ -74,6 +75,10 @@ impl AxisSelection {
     /// Bind a free index and remove its axis.
     pub fn fix(index: impl Into<Member>) -> Self {
         Self(Choice::Fix(index.into()))
+    }
+    /// Keep one member without allocating a gather table or losing its axis.
+    pub(crate) fn singleton(index: impl Into<Member>) -> Self {
+        Self(Choice::Singleton(index.into()))
     }
     /// Keep the specified ordered positions or identities. One member still leaves an axis.
     pub fn members<M: Into<Member>>(indices: impl IntoIterator<Item = M>) -> Self {
@@ -342,19 +347,82 @@ impl<const N: usize> Plan<N> {
         resolve(&self.route, offset)
     }
 }
-fn resolve(route: &Option<Arc<Route>>, mut offset: usize) -> usize {
-    let mut stage = route.as_deref();
-    while let Some(r) = stage {
-        let mut parent = r.origin;
-        for t in r.terms.iter().rev() {
+impl Route {
+    /// Resolve just one stage, keeping intermediate coordinates for enclosing views.
+    fn parent_offset(&self, mut offset: usize) -> usize {
+        let mut parent = self.origin;
+        for t in self.terms.iter().rev() {
             let p = offset % t.extent;
             offset /= t.extent;
             parent += t.stride * t.positions.as_ref().map_or(p, |positions| positions[p]);
         }
-        offset = parent;
+        parent
+    }
+}
+
+fn resolve(route: &Option<Arc<Route>>, mut offset: usize) -> usize {
+    let mut stage = route.as_deref();
+    while let Some(r) = stage {
+        offset = r.parent_offset(offset);
         stage = r.parent.as_deref();
     }
     offset
+}
+impl<const N: usize> Plan<N> {
+    /// Offsets in enclosing slices, starting with the immediate parent.
+    pub(crate) fn enclosing_offsets(&self, mut offset: usize) -> impl Iterator<Item = usize> + '_ {
+        let mut stage = self.route.as_deref();
+        std::iter::from_fn(move || {
+            let route = stage?;
+            offset = route.parent_offset(offset);
+            stage = route.parent.as_deref();
+            Some(offset)
+        })
+    }
+}
+impl Plan<2> {
+    /// For a fresh selection of a declared matrix, determine whether this is a
+    /// principal submatrix and, if so, whether its paired row order is preserved.
+    /// A positional axis loses its original positions in the new axis itself.
+    /// Recover them from the last stage only, even for a nested selection.
+    pub(crate) fn principal_order(&self, parent: &[Axis; 2]) -> Option<bool> {
+        let [rows, columns] = &self.axes;
+        if rows.len != columns.len {
+            return None;
+        }
+        if let Some(ids) = rows.describe().1 {
+            let mut last = None;
+            let mut ordered = true;
+            for id in ids {
+                columns.position(id).ok()?;
+                let at = parent[0].position(id).ok()?;
+                ordered &= last.is_none_or(|previous| previous < at);
+                last = Some(at);
+            }
+            return Some(ordered);
+        }
+        let stage = self.route.as_deref()?;
+        let width = parent[1].len;
+        // For two arithmetic progressions the first two pairs prove equality
+        // of the starts and steps. An arbitrary gather needs every pair.
+        let count = if stage.terms.iter().all(|t| t.positions.is_none()) {
+            rows.len.min(2)
+        } else {
+            rows.len
+        };
+        let mut ordered = true;
+        let mut last = None;
+        for i in 0..count {
+            let offset = stage.parent_offset(i * (columns.len + 1));
+            let row = offset / width;
+            if row != offset % width {
+                return None;
+            }
+            ordered &= last.is_none_or(|previous| previous < row);
+            last = Some(row);
+        }
+        Some(ordered)
+    }
 }
 impl<const N: usize> Plan<N> {
     fn next<const M: usize>(
@@ -390,6 +458,17 @@ impl<const N: usize> Plan<N> {
             let positions = match choice {
                 Choice::Fix(member) => {
                     origin = origin.saturating_add(stride.saturating_mul(member.resolve(a)?));
+                    continue;
+                }
+                Choice::Singleton(member) => {
+                    let p = member.resolve(a)?;
+                    origin = origin.saturating_add(stride.saturating_mul(p));
+                    terms.push(Term {
+                        extent: 1,
+                        stride,
+                        positions: None,
+                    });
+                    axes.push(a.subset(&[p])?);
                     continue;
                 }
                 Choice::All => None,

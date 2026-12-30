@@ -10,7 +10,7 @@ use crate::{
     runtime::Owner,
     storage::buffer,
     tensor::Alignment,
-    view::{Read, Write},
+    view::{Read, Writable, Write},
 };
 use std::{collections::HashSet, marker::PhantomData};
 
@@ -133,7 +133,7 @@ impl<M: MemberType, const N: usize> Family<M, N> {
     /// Assign a scalar or aligned values at the specified full tensor coordinates.
     pub fn write_slice(
         &mut self,
-        s: Selection<N>,
+        s: impl Into<Selection<N>>,
         v: &impl crate::view::Assignment<M::D, M::T, N>,
         conflict: Conflict,
     ) -> Result<()> {
@@ -339,29 +339,6 @@ pub trait FamilyAccess<P, const N: usize>: Sized {
             .map_err(|e| e.during("borrow_members"))
     }
 }
-// Reborrowing a writable source fixes its lifetime to the family borrow.
-pub(crate) trait Writable<D: Domain, T: DType, const N: usize>:
-    TensorSource<D, T, N>
-{
-    fn writable(&mut self) -> ViewMut<'_, D, T, N>;
-}
-impl<D: Domain, T: DType, const N: usize> Writable<D, T, N> for Tensor<D, T, N> {
-    fn writable(&mut self) -> ViewMut<'_, D, T, N> {
-        ViewMut {
-            storage: &mut self.storage,
-            plan: crate::selection::Plan::root(&self.axes, self.lineage.clone()),
-        }
-    }
-}
-impl<D: Domain, T: DType, const N: usize> Writable<D, T, N> for ViewMut<'_, D, T, N> {
-    fn writable(&mut self) -> ViewMut<'_, D, T, N> {
-        ViewMut {
-            storage: self.storage,
-            plan: self.plan.clone(),
-        }
-    }
-}
-
 macro_rules! access {
     ($m:ident,$read:ty,$write:ty) => {
         impl<'a, D: Domain, T: DType, const N: usize, B: TensorSource<D, T, N>>
@@ -402,10 +379,10 @@ macro_rules! slices {
                 if K <= M::ROLES.len() {
                     return Err(mismatch("a family needs at least one membership axis"));
                 }
-                Ok(Family::wrap($v {
-                    storage: v.storage,
-                    plan: v.plan.select(s, false)?,
-                }))
+                Ok(Family::wrap($v::from_parts(
+                    v.storage,
+                    v.plan.select(s, false)?,
+                )))
             }
         }
         impl<'a, D: Domain, T: DType, const N: usize>
@@ -416,10 +393,10 @@ macro_rules! slices {
                 s: Selection<N>,
                 _operation: &'static str,
             ) -> Result<Self> {
-                Ok(Vector::wrap($v {
-                    storage: v.storage,
-                    plan: v.plan.select(s, false)?,
-                }))
+                Ok(Vector::wrap($v::from_parts(
+                    v.storage,
+                    v.plan.select(s, false)?,
+                )))
             }
         }
         impl<'a, D: Domain, T: DType, const N: usize>
@@ -431,10 +408,7 @@ macro_rules! slices {
                 _operation: &'static str,
             ) -> Result<Self> {
                 Ok(Matrix::wrap(
-                    $v {
-                        storage: v.storage,
-                        plan: v.plan.select(s, false)?,
-                    },
+                    $v::from_parts(v.storage, v.plan.select(s, false)?),
                     crate::Property::GENERAL,
                 ))
             }
@@ -462,10 +436,10 @@ impl<'a, D: Domain, T: DType, const N: usize> FamilySelection<Scalar<D, T>, View
         s: Selection<N>,
         _operation: &'static str,
     ) -> Result<Self> {
-        Ok(crate::EntryMut(ViewMut {
-            storage: v.storage,
-            plan: v.plan.select(s, false)?,
-        }))
+        Ok(crate::EntryMut(ViewMut::from_parts(
+            v.storage,
+            v.plan.select(s, false)?,
+        )))
     }
 }
 
@@ -477,7 +451,7 @@ impl<M: MemberType, const N: usize> Family<M, N, ViewMut<'_, M::D, M::T, N>> {
     /// Assign only within the visible membership and member axes.
     pub fn write_slice(
         &mut self,
-        s: Selection<N>,
+        s: impl Into<Selection<N>>,
         v: &impl crate::view::Assignment<M::D, M::T, N>,
         conflict: Conflict,
     ) -> Result<()> {

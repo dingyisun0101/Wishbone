@@ -5,11 +5,11 @@ use crate::{
     TensorSource, Vector, View, cpu,
     destination::{Independent, Output},
     dtype::Op,
-    family::Writable,
     family_math::Membership,
     index::{coords, length, mismatch},
     runtime::{Owner, run},
     tensor::Alignment,
+    view::Writable,
     view::commit_allocated,
 };
 

@@ -638,10 +638,10 @@ impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize>
         let t = (value.as_mut() as &mut dyn Any)
             .downcast_mut::<Tensor<D, T, N>>()
             .expect("type checked");
-        Ok(ViewMut {
-            storage: &mut t.storage,
-            plan: Plan::root(&t.axes, t.lineage.clone()),
-        })
+        Ok(ViewMut::from_parts(
+            &mut t.storage,
+            Plan::root(&t.axes, t.lineage.clone()),
+        ))
     }
 }
 /// The graph type and fidelity request determine the possible representations.

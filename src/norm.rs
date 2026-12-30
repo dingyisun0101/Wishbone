@@ -5,10 +5,10 @@ use crate::{
     Storage, Tensor, TensorSource, Vector, View, ViewMut, cpu,
     destination::{Independent, Output},
     dtype::Op,
-    family::{MemberType, Writable},
+    family::MemberType,
     index::{length, mismatch},
     runtime::{Owner, run},
-    view::commit_allocated,
+    view::{Writable, commit_allocated},
 };
 
 fn norms<D: Domain, T: DType, const N: usize>(

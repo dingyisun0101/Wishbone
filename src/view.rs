@@ -35,6 +35,55 @@ pub struct View<'a, D: Domain, T: DType, const N: usize> {
 pub struct ViewMut<'a, D: Domain, T: DType, const N: usize> {
     pub(crate) storage: &'a mut Storage<D, T>,
     pub(crate) plan: Plan<N>,
+    // Only typed, writable matrix slices need to propagate declarations.
+    pub(crate) matrix_parents: Vec<crate::slices::MatrixParent<'a>>,
+}
+impl<'a, D: Domain, T: DType, const N: usize> ViewMut<'a, D, T, N> {
+    pub(crate) fn from_parts(storage: &'a mut Storage<D, T>, plan: Plan<N>) -> Self {
+        Self {
+            storage,
+            plan,
+            matrix_parents: Vec::new(),
+        }
+    }
+}
+impl<'a, D: Domain, T: DType, const N: usize> View<'a, D, T, N> {
+    pub(crate) fn from_parts(storage: &'a Storage<D, T>, plan: Plan<N>) -> Self {
+        Self { storage, plan }
+    }
+}
+
+/// Reborrow an owner or exclusive mapping for the duration of a typed edit.
+pub(crate) trait Writable<D: Domain, T: DType, const N: usize>:
+    TensorSource<D, T, N>
+{
+    fn writable(&mut self) -> ViewMut<'_, D, T, N>;
+    /// An owner has no enclosing matrix declarations.
+    fn refresh_parents(&mut self) {}
+}
+impl<D: Domain, T: DType, const N: usize> Writable<D, T, N> for Tensor<D, T, N> {
+    fn writable(&mut self) -> ViewMut<'_, D, T, N> {
+        ViewMut::from_parts(
+            &mut self.storage,
+            crate::selection::Plan::root(&self.axes, self.lineage.clone()),
+        )
+    }
+}
+impl<D: Domain, T: DType, const N: usize> Writable<D, T, N> for ViewMut<'_, D, T, N> {
+    fn writable(&mut self) -> ViewMut<'_, D, T, N> {
+        ViewMut {
+            storage: self.storage,
+            plan: self.plan.clone(),
+            matrix_parents: self
+                .matrix_parents
+                .iter_mut()
+                .map(crate::slices::MatrixParent::reborrow)
+                .collect(),
+        }
+    }
+    fn refresh_parents(&mut self) {
+        crate::slices::refresh_parents(self);
+    }
 }
 
 /// A source of typed logical entries. Implementations expose read access only.
@@ -107,10 +156,10 @@ pub trait Structure<P, const N: usize>: Sized {
     /// reads a Scalar or yields one exclusive entry for a write.
     fn borrow_slice<R: Selected<Self, P, N>>(
         self,
-        selection: Selection<N>,
+        selection: impl Into<Selection<N>>,
         access: P,
     ) -> Result<R> {
-        R::select_from(self, selection, access).map_err(|e| e.during("borrow_slice"))
+        R::select_from(self, selection.into(), access).map_err(|e| e.during("borrow_slice"))
     }
     /// Reorder all axes using one-based positions.
     fn permute(self, order: [impl Into<crate::AxisRef>; N], access: P)
@@ -167,10 +216,10 @@ macro_rules! scalar_select {
         {
             fn select_from($borrow: $source, selection: Selection<N>, _: Write) -> Result<Self> {
                 let (storage, plan) = $get;
-                Ok(EntryMut(ViewMut {
+                Ok(EntryMut(ViewMut::from_parts(
                     storage,
-                    plan: plan.select(selection, false)?,
-                }))
+                    plan.select(selection, false)?,
+                )))
             }
         }
     };
@@ -188,10 +237,7 @@ macro_rules! structure {
                     ));
                 }
                 let (storage, plan) = $get;
-                Ok($view {
-                    storage,
-                    plan: plan.select(selection, false)?,
-                })
+                Ok($view::from_parts(storage, plan.select(selection, false)?))
             }
         }
         impl<'a, D: Domain, T: DType, const N: usize> Structure<$perm, N> for $source {
@@ -203,14 +249,14 @@ macro_rules! structure {
             ) -> Result<Self::Borrowed<N>> {
                 let $borrow = self;
                 let (storage, plan) = $get;
-                Ok($view {
+                Ok($view::from_parts(
                     storage,
-                    plan: plan.permute(
+                    plan.permute(
                         crate::mapping::positions(&plan.axes, order)?
                             .try_into()
                             .expect("fixed permutation length"),
                     )?,
-                })
+                ))
             }
             fn reshape<const M: usize>(
                 self,
@@ -219,18 +265,12 @@ macro_rules! structure {
             ) -> Result<Self::Borrowed<M>> {
                 let $borrow = self;
                 let (storage, plan) = $get;
-                Ok($view {
-                    storage,
-                    plan: plan.reshape(axes)?,
-                })
+                Ok($view::from_parts(storage, plan.reshape(axes)?))
             }
             fn flatten(self, _: $perm) -> Result<Self::Borrowed<1>> {
                 let $borrow = self;
                 let (storage, plan) = $get;
-                Ok($view {
-                    storage,
-                    plan: plan.flatten()?,
-                })
+                Ok($view::from_parts(storage, plan.flatten()?))
             }
         }
     };
@@ -317,7 +357,7 @@ impl<'a, D: Domain, T: DType, const N: usize> View<'a, D, T, N> {
             })
         })
     }
-    fn structural(&self, op: &'static str) -> Result<Output<Tensor<D, T, N>>> {
+    pub(crate) fn structural(&self, op: &'static str) -> Result<Output<Tensor<D, T, N>>> {
         #[cfg(feature = "cuda")]
         if crate::accelerator::required() {
             return run(
@@ -403,19 +443,26 @@ impl<D: Domain, T: DType, const N: usize> ViewMut<'_, D, T, N> {
     }
     /// Update one owner entry at the mapped position.
     pub fn write_component(&mut self, address: impl Address<N>, value: Scalar<D, T>) -> Result<()> {
+        self.replace_component(address, value).map(|_| ())
+    }
+
+    /// Return the committed position in this view so a matrix can check its
+    /// declarations without resolving the address again.
+    pub(crate) fn replace_component(
+        &mut self,
+        address: impl Address<N>,
+        value: Scalar<D, T>,
+    ) -> Result<usize> {
         run(
             "write_component",
             Some(self.storage.id.observe()),
             T::NAME,
             1,
             || {
-                self.storage.set(
-                    self.plan
-                        .resolve(crate::address::offset(address, &self.plan.axes, || {
-                            self.plan.lineage()
-                        })?),
-                    value,
-                )
+                let offset =
+                    crate::address::offset(address, &self.plan.axes, || self.plan.lineage())?;
+                self.storage.set(self.plan.resolve(offset), value)?;
+                Ok(offset)
             },
         )
     }
@@ -589,17 +636,17 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     /// Assign a wrapped scalar or aligned source, checking every change before publication.
     pub fn write_slice(
         &mut self,
-        selection: Selection<N>,
+        selection: impl Into<Selection<N>>,
         source: &impl Assignment<D, T, N>,
         conflict: Conflict,
     ) -> Result<()> {
         source
             .apply(
-                ViewMut {
-                    storage: &mut self.storage,
-                    plan: Plan::root(&self.axes, self.lineage.clone()),
-                },
-                selection,
+                ViewMut::from_parts(
+                    &mut self.storage,
+                    Plan::root(&self.axes, self.lineage.clone()),
+                ),
+                selection.into(),
                 conflict,
             )
             .map_err(|e| e.during("write_slice"))
@@ -609,17 +656,14 @@ impl<D: Domain, T: DType, const N: usize> ViewMut<'_, D, T, N> {
     /// Assign through the entire chain of logical mappings to the original owner.
     pub fn write_slice(
         &mut self,
-        selection: Selection<N>,
+        selection: impl Into<Selection<N>>,
         source: &impl Assignment<D, T, N>,
         conflict: Conflict,
     ) -> Result<()> {
         source
             .apply(
-                ViewMut {
-                    storage: self.storage,
-                    plan: self.plan.clone(),
-                },
-                selection,
+                ViewMut::from_parts(self.storage, self.plan.clone()),
+                selection.into(),
                 conflict,
             )
             .map_err(|e| e.during("write_slice"))
@@ -826,12 +870,12 @@ macro_rules! independent_structure {
         /// Own the selected entries, or a scalar when every axis is fixed.
         pub fn extract_slice<R: SelectedValue<D, T>>(
             self,
-            selection: Selection<N>,
+            selection: impl Into<Selection<N>>,
         ) -> Result<Output<R>> {
             let _placement = self.enter("extract_slice")?;
             R::own(
                 crate::destination::Slot::get(&self.slot).as_view(),
-                selection,
+                selection.into(),
             )
             .map_err(|e| e.during("extract_slice"))
         }

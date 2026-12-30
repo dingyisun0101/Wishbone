@@ -14,7 +14,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Declare values and access storage](values.md) | `Scalar<Domain, DType>`, `Storage<Domain, DType>` |
 | [Create indices and address data](tensors.md#indices-and-axes) | `IndexSet`, `Index`, `Indexer`, `Axis`, `Address` |
 | [Read or replace a component](tensors.md#component-addresses) | `read_component`, `write_component` |
-| [Work with a slice](tensors.md#selecting-entries) | `borrow_slice`, `extract_slice`, `write_slice` |
+| [Slice a tensor](tensors.md#selecting-entries) or [retain a mathematical object](objects.md#slicing-vectors-matrices-and-families) | `borrow_slice`, `extract_slice`, `write_slice` |
 | [Borrow a family member or a subset](objects.md#indexed-families) | `borrow_member`, `borrow_members` |
 | [Construct, inspect and transform tensors](tensors.md#tensors) | `Tensor`, `View`, `ViewMut`, `Selection` |
 | [Calculate with tensors](tensors.md#arithmetic) | Explicit arithmetic methods, axis pairs, reductions and result destinations |
