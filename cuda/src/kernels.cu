@@ -100,21 +100,30 @@ extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error
                                     U n, U ny, U rows, U k, U cols, U op, const Axes axes, const Error* row_map, U width) {
 #if INTEGER
     Arithmetic ar;
-#else
-    // Independent groups. This branch uses every lane in the block, including
-    // lanes past the last input element in a partial final tile.
-    if (op==110 || op==125) {
+#elif !EXPONENT
+    // A logical group always uses the same tiles, lanes and binary tree.
+    // Each tile writes a distinct partial. A second launch combines those
+    // partials in order, independent of which block completed first.
+    if (op==110 || op==125 || (op>=116 && op<=118)) {
         __shared__ Value partial[256];
-        U lane=threadIdx.x, group=blockIdx.x;
+        const U lane=threadIdx.x, group=blockIdx.x/cols, tile=blockIdx.x%cols;
         Value v=scalar(0);
-        for(U j=lane;j<k;j+=256) v=add(v,a[op==125 ? j*rows+group : group*k+j]);
+        for(U j=tile*256+lane;j<k;j+=cols*256) {
+            const U p=op==125?j*rows+group:group*k+j;
+            Value x=a[p];
+            if(op>=116 && op<=118){
+                const Value y=b[p];
+                x=mul(op==117?conjv(x):x,op==118?conjv(y):y);
+            }
+            v=add(v,x);
+        }
         partial[lane]=v;
         __syncthreads();
-        for (U width=128;width!=0;width>>=1) {
-            if (lane<width) partial[lane]=add(partial[lane],partial[lane+width]);
+        for (U step=128;step!=0;step>>=1) {
+            if (lane<step) partial[lane]=add(partial[lane],partial[lane+step]);
             __syncthreads();
         }
-        if(lane==0) out[group]=partial[0];
+        if(lane==0) out[blockIdx.x]=partial[0];
         return;
     }
 #endif

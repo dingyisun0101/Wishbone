@@ -548,7 +548,12 @@ impl Engine {
             })?;
         let extra = 4 * 1024 * 1024;
         let checked = matches!(plan.format.component, Precision::Integer { .. });
-        let dot = matches!(plan.op, Op::Inner | Op::InnerLeft | Op::InnerRight)
+        let reduction = if plan.op == Op::Product && plan.rows == 1 && plan.cols == 1 {
+            Op::Inner
+        } else {
+            plan.op
+        };
+        let dot = matches!(reduction, Op::Inner | Op::InnerLeft | Op::InnerRight)
             && plan.rows == 1
             && plan.batches == 1;
         let use_blas = (plan.op == Op::Product || dot)
@@ -556,7 +561,36 @@ impl Engine {
             && matches!(plan.format.component, Precision::F32 | Precision::F64)
             && status.saturating_add(extra) <= self.capacity
             && self.blas()?;
-        let scratch = if use_blas { extra } else { 8 };
+        // The grouping depends only on the shape and the fixed device
+        // ceiling. Worker count, stream scheduling and cache state cannot
+        // affect which terms meet at a node of the reduction tree.
+        let tree = !use_blas
+            && axes.is_none()
+            && matches!(plan.format.component, Precision::F32 | Precision::F64)
+            && matches!(
+                reduction,
+                Op::Sum | Op::ColumnSum | Op::Inner | Op::InnerLeft | Op::InnerRight
+            )
+            && shape.inner >= 256;
+        let mut tiles = if tree && shape.n <= 128 {
+            shape.inner.div_ceil(4096).min(256)
+        } else {
+            1
+        };
+        let partials = output
+            .len()
+            .checked_mul(tiles as usize)
+            .ok_or(Failure::Capacity)?;
+        if status.saturating_add(partials) > self.capacity {
+            tiles = 1;
+        }
+        let scratch = if use_blas {
+            extra
+        } else if tiles > 1 {
+            partials
+        } else {
+            8
+        };
         let need = status.checked_add(scratch).ok_or(Failure::Capacity)?;
         // A remapped binary update often follows a scaling operation.
         // Leave space for one further input and two small scratch regions
@@ -669,7 +703,7 @@ impl Engine {
                             )
                         };
                     }
-                    let code = match (plan.format.component, plan.format.complex, plan.op) {
+                    let code = match (plan.format.component, plan.format.complex, reduction) {
                         (
                             Precision::F8E4M3FN
                             | Precision::F128
@@ -774,14 +808,8 @@ impl Engine {
                 }
             } else {
                 let function = self.kernel(Some(plan.format))?;
-                let tree = axes.is_none()
-                    && !checked
-                    && !plan.format.component.short()
-                    && plan.library
-                    && matches!(plan.op, Op::Sum | Op::ColumnSum)
-                    && shape.inner >= 256
-                    && shape.n <= 65535;
-                let op = plan.op as u32
+                let code = if tree { reduction } else { plan.op };
+                let op = code as u32
                     + if axes.is_some() {
                         200
                     } else if tree {
@@ -796,16 +824,20 @@ impl Engine {
                         std::ptr::from_ref(&$v).cast_mut().cast()
                     };
                 }
+                // Reduction kernels use the column argument for the tile
+                // count. Their input stride is already in rows and inner.
+                let columns = if tree { tiles } else { shape.cols };
+                let destination = if tiles > 1 { err } else { z };
                 let mut args = [
                     arg!(a),
                     arg!(b),
-                    arg!(z),
+                    arg!(destination),
                     arg!(err),
                     arg!(shape.n),
                     arg!(shape.y),
                     arg!(shape.rows),
                     arg!(shape.inner),
-                    arg!(shape.cols),
+                    arg!(columns),
                     arg!(op),
                     arg!(*axes),
                     arg!(indices),
@@ -819,7 +851,7 @@ impl Engine {
                 check(dr::cuLaunchKernel(
                     function,
                     if tree || (plan.op == Op::Determinant && shape.inner >= 3) {
-                        count
+                        count * tiles
                     } else {
                         count.div_ceil(256)
                     },
@@ -833,6 +865,31 @@ impl Engine {
                     args.as_mut_ptr(),
                     null_mut(),
                 ))?;
+                if tiles > 1 {
+                    // Exactly one block per output reduces the partials.
+                    // The first launch is ordered before this one on the
+                    // private stream. Neither launch touches a status word.
+                    let sum = 100 + Op::Sum as u32;
+                    let one = 1u32;
+                    args[0] = arg!(err);
+                    args[2] = arg!(z);
+                    args[7] = arg!(tiles);
+                    args[8] = arg!(one);
+                    args[9] = arg!(sum);
+                    check(dr::cuLaunchKernel(
+                        function,
+                        count,
+                        1,
+                        1,
+                        256,
+                        1,
+                        1,
+                        0,
+                        self.stream,
+                        args.as_mut_ptr(),
+                        null_mut(),
+                    ))?;
+                }
             }
             check(dr::cuStreamSynchronize(self.stream))?;
             pending.0 = None;

@@ -197,7 +197,17 @@ fn driver() {
         Err(Failure::Invalid)
     ));
 
+    let bits = check_trees(&mut e);
+    let first_units = e.units();
     drop(e);
+    let mut half = Engine::new(0, first_units / 2, 512 << 20).unwrap();
+    eprintln!(
+        "verified fixed reductions on {first_units} and {} units",
+        half.units()
+    );
+    assert_eq!(bits, check_trees(&mut half));
+    drop(half);
+    check_tiny_tree(device.units * 2 / 5);
     // Five 256-byte aligned regions plus one status word fit exactly one
     // orientation of this CSR but cannot retain the other one as well.
     let mut tiny = Engine::new(0, device.units * 2 / 5, 1288).unwrap();
@@ -263,4 +273,110 @@ fn driver() {
         Err(Failure::Invalid)
     ));
     assert_eq!(out, [3., 8.]);
+}
+
+fn check_trees(engine: &mut Engine) -> u32 {
+    for n in [255usize, 256, 4096, 4097, 8193, 1_048_579] {
+        let mut p = Plan {
+            format: Format {
+                component: Precision::F64,
+                complex: false,
+            },
+            op: Op::Inner,
+            rows: 1,
+            inner: n,
+            cols: 1,
+            batches: 1,
+            library: false,
+        };
+        let a: Vec<_> = (0..n).map(|i| (i % 31) as f64 - 13.).collect();
+        let b: Vec<_> = (0..n).map(|i| (i % 15) as f64 - 2.).collect();
+        let exact = a.iter().zip(&b).map(|(x, y)| x * y).sum::<f64>();
+        for op in [Op::Inner, Op::Product] {
+            p.op = op;
+            let mut d = [0f64];
+            assert!(
+                !engine
+                    .run(p, a.as_bytes(), b.as_bytes(), d.as_mut_bytes())
+                    .unwrap()
+            );
+            assert_eq!(d, [exact]);
+        }
+        if n > 10000 {
+            continue;
+        }
+        let grouped: Vec<_> = a.iter().flat_map(|x| [*x, 1., -*x]).collect();
+        p.op = Op::ColumnSum;
+        p.rows = 3;
+        let mut sum = [0f64; 3];
+        engine
+            .run(p, grouped.as_bytes(), &[], sum.as_mut_bytes())
+            .unwrap();
+        let s = a.iter().sum::<f64>();
+        assert_eq!(sum, [s, n as f64, -s]);
+        let complex: Vec<_> = a.iter().zip(&b).map(|(&x, &y)| [x, y]).collect();
+        let rhs = vec![[2f64, 3.]; n];
+        let t = b.iter().sum::<f64>();
+        p.rows = 1;
+        p.format.complex = true;
+        for (op, expected) in [
+            (Op::InnerLeft, [2. * s + 3. * t, 3. * s - 2. * t]),
+            (Op::InnerRight, [2. * s + 3. * t, 2. * t - 3. * s]),
+            (Op::Product, [2. * s - 3. * t, 3. * s + 2. * t]),
+        ] {
+            p.op = op;
+            let mut z = [0f64; 2];
+            engine
+                .run(p, complex.as_bytes(), rhs.as_bytes(), z.as_mut_bytes())
+                .unwrap();
+            assert_eq!(z, expected);
+        }
+    }
+    // The order is observable for these cancellation-prone terms.
+    let a: Vec<_> = [1e20f32, 1., -1e20, -3., 7.]
+        .into_iter()
+        .cycle()
+        .take(18005)
+        .collect();
+    let p = Plan {
+        format: Format {
+            component: Precision::F32,
+            complex: false,
+        },
+        op: Op::Sum,
+        rows: 1,
+        inner: a.len(),
+        cols: 1,
+        batches: 1,
+        library: false,
+    };
+    let mut reference = None;
+    for _ in 0..10 {
+        let mut z = [0f32];
+        engine.run(p, a.as_bytes(), &[], z.as_mut_bytes()).unwrap();
+        assert_eq!(z[0].to_bits(), *reference.get_or_insert(z[0].to_bits()));
+    }
+    reference.unwrap()
+}
+fn check_tiny_tree(units: usize) {
+    let n = 8193usize;
+    let x = vec![1f64; n];
+    let capacity = (n * 8).next_multiple_of(256) + 256 + 8;
+    let mut engine = Engine::new(0, units, capacity).unwrap();
+    let p = Plan {
+        format: Format {
+            component: Precision::F64,
+            complex: false,
+        },
+        op: Op::Sum,
+        rows: 1,
+        inner: n,
+        cols: 1,
+        batches: 1,
+        library: false,
+    };
+    let mut z = [0f64];
+    engine.run(p, x.as_bytes(), &[], z.as_mut_bytes()).unwrap();
+    assert_eq!(z, [n as f64]);
+    assert_eq!(engine.allocated(), capacity);
 }
