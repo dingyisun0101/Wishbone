@@ -103,6 +103,15 @@ pub struct Axis {
     role: Option<Arc<str>>,
 }
 impl Axis {
+    pub(crate) fn subset(&self, positions: &[usize]) -> Result<Self> {
+        let labels = self.members.as_ref().map(|m| {
+            (
+                m.set,
+                positions.iter().map(|&i| m.indices[i].clone()).collect(),
+            )
+        });
+        Self::build(positions.len(), labels, self.role.clone())
+    }
     /// Specify extent, optional set and ordered active indices, and optional mathematical role.
     pub fn new(
         extent: usize,

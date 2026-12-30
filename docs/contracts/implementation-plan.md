@@ -11,7 +11,8 @@ The Rust crate is under development. The contract pages describe the target. Run
 - **Runtime.** Explicit process setup, settings, per-operation totals, interval queries and bounded tracing. The CPU path is serial. Allocation checks currently apply per numerical buffer. Shared memory reservations, waiting and adaptive planning remain open.
 - **Values.** All documented widths support exact bit construction and storage. Integer, `F32` and `F64` components support arithmetic. Encoded `F8E4M3FN`, `F8E5M2`, `F16`, `BF16` and `F128` support explicit conversions and report `Unsupported` for arithmetic. The [literal](api/values.md#scalars) requires runtime setup.
 - **Storage and tensors.** Uniform, sparse exception and dense storage, fixed axes, identity alignment, checked arithmetic, explicit conversions and reductions. The current kernel stages a complete dense result before committing each bulk update. The tests cover invalid indices, failed updates and both orders of the particle rows.
-- **Outstanding work.** Views, general mappings, contractions, mathematical wrappers, graphs, serialization and benchmark comparisons remain open. Passing a focused calculation does not establish release readiness.
+- **Views and contractions.** Selection, permutation, reshape, flattening and broadcast use logical mappings. The tests cover the five-site field update, overflow through a column view, reordered double contraction, an empty sum and rotations into an owner or a writable selection. Explicitly borrow a writable source, as in `(&mut t).select::<1>(selection, Access::WRITE)?`.
+- **Outstanding work.** General indexers, full parity between views and owners, mathematical wrappers, graphs, serialization and benchmark comparisons remain open. Passing a focused calculation does not establish release readiness.
 
 ## First working calculation
 

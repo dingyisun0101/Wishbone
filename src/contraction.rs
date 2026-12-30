@@ -1,0 +1,288 @@
+//! Canonical CPU contractions. Pairing is resolved once, before any candidate output is written.
+use crate::{
+    Axis, Calculation, DType, Domain, Pairing, Reason, Result, Scalar, Tensor, TensorSource, View,
+    ViewMut,
+    destination::{Output, Owned, Slot},
+    dtype::Op,
+    index::{coords, length, mismatch, position, problem},
+    runtime::run,
+    storage::buffer,
+    tensor::{Alignment, FreeIndices},
+    view::commit,
+};
+
+/// Per summation index, map a position in the left order to its matching right position.
+struct Pair {
+    i: usize,
+    j: usize,
+    left: [Axis; 1],
+    right: [Axis; 1],
+    map: Alignment<1>,
+}
+impl Pair {
+    fn new(i: usize, j: usize, a: &Axis, b: &Axis, pairing: Pairing) -> Result<Self> {
+        let left = [a.clone()];
+        let right = [b.clone()];
+        let map = Alignment::new(&left, &right, pairing)?;
+        Ok(Self {
+            i,
+            j,
+            left,
+            right,
+            map,
+        })
+    }
+    fn matched(&self, k: usize) -> usize {
+        self.map.offset(&self.left, &self.right, k)
+    }
+}
+fn offset(axes: &[Axis], indices: &[usize]) -> usize {
+    axes.iter()
+        .zip(indices)
+        .fold(0, |n, (axis, &i)| n * axis.len + i)
+}
+
+/// Evaluate only matching products. Free indices keep their original left-to-right order.
+pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: FreeIndices<D, T>>(
+    left: &View<'_, D, T, L>,
+    right: &View<'_, D, T, R>,
+    pairs: &[(usize, usize)],
+    pairing: Pairing,
+    same: bool,
+) -> Result<O> {
+    let a = &left.plan.axes;
+    let b = &right.plan.axes;
+    let mut used_a = [false; L];
+    let mut used_b = [false; R];
+    let mut contracted = Vec::new();
+    let mut sum_axes = Vec::new();
+    for &(l, r) in pairs {
+        let (i, j) = (position(l, L)?, position(r, R)?);
+        if used_a[i] || used_b[j] {
+            return Err(problem(Reason::Duplicate, "axis contracted twice"));
+        }
+        used_a[i] = true;
+        used_b[j] = true;
+        contracted.push(Pair::new(i, j, &a[i], &b[j], pairing.clone())?);
+        sum_axes.push(a[i].clone());
+    }
+    let free: Vec<_> = a
+        .iter()
+        .chain(b.iter())
+        .zip(used_a.into_iter().chain(used_b))
+        .filter(|(_, summed)| !*summed)
+        .map(|(axis, _)| axis.clone())
+        .collect();
+    if free.len() != O::ORDER || same && (free.is_empty() || free.as_slice() != a) {
+        return Err(mismatch(
+            "incompatible free axes for contraction destination",
+        ));
+    }
+    let n = length(&free)?;
+    let k = length(&sum_axes)?;
+    let mut values = buffer(n)?;
+    for index in 0..n {
+        let mut ca = [0; L];
+        let mut cb = [0; R];
+        let mut rem = index;
+        for ((axis, c), bound) in a
+            .iter()
+            .zip(&mut ca)
+            .zip(used_a)
+            .chain(b.iter().zip(&mut cb).zip(used_b))
+            .rev()
+        {
+            if !bound {
+                *c = rem % axis.len;
+                rem /= axis.len;
+            }
+        }
+        let mut sum = Scalar::zero();
+        for j in 0..k {
+            let mut rem = j;
+            for p in contracted.iter().rev() {
+                let value = rem % a[p.i].len;
+                rem /= a[p.i].len;
+                ca[p.i] = value;
+                cb[p.j] = p.matched(value);
+            }
+            let i = offset(a, &ca);
+            let term = left
+                .get(i)
+                .binary(Op::Multiply, right.get(offset(b, &cb)))
+                .map_err(|e| e.at(coords(a, i).to_vec()))?;
+            // A tensor product has no summation and must preserve a negative zero product.
+            sum = if pairs.is_empty() {
+                term
+            } else {
+                sum.binary(Op::Add, term)
+                    .map_err(|e| e.at(coords(a, i).to_vec()))?
+            };
+        }
+        values.push(sum);
+    }
+    O::assemble(free, values)
+}
+fn trace<D: Domain, T: DType, const N: usize, O: FreeIndices<D, T>>(
+    view: &View<'_, D, T, N>,
+    axes: (usize, usize),
+    pairing: Pairing,
+) -> Result<O> {
+    let (i, j) = (position(axes.0, N)?, position(axes.1, N)?);
+    if i == j {
+        return Err(problem(Reason::Duplicate, "trace needs distinct axes"));
+    }
+    let a = &view.plan.axes;
+    let pair = Pair::new(i, j, &a[i], &a[j], pairing)?;
+    let free: Vec<_> = a
+        .iter()
+        .enumerate()
+        .filter(|(k, _)| *k != i && *k != j)
+        .map(|(_, x)| x.clone())
+        .collect();
+    if free.len() != O::ORDER {
+        return Err(mismatch("trace result order"));
+    }
+    let n = length(&free)?;
+    let mut values = buffer(n)?;
+    for index in 0..n {
+        let mut rem = index;
+        let mut c = [0; N];
+        for k in (0..N).rev() {
+            if k != i && k != j {
+                c[k] = rem % a[k].len;
+                rem /= a[k].len;
+            }
+        }
+        let mut sum = Scalar::zero();
+        for p in 0..a[i].len {
+            c[i] = p;
+            c[j] = pair.matched(p);
+            let flat = offset(a, &c);
+            sum = sum
+                .binary(Op::Add, view.get(flat))
+                .map_err(|e| e.at(coords(a, flat).to_vec()))?;
+        }
+        values.push(sum);
+    }
+    O::assemble(free, values)
+}
+
+macro_rules! independent {
+    ($input:ty,$slot:ty) => {
+        impl<D: Domain, T: DType, const N: usize> Calculation<$input, $slot> {
+            /// Sum over one-based pairs of distinct input axes. No implicit conjugation.
+            pub fn contract<O: FreeIndices<D, T>, const M: usize>(
+                self,
+                rhs: &impl TensorSource<D, T, M>,
+                pairs: impl AsRef<[(usize, usize)]>,
+            ) -> Result<Output<O>> {
+                let v = Slot::get(&self.slot).as_view();
+                run(
+                    "contract",
+                    Some(v.storage.id),
+                    T::NAME,
+                    length(&v.plan.axes)?,
+                    || {
+                        if pairs.as_ref().is_empty() {
+                            return Err(mismatch("use tensor_product for no contracted indices"));
+                        }
+                        product(&v, &rhs.as_view(), pairs.as_ref(), Pairing::ALIGNED, false)
+                            .map(Output::ready)
+                    },
+                )
+            }
+            /// Multiply all pairs of entries, keeping the axes of both operands.
+            pub fn tensor_product<O: FreeIndices<D, T>, const M: usize>(
+                self,
+                rhs: &impl TensorSource<D, T, M>,
+            ) -> Result<Output<O>> {
+                let v = Slot::get(&self.slot).as_view();
+                run(
+                    "tensor_product",
+                    Some(v.storage.id),
+                    T::NAME,
+                    length(&v.plan.axes)?,
+                    || product(&v, &rhs.as_view(), &[], Pairing::ALIGNED, false).map(Output::ready),
+                )
+            }
+            /// Sum corresponding diagonal entries and retain all other axes.
+            pub fn trace<O: FreeIndices<D, T>>(
+                self,
+                axes: (usize, usize),
+                pairing: Pairing,
+            ) -> Result<Output<O>> {
+                let v = Slot::get(&self.slot).as_view();
+                run(
+                    "trace",
+                    Some(v.storage.id),
+                    T::NAME,
+                    length(&v.plan.axes)?,
+                    || trace(&v, axes, pairing).map(Output::ready),
+                )
+            }
+        }
+    };
+}
+independent!(Tensor<D,T,N>,&Tensor<D,T,N>);
+independent!(Tensor<D,T,N>,Owned<Tensor<D,T,N>>);
+independent!(View<'_, D, T, N>, &View<'_, D, T, N>);
+independent!(ViewMut<'_, D, T, N>, &ViewMut<'_, D, T, N>);
+
+impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, &mut Tensor<D, T, N>> {
+    /// Replace the receiver only if every ordered free axis is preserved.
+    pub fn contract<const M: usize>(
+        self,
+        rhs: &impl TensorSource<D, T, M>,
+        pairs: impl AsRef<[(usize, usize)]>,
+    ) -> Result<Self> {
+        self.step(|t| {
+            t.observed("contract", || {
+                let mut next: Tensor<D, T, N> = product(
+                    &t.as_view(),
+                    &rhs.as_view(),
+                    pairs.as_ref(),
+                    Pairing::ALIGNED,
+                    true,
+                )?;
+                next.storage.id = t.storage.id;
+                Ok(next)
+            })
+        })
+    }
+}
+impl<D: Domain, T: DType, const N: usize>
+    Calculation<ViewMut<'_, D, T, N>, &mut ViewMut<'_, D, T, N>>
+{
+    /// Evaluate from the original entries and update only the addressed region.
+    pub fn contract<const M: usize>(
+        self,
+        rhs: &impl TensorSource<D, T, M>,
+        pairs: impl AsRef<[(usize, usize)]>,
+    ) -> Result<Self> {
+        let v = &mut *self.slot;
+        run(
+            "contract",
+            Some(v.storage.id),
+            T::NAME,
+            length(&v.plan.axes)?,
+            || {
+                let next: Tensor<D, T, N> = product(
+                    &v.as_view(),
+                    &rhs.as_view(),
+                    pairs.as_ref(),
+                    Pairing::ALIGNED,
+                    true,
+                )?;
+                commit(
+                    v.storage,
+                    next.storage
+                        .iter()
+                        .enumerate()
+                        .map(|(i, x)| (v.plan.resolve(i), x)),
+                )
+            },
+        )?;
+        Ok(self)
+    }
+}
