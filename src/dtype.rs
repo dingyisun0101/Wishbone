@@ -176,13 +176,22 @@ macro_rules! floating {
                     let row=&src.as_chunks::<$width>().0[i];
                     <$lane>::from_array(std::array::from_fn(|j|row[j].parts.as_ref()[0]))
                 };
+                let write = |v:$lane| v.to_array().map(|x|Scalar{parts:D::array(|_|x)});
+                // A single read and broadcast per call. Keep operator selection
+                // outside the hot loop when scaling a fresh result.
+                if let ([k], Op::Multiply) = (right, op) {
+                    let factor = <$lane>::splat(k.parts.as_ref()[0]);
+                    return crate::cpu::groups::<_,$width>(left.len(),true,move |i| {
+                        write(read(left, i) * factor)
+                    });
+                }
                 crate::cpu::groups::<_,$width>(left.len(),true,|i|{
                     let a=read(left,i);
                     let b=if right.len()==1{<$lane>::splat(right[0].parts.as_ref()[0])}else{read(right,i)};
                     let c=match op{
                         Op::Add=>a+b,Op::Subtract=>a-b,Op::Multiply=>a*b,Op::Divide=>a/b
                     };
-                    c.to_array().map(|v|Scalar{parts:D::array(|_|v)})
+                    write(c)
                 })
             }
             fn vector<D:Domain>(x:&mut [Scalar<D,Self>],y:&[Scalar<D,Self>],op:Op,scale:Option<Scalar<D,Self>>) -> usize {
