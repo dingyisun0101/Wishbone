@@ -4,6 +4,8 @@
 use crate::{Failure, Format, Op, Plan, Precision, Result, plan::Axes};
 use cudarc::{cublas::sys as blas, driver::sys as dr};
 use std::ptr::null_mut;
+#[cfg(test)]
+mod product_probe;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Device {
@@ -136,6 +138,8 @@ pub struct Engine {
     context: Arc<Context>,
     stream: dr::CUstream,
     blas: blas::cublasHandle_t,
+    #[cfg(test)]
+    force_gemm: bool,
     sparse: sparse::Sparse,
     workspace: dr::CUdeviceptr,
     dense: Cache,
@@ -166,6 +170,8 @@ impl Engine {
             }),
             stream: null_mut(),
             blas: null_mut(),
+            #[cfg(test)]
+            force_gemm: false,
             sparse: Default::default(),
             workspace: 0,
             dense: Cache::default(),
@@ -965,8 +971,11 @@ impl Engine {
                     ))?;
                     code
                 } else {
+                    let gemv = plan.op == Op::Product && plan.batches == 1 && n == 1;
+                    #[cfg(test)]
+                    let gemv = gemv && !self.force_gemm;
                     macro_rules! gemm {
-                        ($single:ident,$batched:ident,$one:expr,$zero:expr) => {
+                        ($single:ident,$batched:ident,$vector:ident,$one:expr,$zero:expr) => {
                             if plan.op == Op::SharedMatrix {
                                 // Column-major cuBLAS sees A as k by m and
                                 // the vector family as k by batches. Use a
@@ -986,6 +995,23 @@ impl Engine {
                                     &$zero,
                                     z as *mut _,
                                     m,
+                                )
+                            } else if gemv {
+                                // Row-major A is k by m to cuBLAS. Transpose,
+                                // without conjugation, to apply A to b.
+                                blas::$vector(
+                                    self.blas,
+                                    blas::cublasOperation_t::CUBLAS_OP_T,
+                                    k,
+                                    m,
+                                    &$one,
+                                    a as *const _,
+                                    k,
+                                    b as *const _,
+                                    1,
+                                    &$zero,
+                                    z as *mut _,
+                                    1,
                                 )
                             } else if plan.batches == 1 {
                                 blas::$single(
@@ -1041,20 +1067,34 @@ impl Engine {
                             _,
                         ) => unreachable!(),
                         (Precision::F32, false) => {
-                            gemm!(cublasSgemm_v2, cublasSgemmStridedBatched, 1., 0.)
+                            gemm!(
+                                cublasSgemm_v2,
+                                cublasSgemmStridedBatched,
+                                cublasSgemv_v2,
+                                1.,
+                                0.
+                            )
                         }
                         (Precision::F64, false) => {
-                            gemm!(cublasDgemm_v2, cublasDgemmStridedBatched, 1., 0.)
+                            gemm!(
+                                cublasDgemm_v2,
+                                cublasDgemmStridedBatched,
+                                cublasDgemv_v2,
+                                1.,
+                                0.
+                            )
                         }
                         (Precision::F32, true) => gemm!(
                             cublasCgemm_v2,
                             cublasCgemmStridedBatched,
+                            cublasCgemv_v2,
                             blas::float2 { x: 1., y: 0. },
                             blas::float2 { x: 0., y: 0. }
                         ),
                         (Precision::F64, true) => gemm!(
                             cublasZgemm_v2,
                             cublasZgemmStridedBatched,
+                            cublasZgemv_v2,
                             blas::double2 { x: 1., y: 0. },
                             blas::double2 { x: 0., y: 0. }
                         ),

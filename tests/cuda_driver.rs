@@ -36,6 +36,36 @@ fn driver() {
             .unwrap()
     );
     assert_eq!(c, [10., 16., 19., 34.]);
+    // cuBLAS sees a transposed rectangular matrix. Conjugating that
+    // transpose would reverse the imaginary coefficients in both rows.
+    macro_rules! check_column {
+        ($t:ty, $precision:ident) => {{
+            let product = Plan {
+                format: Format {
+                    component: Precision::$precision,
+                    complex: true,
+                },
+                cols: 1,
+                ..p
+            };
+            let matrix: [[$t; 2]; 6] =
+                [[1., 1.], [2., 0.], [0., 0.], [0., 0.], [0., -1.], [3., 0.]];
+            let vector: [[$t; 2]; 3] = [[2., 0.], [0., 1.], [1., 1.]];
+            let mut out = [[0. as $t; 2]; 2];
+            assert!(
+                e.run(
+                    product,
+                    matrix.as_bytes(),
+                    vector.as_bytes(),
+                    out.as_mut_bytes()
+                )
+                .unwrap()
+            );
+            assert_eq!(out, [[2., 4.], [4., 3.]]);
+        }};
+    }
+    check_column!(f32, F32);
+    check_column!(f64, F64);
     p.library = false;
     let mut custom = [0f64; 4];
     assert!(
