@@ -305,6 +305,7 @@ fn cuda_conformance() -> Result<()> {
     let event = rt.statistics().events().last().unwrap().clone();
     assert!(event.device.is_some() && !event.blas);
     check_complex_matrix(rt)?;
+    check_complex_dot_placement(rt)?;
     let reference = (&b)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
@@ -1754,6 +1755,67 @@ fn check_partial_placement(rt: &Runtime) -> Result<()> {
         assert!(rt.statistics().events().last().unwrap().device.is_none());
     }
     rt.configure(config)?;
+    Ok(())
+}
+
+fn check_complex_dot_placement(rt: &Runtime) -> Result<()> {
+    let n = 262_147;
+    let axis = Axis::new(n, None, None)?;
+    let a = scalar!(Complex, F64, 1.0, 2.0)?;
+    let b = scalar!(Complex, F64, 2.0, 1.0)?;
+    let mut x = Vector::new(axis.clone(), Values(vec![a; n]))?;
+    let y = Vector::new(axis, Values(vec![b; n]))?;
+    let dot = |x: &Vector<Complex, F64>, side| -> Result<_> {
+        Ok(x.result_in(NEW_OBJ)
+            .execute_on(AUTOMATIC)
+            .inner_product(&y, ALIGNED, side)?
+            .finish())
+    };
+    let mut moved = false;
+    for i in 0..19 {
+        let z = dot(&x, InnerProduct::LEFT)?;
+        let log = rt.statistics();
+        let event = log.events().last().unwrap();
+        if i == 0 {
+            assert!(event.faer && event.device.is_none());
+        }
+        if event.device.is_some() {
+            assert!(event.blas);
+            assert_eq!(
+                event.upload_bytes,
+                if moved { 0 } else { 2 * n as u128 * 16 }
+            );
+            assert_eq!(event.download_bytes, 16);
+            moved = true;
+        }
+        assert_eq!(z, scalar!(Complex, F64, 1048588.0, -786441.0)?);
+    }
+    if rt.gpu_usage()?[0].units >= 24 {
+        assert!(moved);
+    }
+    // Changing convention resets the prediction but both inputs are resident.
+    assert_eq!(
+        dot(&x, InnerProduct::RIGHT)?,
+        scalar!(Complex, F64, 1048588.0, 786441.0)?
+    );
+    if moved {
+        let event = rt.statistics().events().last().unwrap().clone();
+        assert!(event.blas && event.upload_bytes == 0);
+    }
+    let config = rt.statistics().config();
+    rt.configure(config.bitwise(true))?;
+    assert_eq!(
+        dot(&x, InnerProduct::LEFT)?,
+        scalar!(Complex, F64, 1048588.0, -786441.0)?
+    );
+    assert!(rt.statistics().events().last().unwrap().faer);
+    rt.configure(config)?;
+    x.write(Address::flat(1), b)?;
+    assert_eq!(
+        dot(&x, InnerProduct::LEFT)?,
+        scalar!(Complex, F64, 1048589.0, -786438.0)?
+    );
+    assert!(rt.statistics().events().last().unwrap().device.is_none());
     Ok(())
 }
 

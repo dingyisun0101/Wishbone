@@ -6,7 +6,7 @@ use wishbone_cuda::InputId;
 
 #[derive(PartialEq)]
 enum Work {
-    Product([InputId; 2], [usize; 3]),
+    Product(Op, [InputId; 2], [usize; 3]),
     Reduction(Op, InputId, [usize; 2]),
 }
 #[derive(Default)]
@@ -52,10 +52,18 @@ fn estimate(
     let precision = if single { 2.0 } else { 1.0 };
     let lanes = (units as f64 / 50.).clamp(0.05, 3.);
     let (cpu, compute) = if m == 1 && n == 1 {
-        let streams = workers.min(6) as f64;
+        // Bytes per nanosecond for native dot kernels. Both complex
+        // components contribute to the input traffic. The larger working
+        // set of double complex vectors needs more workers to saturate.
+        let (cpu_rate, saturation, device_rate) = match (format.complex, single) {
+            (false, _) => (62., 6, 700.),
+            (true, true) => (70., 7, 2100.),
+            (true, false) => (44., 8, 1250.),
+        };
+        let streams = workers.min(saturation) as f64;
         (
-            input / (62. * streams) + if streams > 1. { 12000. } else { 0. },
-            input / (700. * lanes),
+            input / (cpu_rate * streams) + if streams > 1. { 12000. } else { 0. },
+            input / (device_rate * lanes),
         )
     } else {
         // One complex multiply-add performs four component
@@ -103,17 +111,17 @@ fn estimate(
 /// Automatic dispatch is restricted to native products with a suitable
 /// workspace and canonical correspondence. A busy device stays undisturbed.
 pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
+    op: Op,
     x: &View<'_, D, T, L>,
     y: &View<'_, D, T, R>,
     [m, k, n]: [usize; 3],
 ) -> bool {
     if crate::policy::selection() != Some(AUTOMATIC)
-        || (D::COUNT != 1 && m == 1 && n == 1)
         || !T::INFALLIBLE
         || k == 0
         || m == 0
         || n == 0
-        || (m == 1 && n == 1 && k < 131072)
+        || (m == 1 && n == 1 && k < 131072 * D::COUNT)
         || ((m != 1 || n != 1)
             && (m < 32 || n < 32 || k < 32 || m.saturating_mul(k).saturating_mul(n) < 2_000_000))
     {
@@ -171,7 +179,7 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
         card.history
             .lock()
             .unwrap()
-            .horizon(Work::Product([a, b], [m, k, n]))
+            .horizon(Work::Product(op, [a, b], [m, k, n]))
     } else {
         1.
     };
@@ -359,19 +367,48 @@ mod tests {
         let dot = [1, 1 << 20, 1];
         let mut horizon = 0.;
         for _ in 0..17 {
-            horizon = history.horizon(Work::Product(keys.clone(), dot));
+            horizon = history.horizon(Work::Product(Op::Inner, keys.clone(), dot));
         }
         assert!(estimate(dot, REAL64, false, 12, 50, horizon, [false; 2]));
         assert_eq!(
-            history.horizon(Work::Product(keys.clone(), [1, 1 << 18, 4])),
+            history.horizon(Work::Product(Op::Inner, keys.clone(), [1, 1 << 18, 4])),
             1.
         );
-        assert_eq!(history.horizon(Work::Product(keys.clone(), dot)), 1.);
-        assert_eq!(history.horizon(Work::Product(keys.clone(), dot)), 16.);
         assert_eq!(
-            history.horizon(Work::Product([keys[0].clone(), input()], dot)),
+            history.horizon(Work::Product(Op::Inner, keys.clone(), dot)),
             1.
         );
+        assert_eq!(
+            history.horizon(Work::Product(Op::Inner, keys.clone(), dot)),
+            16.
+        );
+        assert_eq!(
+            history.horizon(Work::Product(Op::Inner, [keys[0].clone(), input()], dot)),
+            1.
+        );
+    }
+    #[test]
+    fn complex_dot_uses_residency_and_distinguishes_conjugation() {
+        let dims = [1, 1 << 20, 1];
+        let id = || InputId {
+            generation: std::sync::Arc::new(()),
+            region: [0; 4],
+        };
+        let ids = [id(), id()];
+        let mut history = History::default();
+        for op in [Op::InnerLeft, Op::InnerRight, Op::Product] {
+            let product = || Work::Product(op, ids.clone(), dims);
+            assert_eq!(history.horizon(product()), 1.);
+            assert_eq!(history.horizon(product()), 16.);
+        }
+        for fmt in [COMPLEX32, COMPLEX64] {
+            assert!(!estimate(dims, fmt, false, 1, 50, 1., [false; 2]));
+            assert!(estimate(dims, fmt, false, 1, 50, 16., [false; 2]));
+            assert!(!estimate(dims, fmt, false, 12, 50, 16., [false; 2]));
+            assert!(estimate(dims, fmt, false, 12, 50, 256., [false; 2]));
+            assert!(estimate(dims, fmt, false, 12, 50, 1., [true; 2]));
+            assert!(!estimate(dims, fmt, false, 12, 4, 1., [true; 2]));
+        }
     }
     #[test]
     fn reductions_pay_for_transfers_and_distinguish_operations() {

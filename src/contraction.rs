@@ -383,7 +383,12 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
                 .iter()
                 .enumerate()
                 .all(|(i, p)| p.i == L - contracted.len() + i && p.j == i && p.map.direct)
-            && crate::accelerator::prefer(left, right, [length(a)? / k, k, length(b)? / k]))
+            && crate::accelerator::prefer(
+                crate::accelerator::Op::Product,
+                left,
+                right,
+                [length(a)? / k, k, length(b)? / k],
+            ))
     {
         use crate::accelerator::{self as gpu, Op};
         if n == 0 || k == 0 {
