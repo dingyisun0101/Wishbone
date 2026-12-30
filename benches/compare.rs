@@ -13,7 +13,7 @@ fn execute(trial: &Trial) -> Result<()> {
     match trial.case {
         Case::Add => algebra::add(trial),
         Case::Dot => algebra::dot(trial),
-        Case::Dense | Case::Strided => algebra::multiply(trial),
+        Case::Dense | Case::Strided | Case::Family => algebra::multiply(trial),
         Case::Sparse => algebra::sparse(trial),
         Case::Contract => algebra::contract(trial),
         Case::Particles => models::particles(trial),
@@ -60,7 +60,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             }
             let case = Case::parse(case)?;
             let (backend, profile) = match *backend {
-                "faer" if matches!(case, Case::Dense | Case::Strided) => {
+                "faer" if matches!(case, Case::Dense | Case::Strided | Case::Family) => {
                     (Backend::Wishbone, Profile::Faer)
                 }
                 "cpu" => (Backend::Wishbone, Profile::Cpu),
@@ -69,7 +69,10 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 "gpu-ordered" => (Backend::Wishbone, Profile::GpuOrdered),
                 "cublas" | "cublas-reuse"
                     if cfg!(feature = "cuda")
-                        && matches!(case, Case::Dense | Case::Strided | Case::Dot) =>
+                        && matches!(
+                            case,
+                            Case::Dense | Case::Strided | Case::Family | Case::Dot
+                        ) =>
                 {
                     (
                         Backend::Wishbone,

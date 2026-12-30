@@ -11,6 +11,7 @@ pub enum Case {
     Dot,
     Dense,
     Strided,
+    Family,
     Sparse,
     Particles,
     Field,
@@ -43,11 +44,12 @@ pub enum Size {
     Stream,
 }
 impl Case {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Add,
         Self::Dot,
         Self::Dense,
         Self::Strided,
+        Self::Family,
         Self::Sparse,
         Self::Particles,
         Self::Field,
@@ -68,6 +70,7 @@ impl Case {
             | Self::Dot
             | Self::Dense
             | Self::Strided
+            | Self::Family
             | Self::Particles
             | Self::Field
             | Self::Contract => &[Rust, Ndarray, Wishbone],

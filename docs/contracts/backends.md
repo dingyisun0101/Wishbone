@@ -61,7 +61,7 @@ Apply the same [working block rules](storage.md#working-blocks) to every backend
 
 ## Running the comparison harness
 
-Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 26 supported combinations runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
+Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 29 supported combinations runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
 
 | Case | One step | Small / medium / large | Backends |
 | --- | --- | --- | --- |
@@ -69,6 +69,7 @@ Run `cargo bench --locked --bench compare -- --check` from the crate root. The d
 | `dot` | Real inner product with a reversed input | 19 / 65,539 / 1,048,579 entries | All three |
 | `dense` | Multiply an $m$ by $m+1$ matrix by an $m+1$ by $m+3$ matrix | $m$ = 5 / 128 / 384 | All three |
 | `strided` | Same product on every second column of both source matrices | $m$ = 5 / 128 / 384 | All three |
+| `family` | Apply one shared 3 × 3 matrix to an indexed family of three-component vectors | 5 / 16,387 / 262,147 members | All three |
 | `sparse` | Apply a cyclic two-entry-per-row operator and its transpose | 11 / 4,096 / 65,537 rows | Rust and Wishbone |
 | `particles` | Advance positions by half the velocity, align reversed member labels and sum each coordinate | 5 / 16,387 / 262,147 particles | All three |
 | `field` | Replace each interior site by the mean of its two old neighbors, with zero endpoints | 9 / 8,195 / 131,075 sites | All three |
@@ -90,14 +91,14 @@ cargo bench --locked --bench compare -- --measure dense medium cpu 1 10 7 disabl
 cargo bench --locked --bench compare -- --measure dense medium wishbone 1 10 7 disabled
 ```
 
-Choose `wishbone` for ordered CPU results or `cpu` for the ordinary numerical policy. With the `cuda` feature, `gpu` and `gpu-ordered` require GPU dispatch. The latter enables bitwise reproducibility and permits a fixed parallel tree for floating-point sums and inner products. `automatic` allows the runtime to choose. The GPU harness caps the process at one device, 40% of its streaming multiprocessors and 8 GiB each of numerical RAM and VRAM. Select `cublas` for a direct dot, dense or strided product, including input transfers, any required packing, output allocation and full readback. This reference uses the same driver adapter and partition as Wishbone. Select `cublas-reuse` to pack once at setup and reuse unchanged inputs on the device, matching Wishbone’s input reuse for repeated products. Both profiles include full output readback.
+Choose `wishbone` for ordered CPU results or `cpu` for the ordinary numerical policy. With the `cuda` feature, `gpu` and `gpu-ordered` require GPU dispatch. The latter enables bitwise reproducibility and permits a fixed parallel tree for floating-point sums and inner products. `automatic` allows the runtime to choose. The GPU harness caps the process at one device, 40% of its streaming multiprocessors and 8 GiB each of numerical RAM and VRAM. Select `cublas` for a direct dot, dense, strided or shared family product, including input transfers, any required packing, output allocation and full readback. This reference uses the same driver adapter and partition as Wishbone. Select `cublas-reuse` to pack once at setup and reuse unchanged inputs on the device, matching Wishbone’s input reuse for repeated products. Both profiles include full output readback.
 
 ```sh
 cargo bench --locked --features cuda --bench compare -- --measure strided large gpu 1 5 7 summary
 cargo bench --locked --features cuda --bench compare -- --measure strided large cublas 1 5 7 disabled
 ```
 
-For Wishbone, repeat with `summary` to isolate collection costs. Vary the Rayon worker count separately to study scaling. The `cpu`, `automatic` and required GPU profiles run from the main thread with the worker ceiling installed by Wishbone. An extra outer Rayon pool can compete for a worker during a library dispatch. The ordered `wishbone` profile exercises the calling pool. The Rust and ndarray references run with one worker. The direct `faer` reference accepts a worker count for `dense` and `strided`. It uses the same borrowed inputs and allocates the complete output on each step. Record the CPU, available cores, build revision, `rustc -Vv`, `Cargo.lock` and compiler flags alongside each comparison. If using `RUSTFLAGS="-C target-cpu=native"`, rebuild every candidate with that setting on the same machine.
+For Wishbone, repeat with `summary` to isolate collection costs. Vary the Rayon worker count separately to study scaling. The `cpu`, `automatic` and required GPU profiles run from the main thread with the worker ceiling installed by Wishbone. An extra outer Rayon pool can compete for a worker during a library dispatch. The ordered `wishbone` profile exercises the calling pool. The Rust and ndarray references run with one worker. The direct `faer` reference accepts a worker count for `dense`, `strided` and `family`. It uses the same borrowed inputs and allocates the complete output on each step. Record the CPU, available cores, build revision, `rustc -Vv`, `Cargo.lock` and compiler flags alongside each comparison. If using `RUSTFLAGS="-C target-cpu=native"`, rebuild every candidate with that setting on the same machine.
 
 Each sample starts with fresh data. The harness records input preparation, first use and the entire recurring loop separately. Process startup, runtime and pool creation, reference generation, statistics queries and validation fall outside those intervals. The loop includes per-step outputs and intermediate allocations. It releases intermediate results and retains the last output for checking. A failed first or last check prevents publication of the timing record.
 

@@ -162,8 +162,13 @@ pub fn dot(t: &Trial) -> Result<()> {
 
 /// The strided case reads every second column without prepacking the inputs.
 pub fn multiply(t: &Trial) -> Result<()> {
-    let m = t.extent([5, 128, 384]);
-    let (k, n) = (m + 1, m + 3);
+    let family = t.case == Case::Family;
+    let m = if family {
+        t.extent([5, 16_387, 262_147])
+    } else {
+        t.extent([5, 128, 384])
+    };
+    let (k, n) = if family { (3, 3) } else { (m + 1, m + 3) };
     let stride: usize = if t.case == Case::Strided { 2 } else { 1 };
     let shape = [m, k, n, stride];
     let expected: Vec<f64> = (0..m * n)
@@ -225,6 +230,15 @@ pub fn multiply(t: &Trial) -> Result<()> {
             || Ok((native(m * k * stride), native(k * n * stride))),
             |(a, b)| {
                 let mut c = vec![0.0; m * n];
+                if family {
+                    let table: &[f64; 9] = b.as_slice().try_into().unwrap();
+                    for (x, z) in a.as_chunks::<3>().0.iter().zip(c.as_chunks_mut::<3>().0) {
+                        for j in 0..3 {
+                            z[j] = x[0] * table[j] + x[1] * table[3 + j] + x[2] * table[6 + j];
+                        }
+                    }
+                    return Ok(c);
+                }
                 for i in 0..m {
                     for p in 0..k {
                         let x = a[(i * k + p) * stride];
@@ -254,6 +268,30 @@ pub fn multiply(t: &Trial) -> Result<()> {
             },
             |_, out, _| {
                 assert!(out.iter().copied().eq(expected.iter().copied()));
+                Ok(())
+            },
+        ),
+        Backend::Wishbone if family => t.run(
+            &shape,
+            || {
+                // A family stores vectors as rows. Applying a shared matrix
+                // to each column vector corresponds to right-multiplication
+                // by its transpose in each of the array references.
+                let v: Family<Vector<Real, F64>> =
+                    Family::new(axis(m)?, axis(k)?, Values(numbers(m * k)?))?;
+                let data = numbers(k * n)?;
+                let rows: Vec<_> = (0..n * k).map(|i| data[(i % k) * n + i / k]).collect();
+                let matrix = Matrix::new(axis(n)?, axis(k)?, Values(rows), Property::GENERAL)?;
+                Ok((v, matrix))
+            },
+            |(v, mat)| {
+                Ok((&*v)
+                    .result_in(NEW_OBJ)
+                    .apply_matrix(mat, ALIGNED)?
+                    .finish())
+            },
+            |_, out, _| {
+                verify(out.into_tensor(), &expected);
                 Ok(())
             },
         ),
