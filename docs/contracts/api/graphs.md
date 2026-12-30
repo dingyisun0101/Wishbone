@@ -27,15 +27,38 @@
 | `records` | — | Read access to the complete logical records |
 | `incidences` | Vertex or edge index, role filter | Matching incidence records, including repeated occurrences. `RoleFilter::ALL` accepts every role. |
 | `neighbors` | Vertex index, traversal direction | Adjacent vertices with the connecting edge and incidence identities. Preserve parallel connections and loops. |
-| `attribute` | Entity set, attribute name | Read view of the indexed values, including any layer or time axes |
+| `attribute` | Entity set, attribute name, access | [Borrow a numerical attribute](#numerical-attribute-views) as a read or writable tensor view, including any layer or time axes. |
 | `edit` | Set of record insertions, replacements and removals | Exclusive checked update. Apply the edits together only if the resulting graph satisfies both type parameters and all record constraints. |
 | `represent` | Representation description, fidelity | `NEW_OBJ` only. Owned `Representation` with numerical data, interpretation and any information loss report. |
 
-`GraphRecords` and `Representation` are public data descriptions. A caller can supply them directly to `Graph.new` or read their named fields after export. Edits to a graph use `edit`. For attribute changes, supply the entity set, name and replacement values in the same change set as any corresponding topology edits.
+`GraphRecords` and `Representation` are public data descriptions. A caller can supply them directly to `Graph.new` or read their named fields after export. Use `edit` for structural changes. When values and topology must change together, include the entity set, attribute name and replacement values in the same change set as the topology edits.
 
 For directed binary edges, `Traversal::OUTGOING` follows tail to head and `Traversal::INCOMING` follows head to tail. `Traversal::EITHER` includes both directions and undirected edges. For a hyperedge, inspect `incidences` directly or explicitly provide the rule for making pairs as part of the traversal request. Reject a traversal that would require an unspecified projection.
 
 Keep entity identities stable through edits. A vertex removal must account for surviving incidences. Replacing a numerical attribute checks its index set, shape, domain and component dtype. A graph with no edges can still have vertices and attributes. Reject an incompatible edit without changing any records or silently widening the graph type.
+
+### Numerical attribute views
+
+**Agreed for 0.0.1.** Call `attribute` directly on the graph to borrow existing vertex, edge or incidence values. Choose the [access permission](tensors.md#structural-operations) explicitly. The view retains the attribute's domain, dtype, order and axes. Check the requested attribute and type before returning the view. A missing attribute or mismatched type returns an error.
+
+| Call | Permitted operations |
+| --- | --- |
+| `graph.attribute(edges, weight, Access::READ)?` | Read through a `View` or calculate an independent result with `NEW_OBJ`. |
+| `graph.attribute(edges, weight, Access::WRITE)?` | Borrow a `ViewMut` exclusively. Read, write or assign entries, calculate an independent result, or update the attribute with `SAME_OBJ`. |
+
+For example, let `edges` identify the graph's edge set and `weight` its real, signed 8-bit weight attribute. To triple every edge weight in the graph, use the usual [tensor arithmetic](tensors.md#arithmetic).
+
+```rust
+let factor = scalar!(Real, I8, 3);
+let mut weights = graph.attribute(edges, weight, Access::WRITE)?;
+
+(&mut weights)
+    .result_in(SAME_OBJ)
+    .scale(&factor)?
+    .finish();
+```
+
+The update preserves the attribute's type, shape, index identities and order. Only the selected values can change. A zero weight leaves its edge in the graph. An incompatible step follows the [usual failure rules](README.md#failure-information). End the borrow before a conflicting graph edit. See [weight updates and overflow](workloads.md#updating-edge-weights).
 
 ## Conversion in either direction
 

@@ -149,6 +149,19 @@ In a single `edit`, change the weight of $e_1$ from 2 to 5 and insert an edge of
 
 Repeat from the same initial records declared as `Graph<Directed, Hyper>`. The edit now sets the weight of $e_1$ to 5 and adds one edge with three incidences, giving four edges and nine incidences.
 
+### Updating edge weights
+
+Use the [original binary graph](../graphs.md#round-trip-checks) with `Scalar<Real, I8>` weights $(2,-2,0)$ in edge order $e_1,e_2,e_3$. Start each trial from these weights. Release the [attribute view](graphs.md#numerical-attribute-views) before inspecting the graph.
+
+| Request | Expected outcome |
+| --- | --- |
+| Read the weights with `Access::READ` and scale by 3 with `NEW_OBJ` | The result holds $(6,-6,0)$. The graph still holds $(2,-2,0)$. |
+| Request `Access::WRITE` and scale by 3 with `SAME_OBJ` | Reading the graph again gives $(6,-6,0)$. A new lossless occurrence representation carries those values by edge identity. |
+| Request `Access::WRITE` and scale by $-64$ with `SAME_OBJ` | The first product $-128$ fits. The second is 128, so `scale` reports `Arithmetic` with reason `Overflow` at $e_2$. All three weights remain $(2,-2,0)$. |
+| Set the weight of $e_1$ to zero through a writable view | Only $e_1$ changes. Both parallel edges from $A$ to $B$ still exist and $e_2$ retains weight $-2$. |
+
+In every trial, verify the original three edge identities, all six incidences, the loop at $B$ and the isolated vertex $C$. Repeat the successful update on a single time slice of an attribute with a time axis and check that other times stay unchanged.
+
 ## Simulation checkpointing
 
 Exercise the entire [serialization round trip](datasets.md) in memory. After the first particle update, use `Dataset.new` to name positions, velocities and the step size. Call `serialize` with `Purpose::CHECKPOINT`. Keep the resulting snapshot and advance the live simulation one more step.

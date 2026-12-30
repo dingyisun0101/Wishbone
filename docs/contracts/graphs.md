@@ -34,6 +34,14 @@ A vertex (node) has an identity in $V$. An edge has an independent identity in $
 
 Use [standalone indices](indexing.md) for identities. Store numerical attributes in typed tensors. Keep labels, declared index sets, ordering and other information needed to interpret the values with the representation. The order in which records happen to be stored has no effect on connectivity.
 
+## Updating numerical attributes
+
+A [numerical attribute view](api/graphs.md#numerical-attribute-views) borrows the attribute's tensor. Its entity axis addresses individual vertices, edges or incidences by identity. Preserve every additional axis, including time and layer. A write through the view cannot change membership, endpoints, incidence roles, graph type or another attribute. Reject conflicting access, including a write request on a [read-only restoration](api/datasets.md#deserialization).
+
+Use the [tensor calculation rules](tensor-arithmetic.md#one-calculation-step) for each operation. A failed update preserves all entries as they were before that step. Identify the failing attribute and affected entity when known. A successful update must be visible to later reads, numerical representations and snapshots. An independent result made earlier with `NEW_OBJ` retains its previous values.
+
+To change topology and values atomically, use one [graph edit](api/graphs.md#records-and-queries). A completed view update and a later graph edit have separate outcomes.
+
 ## Reversible matrix and tensor representations
 
 One general construction uses two incidence matrices with a shared incidence index. Define $P_{vi}=1$ exactly when $v=v(i)$ and $Q_{ei}=1$ exactly when $e=e(i)$. All other entries are zero. Each column of each matrix contains exactly one unit entry.
