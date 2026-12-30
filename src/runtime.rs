@@ -3,8 +3,8 @@ use crate::{Category, Error, Layout, Reason, Result, StorageInfo};
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::{
-        Mutex, MutexGuard, OnceLock,
-        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, MutexGuard, OnceLock,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -16,6 +16,43 @@ impl ObjectId {
     pub(crate) fn fresh() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+// Only live objects (including candidates for SAME_OBJ) keep this token alive.
+// A public ObjectId or a statistics snapshot never extends the owner's lifetime.
+#[derive(Debug, Clone)]
+pub(crate) struct Owner(Arc<Lifetime>);
+#[derive(Debug)]
+struct Lifetime {
+    id: ObjectId,
+    observed: AtomicBool,
+}
+impl Owner {
+    pub(crate) fn fresh() -> Self {
+        Self(Arc::new(Lifetime {
+            id: ObjectId::fresh(),
+            observed: AtomicBool::new(false),
+        }))
+    }
+    pub(crate) fn id(&self) -> ObjectId {
+        self.0.id
+    }
+    pub(crate) fn observe(&self) -> ObjectId {
+        if !self.0.observed.load(Ordering::Relaxed) {
+            self.0.observed.store(true, Ordering::Relaxed);
+        }
+        self.0.id
+    }
+}
+impl Drop for Lifetime {
+    fn drop(&mut self) {
+        if *self.observed.get_mut()
+            && let Some(rt) = PROCESS.get()
+            && let Ok(mut state) = rt.observations.lock()
+        {
+            state.retire(self.id);
+        }
     }
 }
 
@@ -113,6 +150,34 @@ pub struct Record {
     /// Time spent on separate layout changes, already included in elapsed.
     pub layout_elapsed: Duration,
 }
+impl Record {
+    fn accumulate(&mut self, other: &Self) {
+        self.calls += other.calls;
+        self.emulated += other.emulated;
+        self.failures += other.failures;
+        self.entries += other.entries;
+        self.elapsed += other.elapsed;
+        self.memory_wait += other.memory_wait;
+        self.reserved_bytes += other.reserved_bytes;
+        self.layout_changes += other.layout_changes;
+        self.fused_changes += other.fused_changes;
+        self.layout_output_bytes += other.layout_output_bytes;
+        self.layout_elapsed += other.layout_elapsed;
+    }
+    fn subtract(&mut self, other: &Self) {
+        self.calls -= other.calls;
+        self.emulated -= other.emulated;
+        self.failures -= other.failures;
+        self.entries -= other.entries;
+        self.elapsed -= other.elapsed;
+        self.memory_wait -= other.memory_wait;
+        self.reserved_bytes -= other.reserved_bytes;
+        self.layout_changes -= other.layout_changes;
+        self.fused_changes -= other.fused_changes;
+        self.layout_output_bytes -= other.layout_output_bytes;
+        self.layout_elapsed -= other.layout_elapsed;
+    }
+}
 /// One completed request. Timestamps are relative to runtime setup.
 #[derive(Debug, Clone)]
 pub struct Event {
@@ -147,6 +212,8 @@ pub struct Statistics {
     gaps: u64,
     config: RuntimeConfig,
     totals: BTreeMap<Key, Record>,
+    completed: VecDeque<ObjectId>,
+    folded: u64,
     trace: VecDeque<Event>,
     dropped: u64,
 }
@@ -167,7 +234,12 @@ impl Statistics {
     pub fn events(&self) -> impl Iterator<Item = &Event> {
         self.trace.iter()
     }
-    /// Per-owner aggregates. A missing owner denotes a scalar or process operation.
+    /// Number of completed owner profiles folded into process totals.
+    pub fn folded(&self) -> u64 {
+        self.folded
+    }
+    /// Per-owner aggregates. A missing owner denotes scalar and process operations
+    /// or earlier completed owners whose detail was folded into process totals.
     pub fn operations(
         &self,
     ) -> impl Iterator<Item = (Option<ObjectId>, &'static str, &'static str, &Record)> {
@@ -194,23 +266,53 @@ impl Statistics {
         result.trace.retain(|e| e.sequence > earlier.sequence);
         result.dropped =
             (self.dropped - earlier.dropped).saturating_sub(earlier.trace.len() as u64);
-        result.totals.retain(|k, v| {
-            if let Some(old) = earlier.totals.get(k) {
-                v.calls -= old.calls;
-                v.failures -= old.failures;
-                v.emulated -= old.emulated;
-                v.entries -= old.entries;
-                v.elapsed -= old.elapsed;
-                v.memory_wait -= old.memory_wait;
-                v.reserved_bytes -= old.reserved_bytes;
-                v.layout_changes -= old.layout_changes;
-                v.fused_changes -= old.fused_changes;
-                v.layout_output_bytes -= old.layout_output_bytes;
-                v.layout_elapsed -= old.layout_elapsed;
-            }
-            v.calls != 0
-        });
+        result.folded -= earlier.folded;
+        // An owner can retire between samples. Its old contribution then belongs
+        // to the process bucket in the later sample. Identities are never reused.
+        for (&key, old) in &earlier.totals {
+            let target = if result.totals.contains_key(&key) {
+                key
+            } else {
+                (None, key.1, key.2)
+            };
+            result
+                .totals
+                .get_mut(&target)
+                .expect("cumulative record")
+                .subtract(old);
+        }
+        result.totals.retain(|_, v| v.calls != 0);
         Ok(result)
+    }
+    fn retire(&mut self, id: ObjectId) {
+        const RECENT: usize = 256;
+        let first = (Some(id), "", "");
+        if !self
+            .totals
+            .range(first..)
+            .next()
+            .is_some_and(|(key, _)| key.0 == Some(id))
+        {
+            return;
+        }
+        self.completed.push_back(id);
+        if self.completed.len() <= RECENT {
+            return;
+        }
+        let oldest = self.completed.pop_front().unwrap();
+        let start = (Some(oldest), "", "");
+        while let Some((&key, _)) = self.totals.range(start..).next() {
+            if key.0 != Some(oldest) {
+                break;
+            }
+            let record = self.totals.remove(&key).unwrap();
+            self.totals
+                .entry((None, key.1, key.2))
+                .or_default()
+                .accumulate(&record);
+        }
+        self.folded += 1;
+        self.sequence += 1;
     }
     fn trim(&mut self) {
         while self.trace.len() > self.config.trace_capacity {
@@ -255,6 +357,8 @@ impl Runtime {
                     config,
                     trace: VecDeque::new(),
                     totals: BTreeMap::new(),
+                    completed: VecDeque::new(),
+                    folded: 0,
                     dropped: 0,
                 }),
             })

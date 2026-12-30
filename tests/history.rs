@@ -1,0 +1,61 @@
+//! Retiring a temporary owner preserves every operation in process and interval totals.
+use wishbone::*;
+#[test]
+fn only_recent_completed_owners_keep_detail() -> Result<()> {
+    let rt = Runtime::setup(RuntimeConfig::default())?;
+    let x = scalar!(Real, I32, 1)?;
+    let mut live = Tensor::new([Axis::new(1, None, None)?], Fill(x))?;
+    let live_id = live.describe().storage.id;
+    live.read(Address::flat(1))?;
+    let old = Storage::new(1, Fill(x))?;
+    let old_id = old.describe().id;
+    old.read(1)?;
+    let before = rt.statistics();
+    old.read(1)?;
+    drop(old);
+    for _ in 0..257 {
+        let t = Storage::new(1, Fill(x))?;
+        t.read(1)?;
+    }
+    (&mut live).result_in(SAME_OBJ).scale(&x)?.finish();
+    live.read(Address::flat(1))?;
+    let after = rt.statistics();
+    let delta = after.since(&before)?;
+    let reads = |s: &Statistics| {
+        s.operations()
+            .filter(|(_, op, _, _)| *op == "read")
+            .map(|(_, _, _, r)| r.calls)
+            .sum::<u64>()
+    };
+    assert_eq!(
+        (reads(&before), reads(&after), reads(&delta)),
+        (2, 261, 259)
+    );
+    assert_eq!(after.folded(), 2);
+    assert_eq!(delta.folded(), 2);
+    assert!(before.operations().any(|(id, _, _, _)| id == Some(old_id)));
+    assert!(!after.operations().any(|(id, _, _, _)| id == Some(old_id)));
+    assert_eq!(
+        after
+            .operations()
+            .filter(|(id, op, _, _)| id.is_some() && *op == "read")
+            .count(),
+        257
+    );
+    assert!(
+        after
+            .operations()
+            .any(|(id, op, _, r)| id == Some(live_id) && op == "read" && r.calls == 2)
+    );
+    assert!(
+        after
+            .operations()
+            .any(|(id, op, _, r)| id == Some(live_id) && op == "scale" && r.calls == 1)
+    );
+    // Dropping the live owner may fold another record but adds no operation.
+    drop(live);
+    let empty = rt.statistics().since(&after)?;
+    assert_eq!(empty.folded(), 1);
+    assert_eq!(empty.operations().count(), 0);
+    Ok(())
+}

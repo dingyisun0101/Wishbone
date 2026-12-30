@@ -180,7 +180,7 @@ macro_rules! independent {
                 let v = Slot::get(&self.slot).as_view();
                 run(
                     "contract",
-                    Some(v.storage.id),
+                    Some(v.storage.id.observe()),
                     T::NAME,
                     length(&v.plan.axes)?,
                     || {
@@ -200,7 +200,7 @@ macro_rules! independent {
                 let v = Slot::get(&self.slot).as_view();
                 run(
                     "tensor_product",
-                    Some(v.storage.id),
+                    Some(v.storage.id.observe()),
                     T::NAME,
                     length(&v.plan.axes)?,
                     || product(&v, &rhs.as_view(), &[], Pairing::ALIGNED, false).map(Output::ready),
@@ -215,7 +215,7 @@ macro_rules! independent {
                 let v = Slot::get(&self.slot).as_view();
                 run(
                     "trace",
-                    Some(v.storage.id),
+                    Some(v.storage.id.observe()),
                     T::NAME,
                     length(&v.plan.axes)?,
                     || trace(&v, axes, pairing).map(Output::ready),
@@ -245,7 +245,7 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, &mut Tens
                     Pairing::ALIGNED,
                     true,
                 )?;
-                next.storage.id = t.storage.id;
+                next.storage.id = t.storage.id.clone();
                 Ok(next)
             })
         })
@@ -263,7 +263,7 @@ impl<D: Domain, T: DType, const N: usize>
         let v = &mut *self.slot;
         run(
             "contract",
-            Some(v.storage.id),
+            Some(v.storage.id.observe()),
             T::NAME,
             length(&v.plan.axes)?,
             || {

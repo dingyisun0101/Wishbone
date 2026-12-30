@@ -4,7 +4,7 @@ use crate::{
     Calculation, Category, DType, Domain, Error, ObjectId, Reason, Result, Runtime, Scalar,
     destination::{Independent, Output},
     index::{mismatch, position},
-    runtime::run,
+    runtime::{Owner, run},
 };
 use std::sync::Arc;
 
@@ -85,7 +85,7 @@ pub(crate) enum Buffer<V> {
 /// Fixed-length logical collection. No access to backend buffers is exposed.
 #[derive(Debug)]
 pub struct Storage<D: Domain, T: DType> {
-    pub(crate) id: ObjectId,
+    pub(crate) id: Owner,
     pub(crate) len: usize,
     pub(crate) buffer: Buffer<Scalar<D, T>>,
 }
@@ -146,12 +146,12 @@ impl<D: Domain, T: DType> Storage<D, T> {
             }
         };
         Ok(Self {
-            id: ObjectId::fresh(),
+            id: Owner::fresh(),
             len,
             buffer: data,
         })
     }
-    pub(crate) fn dense(id: ObjectId, v: Vec<Scalar<D, T>>) -> Result<Self> {
+    pub(crate) fn dense(id: Owner, v: Vec<Scalar<D, T>>) -> Result<Self> {
         Ok(Self {
             id,
             len: v.len(),
@@ -169,7 +169,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
             Buffer::Dense(v) => (Layout::Dense, v.capacity() * size_of::<Scalar<D, T>>()),
         };
         StorageInfo {
-            id: self.id,
+            id: self.id.id(),
             length: self.len,
             dtype: T::NAME,
             layout,
@@ -213,7 +213,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
     }
     /// Read one wrapped value by one-based position.
     pub fn read(&self, p: usize) -> Result<Scalar<D, T>> {
-        run("read", Some(self.id), T::NAME, 1, || {
+        run("read", Some(self.id.observe()), T::NAME, 1, || {
             Ok(self.get(position(p, self.len)?))
         })
     }
@@ -238,7 +238,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
     }
     /// Replace one value. Materialize only when the sparse positions no longer save space.
     pub fn write(&mut self, p: usize, value: Scalar<D, T>) -> Result<()> {
-        run("write", Some(self.id), T::NAME, 1, || {
+        run("write", Some(self.id.observe()), T::NAME, 1, || {
             self.set(position(p, self.len)?, value)
         })
     }
@@ -292,7 +292,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
     }
     /// Set every entry without allocating a full collection.
     pub fn fill(&mut self, value: Scalar<D, T>) -> Result<()> {
-        run("fill", Some(self.id), T::NAME, self.len, || {
+        run("fill", Some(self.id.observe()), T::NAME, self.len, || {
             let from = self.describe().layout;
             let start = crate::runtime::layout_start();
             self.buffer = Buffer::Uniform(value);
@@ -305,7 +305,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
     pub(crate) fn merged(
         &self,
         rhs: &Self,
-        id: ObjectId,
+        id: Owner,
         mut f: impl FnMut(usize, Scalar<D, T>, Scalar<D, T>) -> Result<Scalar<D, T>>,
     ) -> Result<Option<Self>> {
         let (Buffer::Sparse(a, xs), Buffer::Sparse(b, ys)) = (&self.buffer, &rhs.buffer) else {
@@ -362,7 +362,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
     /// If a background is absent, it cannot cause an error in an otherwise valid operation.
     pub(crate) fn transform<U: DType>(
         &self,
-        id: ObjectId,
+        id: Owner,
         mut f: impl FnMut(usize, Scalar<D, T>) -> Result<Scalar<D, U>>,
     ) -> Result<Storage<D, U>> {
         let len = self.len;
@@ -421,7 +421,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
             }
         };
         Ok(Self {
-            id: ObjectId::fresh(),
+            id: Owner::fresh(),
             len: self.len,
             buffer: data,
         })
@@ -431,7 +431,7 @@ impl<D: Domain, T: DType, S: Independent<Storage<D, T>>> Calculation<Storage<D, 
     /// Duplicate the logical values with a fresh identity and independent writes.
     pub fn copy(self) -> Result<Output<Storage<D, T>>> {
         let src = self.slot.get();
-        run("copy", Some(src.id), T::NAME, src.len, || {
+        run("copy", Some(src.id.observe()), T::NAME, src.len, || {
             src.duplicate().map(Output::ready)
         })
     }

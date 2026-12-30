@@ -1,12 +1,12 @@
 //! Vectors and matrices interpret existing tensor axes. Properties never select storage.
 use crate::{
-    Address, Axis, Calculation, Category, Conflict, DType, Domain, Error, Failed, Initial,
-    ObjectId, Pairing, Reason, Result, Scalar, Selection, Storage, Tensor, TensorInfo,
-    TensorSource, View, ViewMut,
+    Address, Axis, Calculation, Category, Conflict, DType, Domain, Error, Failed, Initial, Pairing,
+    Reason, Result, Scalar, Selection, Storage, Tensor, TensorInfo, TensorSource, View, ViewMut,
     contraction::{product, trace},
     destination::{Independent, Output, Slot},
     dtype::Op,
     index::mismatch,
+    runtime::Owner,
     runtime::run,
     storage::buffer,
     tensor::Alignment,
@@ -307,7 +307,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> Matrix<D, T, B> {
         let v = self.data.as_view();
         self.properties = run(
             "declare_properties",
-            Some(v.storage.id),
+            Some(v.storage.id.observe()),
             T::NAME,
             v.storage.len,
             || check(&v, properties.into(), true),
@@ -390,7 +390,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
         let m = self.slot.get().as_tensor();
         run(
             "multiply",
-            Some(m.storage.id),
+            Some(m.storage.id.observe()),
             T::NAME,
             m.storage.len,
             || rhs.multiply_left(&m, pairing).map(Output::ready),
@@ -399,16 +399,20 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
     /// Sum corresponding diagonal entries.
     pub fn trace(self, pairing: Pairing) -> Result<Output<Scalar<D, T>>> {
         let v = self.slot.get().as_tensor();
-        run("trace", Some(v.storage.id), T::NAME, v.storage.len, || {
-            trace(&v, (1, 2), pairing).map(Output::ready)
-        })
+        run(
+            "trace",
+            Some(v.storage.id.observe()),
+            T::NAME,
+            v.storage.len,
+            || trace(&v, (1, 2), pairing).map(Output::ready),
+        )
     }
     /// Copy with exchanged row and column roles and explicit conjugation.
     pub fn transpose(self, mode: Transpose) -> Result<Output<Matrix<D, T>>> {
         let v = self.slot.get().as_tensor();
         run(
             "transpose",
-            Some(v.storage.id),
+            Some(v.storage.id.observe()),
             T::NAME,
             v.storage.len,
             || {
@@ -427,7 +431,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
                 Ok(Output::ready(Matrix::wrap(
                     Tensor {
                         axes: [cols.clone(), rows.clone()],
-                        storage: Storage::dense(ObjectId::fresh(), values)?,
+                        storage: Storage::dense(Owner::fresh(), values)?,
                     },
                     Property::GENERAL,
                 )))
@@ -446,7 +450,7 @@ impl<D: Domain, T: DType> Calculation<Matrix<D, T>, &mut Matrix<D, T>> {
             m.data.observed("multiply", || {
                 let mut next: Tensor<D, T, 2> =
                     product(&m.as_tensor(), &rhs.as_tensor(), &[(2, 1)], pairing, true)?;
-                next.storage.id = m.data.storage.id;
+                next.storage.id = m.data.storage.id.clone();
                 let mut result = Matrix::wrap(next, m.properties);
                 result.refresh();
                 Ok(result)
@@ -470,7 +474,7 @@ impl<D: Domain, T: DType, S: Slot<Vector<D, T>>> Calculation<Vector<D, T>, S> {
                     if S::FIXED && out.data.axes != v.data.axes {
                         return Err(mismatch("matrix changes vector components"));
                     }
-                    out.data.storage.id = v.data.storage.id;
+                    out.data.storage.id = v.data.storage.id.clone();
                 }
                 Ok(out)
             })
@@ -490,25 +494,31 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
         let a = self.slot.get().as_tensor();
         let b = rhs.as_tensor();
         let n = a.plan.axes[0].len;
-        run("inner_product", Some(a.storage.id), T::NAME, n, || {
-            if (D::COUNT == 1) != (convention == InnerProduct::EUCLIDEAN) {
-                return Err(invalid("inner product convention and domain disagree"));
-            }
-            let alignment = Alignment::new(&a.plan.axes, &b.plan.axes, pairing)?;
-            let mut sum = Scalar::zero();
-            for i in 0..n {
-                let mut x = a.get(i);
-                let mut y = b.get(alignment.offset(&a.plan.axes, &b.plan.axes, i));
-                if convention == InnerProduct::LEFT {
-                    x = x.conjugate()?
+        run(
+            "inner_product",
+            Some(a.storage.id.observe()),
+            T::NAME,
+            n,
+            || {
+                if (D::COUNT == 1) != (convention == InnerProduct::EUCLIDEAN) {
+                    return Err(invalid("inner product convention and domain disagree"));
                 }
-                if convention == InnerProduct::RIGHT {
-                    y = y.conjugate()?
+                let alignment = Alignment::new(&a.plan.axes, &b.plan.axes, pairing)?;
+                let mut sum = Scalar::zero();
+                for i in 0..n {
+                    let mut x = a.get(i);
+                    let mut y = b.get(alignment.offset(&a.plan.axes, &b.plan.axes, i));
+                    if convention == InnerProduct::LEFT {
+                        x = x.conjugate()?
+                    }
+                    if convention == InnerProduct::RIGHT {
+                        y = y.conjugate()?
+                    }
+                    sum = sum.binary(Op::Add, x.binary(Op::Multiply, y)?)?;
                 }
-                sum = sum.binary(Op::Add, x.binary(Op::Multiply, y)?)?;
-            }
-            Ok(Output::ready(sum))
-        })
+                Ok(Output::ready(sum))
+            },
+        )
     }
     /// All pairwise products of vector components in their respective orders.
     pub fn outer_product<C: TensorSource<D, T, 1>>(
@@ -520,35 +530,41 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
         let b = rhs.as_tensor();
         let axes = [a.plan.axes[0].clone(), b.plan.axes[0].clone()];
         let n = crate::index::length(&axes)?;
-        run("outer_product", Some(a.storage.id), T::NAME, n, || {
-            let mut values = buffer(n)?;
-            for i in 0..axes[0].len {
-                let x = a.get(i);
-                let x = if conjugation == Conjugation::LEFT {
-                    x.conjugate()?
-                } else {
-                    x
-                };
-                for j in 0..axes[1].len {
-                    let y = b.get(j);
-                    values.push(x.binary(
-                        Op::Multiply,
-                        if conjugation == Conjugation::RIGHT {
-                            y.conjugate()?
-                        } else {
-                            y
-                        },
-                    )?);
+        run(
+            "outer_product",
+            Some(a.storage.id.observe()),
+            T::NAME,
+            n,
+            || {
+                let mut values = buffer(n)?;
+                for i in 0..axes[0].len {
+                    let x = a.get(i);
+                    let x = if conjugation == Conjugation::LEFT {
+                        x.conjugate()?
+                    } else {
+                        x
+                    };
+                    for j in 0..axes[1].len {
+                        let y = b.get(j);
+                        values.push(x.binary(
+                            Op::Multiply,
+                            if conjugation == Conjugation::RIGHT {
+                                y.conjugate()?
+                            } else {
+                                y
+                            },
+                        )?);
+                    }
                 }
-            }
-            Ok(Output::ready(Matrix::wrap(
-                Tensor {
-                    axes,
-                    storage: Storage::dense(ObjectId::fresh(), values)?,
-                },
-                Property::GENERAL,
-            )))
-        })
+                Ok(Output::ready(Matrix::wrap(
+                    Tensor {
+                        axes,
+                        storage: Storage::dense(Owner::fresh(), values)?,
+                    },
+                    Property::GENERAL,
+                )))
+            },
+        )
     }
 }
 

@@ -1,10 +1,11 @@
 //! Fixed-order tensors and destination-aware calculations.
 use crate::{
-    Address, Axis, Calculation, Category, DType, Domain, Error, Indexer, Initial, ObjectId, Reason,
-    Result, ResultIn, Scalar, Storage, StorageInfo,
+    Address, Axis, Calculation, Category, DType, Domain, Error, Indexer, Initial, Reason, Result,
+    ResultIn, Scalar, Storage, StorageInfo,
     destination::{Independent, Output, Recovery, SameObject, Slot, Transfer},
     dtype::Op,
     index::{coords, length, mismatch, position, problem},
+    runtime::Owner,
     runtime::run,
     storage::buffer,
 };
@@ -144,19 +145,19 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     }
     /// Resolve a logical address and return its scalar.
     pub fn read(&self, address: Address<N>) -> Result<Scalar<D, T>> {
-        run("read", Some(self.storage.id), T::NAME, 1, || {
+        run("read", Some(self.storage.id.observe()), T::NAME, 1, || {
             Ok(self.storage.get(address.offset(&self.axes)?))
         })
     }
     /// Replace one addressed value. No implicit conversion or layout argument.
     pub fn write(&mut self, address: Address<N>, value: Scalar<D, T>) -> Result<()> {
-        run("write", Some(self.storage.id), T::NAME, 1, || {
+        run("write", Some(self.storage.id.observe()), T::NAME, 1, || {
             self.storage.set(address.offset(&self.axes)?, value)
         })
     }
     pub(crate) fn map<U: DType>(
         &self,
-        id: ObjectId,
+        id: Owner,
         mut f: impl FnMut(usize, Scalar<D, T>) -> Result<Scalar<D, U>>,
     ) -> Result<Tensor<D, U, N>> {
         let mut data = buffer(self.storage.len)?;
@@ -170,13 +171,13 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     }
     fn transform<U: DType>(
         &self,
-        id: ObjectId,
+        id: Owner,
         f: impl Fn(Scalar<D, T>) -> Result<Scalar<D, U>>,
     ) -> Result<Tensor<D, U, N>> {
         let storage = self.storage.transform(id, |i, x| {
             f(x).map_err(|e| e.at(coords(&self.axes, i).to_vec()))
         })?;
-        if self.storage.id == id {
+        if self.storage.id.id() == storage.id.id() {
             crate::runtime::layout_changed(
                 self.storage.describe().layout,
                 storage.describe(),
@@ -195,17 +196,17 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     ) -> Result<R> {
         run(
             operation,
-            Some(self.storage.id),
+            Some(self.storage.id.observe()),
             T::NAME,
             self.storage.len,
             work,
         )
     }
-    pub(crate) fn identity(&self, same: bool) -> ObjectId {
+    pub(crate) fn identity(&self, same: bool) -> Owner {
         if same {
-            self.storage.id
+            self.storage.id.clone()
         } else {
-            ObjectId::fresh()
+            Owner::fresh()
         }
     }
     pub(crate) fn binary(&self, rhs: &Self, pairing: Pairing, op: Op, same: bool) -> Result<Self> {
@@ -224,7 +225,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         }
         Ok(result)
     }
-    fn paired(&self, rhs: &Self, align: Alignment<N>, op: Op, id: ObjectId) -> Result<Self> {
+    fn paired(&self, rhs: &Self, align: Alignment<N>, op: Op, id: Owner) -> Result<Self> {
         if align.direct {
             if let crate::storage::Buffer::Uniform(x) = self.storage.buffer {
                 let storage = rhs.storage.transform(id, |i, y| {
@@ -236,7 +237,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                     storage,
                 });
             }
-            if let Some(storage) = self.storage.merged(&rhs.storage, id, |i, x, y| {
+            if let Some(storage) = self.storage.merged(&rhs.storage, id.clone(), |i, x, y| {
                 x.binary(op, y)
                     .map_err(|e| e.at(coords(&self.axes, i).to_vec()))
             })? {
@@ -262,7 +263,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     ) -> Result<()> {
         run(
             name,
-            Some(self.storage.id),
+            Some(self.storage.id.observe()),
             T::NAME,
             self.storage.len,
             || {
@@ -294,7 +295,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     pub(crate) fn update_scale(&mut self, factor: Scalar<D, T>) -> Result<()> {
         run(
             "scale",
-            Some(self.storage.id),
+            Some(self.storage.id.observe()),
             T::NAME,
             self.storage.len,
             || {
@@ -390,7 +391,7 @@ impl<D: Domain, T: DType, const M: usize> FreeIndices<D, T> for Tensor<D, T, M> 
         }
         Ok(Self {
             axes: axes.try_into().unwrap(),
-            storage: Storage::dense(ObjectId::fresh(), values)?,
+            storage: Storage::dense(Owner::fresh(), values)?,
         })
     }
 }
@@ -504,7 +505,11 @@ impl<D: Domain, T: DType, const N: usize> ResultIn<SameObject> for Tensor<D, T, 
 impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<Tensor<D, T, N>>> {
     /// Convert under the same identity. Recover the complete owner on failure.
     pub fn convert<U: DType>(self, _: U) -> Recovery<Tensor<D, T, N>, Tensor<D, U, N>> {
-        self.transfer(|t| t.observed("convert", || t.transform(t.storage.id, |x| x.cast())))
+        self.transfer(|t| {
+            t.observed("convert", || {
+                t.transform(t.storage.id.clone(), |x| x.cast())
+            })
+        })
     }
     /// Scale under the current type, retaining the converted input on failure.
     pub fn scale(self, factor: &Scalar<D, T>) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {

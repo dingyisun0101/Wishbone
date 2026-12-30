@@ -1,9 +1,10 @@
 //! Indexed graph records and reversible sparse occurrence tensors.
 use crate::{
-    Calculation, Category, DType, Domain, Error, Exceptions, Index, IndexSet, ObjectId, Real,
-    Reason, Result, Scalar, Tensor, TensorSource, U8, View, ViewMut,
+    Calculation, Category, DType, Domain, Error, Exceptions, Index, IndexSet, Real, Reason, Result,
+    Scalar, Tensor, TensorSource, U8, View, ViewMut,
     destination::{Independent, Output},
     index::{length, problem},
+    runtime::Owner,
     runtime::run,
     selection::Plan,
     storage::buffer,
@@ -377,7 +378,7 @@ impl<D: Direction, A: Arity> GraphInput<D, A> for Representation<D, A> {
 /// Graph with declared directionality and endpoint arity.
 #[derive(Debug)]
 pub struct Graph<D: Direction, A: Arity> {
-    pub(crate) id: ObjectId,
+    pub(crate) id: Owner,
     records: GraphRecords,
     kind: PhantomData<(D, A)>,
 }
@@ -387,7 +388,7 @@ impl<D: Direction, A: Arity> Graph<D, A> {
         let records = source.records(interpretation)?;
         records.validate::<D, A>()?;
         Ok(Self {
-            id: ObjectId::fresh(),
+            id: Owner::fresh(),
             records,
             kind: PhantomData,
         })
@@ -564,7 +565,7 @@ impl<D: Direction, A: Arity> GraphForm<D, A, Fidelity> for Occurrences {
         let r = &g.records;
         run(
             "represent",
-            Some(g.id),
+            Some(g.id.observe()),
             U8::NAME,
             r.incidences.len(),
             || {

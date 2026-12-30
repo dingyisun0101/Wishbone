@@ -248,7 +248,7 @@ fn capture_storage<D: Domain, T: DType>(
 impl<D: Domain, T: DType> Capture for Scalar<D, T> {
     fn capture(&self) -> Result<Captured> {
         capture_storage(
-            &Storage::dense(ObjectId::fresh(), vec![*self])?,
+            &Storage::dense(crate::runtime::Owner::fresh(), vec![*self])?,
             &[],
             Form::Scalar,
             0,
@@ -299,7 +299,7 @@ impl<D: Domain, T: DType, const N: usize> Capture for View<'_, D, T, N> {
         let mut data = buffer(n)?;
         data.extend((0..n).map(|i| self.get(i)));
         capture_storage(
-            &Storage::dense(ObjectId::fresh(), data)?,
+            &Storage::dense(crate::runtime::Owner::fresh(), data)?,
             &self.plan.axes,
             Form::Tensor,
             0,
@@ -690,7 +690,7 @@ impl Entry {
             }
         };
         Ok(Storage {
-            id: ObjectId::fresh(),
+            id: crate::runtime::Owner::fresh(),
             len: spec.entries,
             buffer: data,
         })

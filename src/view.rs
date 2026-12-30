@@ -1,10 +1,11 @@
 //! Borrowed and independent structural results use the same checked logical mapping.
 use crate::{
-    Address, Axis, Calculation, Category, DType, Domain, Error, ObjectId, Pairing, Reason, Result,
-    Scalar, Selection, Storage, Tensor, TensorInfo,
+    Address, Axis, Calculation, Category, DType, Domain, Error, Pairing, Reason, Result, Scalar,
+    Selection, Storage, Tensor, TensorInfo,
     destination::{Independent, Output},
     dtype::Op,
     index::{coords, length},
+    runtime::Owner,
     runtime::run,
     selection::Plan,
     storage::buffer,
@@ -190,7 +191,7 @@ impl<D: Domain, T: DType, const N: usize> View<'_, D, T, N> {
     }
     /// Read the mapped value, including noncontiguous entries.
     pub fn read(&self, address: Address<N>) -> Result<Scalar<D, T>> {
-        run("read", Some(self.storage.id), T::NAME, 1, || {
+        run("read", Some(self.storage.id.observe()), T::NAME, 1, || {
             Ok(self.get(address.offset(&self.plan.axes)?))
         })
     }
@@ -218,7 +219,7 @@ impl<D: Domain, T: DType, const N: usize> View<'_, D, T, N> {
     ) -> Result<Output<Tensor<D, U, N>>> {
         run(
             op,
-            Some(self.storage.id),
+            Some(self.storage.id.observe()),
             T::NAME,
             length(&self.plan.axes)?,
             || {
@@ -229,7 +230,7 @@ impl<D: Domain, T: DType, const N: usize> View<'_, D, T, N> {
                 }
                 Ok(Output::ready(Tensor {
                     axes: self.plan.axes.clone(),
-                    storage: Storage::dense(ObjectId::fresh(), self.values(f)?)?,
+                    storage: Storage::dense(Owner::fresh(), self.values(f)?)?,
                 }))
             },
         )
@@ -246,7 +247,7 @@ impl<D: Domain, T: DType, const N: usize> ViewMut<'_, D, T, N> {
     }
     /// Update one owner entry at the mapped position.
     pub fn write(&mut self, address: Address<N>, value: Scalar<D, T>) -> Result<()> {
-        run("write", Some(self.storage.id), T::NAME, 1, || {
+        run("write", Some(self.storage.id.observe()), T::NAME, 1, || {
             self.storage
                 .set(self.plan.resolve(address.offset(&self.plan.axes)?), value)
         })
@@ -267,7 +268,7 @@ pub(crate) fn commit<D: Domain, T: DType>(
         for (i, x) in values {
             candidate.set(i, x)?;
         }
-        candidate.id = storage.id;
+        candidate.id = storage.id.clone();
         *storage = candidate;
     }
     Ok(())
@@ -291,7 +292,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         let src = source.as_view();
         run(
             "assign",
-            Some(self.storage.id),
+            Some(self.storage.id.observe()),
             T::NAME,
             length(&src.plan.axes)?,
             || {
@@ -331,7 +332,7 @@ impl<D: Domain, T: DType, const N: usize>
         let v = &mut *self.slot;
         run(
             "scale",
-            Some(v.storage.id),
+            Some(v.storage.id.observe()),
             T::NAME,
             length(&v.plan.axes)?,
             || {

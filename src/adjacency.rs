@@ -117,100 +117,107 @@ impl<G: BinaryDirection, D: Domain, T: DType> GraphForm<G, Binary, Projection>
     fn encode(self, graph: &Graph<G, Binary>, policy: Projection) -> Result<Output<Self::Value>> {
         let records = graph.records();
         let count = records.edges.members().len();
-        run("represent", Some(graph.id), T::NAME, count, || {
-            let axis = records.vertices.axis()?;
-            let width = axis.len;
-            let axes = [axis.clone(), axis];
-            let size = length(&axes)?;
-            let mut losses = BTreeSet::new();
-            if count > 0 {
-                losses.insert(Loss::Identities);
-            }
-            let weights = if let Meaning::Weight(key, reduction) = self.0 {
-                if D::COUNT != 1 && matches!(reduction, Reduction::MAXIMUM | Reduction::MINIMUM) {
+        run(
+            "represent",
+            Some(graph.id.observe()),
+            T::NAME,
+            count,
+            || {
+                let axis = records.vertices.axis()?;
+                let width = axis.len;
+                let axes = [axis.clone(), axis];
+                let size = length(&axes)?;
+                let mut losses = BTreeSet::new();
+                if count > 0 {
+                    losses.insert(Loss::Identities);
+                }
+                let weights = if let Meaning::Weight(key, reduction) = self.0 {
+                    if D::COUNT != 1 && matches!(reduction, Reduction::MAXIMUM | Reduction::MINIMUM)
+                    {
+                        return Err(Error::new(
+                            "represent",
+                            Category::Unsupported,
+                            Reason::NoKernel,
+                            "unordered weight domain",
+                        ));
+                    }
+                    let view = graph.attribute(Entity::Edges, key, Access::READ)?;
+                    let pairing = records.edges.axis()?.pair(&view.plan.axes[0])?;
+                    Some((view, pairing))
+                } else {
+                    None
+                };
+                if graph.describe().count() > usize::from(weights.is_some()) {
+                    losses.insert(Loss::Attributes);
+                }
+                // Incidences and attributes can both be out of edge order.
+                let mut pairs = buffer(count)?;
+                pairs.resize(count, [0usize; 2]);
+                for i in &records.incidences {
+                    let edge = records.edges.position(&i.edge)?;
+                    let slot = match i.role {
+                        Endpoint::Tail => 0,
+                        Endpoint::Head => 1,
+                        Endpoint::Undirected => i.position - 1,
+                    };
+                    pairs[edge][slot] = records.vertices.position(&i.vertex)?;
+                }
+                let mut cells = BTreeMap::new();
+                for (k, [mut u, mut v]) in pairs.into_iter().enumerate() {
+                    if policy.orientation == AdjacencyAxes::DESTINATION_ROWS {
+                        std::mem::swap(&mut u, &mut v);
+                    }
+                    let value = weights
+                        .as_ref()
+                        .map_or_else(Scalar::one, |(view, pairing)| {
+                            view.get(pairing.as_ref().map_or(k, |map| map[k]))
+                        });
+                    let mut contribute = |i: usize, j: usize, repeated_loop: bool| -> Result<()> {
+                        let pos = i * width + j + 1;
+                        let next = if let Some(&old) = cells.get(&pos) {
+                            if !repeated_loop && !matches!(self.0, Meaning::Multiplicity) {
+                                losses.insert(Loss::Multiplicity);
+                                if weights.is_some() {
+                                    losses.insert(Loss::Weights);
+                                }
+                            }
+                            self.combine(old, value).map_err(|e| e.at(vec![k + 1]))?
+                        } else {
+                            value
+                        };
+                        cells.insert(pos, next);
+                        Ok(())
+                    };
+                    contribute(u, v, false)?;
+                    if u == v && policy.loops == LoopCount::TWICE {
+                        contribute(u, v, true)?;
+                    } else if u != v && G::MIRROR {
+                        contribute(v, u, false)?;
+                    }
+                }
+                if weights.is_some() && cells.values().any(|v| *v == Scalar::zero()) {
+                    losses.extend([Loss::Connectivity, Loss::Weights]);
+                }
+                if let Some(missing) = losses.difference(&policy.permitted).next() {
                     return Err(Error::new(
                         "represent",
-                        Category::Unsupported,
-                        Reason::NoKernel,
-                        "unordered weight domain",
+                        Category::Constraint,
+                        Reason::Mismatch,
+                        format!("unapproved loss of {missing:?}"),
                     ));
                 }
-                let view = graph.attribute(Entity::Edges, key, Access::READ)?;
-                let pairing = records.edges.axis()?.pair(&view.plan.axes[0])?;
-                Some((view, pairing))
-            } else {
-                None
-            };
-            if graph.describe().count() > usize::from(weights.is_some()) {
-                losses.insert(Loss::Attributes);
-            }
-            // Incidences and attributes can both be out of edge order.
-            let mut pairs = buffer(count)?;
-            pairs.resize(count, [0usize; 2]);
-            for i in &records.incidences {
-                let edge = records.edges.position(&i.edge)?;
-                let slot = match i.role {
-                    Endpoint::Tail => 0,
-                    Endpoint::Head => 1,
-                    Endpoint::Undirected => i.position - 1,
-                };
-                pairs[edge][slot] = records.vertices.position(&i.vertex)?;
-            }
-            let mut cells = BTreeMap::new();
-            for (k, [mut u, mut v]) in pairs.into_iter().enumerate() {
-                if policy.orientation == AdjacencyAxes::DESTINATION_ROWS {
-                    std::mem::swap(&mut u, &mut v);
-                }
-                let value = weights
-                    .as_ref()
-                    .map_or_else(Scalar::one, |(view, pairing)| {
-                        view.get(pairing.as_ref().map_or(k, |map| map[k]))
-                    });
-                let mut contribute = |i: usize, j: usize, repeated_loop: bool| -> Result<()> {
-                    let pos = i * width + j + 1;
-                    let next = if let Some(&old) = cells.get(&pos) {
-                        if !repeated_loop && !matches!(self.0, Meaning::Multiplicity) {
-                            losses.insert(Loss::Multiplicity);
-                            if weights.is_some() {
-                                losses.insert(Loss::Weights);
-                            }
-                        }
-                        self.combine(old, value).map_err(|e| e.at(vec![k + 1]))?
-                    } else {
-                        value
-                    };
-                    cells.insert(pos, next);
-                    Ok(())
-                };
-                contribute(u, v, false)?;
-                if u == v && policy.loops == LoopCount::TWICE {
-                    contribute(u, v, true)?;
-                } else if u != v && G::MIRROR {
-                    contribute(v, u, false)?;
-                }
-            }
-            if weights.is_some() && cells.values().any(|v| *v == Scalar::zero()) {
-                losses.extend([Loss::Connectivity, Loss::Weights]);
-            }
-            if let Some(missing) = losses.difference(&policy.permitted).next() {
-                return Err(Error::new(
-                    "represent",
-                    Category::Constraint,
-                    Reason::Mismatch,
-                    format!("unapproved loss of {missing:?}"),
-                ));
-            }
-            let mut entries = buffer(cells.len())?;
-            entries.extend(cells);
-            let storage = Storage::build(size, Exceptions(Scalar::zero(), entries).into())?;
-            let matrix = Matrix::wrap(Tensor { axes, storage }, Property::GENERAL);
-            Ok(Output::ready(ProjectedMatrix {
-                matrix,
-                orientation: policy.orientation,
-                loops: policy.loops,
-                losses,
-            }))
-        })
+                let mut entries = buffer(cells.len())?;
+                entries.extend(cells);
+                let storage = Storage::build(size, Exceptions(Scalar::zero(), entries).into())?;
+                let matrix = Matrix::wrap(Tensor { axes, storage }, Property::GENERAL);
+                Ok(Output::ready(ProjectedMatrix {
+                    matrix,
+                    orientation: policy.orientation,
+                    loops: policy.loops,
+                    losses,
+                }))
+            },
+        )
     }
 }
 impl<D: Domain, T: DType> Entries<'_, D, T> {

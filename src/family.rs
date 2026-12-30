@@ -1,12 +1,13 @@
 //! Families share one tensor, including when the membership of an owned family changes.
 use crate::{
     Address, Axis, AxisSelection, Calculation, DType, Domain, Error, Failed, Index, Initial,
-    Matrix, Member, ObjectId, Pairing, Reason, Reduction, Result, Role, Scalar, Selection, Storage,
+    Matrix, Member, Pairing, Reason, Reduction, Result, Role, Scalar, Selection, Storage,
     Structure, Tensor, TensorInfo, TensorSource, Vector, View, ViewMut,
     destination::{Independent, Output, Slot},
     dtype::Op,
     index::{coords, length, mismatch, position, problem},
     objects::Borrowed,
+    runtime::Owner,
     storage::buffer,
     tensor::Alignment,
     view::{Read, Write},
@@ -205,7 +206,7 @@ impl<M: MemberType, const N: usize> Family<M, N> {
         }
         Ok(Tensor {
             axes,
-            storage: Storage::dense(self.data.storage.id, values)?,
+            storage: Storage::dense(self.data.storage.id.clone(), values)?,
         })
     }
 }
@@ -469,9 +470,9 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
         axes,
         storage: Storage::dense(
             if same {
-                input.storage.id
+                input.storage.id.clone()
             } else {
-                ObjectId::fresh()
+                Owner::fresh()
             },
             values,
         )?,
