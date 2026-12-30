@@ -4,7 +4,13 @@ The runtime uses operation frequencies to guide [Wishbone's automatic layout cha
 
 ## Lifetime and scope
 
-Wishbone initializes exactly one runtime per process on the first Wishbone call, including simultaneous first calls from different workers. Applications, libraries, all four layers and parallel workers share it. The process can execute independent operations concurrently. Dropping a handle leaves the runtime available until process exit.
+The application must call [`Runtime::setup(config)`](api/runtime.md#runtime-access) once at startup, before any Wishbone workload. Even an application using all defaults must do this explicitly. This gives the application control of memory, measurement and checkpoint policy before a library or worker can begin work.
+
+The process permits one successful setup. Validate the initial configuration and make the complete runtime available atomically. A failed attempt leaves no partial runtime and permits a corrected retry. Concurrent setup attempts must serialize. Once one succeeds, reject every other attempt, even with identical settings. No caller can replace or reset the runtime.
+
+Preparing the configuration requires no runtime. Until setup succeeds, runtime lookup and workload requests, including object construction, numerical work and I/O, fail with `Configuration` before they have any effect. Neither access nor observation can start Wishbone. Check readiness at the public operation boundary, outside numerical loops.
+
+All four layers, libraries and parallel workers share the same runtime. Ordinary calculations need no runtime argument. The process can execute independent operations concurrently. Dropping any or all handles leaves the runtime available until process exit.
 
 Each object participates automatically. The runtime learns from the actual operations on each tensor and reuses compatible execution choices. It never invokes a caller's calculation for discovery, repeats an update for timing or requires a description of future steps. Execution plans stay internal. The [public interface](api/runtime.md#runtime-access) provides access, configuration and observation.
 
@@ -66,7 +72,7 @@ Collecting observations and replacing storage are separate actions. Reads can co
 
 ## Investigating layout changes
 
-To measure initialization, start an external timer before the first Wishbone call. Accessing the runtime for statistics can itself initialize it. Take snapshots before the first numerical operation, after the workload stabilizes and after a representative interval of further steps. Use differences in counts and cumulative times to separate automatic setup from recurring costs.
+Time `Runtime::setup` separately with an external timer. Take snapshots after setup and before the first numerical operation, after the workload stabilizes and after a representative interval of further steps. Use differences in counts and cumulative times to separate initial planning and conversion from recurring costs.
 
 Report the [initial storage choice](storage.md#initial-selection) and its allocation cost separately. Count a layout change when a tensor moves from one representation to another. For example, starting directly in contiguous storage incurs no conversion. Expanding an existing uniform representation into a contiguous buffer incurs one.
 
@@ -76,7 +82,11 @@ Sort by count to find frequent conversions, by total time to find the largest cu
 
 ### Checking the shared runtime
 
-Start two workers in a fresh process and have each issue its first call through a different library. Both must observe the same runtime and policy. Under Summary, one update from each worker must produce two updates in the process totals. Each target must reflect exactly one update. Dropping one caller's handle must leave the other caller's observations intact.
+In a fresh process, try `Runtime::current()` and object creation before setup. Both must report `NotInitialized`. Reject an invalid configuration, confirm the runtime remains unavailable and retry with valid settings. Repeat setup with identical settings and then different settings. Both must report `AlreadyInitialized` and preserve the original policy, measurements and pending writes.
+
+In another fresh process, race two valid setup calls with different checkpoint modes. Exactly one must succeed. Check that callers see the winner's complete configuration. Drop all handles and retrieve the same runtime again.
+
+After setup, have two workers call through different libraries. Both must observe the same runtime and policy. Under Summary, one update from each worker must produce two updates in the process totals. Each target must reflect exactly one update. Dropping one caller's handle must leave the other caller's observations intact.
 
 ### Checking independent profiles
 

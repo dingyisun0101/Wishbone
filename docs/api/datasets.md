@@ -4,9 +4,9 @@
 
 Wishbone saves individual values and related objects under the same [native data contract](../serialization.md). A `Dataset` groups named roots and their shared data. A `Snapshot` is a published, immutable revision. A `Receipt` identifies a completed publication and the information required to locate and authenticate it.
 
-## Proposed I/O interface
+## I/O interface
 
-Access the [shared runtime's I/O interface](runtime.md#proposed-io-access) through `Runtime::current().io()`. It coordinates transfers. The caller explicitly selects the `Store`, which carries the destination, access rights and trust configuration. Independent stores can use different credentials and protection mechanisms in the same process. The runtime never chooses a trust source from observed performance.
+Access the [shared runtime's I/O interface](runtime.md#io-access) through `runtime.io()` on the handle returned by setup or `Runtime::current()?`. It coordinates transfers. The caller explicitly selects the `Store`, which carries the destination, access rights and trust configuration. Independent stores can use different credentials and protection mechanisms in the same process. The runtime never chooses a trust source from observed performance.
 
 ### Preparing a save
 
@@ -28,7 +28,7 @@ The receipt contains the snapshot identity, location of the manifest, contract l
 
 **Agreed behavior.** Checkpoints use synchronous saving by default. Background saving is opt-in. Both modes have [identical capture and publication guarantees](../serialization.md#checkpoint-completion).
 
-**Proposed call pattern.** Set `CheckpointMode` once through `configure`. All checkpoint submissions use the same `save` call and return the same handle type. A change of mode applies to later submissions. Each accepted save retains the settings in effect when submitted.
+Set `CheckpointMode` in the initial runtime configuration. All checkpoint submissions use the same `save` call and return the same handle type. A later policy change through `configure` applies to future submissions. Each accepted save retains the settings in effect when submitted.
 
 | Configured mode | When `save` succeeds | Effect of `wait` |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ The receipt contains the snapshot identity, location of the manifest, contract l
 
 The handle holds no borrow of the caller's working objects. A failure before `save` accepts the work returns directly from `save`, as does a synchronous publication failure. A later background failure reaches the caller through `wait`. No failure supplies a receipt. `open_snapshot` and the previous-snapshot option accept only completed publications.
 
-The proposed handle observes a single save. Dropping it leaves the write running and gives up the caller's direct result. Wait before exiting if the application depends on that checkpoint. The [particle example](workloads.md#simulation-checkpointing) shows how to verify which state was captured.
+The handle observes a single save. Dropping it leaves the write running and gives up the caller's direct result. Wait before exiting if the application depends on that checkpoint. The [particle example](workloads.md#simulation-checkpointing) shows how to verify which state was captured.
 
 ## Reading and verification
 

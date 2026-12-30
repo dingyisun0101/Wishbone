@@ -4,6 +4,8 @@
 
 These examples trace the proposed calls and expected values for the [seven release workloads](../backends.md#representative-workloads). They describe behavior for review. No examples have been executed.
 
+At application startup, call [`let runtime = Runtime::setup(RuntimeConfig::default())?;`](runtime.md#runtime-access) once. Supply a custom configuration here if needed. All examples in the same process share this setup, including those called through libraries. No workload or worker repeats it.
+
 Numerals and tuples below describe mathematical values. Every numerical input and output uses [wrapped scalars](values.md#value-types), including the elements of `Values` and `Exceptions`. Every calculation selects its [destination](README.md#where-a-result-goes) once and ends with `finish()` on success. The particle example spells out both calls. Later descriptions use the same convention.
 
 ## Particle dynamics
@@ -74,9 +76,9 @@ Try inserting a single edge of weight $1$ with tails $A,B$ and head $C$. The bin
 
 ## Simulation checkpointing
 
-With the [proposed runtime I/O interface](runtime.md#proposed-io-access), obtain `io()` from `Runtime::current()` and use `open` with publication authority. After the first particle update, use `Dataset.new` to name positions, velocities and the step size. Call `save` with that store, the dataset and `Checkpoint`. The synchronous default completes publication before returning. Call `wait` to obtain the first receipt.
+Use [`runtime.io()`](runtime.md#io-access) to `open` a store with publication authority. After the first particle update, use `Dataset.new` to name positions, velocities and the step size. Call `save` with that store, the dataset and `Checkpoint`. The synchronous default completes publication before returning. Call `wait` to obtain the first receipt.
 
-Configure `CheckpointMode::Background`. Make a new save description for the same state and repeat the same `save` call. Advance the live simulation one more step while publication is pending. Call `wait` for the second receipt. Open each checkpoint with `open_snapshot` and use `restore` for all roots with `Working` access.
+On the same runtime, call `runtime.configure(CheckpointMode::Background)?`. Make a new save description for the same state and repeat the same `save` call. Advance the live simulation one more step while publication is pending. Call `wait` for the second receipt. Open each checkpoint with `open_snapshot` and use `restore` for all roots with `Working` access.
 
 | Observation | Position of $A$ | Position of $B$ |
 | --- | --- | --- |
@@ -90,6 +92,6 @@ Repeat with a background write that fails verification after capture. Expect `wa
 
 ## Observing any workload
 
-Run the calculation normally. Wishbone initializes the [shared runtime](runtime.md) automatically. To measure an interval, take `Runtime::current().statistics()` snapshots before and after the calculation. Apply `since` to the later snapshot with the earlier one. Filter by tensor identity if other simulations run in the same process.
+Use the handle from setup or retrieve the [shared runtime](runtime.md) with `Runtime::current()?`. To measure an interval, take `runtime.statistics()` snapshots before and after the calculation. Apply `since` to the later snapshot with the earlier one. Filter by tensor identity if other simulations run in the same process.
 
 For the particle example, inspect `Operations` after the first update to identify the computation dtype and any emulation. The first update must put $A$ at $(2,2,2)$. Observation must leave it there until the application requests the next step. Once the workload stabilizes, measure the next interval separately. Request a `Layouts` report ordered by total time, `Workspace` for packing costs and `Serialization` for checkpoint costs.

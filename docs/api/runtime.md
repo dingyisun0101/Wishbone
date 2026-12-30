@@ -2,27 +2,33 @@
 
 [Public API](README.md) · Review draft
 
-**Agreed for 0.0.1.** Wishbone starts [one runtime per process](../runtime.md#lifetime-and-scope) on first use. Ordinary calls execute immediately. Applications, libraries and workers share the runtime automatically. A simulation can run from start to finish without calling any runtime method.
+**Agreed for 0.0.1.** The application explicitly sets up [one runtime per process](../runtime.md#lifetime-and-scope) before any Wishbone work. Libraries and workers then share it automatically. Ordinary calculations execute immediately without a runtime argument.
 
 ## Runtime access
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
-| `Runtime::current()` | — | Access the shared runtime. Calling this first initializes the same runtime used by subsequent calculations. |
+| `Runtime::setup` | Initial `RuntimeConfig` | Install the complete process policy once and return a handle to the shared runtime. |
+| `Runtime::current()` | — | Return a handle to the existing runtime or report `NotInitialized`. |
 | `configure` | Policy settings to change | Apply the requested process-wide settings together or report an error and preserve the previous policy. |
+| `io` | — | Access [native I/O](#io-access) on this runtime. |
 | `statistics` | — | Return a read-only snapshot of cumulative measurements, effective policy and observation point. |
 
-These three operations form the agreed runtime interface. Wishbone manages initialization, planning, reuse and shutdown. The caller writes the calculation once. Observing a call never executes it again. An unsupported request fails at the affected operation before it changes the target. Earlier successful steps retain their [usual effects](README.md#where-a-result-goes).
+With default settings, the proposed startup call is `let runtime = Runtime::setup(RuntimeConfig::default())?;`. A library that needs a handle uses `Runtime::current()?`. The application may discard its handle after setup.
+
+Missing setup and duplicate setup are `Configuration` errors with distinct reasons, `NotInitialized` and `AlreadyInitialized`. Invalid initial settings leave the application free to retry. Once setup succeeds, repeating it cannot change policy, clear measurements or disturb pending saves.
+
+Wishbone manages planning, reuse and shutdown. Observing a call never executes it again. An unsupported request fails at the affected operation before it changes the target. Earlier successful steps retain their [usual effects](README.md#where-a-result-goes).
 
 ### Configuration
 
 Automatic selection and `Summary` collection are the defaults. Proposed settings cover collection mode (`Disabled`, `Summary` or bounded `Trace`), memory budget and numerical reproducibility requirements. The application can require bitwise reproducibility for a stated execution configuration. If an operation cannot meet the requirement, return `Unsupported` without weakening it.
 
-Configuration affects all callers in the process. Applications should set policy centrally. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
+The application supplies its initial policy in `RuntimeConfig`. Later `configure` calls update policy on the same runtime for all callers. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
 
-## Proposed I/O access
+## I/O access
 
-Add one accessor, `io()`, for [native saves, verification and restoration](datasets.md#proposed-io-interface). It uses the existing runtime and memory budget. The application selects `CheckpointMode::Synchronous` (default) or `CheckpointMode::Background` through `configure`. Libraries can issue the same save request under either setting.
+Use `runtime.io()` for [native saves, verification and restoration](datasets.md#io-interface). It shares the runtime's memory budget. The application selects `CheckpointMode::Synchronous` (default) or `CheckpointMode::Background` in the runtime configuration. Libraries issue the same save request under either setting.
 
 In background mode, learn separately for each destination and recurring workload. Observe simulation pauses, throughput, time to publication, bytes copied, memory retained and time waiting for earlier writes. Adjust the amount of work in flight, transfer sizes and automatic compression only when observed savings justify the cost. For example, if extra concurrent writes increase the simulation pause without improving completed throughput, reduce concurrency.
 

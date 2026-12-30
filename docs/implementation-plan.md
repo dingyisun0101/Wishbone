@@ -1,12 +1,12 @@
 # Wishbone 0.0.1 implementation plan
 
-**Status** — Deferred until review of the [public API](api/README.md). This plan describes how to build and evaluate Wishbone. It does not define public names or call patterns. No Rust implementation, backend selection or performance results exist yet.
+**Status** — Implementation is pending authorization. This plan describes how to build and evaluate Wishbone. The [public API](api/README.md) defines names and call patterns. No Rust implementation, backend selection or performance results exist yet.
 
 The first release should let a scientific application construct typed, indexed objects, update them repeatedly, inspect execution costs, save a verified checkpoint and resume from it. Start with CPU execution in one Rust library. Keep the four [layers](../README.md#planned-layers) independently usable from the bottom up. A standalone caller should be able to exercise the entire release without NSwan.
 
 ## First working calculation
 
-Begin with an update of two particles using a dense tensor of 64-bit floating-point values. This small calculation exercises identity, ownership, arithmetic and reduction before introducing automatic optimization.
+After [one application setup](api/runtime.md#runtime-access), update two particles using a dense tensor of 64-bit floating-point values. This small calculation exercises identity, ownership, arithmetic and reduction before introducing automatic optimization.
 
 For each particle $a$, compute $\mathbf r'(a)=\mathbf r(a)+\Delta t\,\mathbf v(a)$ with $\Delta t=1/2$. Supply positions in the order $A,B$ and velocities in the order $B,A$.
 
@@ -25,9 +25,9 @@ Start each correctness check with the capability it exercises. Keep the calculat
 
 | Deliverable | Work | Evidence of completion |
 | --- | --- | --- |
-| Scalar and index foundations | Define component encodings, explicit conversions and operation support. Define index sets, identities and mappings independently of storage. | Exact component round trips. Distinct sets stay distinct. Native, emulated and unsupported operations are distinguishable. |
+| Runtime setup, scalar and index foundations | Require one explicit process setup. Define component encodings, explicit conversions and operation support. Define index sets, identities and mappings independently of storage. | Pass the [setup checks](runtime.md#checking-the-shared-runtime). Exact component round trips. Distinct sets stay distinct. Native, emulated and unsupported operations are distinguishable. |
 | Dense tensor calculation | Introduce owned buffers, borrowed views, shape validation, index alignment, scalar multiplication, addition and reduction. Add bulk operation counting here. | The particle calculation above passes. Invalid shapes and index pairings leave the original data intact. |
-| Storage and runtime | Add uniform storage, background values with sparse exceptions, sparse operators and alternative dense layouts. Add automatic execution planning and per-tensor profiles in the shared runtime. | Check [concurrent first use](runtime.md#checking-the-shared-runtime), independent profiles, a required conversion, a rejected conversion and a stable alternating workload from different starting layouts. |
+| Storage and runtime | Add uniform storage, background values with sparse exceptions, sparse operators and alternative dense layouts. Add automatic execution planning and per-tensor profiles in the shared runtime. | Check concurrent callers, independent profiles, a required conversion, a rejected conversion and a stable alternating workload from different starting layouts. |
 | Tensor operations and mathematical objects | Complete structural operations, broadcasting and contraction. Add owned and borrowed vectors, matrices and families, including constraint-preserving edits. | Reordered axes, singleton selections and reshapes preserve the specified identities. The same entries produce the correct [family and matrix results](objects.md#one-shape-two-calculations). |
 | Graph representations | Build vertex, edge and incidence identities on the same indexed storage. Support reversible conversions and explicitly requested projections. | Pass the [graph round trips](graphs.md#round-trip-checks) without requiring a dense adjacency tensor. Preserve the difference between zero weight and absence. |
 | Native archives and checkpoints | Connect object descriptions to reusable buffers, immutable revisions, authenticated manifests and verified reads. Include a destination that enforces the no-edit rule. | Resume the particle calculation, reuse unchanged parts and pass the [integrity cases](integrity.md#verification-cases). Demonstrate zero intermediate payload copies on [compatible paths](serialization.md#performance-checks). |
@@ -37,7 +37,7 @@ Start each correctness check with the capability it exercises. Keep the calculat
 
 - **Numerical coverage.** Start the dense calculation with `f64`, then cover `f32`, signed and unsigned arithmetic and paired components for complex values. Cover storage and bitwise round trips for the [full component table](../README.md#component-dtypes). Publish support by operation and dtype, including [automatic emulation](../README.md#automatic-software-emulation) where a compatible implementation exists. Never widen silently to fill a gap.
 - **Access and computation.** Cover canonical, flat and custom indexing, [structural operations](indexing.md#selection-and-reshaping), [tensor arithmetic](tensor-arithmetic.md#operations), object constraints and graph conversion. Share the same numerical kernels across equivalent operations. Implement physical layouts as needed to satisfy the workload and memory requirements.
-- **Execution.** Exercise automatic initialization, repeated calls from multiple libraries, all three statistics modes, safe replacement of storage and [bounded working blocks](storage.md#working-blocks). Verify that observation never repeats a calculation. Keep operation timing outside per-element loops.
+- **Execution.** Exercise missing, invalid, duplicate and concurrent setup, repeated calls from multiple libraries, all three statistics modes, safe replacement of storage and [bounded working blocks](storage.md#working-blocks). Verify that observation never repeats a calculation. Keep readiness checks and timing outside per-element loops.
 - **Persistence.** Support both purposes in the [native data contract](serialization.md#purposes) at `v0.1`. Establish one complete protected write and restore path. Keep third-party format tools separate. Apply the [pre-1.0 policy](../README.md#pre-10-policy) throughout.
 
 ## Small correctness cases

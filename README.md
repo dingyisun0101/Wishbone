@@ -6,7 +6,7 @@ Wishbone is a Rust project for storing and operating on typed numerical data, in
 
 [`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
 
-Start with the [caller walkthroughs](docs/api/workloads.md) to see how the proposed operations fit together. The separate [implementation plan](docs/implementation-plan.md) will follow the API review.
+Start with the [caller walkthroughs](docs/api/workloads.md) to see how the proposed operations fit together. The separate [implementation plan](docs/implementation-plan.md) describes future work.
 
 > [!IMPORTANT]
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check [operation statistics](docs/api/runtime.md#statistics) after the first representative steps of a long run.
@@ -113,16 +113,16 @@ Wishbone aims to save and restore objects **without intermediate copies of their
 
 Wishbone defines its own [lossless serialization contract](docs/serialization.md). The complete dataset can span several files. An archive or checkpoint can share immutable data with other snapshots while retaining everything needed to reconstruct its objects and their relationships. Separate tools can later translate restored objects into external formats.
 
-[Checkpoint saves](docs/serialization.md#checkpoint-completion) are synchronous by default. Background saving lets a simulation continue once Wishbone has captured a consistent state. Both modes issue a receipt only after verification and publication. The [proposed I/O interface](docs/api/runtime.md#proposed-io-access) keeps the save call identical across modes.
+[Checkpoint saves](docs/serialization.md#checkpoint-completion) are synchronous by default. Background saving lets a simulation continue once Wishbone has captured a consistent state. Both modes issue a receipt only after verification and publication. The [runtime I/O interface](docs/api/runtime.md#io-access) keeps the save call identical across modes.
 
 > [!IMPORTANT]
 > **No manual edits to published exports.** This includes manifests, metadata and shared data. Wishbone requires [immutable storage and built-in integrity verification](docs/integrity.md) for native snapshots. To correct a value, restore the verified object, change it through Wishbone and publish a new revision.
 
-## Runtime statistics
+## Runtime setup and statistics
 
-**One runtime per process** starts automatically on first use. Applications, libraries and parallel workers share it across all four layers. Ordinary calculations require no runtime handle or setup. Wishbone observes actual calls and optimizes each tensor independently, without replaying a simulation step.
+**Set up Wishbone once at application startup.** Call `Runtime::setup(config)?` before creating numerical objects, computing or performing I/O. Use `RuntimeConfig::default()` to accept the defaults. Libraries and workers automatically share that process-wide runtime across all four layers. Ordinary calculations require no runtime argument.
 
-The [runtime API](docs/api/runtime.md) offers `Runtime::current()`, `configure` and `statistics`. The default **Summary** mode shows which operations triggered layout changes, how often they occurred and how much time they took. Applications can compare snapshots over an interval and filter by object identity.
+Use the returned handle or retrieve it with [`Runtime::current()?`](docs/api/runtime.md#runtime-access). Wishbone observes actual calls and optimizes each tensor independently, without replaying a simulation step. The default **Summary** mode shows which operations triggered layout changes, how often they occurred and how much time they took. Applications can compare snapshots over an interval and filter by object identity.
 
 See [Runtime statistics and layout selection](docs/runtime.md) for collection modes, timing rules and checks for repeated conversions.
 
