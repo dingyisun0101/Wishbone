@@ -26,6 +26,12 @@ pub use storage::{Exceptions, Fill, Initial, Layout, Storage, StorageInfo, Value
 mod contraction;
 mod tensor;
 pub use tensor::{Pairing, Reduction, Tensor, TensorInfo};
+mod graph;
+pub use graph::{
+    AttributeAccess, AttributeKey, Binary, Directed, Edge, Endpoint, Entity, Fidelity, Graph,
+    GraphRecords, Hyper, Incidence, Interpretation, Mixed, Occurrences, Representation, RoleFilter,
+    Traversal, Undirected,
+};
 mod family;
 pub use family::{Change, Family, FamilyAccess};
 mod objects;

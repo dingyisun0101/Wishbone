@@ -73,6 +73,38 @@ impl IndexSet {
             keys: Arc::new(seen),
         })
     }
+    pub(crate) fn existing(indices: Vec<Index>) -> Result<Self> {
+        let id = indices.first().map_or_else(ObjectId::fresh, |i| i.set);
+        let mut keys = HashMap::new();
+        for (p, index) in indices.iter().enumerate() {
+            if index.set != id {
+                return Err(problem(Reason::Mismatch, "unrelated indices in a set"));
+            }
+            if keys.insert(index.key.clone(), p).is_some() {
+                return Err(problem(Reason::Duplicate, "duplicate index"));
+            }
+        }
+        Ok(Self {
+            id,
+            indices: indices.into(),
+            keys: Arc::new(keys),
+        })
+    }
+    pub(crate) fn position(&self, i: &Index) -> Result<usize> {
+        if i.set == self.id
+            && let Some(p) = self.keys.get(&i.key)
+        {
+            return Ok(*p);
+        }
+        Err(problem(Reason::Missing, format!("index outside set {i:?}")))
+    }
+    pub(crate) fn axis(&self) -> Result<Axis> {
+        Axis::new(
+            self.indices.len(),
+            Some((self, self.indices.to_vec())),
+            None,
+        )
+    }
     /// Ordered identities, including members absent from any particular axis.
     pub fn members(&self) -> &[Index] {
         &self.indices

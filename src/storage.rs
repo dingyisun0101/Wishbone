@@ -174,6 +174,31 @@ impl<D: Domain, T: DType> Storage<D, T> {
             bytes,
         }
     }
+    /// Visit exceptions directly when the implicit background is zero.
+    pub(crate) fn nonzero(
+        &self,
+        mut visit: impl FnMut(usize, Scalar<D, T>) -> Result<()>,
+    ) -> Result<()> {
+        let zero = Scalar::zero();
+        match &self.buffer {
+            Buffer::Sparse(bg, v) if *bg == zero => {
+                for &(i, x) in v {
+                    if x != zero {
+                        visit(i, x)?
+                    }
+                }
+            }
+            Buffer::Uniform(bg) if *bg == zero => {}
+            _ => {
+                for (i, x) in self.iter().enumerate() {
+                    if x != zero {
+                        visit(i, x)?
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
     pub(crate) fn get(&self, i: usize) -> Scalar<D, T> {
         match &self.buffer {
             Buffer::Uniform(v) => *v,

@@ -86,11 +86,11 @@ For a graph with signed 8-bit weights, read the weight at `edge_address` before 
 
 ```rust
 let weight = AttributeKey::<Real, I8, 1>::new("weight")?;
-let factor = scalar!(Real, I8, 3);
+let factor = scalar!(Real, I8, 3)?;
 let before = graph.attribute(edges, weight, Access::READ)?
     .read(edge_address)?;
 
-let mut weights = graph.attribute(edges, weight, Access::WRITE)?;
+let mut weights = (&mut graph).attribute(edges, weight, Access::WRITE)?;
 (&mut weights)
     .result_in(SAME_OBJ)
     .scale(&factor)?
