@@ -6,7 +6,7 @@ These examples trace the proposed calls and expected values for the [seven relea
 
 At application startup, call [`let runtime = Runtime::setup(RuntimeConfig::default())?;`](runtime.md#runtime-access) once. Supply a custom configuration here if needed. All examples in the same process share this setup, including those called through libraries. No workload or worker repeats it.
 
-Numerals and tuples below describe mathematical values. Every numerical input and output uses [wrapped scalars](values.md#value-types), including the elements of `Values` and `Exceptions`. Every calculation selects its [destination](README.md#where-a-result-goes) once and ends with `finish()` on success. The particle example spells out both calls. Later descriptions use the same convention.
+Numerals and tuples below describe mathematical values. Every numerical input and output uses [wrapped scalars](values.md#scalars), including the elements of `Values` and `Exceptions`. Every calculation selects its [destination](README.md#where-a-result-goes) once and ends with `finish()` on success. The particle example spells out both calls. Later descriptions use the same convention.
 
 ## Particle dynamics
 
@@ -14,7 +14,7 @@ Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same pa
 
 | Step | Caller request | Expected effect |
 | --- | --- | --- |
-| Declare values | Choose Wishbone binary64 and `Single` with `ValueType.new`. Declare the step size with the proposed literal `scalar!(F64, 0.5)`. | A scalar equal to 0.5, with exactly the same value type as the coordinates |
+| Declare values | Use `F64` coordinates and declare the step size with the proposed literal `scalar!(F64, 0.5)`. | A scalar equal to 0.5 with the same scalar type as the coordinates |
 | Declare axes | Use `IndexSet.new` once for particles $A,B$ and once for components $x,y,z$. Use `Axis.new` to request particle orders $A,B$ and $B,A$ over the same set. | Two valid particle orders with one shared component axis |
 | Create positions | Use `Tensor.new` with the position axes and `Values` in order $(1,2,3,4,5,6)$. | Positions $A=(1,2,3)$ and $B=(4,5,6)$ |
 | Create velocities | Use `Tensor.new` with the reversed particle axis and `Values` in order $(0,-2,4,2,0,-2)$. | Velocities $B=(0,-2,4)$ and $A=(2,0,-2)$ |

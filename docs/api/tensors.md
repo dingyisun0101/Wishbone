@@ -35,6 +35,8 @@ When an operation names an axis, identify it by its one-based logical position o
 
 **Tensor order is fixed and appears in the public type.** In the proposed notation `Tensor<F64, 3>`, `F64` names the component encoding and `3` counts the free indices. A tensor of shape $2\times3\times4$ has this order. The [axis extents](../indexing.md#mathematical-conventions) give its shape.
 
+The entries or the expected tensor type determine the scalar type. For example, `Tensor<Complex<F64>, 2>` has two axes and complex entries, even when an axis is empty. The two parts of each complex number do not add an axis. Construction requires no separate description of the entries.
+
 Each extent can be specified at compile time or established at construction. A single tensor can use both. For example, a stress tensor can specify both extents of $3\times3$ at compile time. Particle positions can specify three components at compile time and obtain the particle count $N$ at construction. Validate the supplied axes against all declared extents. Every extent stays fixed for the lifetime of that tensor.
 
 An object whose number of axes can change would need a separate mathematical definition and type. Wishbone offers no variable-order form of `Tensor`. The storage layer can still adapt its representation freely within the logical contract.
@@ -43,8 +45,8 @@ An object whose number of axes can change would need a separate mathematical def
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
-| `new` | Value type, ordered axes, initial contents | Owned tensor. The axis count must match its order. Accept the [storage initializers](values.md#standalone-storage) or take ownership of compatible storage. |
-| `describe` | — | Tensor identity, value type, order, axes, shape, element count, available mappings and storage description |
+| `new` | Ordered axes, initial contents | Owned tensor. The axis count must match its order. Accept the [storage initializers](values.md#standalone-storage) or take ownership of compatible storage. |
+| `describe` | — | Tensor identity, scalar type, order, axes, shape, element count, available mappings and storage description |
 | `read` | Address | A scalar by value |
 | `write` | Address, scalar | Replace one entry through an exclusive receiver |
 | `assign` | Selection, source, conflict rule | Write an equal-type scalar fill or matching tensor values to the selected entries |
@@ -83,7 +85,7 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 | Operation | Arguments | Result |
 | --- | --- | --- |
 | `add`, `subtract`, `componentwise_multiply` | Other tensor, pairing | Either destination. Preserve the receiver's axes and order. |
-| `scale` | `Scalar` of the same logical value type | Either destination. Apply scalar multiplication to each entry. |
+| `scale` | `Scalar` matching the entries | Either destination. Apply scalar multiplication to each entry. |
 | `tensor_product` | Other tensor | New only. Tensor with the left axes followed by the right axes. |
 | `contract` | Other tensor, ordered pairs of axes and any needed correspondence | New only. Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
 | `trace` | Pair of axes, correspondence | New only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
@@ -91,4 +93,4 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 
 The [free indices](../tensor-arithmetic.md#operations) determine the result order. With none left, the caller receives a `Scalar`. A calculation that changes order requires `NEW`, even if the total entry count happens to stay the same. A `SELF` chain must preserve the original axes at every step.
 
-Each contracted axis participates in one pair at most. Contraction never introduces complex conjugation. Sum and product use their additive and multiplicative identities for empty ranges where defined. Extrema require an ordered value type and a nonempty range.
+Each contracted axis participates in one pair at most. Contraction never introduces complex conjugation. Sum and product use their additive and multiplicative identities for empty ranges where defined. Extrema require an ordered scalar type and a nonempty range.

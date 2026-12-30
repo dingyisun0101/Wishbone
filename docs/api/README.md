@@ -11,7 +11,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | Caller task | Entry points |
 | --- | --- |
 | [Set up Wishbone and inspect measurements](runtime.md) | `Runtime::setup`, `RuntimeConfig`, `Runtime::current`, `Statistics` |
-| [Declare values and access storage](values.md) | `DType`, `ValueType`, `Scalar`, `Storage` |
+| [Declare values and access storage](values.md) | `DType`, `Scalar`, `Storage` |
 | [Create indices and address data](tensors.md#indices-and-axes) | `IndexSet`, `Index`, `Indexer`, `Axis`, `Address` |
 | [Construct, inspect and transform tensors](tensors.md#tensors) | `Tensor`, `View`, `ViewMut`, `Selection` |
 | [Calculate with tensors](tensors.md#arithmetic) | Explicit arithmetic methods, axis pairs, reductions and result destinations |
@@ -23,13 +23,13 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 
 The proposed import path is the crate root, `wishbone`. Each section names the type that owns an operation. A name such as `Tensor.new` identifies the owner and method in this reference. Argument columns give the order of inputs after any required destination selection. A dash means the operation takes no additional input.
 
-Type names in the tables omit their parameters for readability. A typed numerical object has a statically known component dtype. [Tensors and tensor views](tensors.md#tensors) also carry their fixed order in the public type. A descriptor returned by inspection or snapshot discovery lets the caller check the stored type before requesting a typed object. The public API exposes no kernel handles or backend-specific array types.
+Type names in the tables omit their parameters for readability. A typed numerical object carries its scalar type, including a statically known component dtype. [Tensors and tensor views](tensors.md#tensors) also carry their fixed order. Infer the scalar type from typed inputs or the expected result when unambiguous. Callers can inspect a saved object's type before requesting it. The public API exposes no kernel handles or backend-specific array types.
 
 ## Rules shared by the API
 
 - The application must call [`Runtime::setup(config)?`](runtime.md#runtime-access) once before the first workload. Libraries and workers share the runtime automatically. Each layer can be used independently of the layers above it.
 - Use methods for mathematical operations. Name the product, reduction, conversion or contraction. No arithmetic operator chooses an interpretation for the caller.
-- Every scalar input and result is a [`Scalar`](values.md#value-types), including factors, tolerances, weights, individual entries and reductions. Raw Rust numeric types cannot substitute for Wishbone types, even when their bit patterns match. Values of different types require an explicit conversion. A shape never selects a mathematical interpretation.
+- Every scalar input and result is a [`Scalar`](values.md#scalars), including factors, tolerances, weights, individual entries and reductions. Raw Rust numeric types cannot substitute for Wishbone types, even when their bit patterns match. Values of different types require an explicit conversion. A shape never selects a mathematical interpretation.
 - Observations and mathematical inputs borrow their arguments unless an entry explicitly transfers ownership. An owned result is independent of the input. A view retains the identity of its source, and a writable view requires exclusive access to the affected data.
 - A fallible operation returns its stated result or a structured `Error`. A command with no output reports success alone. A failed consuming interpretation returns the original input with the error. A failed update leaves the receiver at the last successful step.
 - Numerical calls execute immediately. The runtime handles execution planning, backend selection and physical layout. [Checkpoint saves](datasets.md#checkpoint-completion) are synchronous by default and can explicitly use background publication.
@@ -61,7 +61,7 @@ An `Error` reports the operation, category and relevant input details. Callers c
 
 | Category | Information for the caller |
 | --- | --- |
-| `Type`, `Conversion`, `Arithmetic` | Actual and requested value types, failing conversion or arithmetic condition, and logical position when known |
+| `Type`, `Conversion`, `Arithmetic` | Actual and requested types, failing conversion or arithmetic condition, and logical position when known |
 | `Shape`, `Index`, `Conflict` | Expected and supplied extents, axis or index set, offending address or duplicate destination |
 | `Constraint`, `InformationLoss` | Violated mathematical guarantee or information a requested representation would discard |
 | `Unsupported`, `Access`, `Resources` | Unsupported operation and dtype, incompatible access requests or unavailable resources |

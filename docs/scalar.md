@@ -1,8 +1,10 @@
 # Scalar contract
 
-**Internal review draft.** Scalar defines how to interpret one numerical entry and what an operation on it must produce. The [public value API](api/values.md#value-types) defines what the caller writes. The [module boundaries](architecture.md) keep physical layout, backend selection and execution outside these rules.
+**Internal review draft.** Scalar defines how to interpret one numerical entry and what an operation on it must produce. The [public value API](api/values.md#scalars) defines what the caller writes. The [module boundaries](architecture.md) keep physical layout, backend selection and execution outside these rules.
 
 ## One entry
+
+**`ValueType` is internal.** Derive it from the typed scalar or collection, including when that collection is empty. On restore, reconstruct it from verified metadata and compare it with the requested object type. Callers never build, pass or synchronize this description. The contract requires no separate runtime object when the type already supplies the information.
 
 | Description | Defines | Example |
 | --- | --- | --- |

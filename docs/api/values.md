@@ -2,26 +2,30 @@
 
 [Public API](README.md) · Review draft
 
-## Value types
+## Scalars
 
 **Every numerical value uses a Wishbone wrapper.** Callers supply and receive `Scalar` values, including individual components, collection elements and the results of reads. A raw primitive, a slice of primitives or an implicit conversion from either is never a valid substitute. This rule holds even for the simplest single-component native arithmetic.
 
 `DType` identifies the representation of one component. Choose a named encoding from the [component table](../../README.md#component-dtypes). A width alone cannot distinguish the two 16-bit floating-point formats or the 8-bit formats. A pointer-sized integer retains its original width on export.
 
-`ValueType` describes one logical entry. It combines a `DType` with a component interpretation. The initial choices are `Single`, `CartesianComplex` and `Components` with a positive count. A Cartesian complex value carries real and imaginary components in that order. An arbitrary pair of components acquires complex arithmetic only through an explicit interpretation. The [internal scalar contract](../scalar.md#one-entry) illustrates the difference using the same component values.
+Declare the scalar directly. Wishbone derives its [internal description](../scalar.md#one-entry) from the scalar's type. The proposed literal syntax uses the same form for ordinary and complex numbers.
+
+| Literal | Meaning |
+| --- | --- |
+| `scalar!(F64, 3.0)` | One binary64 scalar |
+| `scalar!(Complex<F64>, 3.0, 4.0)` | One complex scalar $3+4i$ with binary64 components |
+
+Two separate `F64` values remain two values. Only an explicit complex declaration gives them real and imaginary roles. Numerals belong to the literal syntax. Arithmetic methods require wrapped values. An exact bit-pattern literal must identify its encoding and match its width.
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |
 | DType | `describe` | — | Component family, width, signedness where applicable and exact encoding |
-| ValueType | `new` | Component dtype, interpretation | Validated value type with a fixed component count |
-| ValueType | `describe` | — | Component dtype, count and interpretation |
-| Scalar | `new` | Value type, ordered single-component `Scalar` values | One owned value. Components must already match the specified encoding and count. |
-| Scalar | `value_type` | — | Exact value type |
+| Scalar | `new` | Ordered single-component `Scalar` values | One owned scalar of the requested type. Check the component count and encoding. |
 | Scalar | `components` | — | Ordered single-component `Scalar` values preserving every component bit |
 | Scalar | `convert` | Target component dtype, conversion rule | New only. Return a `Scalar` with the original component interpretation. |
-| Scalar | `add`, `subtract`, `multiply`, `divide` | Other `Scalar` | Either destination. Both operands must have the same value type and a defined arithmetic interpretation. |
+| Scalar | `add`, `subtract`, `multiply`, `divide` | Other `Scalar` | Either destination. Both operands must have the same scalar type and a defined arithmetic interpretation. |
 
-The proposed literal `scalar!(F64, 0.5)` declares a `Single` scalar directly in the Wishbone binary64 encoding. The numeral belongs to the literal syntax. No arithmetic call accepts a bare numeral. An exact bit-pattern literal must also identify its encoding and match its width. For a Cartesian complex value, use `Scalar.new` with the declared interpretation and two wrapped components. A pair alone carries no such interpretation.
+For existing wrapped components, the result type of `Scalar.new` determines their meaning. A complex scalar takes its real part first and imaginary part second. An ordered group of components without a declared arithmetic interpretation supports exact storage and retrieval. Its length alone never selects an arithmetic operation.
 
 ### Conversion and arithmetic
 
@@ -44,13 +48,15 @@ For integer arithmetic, report overflow, division by zero and a nonintegral quot
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
-| `new` | Value type, length, initial contents | Owned storage. Choose `Fill` with a scalar, `Values` in order or `Exceptions` with a background and position–value pairs. |
-| `describe` | — | Identity, value type, logical length, current storage category and occupied bytes |
+| `new` | Length, initial contents | Owned storage. Choose `Fill` with a scalar, `Values` in order or `Exceptions` with a background and position–value pairs. |
+| `describe` | — | Identity, scalar type, logical length, current storage category and occupied bytes |
 | `read` | Position | One scalar by value, including a background value where applicable |
-| `write` | Position, scalar | Replace one entry with exclusive access. Preserve the value type. |
+| `write` | Position, scalar | Replace one entry with exclusive access. Preserve the scalar type. |
 | `fill` | Scalar | Replace all logical values with exclusive access. Preserve the length. |
 | `access` | Access request | A temporary guard permitting the requested direct access while it lives |
 | `copy` | — | New only. Independent owned storage with a new identity. |
+
+Infer the scalar type from the typed inputs or the expected `Storage` type. If neither determines it, specify the type once, for example `Storage<F64>` for an empty store. Never infer a type from the numerical magnitude, length or physical layout.
 
 `Values` transfers a compatible collection of `Scalar` values. Its count must match the length. `Exceptions` requires unique, valid positions. All supplied values, including a background, must match the declared type. Empty contents are valid for length zero. No constructor makes uninitialized values readable.
 

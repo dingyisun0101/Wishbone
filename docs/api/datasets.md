@@ -47,8 +47,10 @@ The handle observes a single save. Dropping it leaves the write running and give
 | Snapshot | `describe` | — | Root names, object descriptions, declared metadata, revision references and save purpose |
 | I/O | `verify` | Snapshot, named roots or `All` | Verification report covering the requested roots and their dependencies, with checked objects, parts and bytes |
 | I/O | `restore` | Snapshot, named roots or `All`, access | A collection of verified objects sharing the restored index identities |
-| Dataset | `get` | Root name, expected object type and any applicable value type | Checked borrow of the named object. A type mismatch never requests conversion. |
-| Dataset | `take` | Root name, expected object type and any applicable value type | Transfer an owned object out of a working collection. Failure retains the entry. |
+| Dataset | `get` | Root name, expected object type | Checked borrow of the named object. A mismatch never requests conversion. |
+| Dataset | `take` | Root name, expected object type | Transfer an owned object out of a working collection. Failure retains the entry. |
+
+The requested object type supplies the expected scalar type. Check it against the verified snapshot even if there are no entries. For example, an empty `Tensor<Complex<F64>, 2>` cannot be retrieved as `Tensor<F64, 2>`.
 
 For a saved tensor, `describe` reports its [order and shape](tensors.md#tensors). Both `get` and `take` check the requested order and any declared extents against the saved axes. The saved shape supplies any extents established at construction. For example, a saved $2\times3$ tensor matches a request for $N\times3$ with $N$ determined on restore. A request for $3\times2$ or a single axis of length six fails. Restoration preserves the original axes.
 

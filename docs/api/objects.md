@@ -12,7 +12,7 @@ Use a mathematical interpretation when the axes have specific roles. An $N\times
 | --- | --- | --- |
 | `new` | Owned tensor, roles, constraints | Validate and transfer the tensor into the requested object. Return the input with the error on failure. |
 | `borrow` | Read or writable tensor view, roles, constraints | A validated interpretation with the lifetime and access of the view |
-| `describe` | — | Underlying tensor identity, value type, roles, shape and established constraints |
+| `describe` | — | Underlying tensor identity, scalar type, roles, shape and established constraints |
 | `as_tensor` | — | A read view of the same data |
 | `into_tensor` | — | Consume the owned wrapper and return its tensor. The caller explicitly gives up the wrapper's guarantees. |
 | `read`, `write`, `assign` | Same arguments as the [tensor methods](tensors.md#tensors) | Read entries or apply checked edits in the object's logical coordinates |
