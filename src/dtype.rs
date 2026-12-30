@@ -143,7 +143,14 @@ macro_rules! floating {
                 // before forming the two sums to avoid an intermediate overflow.
                 let (u,v)=(c/scale,d/scale);
                 let den=u*u+v*v;
-                let large=a.abs().max(b.abs())> <$word>::MAX/2.0;
+                // Raise tiny numerators before multiplying by u or v. Otherwise
+                // a subnormal product can vanish even when the quotient is normal.
+                let magnitude=a.abs().max(b.abs());
+                if scale<1.0 && magnitude <= (<$word>::MAX/4.0)*scale {
+                    let (x,y)=(a/scale,b/scale);
+                    return Some([(x*u+y*v)/den,(y*u-x*v)/den]);
+                }
+                let large=magnitude> <$word>::MAX/2.0;
                 let (x,y)=if large {(a*0.5,b*0.5)} else {(a,b)};
                 let quotient=|p:$word|{
                     let q=if scale<1.0 {p/den/scale} else {p/scale/den};

@@ -87,7 +87,16 @@ fn transformations_and_recovery() -> Result<()> {
     assert_eq!(original.read(Address::flat(1))?, scalar!(Real, I8, -1)?);
     let big = scalar!(Complex, F64, 1.0e300, 1.0e300)?;
     let tiny = scalar!(Complex, F64, 1.0e-300, 1.0e-300)?;
-    for value in [big, tiny] {
+    // The numerator and denominator may both occupy the subnormal range.
+    let least = scalar!(Complex,F64,bits 1,0)?;
+    let pair = scalar!(Complex,F64,bits 1,1)?;
+    let half = (&least).result_in(NEW_OBJ).divide(&pair)?.finish();
+    assert_eq!(half, scalar!(Complex, F64, 0.5, -0.5)?);
+    let least32 = scalar!(Complex,F32,bits 1,0)?;
+    let pair32 = scalar!(Complex,F32,bits 2,1)?;
+    let part = (&least32).result_in(NEW_OBJ).divide(&pair32)?.finish();
+    assert_eq!(part, scalar!(Complex, F32, 0.4, -0.2)?);
+    for value in [big, tiny, pair] {
         let unity = (&value)
             .result_in(NEW_OBJ)
             .conjugate()?

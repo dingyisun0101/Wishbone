@@ -83,6 +83,17 @@ fn ordered_kernels_across_pools() -> Result<()> {
         }
     }
 
+    // Ordinary calls also work without an explicitly installed pool.
+    let automatic = (&x)
+        .result_in(NEW_OBJ)
+        .scale(&b)?
+        .add(&y, Pairing::ALIGNED)?
+        .finish();
+    let last = runtime.statistics().events().last().unwrap().clone();
+    assert_eq!(last.parallel, rayon::current_num_threads() > 1);
+    assert!(last.simd);
+    assert_eq!(bytes(&automatic)?, reference.unwrap().0);
+
     let pool = ThreadPoolBuilder::new().num_threads(3).build().unwrap();
     let one = scalar!(Real, I8, 1)?;
     let large = scalar!(Real, I8, 127)?;
