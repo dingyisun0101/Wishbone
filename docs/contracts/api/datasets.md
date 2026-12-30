@@ -14,6 +14,8 @@ A `Dataset` names related objects. Serializing it produces an immutable `Snapsho
 
 Named roots may include standalone scalars, storage, index sets, reconstructible indexers, tensors, views, mathematical objects and graphs. Reject duplicate names. Capture only the entries selected by a view and the identities they require. Preserve shared identity across all roots.
 
+Binding the same object as both `"x"` and `"position"` records it once. Each name has the same `region` in `snapshot.describe().roots`. When both names are requested, `get` borrows the same object through either name. A successful `take` transfers it once and makes both names unavailable. A failed type check consumes neither name. Independent objects with equal values remain independent.
+
 Encoding options select [`Purpose::ARCHIVE` or `Purpose::CHECKPOINT`](../serialization.md#purposes), an optional earlier snapshot for sharing unchanged revisions and `Compression::AUTOMATIC` or `Compression::UNCOMPRESSED` byte encoding. The defaults are `Purpose::ARCHIVE` and `Compression::AUTOMATIC`. Both encodings preserve component bits and mathematical relationships. Disabling byte compression leaves structural compression available.
 
 On success, the caller may edit or release the source objects. The snapshot keeps its [immutable regions](../serialization.md#direct-buffer-access) alive independently. `serialize` never opens a destination. The caller can use the snapshot directly or pass its parts to another component for storage or transmission. Success means that the serialized data are ready.

@@ -254,6 +254,7 @@ struct Manifest {
     byte_order: String,
     metadata: Metadata,
     roots: BTreeMap<String, Spec>,
+    aliases: BTreeMap<String, String>,
 }
 fn checksum(bytes: &[u8]) -> ManifestDigest {
     Sha256::digest(bytes).into()
@@ -279,6 +280,10 @@ pub struct Captured {
 }
 /// Named scientific objects that can participate in a consistent snapshot.
 pub trait Capture {
+    #[doc(hidden)]
+    fn capture_type(&self) -> &'static str {
+        std::any::type_name::<Self>()
+    }
     #[doc(hidden)]
     fn capture(&self) -> Result<Captured>;
 }
@@ -766,7 +771,21 @@ impl<'a> Dataset<'a> {
             let mut regions = BTreeMap::new();
             let reserved: HashSet<_> = self.roots.keys().cloned().collect();
             let mut next = 0usize;
+            let mut aliases = BTreeMap::new();
+            let mut seen = HashMap::new();
             for (name, source) in self.roots {
+                // The dataset holds every borrow live. Addresses are local to this capture
+                // and leave no trace in the manifest. A wrapper and its first field may
+                // share an address, so also distinguish their source types.
+                let binding = (
+                    source.capture_type(),
+                    std::ptr::from_ref(source).cast::<()>(),
+                );
+                if let Some(primary) = seen.get(&binding) {
+                    aliases.insert(name, String::clone(primary));
+                    continue;
+                }
+                seen.insert(binding, name.clone());
                 let Captured {
                     mut spec,
                     region,
@@ -811,6 +830,7 @@ impl<'a> Dataset<'a> {
                 byte_order: "little".into(),
                 metadata: self.metadata,
                 roots,
+                aliases,
             };
             let manifest: Arc<[u8]> = serde_json::to_vec(&schema)
                 .map_err(|e| format_error(e.to_string()))?
@@ -837,6 +857,8 @@ pub struct Snapshot {
 /// Inspect a protected root without constructing the numerical object.
 #[derive(Debug)]
 pub struct RootInfo<'a> {
+    /// Primary region name. Aliases of one root have the same region.
+    pub region: &'a str,
     /// Declared object form.
     pub form: Form,
     /// Ordered extents. Graphs list vertex, edge and incidence counts.
@@ -871,7 +893,7 @@ pub struct SnapshotInfo<'a> {
 /// Amount of data covered by an integrity check.
 #[derive(Debug)]
 pub struct Verification {
-    /// Number of named roots verified.
+    /// Number of distinct objects verified, counting aliases once.
     pub objects: usize,
     /// Number of payload regions checked, including dependencies.
     pub regions: usize,
@@ -1058,9 +1080,18 @@ impl Snapshot {
                 return Err(format_error("noncanonical or ambiguous manifest"));
             }
             let mut known: HashSet<_> = schema.roots.keys().collect();
+            for (alias, primary) in &schema.aliases {
+                if alias.is_empty()
+                    || !schema.roots.contains_key(primary)
+                    || schema.roots.contains_key(alias)
+                {
+                    return Err(format_error("invalid alias or missing primary root"));
+                }
+            }
             for a in schema.roots.values().flat_map(|r| &r.attributes) {
                 if a.name.is_empty()
                     || a.region.is_empty()
+                    || schema.aliases.contains_key(&a.region)
                     || !known.insert(&a.region)
                     || a.spec.form != Form::Tensor
                 {
@@ -1075,16 +1106,29 @@ impl Snapshot {
             Ok(snapshot)
         })
     }
+    fn bindings(&self) -> impl Iterator<Item = (&str, &str)> {
+        let primary = self
+            .schema
+            .roots
+            .keys()
+            .map(|name| (name.as_str(), name.as_str()));
+        primary.chain(
+            self.schema
+                .aliases
+                .iter()
+                .map(|(alias, name)| (alias.as_str(), name.as_str())),
+        )
+    }
     /// Inspect types, extents, properties and dependencies without decoding payloads.
     pub fn describe(&self) -> SnapshotInfo<'_> {
         let roots = self
-            .schema
-            .roots
-            .iter()
-            .map(|(name, s)| {
+            .bindings()
+            .map(|(name, region)| {
+                let s = &self.schema.roots[region];
                 (
-                    name.as_str(),
+                    name,
                     RootInfo {
+                        region,
                         form: s.form,
                         shape: s.axes.iter().map(|a| a.extent).collect(),
                         roles: s.axes.iter().map(|a| a.role.as_deref()).collect(),
@@ -1109,29 +1153,33 @@ impl Snapshot {
             roots,
         }
     }
-    fn names<'a>(&'a self, roots: &Roots<'_>) -> Result<Vec<&'a str>> {
+    fn names<'a>(&'a self, roots: &Roots<'_>) -> Result<BTreeMap<&'a str, &'a str>> {
         match roots {
-            Roots::ALL => Ok(self.schema.roots.keys().map(String::as_str).collect()),
+            Roots::ALL => Ok(self.bindings().collect()),
             Roots::Named(names) => {
-                let mut seen = HashSet::new();
-                names
-                    .iter()
-                    .map(|&name| {
-                        if !seen.insert(name) {
-                            return Err(format_error("duplicate root request"));
-                        }
-                        self.schema
-                            .roots
-                            .get_key_value(name)
-                            .map(|(k, _)| k.as_str())
-                            .ok_or_else(|| missing(name))
-                    })
-                    .collect()
+                let mut result = BTreeMap::new();
+                for &name in *names {
+                    let (key, primary) =
+                        if let Some((alias, primary)) = self.schema.aliases.get_key_value(name) {
+                            (alias, primary)
+                        } else {
+                            let (key, _) = self
+                                .schema
+                                .roots
+                                .get_key_value(name)
+                                .ok_or_else(|| missing(name))?;
+                            (key, key)
+                        };
+                    if result.insert(key.as_str(), primary.as_str()).is_some() {
+                        return Err(format_error("duplicate root request"));
+                    }
+                }
+                Ok(result)
             }
         }
     }
     fn check(&self, roots: &Roots<'_>) -> Result<Verification> {
-        let names = self.names(roots)?;
+        let names: std::collections::BTreeSet<_> = self.names(roots)?.into_values().collect();
         let mut bytes = 0usize;
         for &name in &names {
             let spec = &self.schema.roots[name];
@@ -1193,7 +1241,11 @@ impl Snapshot {
                 // Snapshot construction already validated every immutable region.
                 let mut ids = HashMap::new();
                 let mut objects = BTreeMap::new();
-                for name in self.names(&roots)? {
+                let bindings = self.names(&roots)?;
+                for &name in bindings.values() {
+                    if objects.contains_key(name) {
+                        continue;
+                    }
                     let entry = self.bind_entry(
                         &self.schema.roots[name],
                         self.parts.regions[name].clone(),
@@ -1202,6 +1254,10 @@ impl Snapshot {
                     objects.insert(name.to_owned(), entry);
                 }
                 Ok(Restored {
+                    names: bindings
+                        .into_iter()
+                        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                        .collect(),
                     objects,
                     access,
                     metadata: self.schema.metadata.clone(),
@@ -1398,6 +1454,7 @@ impl<M: MemberType + Send + Sync + 'static, const N: usize> Decode for Family<M,
 
 /// A validated root collection. All reconstructed objects share a single index namespace.
 pub struct Restored {
+    names: BTreeMap<String, String>,
     objects: BTreeMap<String, Entry>,
     access: Restore,
     /// Preserved caller metadata.
@@ -1406,10 +1463,14 @@ pub struct Restored {
 impl Restored {
     /// Request an exact type. A mismatch never consumes a root or casts its values.
     pub fn get<T: Decode>(&self, name: &str) -> Result<&T> {
-        let entry = self.objects.get(name).ok_or_else(|| missing(name))?;
+        let entry = self
+            .names
+            .get(name)
+            .and_then(|primary| self.objects.get(primary))
+            .ok_or_else(|| missing(name))?;
         entry.typed()
     }
-    /// Move a working root out of the group, retaining the entry on failure.
+    /// Transfer the object behind all its names. Retain every binding on failure.
     pub fn take<T: Decode>(&mut self, name: &str) -> Result<T> {
         if self.access != Restore::WORKING {
             return Err(Error::new(
@@ -1422,7 +1483,7 @@ impl Restored {
         self.get::<T>(name)?;
         let entry = self
             .objects
-            .remove(name)
+            .remove(&self.names[name])
             .expect("root checked before transfer");
         Ok(*entry
             .value
