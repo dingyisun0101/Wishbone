@@ -63,7 +63,7 @@ Apply the same [working block rules](storage.md#working-blocks) to every backend
 
 ## Running the comparison harness
 
-Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 148 small checks runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
+Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 156 small checks runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
 
 | Case | One step | Small / medium / large | Backends |
 | --- | --- | --- | --- |
@@ -81,6 +81,7 @@ Run `cargo bench --locked --bench compare -- --check` from the crate root. The d
 | `complexnormf32`, `complexnormf64` | Euclidean norm of a complex vector | 19 / 65,539 / 1,048,579 entries | All three |
 | `dot` | Real inner product with a reversed input | 19 / 65,539 / 1,048,579 entries | All three |
 | `dense` | Multiply an $m$ by $m+1$ matrix by an $m+1$ by $m+3$ matrix | $m$ = 5 / 128 / 384 | All three |
+| `batchf64`, `batchcomplexf32` | Multiply matching matrix pairs in a family | 5 rectangular / 32,771 three-by-three / 33 rectangular | All three |
 | `densef32`, `complexf32`, `complexf64` | The dense product in real F32 or complex F32 and F64 | $m$ = 5 / 128 / 384 | All three |
 | `transpose`, `adjoint` | Materialize a real F64 transpose or complex F32 conjugate transpose | $m$ × $(m+2)$ for $m$ = 5 / 129 / 1,025 | All three |
 | `strided` | Same product on every second column of both source matrices | $m$ = 5 / 128 / 384 | All three |
@@ -130,6 +131,8 @@ Complex entrywise addition, multiplication and scaling check each output compone
 Complex sums, products and norms use one $1+2i$ and powers of $i$. This keeps every product bounded. Integer arithmetic checks both components of sums and products and the exact squared norm. The norm must agree with the square root to within 32 machine epsilons of relative error. Direct Rust runs on one or several workers for all three operations. Direct faer supports sums and norms, and cuBLAS supports norms. The direct Rust and ndarray norms use the bounded fixture to avoid overflow.
 
 For `complexdotf32` and `complexdotf64`, both `rust` and `faer` accept multiple workers. The first and final product must agree in both components with an independent integer sum. The direct cuBLAS profiles use its conjugating inner product.
+
+For `batchf64` and `batchcomplexf32`, the small inputs have shapes $3 \times 4$ and $4 \times 2$. The large inputs use $96 \times 97$ and $97 \times 99$. Use `COUNTxSIDE` such as `1024x16` for a batch of square matrices with at most 16,777,216 entries per family. Every product uses the corresponding member, including the direct strided batched cuBLAS reference. Direct Rust and faer can split members across workers. The ndarray profile uses a single worker.
 
 For `transpose` and `adjoint`, a size of `ROWSxCOLUMNS` such as `1024x1024` selects a matrix of 1 through 16,777,216 entries. The `rust` profile accepts one or more workers. Use the `transpose` profile with one worker and disabled statistics for the direct Rust transpose library. All implementations return the complete transposed result in row-major order. The adjoint checks both components byte for byte, including the sign of an imaginary zero.
 

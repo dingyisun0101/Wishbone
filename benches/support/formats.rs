@@ -6,15 +6,16 @@ use zerocopy::IntoBytes;
 
 // Keep both components small enough for every intermediate to be exactly
 // representable. Change the imaginary component independently of the real.
-fn oracle([m, k, n]: [usize; 3], complex: bool) -> Vec<[i32; 2]> {
+pub(crate) fn oracle([m, k, n]: [usize; 3], complex: bool, count: usize) -> Vec<[i32; 2]> {
     let source = |i| {
         let [re, im] = [[-2, 1], [-1, -2], [0, 2], [1, 0], [2, -1]][key(i)];
         [re, if complex { im } else { 0 }]
     };
-    let a = (0..m * k).map(source).collect::<Vec<_>>();
-    let b = (0..k * n).map(source).collect::<Vec<_>>();
-    let mut out = vec![[0, 0]; m * n];
-    for (row, source) in out.chunks_exact_mut(n).zip(a.chunks_exact(k)) {
+    let a = (0..count * m * k).map(source).collect::<Vec<_>>();
+    let b = (0..count * k * n).map(source).collect::<Vec<_>>();
+    let mut out = vec![[0, 0]; count * m * n];
+    for (p, (row, source)) in out.chunks_exact_mut(n).zip(a.chunks_exact(k)).enumerate() {
+        let b = &b[(p / m) * k * n..];
         for (&[a, b], rhs) in source.iter().zip(b.chunks_exact(n)) {
             for (z, &[c, d]) in row.iter_mut().zip(rhs) {
                 z[0] += a * c - b * d;
@@ -29,7 +30,7 @@ pub fn run(t: &Trial) -> Result<()> {
     let m = t.extent([5, 128, 384]);
     let (k, n) = (m + 1, m + 3);
     let shape = [m, k, n];
-    let expected = oracle(shape, t.case != Case::DenseF32);
+    let expected = oracle(shape, t.case != Case::DenseF32, 1);
     // Instantiate identical loops with the native scalar of each library.
     macro_rules! compare {
         ($domain:ident,$dtype:ident,$f:ty,$elem:ty,$make:expr,$table:expr) => {{
@@ -88,7 +89,7 @@ pub fn run(t: &Trial) -> Result<()> {
             ) {
                 return cuda::<$f, $elem, $elem>(
                     t,
-                    shape,
+                    &shape,
                     wishbone_cuda::Precision::$dtype,
                     inputs,
                     check,
@@ -198,7 +199,7 @@ pub fn run(t: &Trial) -> Result<()> {
 #[cfg(feature = "cuda")]
 pub(crate) fn cuda<F, V, O: bytemuck::Pod>(
     t: &Trial,
-    shape: [usize; 3],
+    shape: &[usize],
     component: wishbone_cuda::Precision,
     inputs: impl Fn() -> Result<(Vec<V>, Vec<V>)>,
     check: impl Fn(&[O]),
@@ -208,7 +209,11 @@ where
     V: bytemuck::Pod,
 {
     use wishbone_cuda::{Engine, Format, InputId, Op, Plan, devices};
-    let [m, k, n] = shape;
+    let (batches, m, k, n) = match *shape {
+        [m, k, n] => (1, m, k, n),
+        [count, m, k, n] => (count, m, k, n),
+        _ => unreachable!(),
+    };
     let parts = size_of::<V>() / size_of::<F>();
     let plan = Plan {
         format: Format {
@@ -223,7 +228,7 @@ where
         rows: m,
         inner: k,
         cols: n,
-        batches: 1,
+        batches,
         library: true,
     };
     let reuse = matches!(t.profile, Profile::CuBlasReuse | Profile::CuBlasPinned);
@@ -231,7 +236,7 @@ where
         Engine::new(0, devices().unwrap()[0].units * 2 / 5, 8 << 30).unwrap(),
     );
     t.run(
-        &shape,
+        shape,
         || {
             let (a, b) = inputs()?;
             let keys = std::array::from_fn(|_| {
@@ -243,7 +248,7 @@ where
             let readback = Readback::<F>::new(
                 t.profile,
                 &mut engine.borrow_mut(),
-                m * n * (size_of::<O>() / size_of::<F>()),
+                batches * m * n * (size_of::<O>() / size_of::<F>()),
             );
             Ok((a, b, keys, readback))
         },

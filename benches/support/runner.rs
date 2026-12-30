@@ -25,6 +25,8 @@ pub enum Case {
     ComplexScaleF64,
     Dense,
     DenseF32,
+    BatchF64,
+    BatchComplexF32,
     ComplexF32,
     ComplexF64,
     Transpose,
@@ -87,7 +89,7 @@ pub enum Size {
     Matrix(usize, usize),
 }
 impl Case {
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 48] = [
         Self::Add,
         Self::Dot,
         Self::ComplexDotF32,
@@ -106,6 +108,8 @@ impl Case {
         Self::ComplexScaleF64,
         Self::Dense,
         Self::DenseF32,
+        Self::BatchF64,
+        Self::BatchComplexF32,
         Self::ComplexF32,
         Self::ComplexF64,
         Self::Transpose,
@@ -162,6 +166,8 @@ impl Case {
             | Self::ComplexScaleF64
             | Self::Dense
             | Self::DenseF32
+            | Self::BatchF64
+            | Self::BatchComplexF32
             | Self::ComplexF32
             | Self::ComplexF64
             | Self::Transpose
@@ -324,6 +330,7 @@ impl Trial {
         let dtype = if matches!(
             self.case,
             Case::ComplexF32
+                | Case::BatchComplexF32
                 | Case::Adjoint
                 | Case::ComplexDotF32
                 | Case::ComplexSumF32

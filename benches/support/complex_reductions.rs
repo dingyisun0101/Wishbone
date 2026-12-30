@@ -52,7 +52,7 @@ pub fn run(t: &Trial) -> Result<()> {
                 assert!(norm);
                 return crate::formats::cuda::<$f, Z, $f>(
                     t,
-                    [1, n, 1],
+                    &[1, n, 1],
                     wishbone_cuda::Precision::$dtype,
                     || Ok((raw(), Vec::new())),
                     |out| {

@@ -1,6 +1,8 @@
 //! Default to untimed reference checks. Timings require an explicit selection.
 #[path = "support/algebra.rs"]
 mod algebra;
+#[path = "support/batched.rs"]
+mod batched;
 #[path = "support/complex_dot.rs"]
 mod complex_dot;
 #[path = "support/complex_pairs.rs"]
@@ -26,6 +28,7 @@ use wishbone::prelude::*;
 fn execute(trial: &Trial) -> Result<()> {
     match trial.case {
         Case::Transpose | Case::Adjoint => transposes::run(trial),
+        Case::BatchF64 | Case::BatchComplexF32 => batched::run(trial),
         Case::Add => algebra::add(trial),
         Case::Scale => algebra::scale(trial),
         Case::Sum => algebra::sum(trial),
@@ -95,6 +98,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 .chain(
                     [
                         Case::DenseF32,
+                        Case::BatchF64,
+                        Case::BatchComplexF32,
                         Case::ComplexF32,
                         Case::ComplexF64,
                         Case::ComplexDotF32,
@@ -142,6 +147,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         case,
                         Case::Dense
                             | Case::DenseF32
+                            | Case::BatchF64
+                            | Case::BatchComplexF32
                             | Case::ComplexF32
                             | Case::ComplexF64
                             | Case::ComplexDotF32
@@ -187,6 +194,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                             case,
                             Case::Dense
                                 | Case::DenseF32
+                                | Case::BatchF64
+                                | Case::BatchComplexF32
                                 | Case::ComplexF32
                                 | Case::ComplexF64
                                 | Case::ComplexDotF32
@@ -219,9 +228,12 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 return Err("no equivalent GPU implementation in the harness".into());
             }
             let size = Size::parse(size)?;
-            if matches!(size, Size::Matrix(..)) && !matches!(case, Case::Transpose | Case::Adjoint)
-            {
-                return Err("ROWSxCOLUMNS is available only for transpose and adjoint".into());
+            if let Size::Matrix(r, c) = size {
+                match case {
+                    Case::Transpose | Case::Adjoint => {}
+                    Case::BatchF64 | Case::BatchComplexF32 if r.saturating_mul(c).saturating_mul(c) <= 16_777_216 => {}
+                    _=>return Err("use ROWSxCOLUMNS for transpose or adjoint, or COUNTxSIDE for square batches up to 16777216 entries".into()),
+                }
             }
             if matches!(size, Size::Rows(_)) && case != Case::Sparse {
                 return Err("rows=N size is available only for sparse".into());
@@ -284,6 +296,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         | Case::ComplexMulF64
                         | Case::ComplexScaleF32
                         | Case::ComplexScaleF64
+                        | Case::BatchF64
+                        | Case::BatchComplexF32
                         | Case::Transpose
                         | Case::Adjoint
                         | Case::AxisSum

@@ -67,7 +67,7 @@ pub fn run(t: &Trial) -> Result<()> {
             ) {
                 return crate::formats::cuda::<$f, Z, Z>(
                     t,
-                    shape,
+                    &shape,
                     wishbone_cuda::Precision::$dtype,
                     inputs,
                     |z| assert_eq!(z, &[target]),
