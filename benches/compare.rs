@@ -1,6 +1,8 @@
 //! Default to untimed reference checks. Timings require an explicit selection.
 #[path = "support/algebra.rs"]
 mod algebra;
+#[path = "support/complex_dot.rs"]
+mod complex_dot;
 #[path = "support/formats.rs"]
 mod formats;
 #[path = "support/models.rs"]
@@ -24,6 +26,7 @@ fn execute(trial: &Trial) -> Result<()> {
         Case::Scale => algebra::scale(trial),
         Case::Sum => algebra::sum(trial),
         Case::Min | Case::Max | Case::Product => algebra::reduce(trial),
+        Case::ComplexDotF32 | Case::ComplexDotF64 => complex_dot::run(trial),
         Case::Dot => algebra::dot(trial),
         Case::DenseF32 | Case::ComplexF32 | Case::ComplexF64 => formats::run(trial),
         Case::Dense | Case::Strided | Case::Family => algebra::multiply(trial),
@@ -74,7 +77,14 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     }),
                 )
                 .chain(
-                    [Case::DenseF32, Case::ComplexF32, Case::ComplexF64].map(|case| Trial {
+                    [
+                        Case::DenseF32,
+                        Case::ComplexF32,
+                        Case::ComplexF64,
+                        Case::ComplexDotF32,
+                        Case::ComplexDotF64,
+                    ]
+                    .map(|case| Trial {
                         case,
                         profile: Profile::Faer,
                         backend: Backend::Wishbone,
@@ -114,6 +124,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                             | Case::DenseF32
                             | Case::ComplexF32
                             | Case::ComplexF64
+                            | Case::ComplexDotF32
+                            | Case::ComplexDotF64
                             | Case::Strided
                             | Case::Family
                             | Case::Sparse
@@ -153,6 +165,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                                 | Case::DenseF32
                                 | Case::ComplexF32
                                 | Case::ComplexF64
+                                | Case::ComplexDotF32
+                                | Case::ComplexDotF64
                                 | Case::Strided
                                 | Case::Family
                                 | Case::Dot
@@ -230,7 +244,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 && !matches!(profile, Profile::Transpose)
                 && matches!(
                     case,
-                    Case::Transpose
+                    Case::ComplexDotF32
+                        | Case::ComplexDotF64
+                        | Case::Transpose
                         | Case::Adjoint
                         | Case::AxisSum
                         | Case::AxisProduct

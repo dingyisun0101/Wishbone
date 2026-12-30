@@ -63,7 +63,7 @@ Apply the same [working block rules](storage.md#working-blocks) to every backend
 
 ## Running the comparison harness
 
-Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 100 small checks runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
+Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 108 small checks runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
 
 | Case | One step | Small / medium / large | Backends |
 | --- | --- | --- | --- |
@@ -72,6 +72,7 @@ Run `cargo bench --locked --bench compare -- --check` from the crate root. The d
 | `sum` | Sum all entries of a real vector into one scalar | 19 / 65,539 / 1,048,579 entries | All three |
 | `min`, `max` | Find the first minimum or maximum with repeated extrema | 19 / 65,539 / 1,048,579 entries | All three |
 | `product` | Product of signed units and a reciprocal pair of powers of two | 19 / 65,539 / 1,048,579 entries | All three |
+| `complexdotf32`, `complexdotf64` | Complex inner product conjugating the left vector | 19 / 65,539 / 1,048,579 entries | All three |
 | `dot` | Real inner product with a reversed input | 19 / 65,539 / 1,048,579 entries | All three |
 | `dense` | Multiply an $m$ by $m+1$ matrix by an $m+1$ by $m+3$ matrix | $m$ = 5 / 128 / 384 | All three |
 | `densef32`, `complexf32`, `complexf64` | The dense product in real F32 or complex F32 and F64 | $m$ = 5 / 128 / 384 | All three |
@@ -117,6 +118,8 @@ cargo bench --locked --features cuda --bench compare -- --measure strided large 
 For `contract`, the direct `faer` profile packs the right operand in summation order during setup and performs a matrix–vector product for every step.
 
 For `axissum`, `axisproduct`, `axismin`, `axismax` and `mixedsum`, the direct `rust` reference accepts multiple workers. It distributes independent outputs over a Rayon pool. For minimum and maximum it compares adjacent pairs first and resolves ties in favor of the earlier value.
+
+For `complexdotf32` and `complexdotf64`, both `rust` and `faer` accept multiple workers. The first and final product must agree in both components with an independent integer sum. The direct cuBLAS profiles use its conjugating inner product.
 
 For `transpose` and `adjoint`, a size of `ROWSxCOLUMNS` such as `1024x1024` selects a matrix of 1 through 16,777,216 entries. The `rust` profile accepts one or more workers. Use the `transpose` profile with one worker and disabled statistics for the direct Rust transpose library. All implementations return the complete transposed result in row-major order. The adjoint checks both components byte for byte, including the sign of an imaginary zero.
 

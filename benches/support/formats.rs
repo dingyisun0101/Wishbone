@@ -196,7 +196,7 @@ pub fn run(t: &Trial) -> Result<()> {
 }
 
 #[cfg(feature = "cuda")]
-fn cuda<F, V>(
+pub(crate) fn cuda<F, V>(
     t: &Trial,
     shape: [usize; 3],
     component: wishbone_cuda::Precision,
@@ -215,7 +215,11 @@ where
             component,
             complex: parts == 2,
         },
-        op: Op::Product,
+        op: if matches!(t.case, Case::ComplexDotF32 | Case::ComplexDotF64) {
+            Op::InnerLeft
+        } else {
+            Op::Product
+        },
         rows: m,
         inner: k,
         cols: n,

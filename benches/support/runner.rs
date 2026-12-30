@@ -9,6 +9,8 @@ use zerocopy::IntoBytes;
 pub enum Case {
     Add,
     Dot,
+    ComplexDotF32,
+    ComplexDotF64,
     Dense,
     DenseF32,
     ComplexF32,
@@ -73,9 +75,11 @@ pub enum Size {
     Matrix(usize, usize),
 }
 impl Case {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 34] = [
         Self::Add,
         Self::Dot,
+        Self::ComplexDotF32,
+        Self::ComplexDotF64,
         Self::Dense,
         Self::DenseF32,
         Self::ComplexF32,
@@ -118,6 +122,8 @@ impl Case {
         match self {
             Self::Add
             | Self::Dot
+            | Self::ComplexDotF32
+            | Self::ComplexDotF64
             | Self::Dense
             | Self::DenseF32
             | Self::ComplexF32
@@ -279,9 +285,12 @@ impl Trial {
         }
         durations.sort_unstable();
         let median = (durations[(samples - 1) / 2] + durations[samples / 2]) as f64 / 2.0;
-        let dtype = if matches!(self.case, Case::ComplexF32 | Case::Adjoint) {
+        let dtype = if matches!(
+            self.case,
+            Case::ComplexF32 | Case::Adjoint | Case::ComplexDotF32
+        ) {
             "complex f32"
-        } else if self.case == Case::ComplexF64 {
+        } else if matches!(self.case, Case::ComplexF64 | Case::ComplexDotF64) {
             "complex f64"
         } else if matches!(self.case, Case::Add | Case::DenseF32) {
             "real f32"
