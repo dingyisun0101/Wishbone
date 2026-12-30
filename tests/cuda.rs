@@ -71,6 +71,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(failure.coordinate, [2, 1]);
     assert_eq!(failure.owner_coordinate, [1, 2]);
     check_determinants()?;
+    check_short(rt)?;
     let m = Matrix::new(
         a.clone(),
         a.clone(),
@@ -500,5 +501,77 @@ fn check_determinants() -> Result<()> {
     let empty = Axis::new(0, None, None)?;
     let m = Matrix::new(empty.clone(), empty, Fill(z), Property::GENERAL)?;
     assert_eq!((&m).result_in(NEW_OBJ).determinant()?.finish(), a);
+    Ok(())
+}
+
+fn check_short(rt: &Runtime) -> Result<()> {
+    use zerocopy::IntoBytes;
+    let one = scalar!(Real,F16,bits 0x3c00)?;
+    let half_ulp = scalar!(Real,F16,bits 0x1000)?;
+    let sum = (&one)
+        .result_in(NEW_OBJ)
+        .add(&half_ulp)?
+        .add(&half_ulp)?
+        .finish();
+    assert_eq!(sum, one);
+    let last = rt.statistics().events().last().unwrap().clone();
+    assert!(last.emulated && last.device.is_some());
+    let max = scalar!(Real,F16,bits 0x7bff)?;
+    let two = scalar!(Real,F16,bits 0x4000)?;
+    assert_eq!(
+        (&max).result_in(NEW_OBJ).multiply(&two)?.finish(),
+        scalar!(Real,F16,bits 0x7c00)?
+    );
+    let small = scalar!(Real,F16,bits 1)?;
+    assert_eq!(
+        (&small).result_in(NEW_OBJ).divide(&two)?.finish(),
+        scalar!(Real,F16,bits 0)?
+    );
+    let imag = scalar!(Complex,BF16,bits 0x3f80,0xc040)?;
+    let u = scalar!(Complex,BF16,bits 0x4020,0x3fc0)?;
+    let x = (&imag)
+        .result_in(NEW_OBJ)
+        .multiply(&u)?
+        .divide(&imag)?
+        .finish();
+    let y = (&imag)
+        .result_in(NEW_OBJ)
+        .execute_on(CPU)
+        .multiply(&u)?
+        .divide(&imag)?
+        .finish();
+    assert_eq!(x.as_bytes(), y.as_bytes());
+    // Exhaust every finite E5M2 input pair, including both signs of zero.
+    let mut left = Vec::new();
+    let mut right = Vec::new();
+    for a in (0..256).filter(|x| x & 127 < 124) {
+        for b in (0..256).filter(|x| x & 127 < 124) {
+            left.push(Scalar::<Real, F8E5M2>::__bits([a])?);
+            right.push(Scalar::<Real, F8E5M2>::__bits([b])?);
+        }
+    }
+    let n = left.len();
+    let axis = Axis::new(n, None, None)?;
+    let a = Tensor::new([axis.clone()], Values(left))?;
+    let b = Tensor::new([axis], Values(right))?;
+    macro_rules! check {
+        ($op:ident) => {{
+            let x = (&a).result_in(NEW_OBJ).$op(&b, ALIGNED)?.finish();
+            let y = (&a)
+                .result_in(NEW_OBJ)
+                .execute_on(CPU)
+                .$op(&b, ALIGNED)?
+                .finish();
+            for i in 1..=n {
+                let gpu = x.read(Address::flat(i))?;
+                let cpu = y.read(Address::flat(i))?;
+                assert_eq!(gpu.as_bytes(), cpu.as_bytes(), "{} at {i}", stringify!($op));
+            }
+        }};
+    }
+    check!(add);
+    check!(subtract);
+    check!(componentwise_multiply);
+    check!(componentwise_divide);
     Ok(())
 }

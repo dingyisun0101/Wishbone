@@ -9,8 +9,12 @@ __device__ bool zero_value(Value v) {
 }
 #if !INTEGER
 __device__ Error pivot_bits(W x) {
+#if EXPONENT
+    return x.raw & (sign_bit-1);
+#else
     if constexpr(sizeof(W)==4) return __float_as_uint(float(x))&0x7fffffffU;
     return Error(__double_as_longlong(double(x)))&0x7fffffffffffffffull;
+#endif
 }
 __device__ Error pivot_size(Value v) {
     Error m=pivot_bits(v.re);

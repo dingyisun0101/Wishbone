@@ -291,14 +291,21 @@ impl Engine {
                 ),
                 _ => (0, 0, "unsigned int", false),
             };
+            let (exp, frac) = match fmt.component {
+                Precision::F8E5M2 => (5, 2),
+                Precision::F16 => (5, 10),
+                Precision::BF16 => (8, 7),
+                _ => (0, 0),
+            };
             let body = include_str!("kernels.cu")
+                .replace("#include \"short.cu\"", include_str!("short.cu"))
                 .replace(
                     "#include \"determinant.cu\"",
                     include_str!("determinant.cu"),
                 )
                 .replace("#include \"integer.cu\"", include_str!("integer.cu"));
             let source = format!(
-                "using W={};\nusing UW={unsigned};\n#define INTEGER {integer}\n#define SIGNED {signed}\n#define COMPLEX {}\n{body}",
+                "using Raw={};\n#define EXPONENT {exp}\n#define FRACTION {frac}\nusing UW={unsigned};\n#define INTEGER {integer}\n#define SIGNED {signed}\n#define COMPLEX {}\n{body}",
                 fmt.component.cuda(),
                 u32::from(fmt.complex)
             );
@@ -527,7 +534,14 @@ impl Engine {
                         };
                     }
                     let code = match (plan.format.component, plan.format.complex, plan.op) {
-                        (Precision::Integer { .. }, _, _) => unreachable!(),
+                        (
+                            Precision::F16
+                            | Precision::BF16
+                            | Precision::F8E5M2
+                            | Precision::Integer { .. },
+                            _,
+                            _,
+                        ) => unreachable!(),
                         (Precision::F32, false, _) => dot!(cublasSdot_v2),
                         (Precision::F64, false, _) => dot!(cublasDdot_v2),
                         (Precision::F32, true, Op::Inner) => dot!(cublasCdotu_v2),
@@ -587,7 +601,13 @@ impl Engine {
                         };
                     }
                     match (plan.format.component, plan.format.complex) {
-                        (Precision::Integer { .. }, _) => unreachable!(),
+                        (
+                            Precision::F16
+                            | Precision::BF16
+                            | Precision::F8E5M2
+                            | Precision::Integer { .. },
+                            _,
+                        ) => unreachable!(),
                         (Precision::F32, false) => {
                             gemm!(cublasSgemm_v2, cublasSgemmStridedBatched, 1., 0.)
                         }
@@ -615,6 +635,7 @@ impl Engine {
             } else {
                 let function = self.kernel(Some(plan.format))?;
                 let tree = !checked
+                    && !plan.format.component.short()
                     && plan.library
                     && matches!(plan.op, Op::Sum | Op::ColumnSum)
                     && shape.inner >= 256

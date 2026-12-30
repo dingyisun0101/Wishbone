@@ -3,13 +3,21 @@ use crate::{Failure, Result};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Precision {
+    F8E5M2,
+    F16,
+    BF16,
     F32,
     F64,
     Integer { bits: u32, signed: bool },
 }
 impl Precision {
+    pub fn short(self) -> bool {
+        matches!(self, Self::F8E5M2 | Self::F16 | Self::BF16)
+    }
     pub fn bytes(self) -> usize {
         match self {
+            Self::F8E5M2 => 1,
+            Self::BF16 | Self::F16 => 2,
             Self::F32 => 4,
             Self::F64 => 8,
             Self::Integer { bits, .. } => (bits / 8) as usize,
@@ -17,6 +25,8 @@ impl Precision {
     }
     pub(crate) fn cuda(self) -> &'static str {
         match self {
+            Self::F8E5M2 => "unsigned char",
+            Self::BF16 | Self::F16 => "unsigned short",
             Self::F32 => "float",
             Self::F64 => "double",
             Self::Integer { bits, signed } => match (bits, signed) {
@@ -104,6 +114,9 @@ impl Plan {
         if let Precision::Integer { bits, .. } = self.format.component
             && (!matches!(bits, 8 | 16 | 32 | 64 | 128) || matches!(self.op, Norm | Normalize))
         {
+            return Err(Failure::Invalid);
+        }
+        if self.format.component.short() && matches!(self.op, Norm | Normalize) {
             return Err(Failure::Invalid);
         }
         let width = self.format.width();

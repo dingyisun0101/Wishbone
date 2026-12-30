@@ -407,6 +407,9 @@ fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'sta
             bits,
             signed: false,
         },
+        _ if T::NAME == "F8E5M2" => Precision::F8E5M2,
+        _ if T::NAME == "F16" => Precision::F16,
+        _ if T::NAME == "BF16" => Precision::BF16,
         _ if T::NAME == "F32" => Precision::F32,
         _ if T::NAME == "F64" => Precision::F64,
         _ => {
@@ -415,6 +418,21 @@ fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'sta
             ));
         }
     };
+    if component.short()
+        && !matches!(
+            op,
+            Op::Negate
+                | Op::Conjugate
+                | Op::Copy
+                | Op::Transpose
+                | Op::Adjoint
+                | Op::Diagonal
+                | Op::Min
+                | Op::Max
+        )
+    {
+        crate::runtime::used_emulation();
+    }
     let rt = Runtime::current()?;
     let card = rt
         .fleet()?

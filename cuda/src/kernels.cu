@@ -2,6 +2,11 @@
 // One output per lane except normalize, which uses one lane per member.
 using U = unsigned int;
 using Error = unsigned long long;
+#if EXPONENT
+#include "short.cu"
+#else
+using W=Raw;
+#endif
 struct Value {
     W re;
 #if COMPLEX
@@ -47,6 +52,10 @@ __device__ Value mul(Value a,Value b) {
 }
 __device__ Value divide(Value a,Value b) {
 #if COMPLEX
+#if EXPONENT
+    W d=b.re*b.re+b.im*b.im;
+    return {(a.re*b.re+a.im*b.im)/d,(a.im*b.re-a.re*b.im)/d};
+#else
     const W s=fmax(fabs(b.re),fabs(b.im));
     if (s==0 || !isfinite(a.re) || !isfinite(a.im) || !isfinite(b.re) || !isfinite(b.im)) {
         W d=b.re*b.re+b.im*b.im;
@@ -63,6 +72,7 @@ __device__ Value divide(Value a,Value b) {
     const W x=a.re/f,y=a.im/f;
     W p=x*u+y*v,q=y*u-x*v;
     return s<1 ? Value{(p/d/s)*f,(q/d/s)*f}:Value{(p/s/d)*f,(q/s/d)*f};
+#endif
 #else
     return {a.re/b.re};
 #endif
@@ -123,7 +133,7 @@ extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error
             else if(op==12?x.re<v.re:x.re>v.re)v=x;
         }
         out[i]=v;
-#if !INTEGER
+#if !INTEGER && !EXPONENT
     }else if(op<=15) {
         if(op==15 && i>=n/k)return;
         W norm=0;
