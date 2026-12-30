@@ -45,6 +45,21 @@ impl<'a, D: Domain, T: DType> Matrix<'a, D, T> {
     }
 }
 
+/// Update independent matrix columns with separately rounded terms.
+/// Consecutive calls process the contraction axis in its declared order.
+pub(crate) fn add_scaled<D: Domain, T: DType>(
+    row: &mut [Scalar<D, T>],
+    factor: Scalar<D, T>,
+    right: &[Scalar<D, T>],
+) -> Result<bool> {
+    use crate::dtype::Op;
+    let done = T::vector(row, right, Op::Add, Some(factor));
+    for j in done..row.len() {
+        row[j] = row[j].binary(Op::Add, factor.binary(Op::Multiply, right[j])?)?;
+    }
+    Ok(done != 0)
+}
+
 /// Dense component transforms have a short, fixed inner loop. Each
 /// output group occupies exactly one vector in its final allocation.
 fn small_apply<D: Domain, T: DType, const WIDTH: usize, const ROWS: usize>(
@@ -173,7 +188,7 @@ pub(crate) fn cross<D: Domain, T: DType>(
 /// Use the application's pool unless the runtime allocated its own. A
 /// competing serial request can hold one of the permits. In that case the
 /// caller already owns one permit and runs the library sequentially.
-fn library(
+pub(super) fn library(
     rt: &Runtime,
     work: usize,
     mut compute: impl FnMut(faer::Par) -> Result<()> + Send,

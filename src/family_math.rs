@@ -330,6 +330,20 @@ fn products<
                 .map_err(|e| gpu::result_position(e, members, &axes))?;
                 return assembled(members, &axes, values);
             }
+            if cols > 1
+                && paired.direct
+                && T::INFALLIBLE
+                && let (Some(x), Some(y)) = (a.dense(), b.dense())
+            {
+                let direct = align.direct(members.len());
+                if let Some(values) =
+                    crate::cpu::batch::product(x, y, [length(members)?, rows, n, cols], |p| {
+                        if direct { p } else { align.offset(p) }
+                    })?
+                {
+                    return assembled(members, &axes, crate::memory::Allocation::from_vec(values)?);
+                }
+            }
             if cols == 1
                 && paired.direct
                 && align.direct(members.len())

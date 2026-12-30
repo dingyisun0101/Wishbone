@@ -84,11 +84,7 @@ fn dense_rows<D: Domain, T: DType, const L: usize>(
                 let factor = a.get(base + k);
                 let p = pair.matched(k) * cols;
                 let right = &b[p..p + cols];
-                let done = T::vector(row, right, Op::Add, Some(factor));
-                vectorized |= done != 0;
-                for j in done..cols {
-                    row[j] = row[j].binary(Op::Add, factor.binary(Op::Multiply, right[j])?)?;
-                }
+                vectorized |= crate::cpu::products::add_scaled(row, factor, right)?;
             }
         }
         if vectorized {
