@@ -574,8 +574,9 @@ impl Engine {
             && !plan.format.complex
             && plan.rows <= 4
             && plan.inner <= 4;
+        let single_norm = plan.op == Op::Norm && plan.rows == 1 && plan.batches == 1;
         let use_blas = !short_transform
-            && (matches!(plan.op, Op::Product | Op::SharedMatrix) || dot)
+            && (matches!(plan.op, Op::Product | Op::SharedMatrix) || dot || single_norm)
             && plan.library
             && matches!(plan.format.component, Precision::F32 | Precision::F64)
             && status.saturating_add(extra) <= self.capacity
@@ -602,7 +603,11 @@ impl Engine {
         if status.saturating_add(partials) > self.capacity {
             tiles = 1;
         }
-        let norm = norm::Norm::prepare(plan, self.capacity.saturating_sub(status));
+        let norm = if use_blas {
+            None
+        } else {
+            norm::Norm::prepare(plan, self.capacity.saturating_sub(status))
+        };
         let scratch = if let Some(ref norm) = norm {
             norm.scratch
         } else if use_blas {
@@ -700,7 +705,7 @@ impl Engine {
                 // C^T = B^T A^T permits row-major operands without transposition.
                 let nn = blas::cublasOperation_t::CUBLAS_OP_N;
                 let (m, n, k) = (shape.rows as i32, shape.cols as i32, shape.inner as i32);
-                let result = if dot {
+                let result = if dot || single_norm {
                     use blas::cublasPointerMode_t::*;
                     library(blas::cublasSetPointerMode_v2(
                         self.blas,
@@ -726,7 +731,16 @@ impl Engine {
                             )
                         };
                     }
+                    macro_rules! length {
+                        ($call:ident) => {
+                            blas::$call(self.blas, k, x as *const _, 1, z as *mut _)
+                        };
+                    }
                     let code = match (plan.format.component, plan.format.complex, reduction) {
+                        (Precision::F32, false, Op::Norm) => length!(cublasSnrm2_v2),
+                        (Precision::F64, false, Op::Norm) => length!(cublasDnrm2_v2),
+                        (Precision::F32, true, Op::Norm) => length!(cublasScnrm2_v2),
+                        (Precision::F64, true, Op::Norm) => length!(cublasDznrm2_v2),
                         (
                             Precision::F8E4M3FN
                             | Precision::F128

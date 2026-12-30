@@ -240,6 +240,7 @@ fn driver() {
         Err(Failure::Invalid)
     ));
 
+    check_blas_norm(&mut e);
     let norm = check_norms(&mut e);
     let bits = check_trees(&mut e);
     let first_units = e.units();
@@ -517,4 +518,26 @@ fn check_norms(engine: &mut Engine) -> Vec<u64> {
     ));
     assert!(result.is_empty());
     bits
+}
+
+fn check_blas_norm(e: &mut Engine) {
+    let n = 8193;
+    let p = Plan {
+        format: Format {
+            component: Precision::F64,
+            complex: false,
+        },
+        op: Op::Norm,
+        rows: 1,
+        inner: n,
+        cols: 1,
+        batches: 1,
+        library: true,
+    };
+    let mut v = vec![0f64; n];
+    v[0] = 3.;
+    v[n - 1] = 4.;
+    let mut z = [0f64];
+    assert!(e.run(p, v.as_bytes(), &[], z.as_mut_bytes()).unwrap());
+    assert_eq!(z, [5.]);
 }

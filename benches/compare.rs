@@ -79,7 +79,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     if cfg!(feature = "cuda")
                         && matches!(
                             case,
-                            Case::Dense | Case::Strided | Case::Family | Case::Dot
+                            Case::Dense | Case::Strided | Case::Family | Case::Dot | Case::Norm
                         ) =>
                 {
                     (

@@ -1109,6 +1109,17 @@ fn check_long_norms(rt: &Runtime) -> Result<()> {
     let z = scalar!(Real, F64, 0.0)?;
     let a = scalar!(Real, F64, 3.0)?;
     let b = scalar!(Real, F64, 4.0)?;
+    let tiny = scalar!(Real,F64,bits 1)?;
+    let inf = scalar!(Real,F64,bits 0x7ff0000000000000)?;
+    let nan = scalar!(Real,F64,bits 0x7ff8000000000001)?;
+    for (first, last, expected) in [(tiny, z, tiny), (nan, inf, inf)] {
+        let mut values = vec![z; n];
+        values[0] = first;
+        values[n - 1] = last;
+        let x = Vector::new(Axis::new(n, None, None)?, Values(values))?;
+        assert_eq!((&x).result_in(NEW_OBJ).norm()?.finish(), expected);
+        assert!(!rt.statistics().events().last().unwrap().blas);
+    }
     let mut v = vec![z; n * 4];
     v[0] = a;
     v[n - 1] = b;

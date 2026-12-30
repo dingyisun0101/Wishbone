@@ -101,6 +101,10 @@ pub fn add(t: &Trial) -> Result<()> {
 pub fn norm(t: &Trial) -> Result<()> {
     let n = t.extent([19, 65_539, 1_048_579]);
     let length = (0..n).map(|i| value(i).powi(2)).sum::<f64>().sqrt();
+    #[cfg(feature = "cuda")]
+    if matches!(t.profile, Profile::CuBlas | Profile::CuBlasReuse) {
+        return library(t, &[n], [1, n, 1], 1, || (native(n), Vec::new()), &[length]);
+    }
     let normalize = t.case == Case::Normalize;
     let check = |x: f64, target: f64| {
         let tolerance = 32. * (n as f64).sqrt() * f64::EPSILON * target.abs();
@@ -726,7 +730,9 @@ fn library(
     let units = devices().unwrap()[0].units;
     let mut engine = Engine::new(0, units * 2 / 5, 8 << 30).unwrap();
     let plan = Plan {
-        op: if t.case == Case::Dot {
+        op: if t.case == Case::Norm {
+            Op::Norm
+        } else if t.case == Case::Dot {
             Op::Inner
         } else {
             Op::Product
@@ -776,7 +782,15 @@ fn library(
             Ok(z)
         },
         |_, out, _| {
-            assert_eq!(out, expected);
+            if t.case == Case::Norm {
+                assert_eq!(out.len(), 1);
+                assert!(
+                    (out[0] - expected[0]).abs()
+                        <= 32. * (k as f64).sqrt() * f64::EPSILON * expected[0].abs()
+                );
+            } else {
+                assert_eq!(out, expected);
+            }
             Ok(())
         },
     )

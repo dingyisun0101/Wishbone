@@ -594,7 +594,9 @@ fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'sta
         inner,
         cols,
         batches,
-        library: !rt.bitwise_policy(),
+        // This adapter also benchmarks cuBLAS nrm2 directly. Wishbone
+        // requires subnormal lengths and hypot's infinity precedence.
+        library: op != Op::Norm && !rt.bitwise_policy(),
     };
     Ok((card, plan))
 }
