@@ -1,8 +1,8 @@
 # Wishbone 0.0.1 public API
 
-**Review draft.** Numerical values always use Wishbone wrappers. Every calculation starts with `result_in` and selects New or Self. Both forms require `finish()` on success. Other names and call shapes remain proposals. The linked mathematical contracts supply the rules each operation must follow. Rust declarations, kernel selection and execution strategy are separate work.
+**Review draft.** Numerical values always use Wishbone wrappers. Every calculation starts with `result_in` and selects New or Self. Both forms require `finish()` on success. The [matrix property declarations](objects.md#declaring-matrix-properties) are agreed for 0.0.1. Other names and call shapes remain proposals unless explicitly marked as agreed. The linked mathematical contracts supply the rules each operation must follow. Rust declarations, kernel selection and execution strategy are separate work.
 
-**Public API design principle.** Define each public object by its mathematical meaning and preserve its defining properties. If an operation changes those properties, give the result its own appropriate type. Storage convenience cannot relax the definition of an object.
+**Public API design principle.** Define each public object by its mathematical meaning and preserve its defining properties. If an operation changes those properties, give the result its own appropriate type. Symmetry describes the current entries of a matrix. Breaking symmetry leaves the matrix type intact. Storage convenience cannot relax the definition of an object.
 
 Give symmetry and visual clarity priority when choosing how callers express equivalent operations. Keep names, argument order and the sequence of calls consistent across objects and destinations, even when one form could be shorter. Keep ownership explicit. This stylistic priority applies only to the public interface. [Backend design](../backends.md) follows correctness and measured performance.
 

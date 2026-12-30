@@ -22,24 +22,25 @@ A vector has one component axis. A matrix designates a row and a column axis. A 
 
 ### Declaring matrix properties
 
-The caller declares [mathematical properties](../objects.md#matrix-properties) of the current matrix. Wishbone checks them against the axes and values. The runtime chooses storage automatically. The matrix API exposes no layout argument or setter.
+**Agreed for 0.0.1.** The caller declares [mathematical properties](../objects.md#matrix-properties) of the current matrix. Wishbone checks them against the axes and values. The runtime chooses storage automatically. The matrix API exposes no layout argument or setter.
 
-| Proposed call | Meaning |
+| Call | Meaning |
 | --- | --- |
 | `Matrix::new(data, roles, General)?` | Make no special declaration. Any matrix with valid roles qualifies. |
 | `Matrix::new(data, roles, Symmetric)?` | Check $A=A^{\mathsf T}$ under the row and column correspondence. |
 | `Matrix::new(data, roles, Diagonal)?` | Check that all entries off the diagonal are zero. |
-| `Matrix::borrow(view, roles, Hermitian)?` | Check $A=A^\dagger$ on the view, including its real diagonal. |
+| `Matrix::new(data, roles, Hermitian)?` | Check $A=A^\dagger$, including its real diagonal. |
+| `Matrix::borrow(view, roles, Hermitian)?` | Check the same property on the selected entries. |
 | `matrix.declare_properties(Symmetric)?` | Check and record symmetry on an existing matrix. |
 | `matrix.declare_properties(General)?` | Clear the explicit declarations. The entries stay unchanged. |
 
-Pass the properties directly. Several can hold at once. The proposed `declare_properties` checks all the requested properties before replacing the current set. `General` denotes the empty set. A declaration on a borrowed view applies only to that interpretation. Edits through the view also update any affected declarations on the owner. Use `describe` to see which declarations remain active.
+Pass the properties directly. Several can hold at once. `declare_properties` checks all the requested properties before replacing the current set. `General` denotes the empty set. A declaration on a borrowed view applies only to that interpretation. Edits through the view also update any affected declarations on the owner. Use `describe` to see which declarations remain active.
 
 A false declaration returns [`Err` with category `Constraint`](README.md#failure-information) with the conflicting entries when known. Keep the input, values and previous declarations intact. Declaring symmetry never averages or mirrors entries. A numerical transformation requires a separate calculation with `result_in`.
 
 ### Editing a matrix
 
-A declaration describes the current values. A valid edit can break symmetry. Wishbone then drops the symmetry declaration, keeps the matrix type and [preserves the operation history](../runtime.md#independent-matrix-edits). If symmetry returns, the caller can declare it again. Changing storage alone never changes a declaration.
+A declaration describes the current values. A valid edit can break symmetry. Wishbone then drops the symmetry declaration, keeps the matrix type and [preserves the operation history](../runtime.md#independent-matrix-edits). If symmetry returns, the caller can declare it again. Redeclaring symmetry does not force recompression. Changing storage alone never changes a declaration.
 
 A `write` to $A_{12}$ leaves $A_{21}$ unchanged. To change both, write each one explicitly or use `assign` on a block containing both. The same rule applies to a writable view and to a matrix selected from a family. Wishbone [expands storage automatically](../storage.md#expanding-structured-storage) when needed. See the [matrix edit examples](../objects.md#checking-a-matrix-edit).
 
