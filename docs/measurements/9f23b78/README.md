@@ -31,6 +31,21 @@ The row sweep used 11 samples per configuration. For the two-coefficient F64 ste
 | 131,075 | 57.89 | 36.86 | 56.81 | 20.96 |
 | 524,291 | 272.21 | 86.20 | 278.62 | 52.95 |
 
+### Why the first loop matters
+
+A [separate allocator comparison](allocators.jsonl.gz) at `9f23b78` repeated six CPU configurations with four process-local allocation settings. Four rounds rotated the order of those settings. Each of the 96 fresh processes checked five samples. For each process we kept the first timed loop separate and took the median of the remaining four. The table shows medians across processes for the 12-worker sparse case. Fault counts cover the entire process including setup and checks.
+
+| Allocation setting | First loop per step, µs | Later loops per step, µs | Minor page faults |
+| --- | ---: | ---: | ---: |
+| System allocator | 171.63 | 23.39 | 72,856 |
+| System allocator with a 16 MiB mapping threshold | 81.91 | 80.79 | 147,148 |
+| jemalloc | 29.22 | 23.75 | 2,861 |
+| oneTBB allocation proxy | 31.75 | 23.11 | 3,094 |
+
+Changing only the allocator setting substantially affected early timings and page faults. The alternative allocators were close to the ordinary system allocator on later sparse loops. The 16 MiB threshold made several steady workloads slower. No application-wide allocator is imposed by Wishbone.
+
+The host had glibc 2.43, jemalloc 5.3.0 and oneTBB 2022.3.0. Each record includes the benchmark arguments, extra environment settings, full revision and process fault counts from the change in child resource usage. The common environment included `MALLOC_ARENA_MAX=2` and `RAYON_NUM_THREADS=12`. The measurements used the same optimized executable as the main sparse comparison.
+
 ## GPU reductions over selected axes
 
 The driver sweep compared `647a6e5` with `aa25d3a` on 15 arrangements of reduced (R) and retained (F) axes, for four operations. Each sample used 11 or 31 consecutive calls after warm-up. Input data stayed resident. Each call returned a full host result in page-locked memory and the final result of each round was checked against an independent scan. The inputs are exactly representable integers or signs, which allow exact checks for this sweep. Separate conformance tests cover rounding, signed zero and unordered components.
