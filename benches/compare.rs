@@ -64,10 +64,18 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 "gpu" => (Backend::Wishbone, Profile::Gpu),
                 "automatic" => (Backend::Wishbone, Profile::Automatic),
                 "gpu-ordered" => (Backend::Wishbone, Profile::GpuOrdered),
-                "cublas"
-                    if cfg!(feature = "cuda") && matches!(case, Case::Dense | Case::Strided) =>
+                "cublas" | "cublas-reuse"
+                    if cfg!(feature = "cuda")
+                        && matches!(case, Case::Dense | Case::Strided | Case::Dot) =>
                 {
-                    (Backend::Wishbone, Profile::CuBlas)
+                    (
+                        Backend::Wishbone,
+                        if *backend == "cublas" {
+                            Profile::CuBlas
+                        } else {
+                            Profile::CuBlasReuse
+                        },
+                    )
                 }
                 name => (Backend::parse(name)?, Profile::Ordered),
             };
@@ -96,7 +104,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     "use an available worker count, 1..=1000000 steps and 3..=101 samples".into(),
                 );
             }
-            if matches!(profile, Profile::CuBlas) && (workers != 1 || *stats != "disabled") {
+            if matches!(profile, Profile::CuBlas | Profile::CuBlasReuse)
+                && (workers != 1 || *stats != "disabled")
+            {
                 return Err(
                     "use one host worker and disabled statistics for the cuBLAS reference".into(),
                 );

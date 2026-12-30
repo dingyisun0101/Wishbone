@@ -50,6 +50,9 @@ fn cuda_conformance() -> Result<()> {
     );
     assert_eq!((last.upload_bytes, last.download_bytes), (64, 32));
     assert_eq!(result.read(Address::flat(4))?, scalar!(Real, F64, 22.0)?);
+    let repeated = (&m).result_in(NEW_OBJ).multiply(&m, ALIGNED)?.finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+    assert_eq!(repeated.read(Address::flat(4))?, scalar!(Real, F64, 22.0)?);
     let t = (&m)
         .result_in(NEW_OBJ)
         .transpose(Transpose::PLAIN)?
@@ -59,6 +62,25 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(d.read(Address::flat(2))?, four);
     assert_eq!((&m).result_in(NEW_OBJ).trace(ALIGNED)?.finish(), five);
     let mut v = Vector::new(a.clone(), Values([three, four]))?;
+    let mut mutable = Vector::new(a.clone(), Values([one, two]))?;
+    let dot = |x: &Vector<Real, F64>| -> Result<_> {
+        Ok(x.result_in(NEW_OBJ)
+            .inner_product(&v, ALIGNED, InnerProduct::EUCLIDEAN)?
+            .finish())
+    };
+    assert_eq!(dot(&mutable)?, scalar!(Real, F64, 11.0)?);
+    assert_eq!(dot(&mutable)?, scalar!(Real, F64, 11.0)?);
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+    mutable.write(Address::flat(1), two)?;
+    assert_eq!(dot(&mutable)?, scalar!(Real, F64, 14.0)?);
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
+    (&mut mutable)
+        .result_in(SAME_OBJ)
+        .execute_on(CPU)
+        .scale(&two)?
+        .finish();
+    assert_eq!(dot(&mutable)?, scalar!(Real, F64, 28.0)?);
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
     let start = rt.statistics();
     let w = (&v)
         .result_in(NEW_OBJ)

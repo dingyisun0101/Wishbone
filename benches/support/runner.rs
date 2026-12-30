@@ -31,6 +31,7 @@ pub enum Profile {
     Gpu,
     GpuOrdered,
     CuBlas,
+    CuBlasReuse,
     Automatic,
 }
 #[derive(Clone, Copy, Debug)]
@@ -193,14 +194,14 @@ impl Trial {
         println!(
             "{}",
             json!({
-                "case":format!("{:?}",self.case),"shape":shape,"backend":if matches!(self.profile,Profile::CuBlas) {"cuBLAS".to_string()}else{format!("{:?}",self.backend)},
+                "case":format!("{:?}",self.case),"shape":shape,"backend":if matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse) {"cuBLAS".to_string()}else{format!("{:?}",self.backend)},
                 "profile":format!("{:?}",self.profile),
                 "size":format!("{:?}",self.size),"dtype":dtype,"workers":rayon::current_num_threads(),
-                "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":(self.backend == Backend::Wishbone).then_some(rt.statistics().config().bitwise),
+                "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":(self.backend == Backend::Wishbone && !matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse)).then_some(rt.statistics().config().bitwise),
                 "steps":steps,"samples":results,"median_recurring_ns":median,
                 "min_recurring_ns":durations[0],"max_recurring_ns":durations[samples-1],
                 "steps_per_second":1e9*steps as f64/median,
-                "wishbone_peak_payload_bytes":(self.backend==Backend::Wishbone && !matches!(self.profile,Profile::CuBlas)).then(||rt.memory_usage().1),
+                "wishbone_peak_payload_bytes":(self.backend==Backend::Wishbone && !matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse)).then(||rt.memory_usage().1),
                 "target":std::env::consts::ARCH,"os":std::env::consts::OS,
                 "package":env!("CARGO_PKG_VERSION"),"debug_assertions":cfg!(debug_assertions),
                 "compiled_features":{

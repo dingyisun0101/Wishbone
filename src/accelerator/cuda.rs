@@ -164,6 +164,37 @@ pub(crate) fn dispatch<D: Domain, T: DType, O: Domain>(
     y: &[Scalar<D, T>],
     n: usize,
 ) -> Result<Vec<Scalar<O, T>>> {
+    cached(op, dimensions, x, y, n, [None, None])
+}
+/// Keys are meaningful only for canonical slices or a directly packed affine
+/// matrix. Explicit correspondence tables can change the order independently.
+pub(crate) fn key<D: Domain, T: DType, const N: usize>(
+    v: &View<'_, D, T, N>,
+) -> Option<wishbone_cuda::InputId> {
+    let Buffer::Dense(data) = &v.storage.buffer else {
+        return None;
+    };
+    let region = if let Some(span) = v.plan.span() {
+        [span.start, 0, 0, 0]
+    } else if N == 2 {
+        let (origin, strides) = v.plan.affine()?;
+        [origin, strides[0], strides[1], v.plan.axes[1].len]
+    } else {
+        return None;
+    };
+    Some(wishbone_cuda::InputId {
+        generation: data.generation(),
+        region,
+    })
+}
+pub(crate) fn cached<D: Domain, T: DType, O: Domain>(
+    op: Op,
+    dimensions: [usize; 4],
+    x: &[Scalar<D, T>],
+    y: &[Scalar<D, T>],
+    n: usize,
+    keys: [Option<wishbone_cuda::InputId>; 2],
+) -> Result<Vec<Scalar<O, T>>> {
     let mut out = buffer(n)?;
     out.resize(n, Scalar::zero());
     if n == 0
@@ -198,21 +229,17 @@ pub(crate) fn dispatch<D: Domain, T: DType, O: Domain>(
         batches,
         library: !rt.bitwise_policy(),
     };
-    let used = card
+    let (used, upload) = card
         .lock()?
-        .run(
+        .run_cached(
             plan,
             x.as_bytes(),
             y.as_bytes(),
             out.as_mut_slice().as_mut_bytes(),
+            keys,
         )
         .map_err(error)?;
-    crate::runtime::used_gpu(
-        card.info,
-        used,
-        size_of_val(x) + size_of_val(y),
-        size_of_val(out.as_slice()),
-    );
+    crate::runtime::used_gpu(card.info, used, upload, size_of_val(out.as_slice()));
     Ok(out)
 }
 
@@ -280,7 +307,14 @@ pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
         packed.extend((0..n).map(|i| y.get(align.offset(&x.plan.axes, &y.plan.axes, i))));
         Cow::Owned(packed)
     };
-    dispatch(binary_op(op), [n, 1, 1, 1], &xdata, &ydata, n)
+    cached(
+        binary_op(op),
+        [n, 1, 1, 1],
+        &xdata,
+        &ydata,
+        n,
+        [key(x), if align.direct { key(y) } else { None }],
+    )
 }
 pub(crate) fn unary<D: Domain, T: DType>(
     x: &[Scalar<D, T>],

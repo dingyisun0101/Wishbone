@@ -11,6 +11,19 @@ pub enum Failure {
     Invalid,
     Arithmetic { index: usize, code: u32 },
 }
+/// Immutable host generation plus an affine element selection. Keeping the
+/// generation alive prevents allocator address reuse from yielding a hit.
+#[derive(Clone)]
+pub struct InputId {
+    pub generation: std::sync::Arc<()>,
+    pub region: [usize; 4],
+}
+impl PartialEq for InputId {
+    fn eq(&self, rhs: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.generation, &rhs.generation) && self.region == rhs.region
+    }
+}
+impl Eq for InputId {}
 pub type Result<T> = std::result::Result<T, Failure>;
 mod plan;
 pub use plan::{Format, Op, Plan, Precision};

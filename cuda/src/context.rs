@@ -81,6 +81,7 @@ pub struct Engine {
     stream: dr::CUstream,
     blas: blas::cublasHandle_t,
     workspace: dr::CUdeviceptr,
+    inputs: [Option<(crate::InputId, usize, usize)>; 2],
     allocated: usize,
     capacity: usize,
     units: usize,
@@ -106,6 +107,7 @@ impl Engine {
             stream: null_mut(),
             blas: null_mut(),
             workspace: 0,
+            inputs: [None, None],
             allocated: 0,
             capacity,
             units: info.units,
@@ -244,6 +246,7 @@ impl Engine {
         // SAFETY: all prior launches on the exclusive stream have completed.
         // Release the old scratch allocation before growing to respect the cap.
         unsafe {
+            self.inputs = [None, None];
             if self.workspace != 0 {
                 check(dr::cuMemFree_v2(self.workspace))?;
                 self.workspace = 0;
@@ -329,6 +332,19 @@ impl Engine {
     /// All input sizes are checked in elements and bytes. A failed launch or
     /// checked numerical error never publishes an output to the host caller.
     pub fn run(&mut self, plan: Plan, x: &[u8], y: &[u8], output: &mut [u8]) -> Result<bool> {
+        self.run_cached(plan, x, y, output, [None, None])
+            .map(|(blas, _)| blas)
+    }
+    /// Reuse only inputs that still occupy exactly the same device region.
+    /// The caller must issue a fresh generation on any mutable host access.
+    pub fn run_cached(
+        &mut self,
+        plan: Plan,
+        x: &[u8],
+        y: &[u8],
+        output: &mut [u8],
+        ids: [Option<crate::InputId>; 2],
+    ) -> Result<(bool, usize)> {
         let shape = plan.check(x.len(), y.len(), output.len())?;
         let _bound = self.bind()?;
         let yoff = align(x.len())?;
@@ -355,19 +371,32 @@ impl Engine {
             self.workspace + zoff as u64,
             self.workspace + status as u64,
         );
+        let [left, right] = ids;
+        let next = [
+            left.map(|id| (id, 0, x.len())),
+            right.map(|id| (id, yoff, y.len())),
+        ];
+        // Invalidate before submitting any copy. A partially completed or
+        // failed request must never leave a reusable entry.
+        let old = std::mem::take(&mut self.inputs);
+        let send_x = next[0].is_none() || next[0] != old[0];
+        let send_y = !y.is_empty() && (next[1].is_none() || next[1] != old[1]);
+        let upload = usize::from(send_x) * x.len() + usize::from(send_y) * y.len();
         // SAFETY: each region is disjoint and contained in the allocation
         // checked above. Enqueue both inputs and initialization on the same
         // nonblocking stream as the kernel. Drain before any borrow can end,
         // including an early exit during compilation or argument setup.
         unsafe {
             let mut pending = Pending(Some(self.stream));
-            check(dr::cuMemcpyHtoDAsync_v2(
-                a,
-                x.as_ptr().cast(),
-                x.len(),
-                self.stream,
-            ))?;
-            if !y.is_empty() {
+            if send_x {
+                check(dr::cuMemcpyHtoDAsync_v2(
+                    a,
+                    x.as_ptr().cast(),
+                    x.len(),
+                    self.stream,
+                ))?;
+            }
+            if send_y {
                 check(dr::cuMemcpyHtoDAsync_v2(
                     b,
                     y.as_ptr().cast(),
@@ -519,6 +548,7 @@ impl Engine {
                 output.len(),
             ))?;
         }
-        Ok(use_blas)
+        self.inputs = next;
+        Ok((use_blas, upload))
     }
 }

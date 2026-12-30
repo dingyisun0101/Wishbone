@@ -87,7 +87,7 @@ cargo bench --locked --bench compare -- --measure dense medium ndarray 1 10 7 di
 cargo bench --locked --bench compare -- --measure dense medium wishbone 1 10 7 disabled
 ```
 
-Choose `wishbone` for ordered CPU results or `cpu` for the ordinary numerical policy. With the `cuda` feature, `gpu` and `gpu-ordered` require GPU dispatch. `automatic` allows the runtime to choose. The GPU harness caps the process at one device, 40% of its streaming multiprocessors and 8 GiB each of numerical RAM and VRAM. Select `cublas` for a direct dense or strided product, including input transfers, any required packing, output allocation and full readback. This reference uses the same driver adapter and partition as Wishbone. It measures the extra cost of Wishbone's object API. It does not measure peak device-resident throughput.
+Choose `wishbone` for ordered CPU results or `cpu` for the ordinary numerical policy. With the `cuda` feature, `gpu` and `gpu-ordered` require GPU dispatch. `automatic` allows the runtime to choose. The GPU harness caps the process at one device, 40% of its streaming multiprocessors and 8 GiB each of numerical RAM and VRAM. Select `cublas` for a direct dot, dense or strided product, including input transfers, any required packing, output allocation and full readback. This reference uses the same driver adapter and partition as Wishbone. Select `cublas-reuse` to pack once at setup and reuse unchanged inputs on the device, matching Wishbone’s input reuse for repeated products. Both profiles include full output readback.
 
 ```sh
 cargo bench --locked --features cuda --bench compare -- --measure strided large gpu 1 5 7 summary

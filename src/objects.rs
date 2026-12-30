@@ -785,12 +785,16 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
                         })?)
                     };
                     return Ok(Output::ready(
-                        gpu::dispatch(
+                        gpu::cached(
                             gpu::inner(convention),
                             [1, n, 1, 1],
                             &gpu::values(&a)?,
                             &right,
                             1,
+                            [
+                                gpu::key(&a),
+                                if alignment.direct { gpu::key(&b) } else { None },
+                            ],
                         )?[0],
                     ));
                 }

@@ -100,6 +100,17 @@ pub fn add(t: &Trial) -> Result<()> {
 pub fn dot(t: &Trial) -> Result<()> {
     let n = t.extent([19, 65_539, 1_048_579]);
     let expected = (0..n).map(|i| value(i) * value(n - 1 - i)).sum::<f64>();
+    #[cfg(feature = "cuda")]
+    if matches!(t.profile, Profile::CuBlas | Profile::CuBlasReuse) {
+        return library(
+            t,
+            &[n],
+            [1, n, 1],
+            1,
+            || (native(n), native(n).into_iter().rev().collect()),
+            &[expected],
+        );
+    }
     match t.backend {
         Backend::Rust => t.run(
             &[n],
@@ -163,55 +174,14 @@ pub fn multiply(t: &Trial) -> Result<()> {
         })
         .collect();
     #[cfg(feature = "cuda")]
-    if matches!(t.profile, Profile::CuBlas) {
-        use wishbone_cuda::{Engine, Format, Op, Plan, Precision, devices};
-        use zerocopy::IntoBytes;
-        // Same driver, SM partition, transfer boundaries and full result
-        // as the public CPU-resident calculation. Skip Wishbone's object API.
-        let units = devices().unwrap()[0].units;
-        let mut engine = Engine::new(0, units * 2 / 5, 8 << 30).unwrap();
-        let plan = Plan {
-            op: Op::Product,
-            format: Format {
-                component: Precision::F64,
-                complex: false,
-            },
-            rows: m,
-            inner: k,
-            cols: n,
-            batches: 1,
-            library: true,
-        };
-        let pack = |v: &[f64]| {
-            if stride == 1 {
-                None
-            } else {
-                Some(v.iter().step_by(stride).copied().collect::<Vec<_>>())
-            }
-        };
-        return t.run(
+    if matches!(t.profile, Profile::CuBlas | Profile::CuBlasReuse) {
+        return library(
+            t,
             &shape,
-            || Ok((native(m * k * stride), native(k * n * stride))),
-            |(a, b)| {
-                let x = pack(a);
-                let y = pack(b);
-                let mut out = vec![0.0f64; m * n];
-                assert!(
-                    engine
-                        .run(
-                            plan,
-                            x.as_deref().unwrap_or(a).as_bytes(),
-                            y.as_deref().unwrap_or(b).as_bytes(),
-                            out.as_mut_slice().as_mut_bytes()
-                        )
-                        .unwrap()
-                );
-                Ok(out)
-            },
-            |_, out, _| {
-                assert_eq!(out, expected);
-                Ok(())
-            },
+            [m, k, n],
+            stride,
+            || (native(m * k * stride), native(k * n * stride)),
+            &expected,
         );
     }
     match t.backend {
@@ -448,4 +418,76 @@ pub fn contract(t: &Trial) -> Result<()> {
             },
         ),
     }
+}
+
+/// Same partition, precision and host-visible result for both references.
+/// The reuse profile packs once in setup and uploads only on first use.
+#[cfg(feature = "cuda")]
+fn library(
+    t: &Trial,
+    shape: &[usize],
+    [m, k, n]: [usize; 3],
+    stride: usize,
+    inputs: impl Fn() -> (Vec<f64>, Vec<f64>),
+    expected: &[f64],
+) -> Result<()> {
+    use wishbone_cuda::{Engine, Format, InputId, Op, Plan, Precision, devices};
+    use zerocopy::IntoBytes;
+    let units = devices().unwrap()[0].units;
+    let mut engine = Engine::new(0, units * 2 / 5, 8 << 30).unwrap();
+    let plan = Plan {
+        op: if t.case == Case::Dot {
+            Op::Inner
+        } else {
+            Op::Product
+        },
+        format: Format {
+            component: Precision::F64,
+            complex: false,
+        },
+        rows: m,
+        inner: k,
+        cols: n,
+        batches: 1,
+        library: true,
+    };
+    let pack = |v: &[f64]| v.iter().step_by(stride).copied().collect::<Vec<_>>();
+    let reuse = matches!(t.profile, Profile::CuBlasReuse);
+    t.run(
+        shape,
+        || {
+            let (mut x, mut y) = inputs();
+            if reuse && stride > 1 {
+                x = pack(&x);
+                y = pack(&y);
+            }
+            let keys = std::array::from_fn(|_| {
+                reuse.then(|| InputId {
+                    generation: std::sync::Arc::new(()),
+                    region: [0; 4],
+                })
+            });
+            Ok((x, y, keys))
+        },
+        |(x, y, keys)| {
+            let a = (!reuse && stride > 1).then(|| pack(x));
+            let b = (!reuse && stride > 1).then(|| pack(y));
+            let mut z = vec![0.0f64; m * n];
+            let (used, _) = engine
+                .run_cached(
+                    plan,
+                    a.as_deref().unwrap_or(x).as_bytes(),
+                    b.as_deref().unwrap_or(y).as_bytes(),
+                    z.as_mut_slice().as_mut_bytes(),
+                    keys.clone(),
+                )
+                .unwrap();
+            assert!(used);
+            Ok(z)
+        },
+        |_, out, _| {
+            assert_eq!(out, expected);
+            Ok(())
+        },
+    )
 }

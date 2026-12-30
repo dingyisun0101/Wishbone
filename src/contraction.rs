@@ -274,7 +274,32 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
         } else {
             Op::Product
         };
-        let data = gpu::dispatch(op, [x.len() / k, k, y.len() / k, 1], &x, &y, n)?;
+        let key_x = if contracted
+            .iter()
+            .enumerate()
+            .all(|(i, p)| p.i == L - contracted.len() + i)
+        {
+            gpu::key(left)
+        } else {
+            None
+        };
+        let key_y = if contracted
+            .iter()
+            .enumerate()
+            .all(|(i, p)| p.j == i && p.map.direct)
+        {
+            gpu::key(right)
+        } else {
+            None
+        };
+        let data = gpu::cached(
+            op,
+            [x.len() / k, k, y.len() / k, 1],
+            &x,
+            &y,
+            n,
+            [key_x, key_y],
+        )?;
         return O::assemble(free, data);
     }
     if !tensor_product

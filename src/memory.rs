@@ -117,6 +117,8 @@ impl Drop for Claim {
 #[derive(Debug)]
 pub(crate) struct Allocation<T> {
     data: Vec<T>,
+    #[cfg(feature = "cuda")]
+    generation: std::sync::OnceLock<std::sync::Arc<()>>,
     _claim: Claim,
 }
 impl<T> Allocation<T> {
@@ -128,13 +130,28 @@ impl<T> Allocation<T> {
         let claim = Runtime::current()?.budget.claim(bytes, false)?;
         Ok(Self {
             data,
+            #[cfg(feature = "cuda")]
+            generation: Default::default(),
             _claim: claim,
         })
+    }
+    // A mirror identifies exactly one immutable generation. The device may
+    // retain this token after the host allocation has been released or reused.
+    #[cfg(feature = "cuda")]
+    pub(crate) fn generation(&self) -> std::sync::Arc<()> {
+        self.generation
+            .get_or_init(|| std::sync::Arc::new(()))
+            .clone()
+    }
+    fn invalidate(&mut self) {
+        #[cfg(feature = "cuda")]
+        self.generation.take();
     }
     pub(crate) fn capacity(&self) -> usize {
         self.data.capacity()
     }
     pub(crate) fn remove(&mut self, k: usize) {
+        self.invalidate();
         self.data.remove(k);
     }
     pub(crate) fn insert(&mut self, k: usize, value: T) -> Result<()>
@@ -147,6 +164,7 @@ impl<T> Allocation<T> {
             next.insert(k, value);
             *self = Self::from_vec(next)?;
         } else {
+            self.invalidate();
             self.data.insert(k, value);
         }
         Ok(())
@@ -160,6 +178,7 @@ impl<T> Deref for Allocation<T> {
 }
 impl<T> DerefMut for Allocation<T> {
     fn deref_mut(&mut self) -> &mut [T] {
+        self.invalidate();
         &mut self.data
     }
 }
