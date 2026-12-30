@@ -835,7 +835,7 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
         } else {
             gpu::Op::Product
         };
-        let data = gpu::cached(
+        let data = gpu::retained(
             op,
             [rows.len, cols, 1, batch],
             &x.data,
@@ -852,7 +852,7 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
         return Ok(Tensor {
             lineage: None,
             axes,
-            storage: Storage::dense(id, data)?,
+            storage: Storage::allocated(id, data),
         });
     }
     let size = length(&axes)?;

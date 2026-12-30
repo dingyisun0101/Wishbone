@@ -330,15 +330,30 @@ fn pointwise<D: Domain, T: DType>(
     out.received(key.generation);
     Ok(Pointwise { values: out })
 }
-/// An owned contraction result can become a cached input to the next step.
-pub(crate) fn product<D: Domain, T: DType>(
+fn empty_result(op: Op, dimensions: [usize; 4], n: usize) -> bool {
+    n == 0
+        || (dimensions[1] == 0
+            && matches!(
+                op,
+                Op::Product | Op::SharedMatrix | Op::Inner | Op::InnerLeft | Op::InnerRight
+            ))
+}
+
+/// Download a complete numerical result and retain its immutable device
+/// generation for reuse across operations, including a change of domain.
+pub(crate) fn retained<D: Domain, T: DType, O: Domain>(
     op: Op,
     dimensions: [usize; 4],
     x: &[Scalar<D, T>],
     y: &[Scalar<D, T>],
     n: usize,
     keys: [Option<wishbone_cuda::InputId>; 2],
-) -> Result<Storage<D, T>> {
+) -> Result<Allocation<Scalar<O, T>>> {
+    if empty_result(op, dimensions, n) {
+        let mut out = buffer(n)?;
+        out.resize(n, Scalar::zero());
+        return Allocation::from_vec(out);
+    }
     let (card, plan) = request::<D, T>(op, dimensions)?;
     let mut out = card.download(n)?;
     let (used, upload, key) = card
@@ -354,7 +369,7 @@ pub(crate) fn product<D: Domain, T: DType>(
         .map_err(error)?;
     crate::runtime::used_gpu(card.info, used, upload, size_of_val(&out[..]));
     out.received(key.generation);
-    Ok(Storage::allocated(Owner::fresh(), out))
+    Ok(out)
 }
 
 pub(crate) fn cached<D: Domain, T: DType, O: Domain>(
@@ -366,13 +381,7 @@ pub(crate) fn cached<D: Domain, T: DType, O: Domain>(
     keys: [Option<wishbone_cuda::InputId>; 2],
 ) -> Result<Vec<Scalar<O, T>>> {
     let mut out = buffer(n)?;
-    if n == 0
-        || (dimensions[1] == 0
-            && matches!(
-                op,
-                Op::Product | Op::SharedMatrix | Op::Inner | Op::InnerLeft | Op::InnerRight
-            ))
-    {
+    if empty_result(op, dimensions, n) {
         out.resize(n, Scalar::zero());
         return Ok(out);
     }
@@ -638,14 +647,14 @@ pub(crate) fn outer(conjugation: crate::Conjugation) -> Op {
 pub(crate) fn transpose<D: Domain, T: DType, const N: usize>(
     v: &View<'_, D, T, N>,
     mode: crate::Transpose,
-) -> Result<Vec<Scalar<D, T>>> {
+) -> Result<Allocation<Scalar<D, T>>> {
     let a = &v.plan.axes;
     let op = if mode == crate::Transpose::CONJUGATE {
         Op::Adjoint
     } else {
         Op::Transpose
     };
-    cached(
+    retained(
         op,
         [a[N - 2].len, a[N - 1].len, 1, length(&a[..N - 2])?],
         &values(v)?,

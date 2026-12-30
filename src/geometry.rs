@@ -10,7 +10,7 @@ use crate::{
     index::{coords, length, mismatch},
     runtime::{Owner, run},
     tensor::Alignment,
-    view::commit,
+    view::commit_allocated,
 };
 
 fn diagonal<D: Domain, T: DType, const N: usize, const L: usize>(
@@ -39,7 +39,7 @@ fn diagonal<D: Domain, T: DType, const N: usize, const L: usize>(
                 let data = gpu::operand(&v, pairs.direct, length(&v.plan.axes)?, |i| {
                     i / width * width + pairs.offset(&rows, &cols, i % width)
                 })?;
-                let values = gpu::cached(
+                let values = gpu::retained(
                     gpu::Op::Diagonal,
                     [width, width, 1, length(&axes[..N - 2])?],
                     &data.data,
@@ -50,7 +50,7 @@ fn diagonal<D: Domain, T: DType, const N: usize, const L: usize>(
                 return Ok(Tensor {
                     axes,
                     lineage: None,
-                    storage: Storage::dense(Owner::fresh(), values)?,
+                    storage: Storage::allocated(Owner::fresh(), values),
                 });
             }
             let values = cpu::generate(length(&axes)?, 1, |i| {
@@ -100,7 +100,7 @@ fn cross<D: Domain, T: DType, const N: usize, const K: usize>(
     a: &View<'_, D, T, N>,
     b: View<'_, D, T, K>,
     pairing: Pairing,
-) -> Result<Vec<Scalar<D, T>>> {
+) -> Result<crate::memory::Allocation<Scalar<D, T>>> {
     let x = &a.plan.axes;
     let y = &b.plan.axes;
     let left = [x[N - 1].clone()];
@@ -118,7 +118,7 @@ fn cross<D: Domain, T: DType, const N: usize, const K: usize>(
         let rhs = gpu::operand(&b, members.direct(N - 1) && pairs.direct, n, |i| {
             3 * members.offset(i / 3) + positions[i % 3]
         })?;
-        return gpu::cached(
+        return gpu::retained(
             gpu::Op::Cross,
             [n / 3, 3, 1, 1],
             &gpu::values(a)?,
@@ -133,7 +133,7 @@ fn cross<D: Domain, T: DType, const N: usize, const K: usize>(
         && let (Some(lhs), Some(rhs)) = (a.dense(), b.dense())
         && let Some(result) = cpu::products::cross(lhs, rhs)?
     {
-        return Ok(result);
+        return crate::memory::Allocation::from_vec(result);
     }
     cpu::generate(length(x)?, 2, |i| {
         let m = i / 3;
@@ -148,6 +148,7 @@ fn cross<D: Domain, T: DType, const N: usize, const K: usize>(
             .and_then(|u| u.binary(Op::Subtract, term(k, j)?))
             .map_err(|e| e.at(coords(x, i).to_vec()))
     })
+    .and_then(crate::memory::Allocation::from_vec)
 }
 fn new_cross<D: Domain, T: DType, const N: usize, const K: usize>(
     a: View<'_, D, T, N>,
@@ -166,7 +167,7 @@ fn new_cross<D: Domain, T: DType, const N: usize, const K: usize>(
             } else {
                 Owner::fresh()
             };
-            let storage = Storage::dense(id, cross(&a, b, p)?)?;
+            let storage = Storage::allocated(id, cross(&a, b, p)?);
             Ok(Tensor {
                 storage,
                 lineage: a.plan.lineage(),
@@ -187,13 +188,7 @@ fn update_cross<D: Domain, T: DType, const N: usize, const K: usize>(
         length(&a.plan.axes)?,
         || {
             let values = cross(&a.as_view(), b, p)?;
-            commit(
-                a.storage,
-                values
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, x)| (a.plan.resolve(i), x)),
-            )
+            commit_allocated(a.storage, &a.plan, values)
         },
     )
 }

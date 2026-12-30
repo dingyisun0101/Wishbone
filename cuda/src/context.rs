@@ -799,6 +799,11 @@ impl Engine {
         if need > self.allocated {
             let spare = if rows.is_some() || windows.is_some() {
                 align(nx)?.min(64 << 20) + 512
+            } else if use_blas {
+                // The contiguous cuBLAS scratch region can otherwise
+                // displace a previous result after a short chain. Leave
+                // space for another set of operands, under a fixed cap.
+                status.clamp(cache::KEEP * align(1)?, 1 << 20)
             } else {
                 0
             };

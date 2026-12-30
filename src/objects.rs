@@ -567,10 +567,10 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
                 };
                 #[cfg(feature = "cuda")]
                 let device = if crate::accelerator::required() {
-                    Some(Storage::dense(
+                    Some(Storage::allocated(
                         Owner::fresh(),
                         crate::accelerator::transpose(&v, mode)?,
-                    )?)
+                    ))
                 } else {
                     None
                 };
@@ -832,7 +832,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
                 #[cfg(feature = "cuda")]
                 if crate::accelerator::required() {
                     use crate::accelerator as gpu;
-                    let data = gpu::cached(
+                    let data = gpu::retained(
                         gpu::outer(conjugation),
                         [axes[0].len, 1, axes[1].len, 1],
                         &gpu::values(&a)?,
@@ -845,7 +845,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
                         Tensor {
                             lineage: None,
                             axes,
-                            storage: Storage::dense(Owner::fresh(), data)?,
+                            storage: Storage::allocated(Owner::fresh(), data),
                         },
                         Property::GENERAL,
                     )));

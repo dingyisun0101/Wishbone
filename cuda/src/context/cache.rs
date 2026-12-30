@@ -4,7 +4,7 @@ use super::{Failure, Result, align};
 use crate::InputId;
 use std::sync::{Arc, Weak};
 
-const KEEP: usize = 6;
+pub(super) const KEEP: usize = 6;
 const SLOTS: usize = 5; // left, right, row indices, output, status or library scratch
 #[derive(Clone)]
 pub(super) enum Key {

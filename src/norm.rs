@@ -8,7 +8,7 @@ use crate::{
     family::{MemberType, Writable},
     index::{length, mismatch},
     runtime::{Owner, run},
-    view::commit,
+    view::commit_allocated,
 };
 
 fn norms<D: Domain, T: DType, const N: usize>(
@@ -55,6 +55,29 @@ fn norms<D: Domain, T: DType, const N: usize>(
         Ok(norm)
     })
 }
+fn member_norms<D: Domain, T: DType, const N: usize>(
+    v: &View<'_, D, T, N>,
+    members: usize,
+) -> Result<Storage<Real, T>> {
+    #[cfg(feature = "cuda")]
+    if crate::accelerator::required() && T::INFALLIBLE {
+        use crate::accelerator as gpu;
+        let width = length(&v.plan.axes[members..])?;
+        if width > 0 {
+            let count = length(&v.plan.axes[..members])?;
+            let values = gpu::retained(
+                gpu::Op::Norm,
+                [count, width, 1, 1],
+                &gpu::values(v)?,
+                &[],
+                count,
+                [gpu::key(v), None],
+            )?;
+            return Ok(Storage::allocated(Owner::fresh(), values));
+        }
+    }
+    Storage::dense(Owner::fresh(), norms(v, members)?)
+}
 fn single<D: Domain, T: DType, const N: usize>(
     v: View<'_, D, T, N>,
 ) -> Result<Output<Scalar<Real, T>>> {
@@ -69,13 +92,13 @@ fn single<D: Domain, T: DType, const N: usize>(
 fn normalized<D: Domain, T: DType, const N: usize>(
     v: &View<'_, D, T, N>,
     members: usize,
-) -> Result<Vec<Scalar<D, T>>> {
+) -> Result<crate::memory::Allocation<Scalar<D, T>>> {
     let width = length(&v.plan.axes[members..])?;
     #[cfg(feature = "cuda")]
     if crate::accelerator::required() && width > 0 && T::INFALLIBLE {
         use crate::accelerator::{self as gpu, Op};
         let count = length(&v.plan.axes[..members])?;
-        return gpu::cached(
+        return gpu::retained(
             Op::Normalize,
             [count, width, 1, 1],
             &gpu::values(v)?,
@@ -127,7 +150,8 @@ fn normalized<D: Domain, T: DType, const N: usize>(
     {
         let mut divisor = Scalar::<D, T>::zero();
         divisor.parts.as_mut()[0] = sizes[0].parts[0];
-        return cpu::dense_output(values, &[divisor], Op::Divide, |_, e| e);
+        return cpu::dense_output(values, &[divisor], Op::Divide, |_, e| e)
+            .and_then(crate::memory::Allocation::from_vec);
     }
     cpu::generate(length(&v.plan.axes)?, 1, |i| {
         let mut entry = v.get(i);
@@ -137,6 +161,7 @@ fn normalized<D: Domain, T: DType, const N: usize>(
         }
         Ok(entry)
     })
+    .and_then(crate::memory::Allocation::from_vec)
 }
 fn independent<D: Domain, T: DType, const N: usize>(
     v: View<'_, D, T, N>,
@@ -155,7 +180,7 @@ fn independent<D: Domain, T: DType, const N: usize>(
                 Owner::fresh()
             };
             Ok(Tensor {
-                storage: Storage::dense(id, normalized(&v, members)?)?,
+                storage: Storage::allocated(id, normalized(&v, members)?),
                 lineage: v.plan.lineage(),
                 axes: v.plan.axes.clone(),
             })
@@ -173,13 +198,7 @@ fn update<D: Domain, T: DType, const N: usize>(
         length(&v.plan.axes)?,
         || {
             let values = normalized(&v.as_view(), members)?;
-            commit(
-                v.storage,
-                values
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, x)| (v.plan.resolve(i), x)),
-            )
+            commit_allocated(v.storage, &v.plan, values)
         },
     )
 }
@@ -279,7 +298,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
             M::T::NAME,
             length(&v.plan.axes)?,
             || {
-                let storage = Storage::dense(Owner::fresh(), norms(&v, members)?)?;
+                let storage = member_norms(&v, members)?;
                 let axes = std::array::from_fn(|i| v.plan.axes[i].clone());
                 Ok(Output::ready(Family::wrap(Tensor {
                     storage,

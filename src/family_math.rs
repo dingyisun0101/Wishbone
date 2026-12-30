@@ -78,14 +78,17 @@ impl Membership {
 fn assembled<M: MemberType, const L: usize>(
     members: &[Axis],
     components: &[Axis],
-    values: Vec<Scalar<M::D, M::T>>,
+    values: crate::memory::Allocation<Scalar<M::D, M::T>>,
 ) -> Result<Family<M, L>> {
     if members.is_empty() || components.len() != M::ROLES.len() {
         return Err(mismatch("family result order"));
     }
     let mut axes = members.to_vec();
     axes.extend_from_slice(components);
-    Ok(Family::wrap(Tensor::assemble(axes, values)?))
+    Ok(Family::wrap(Tensor::from_storage(
+        axes,
+        crate::Storage::allocated(crate::runtime::Owner::fresh(), values),
+    )?))
 }
 /// Produce only the requested result, with the free member axes trailing the family axes.
 fn collect<M: MemberType, const L: usize>(
@@ -157,7 +160,7 @@ impl<
                         length(&a.plan.axes)?,
                         |i| align.offset(i / n) * n + axes.offset(&left, &right, i % n),
                     )?;
-                    let values = gpu::cached(
+                    let values = gpu::retained(
                         gpu::inner(convention),
                         [batch, n, 1, 1],
                         &gpu::values(&a)?,
@@ -175,7 +178,8 @@ impl<
                     && let Some(values) =
                         crate::cpu::products::apply(y, x, false, [length(members)?, 1, n])?
                 {
-                    return assembled(members, &[], values).map(Output::ready);
+                    return assembled(members, &[], crate::memory::Allocation::from_vec(values)?)
+                        .map(Output::ready);
                 }
                 collect(members, &[], |m, _| {
                     let other = align.offset(m);
@@ -229,7 +233,7 @@ impl<
                     let y = gpu::operand(&b, align.direct(members.len()), width, |i| {
                         align.offset(i / cols) * cols + i % cols
                     })?;
-                    let values = gpu::cached(
+                    let values = gpu::retained(
                         gpu::outer(conjugation),
                         [rows, 1, cols, batch],
                         &gpu::values(&a)?,
@@ -315,7 +319,7 @@ fn products<
                         (other * n + paired.offset(&left, &right, i / cols % n)) * cols + c
                     },
                 )?;
-                let values = gpu::cached(
+                let values = gpu::retained(
                     gpu::Op::Product,
                     [rows, n, cols, batch],
                     &gpu::values(&a)?,
@@ -333,7 +337,7 @@ fn products<
                 && let Some(values) =
                     crate::cpu::products::apply(y, x, false, [length(members)?, rows, n])?
             {
-                return assembled(members, &axes, values);
+                return assembled(members, &axes, crate::memory::Allocation::from_vec(values)?);
             }
             collect(members, &axes, |m, k| {
                 let other = align.offset(m);

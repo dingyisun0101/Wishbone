@@ -104,6 +104,7 @@ fn cuda_conformance() -> Result<()> {
     check_narrow_products(rt)?;
     check_shared_matrix(rt)?;
     check_member_products(rt)?;
+    check_member_readback(rt)?;
     check_long_norms(rt)?;
     check_determinants()?;
     check_short(rt)?;
@@ -1428,6 +1429,41 @@ fn check_shared_matrix(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
+fn check_member_readback(rt: &Runtime) -> Result<()> {
+    let n = 8193;
+    let members = Axis::new(n, None, None)?;
+    let xyz = Axis::new(3, None, None)?;
+    let zero = scalar!(Real, F64, 0.0)?;
+    let one = scalar!(Real, F64, 1.0)?;
+    let two = scalar!(Real, F64, 2.0)?;
+    let mut x: Family<Vector<Real, F64>> = Family::new(
+        members.clone(),
+        xyz.clone(),
+        Values([two, zero, zero].repeat(n)),
+    )?;
+    let y: Family<Vector<Real, F64>> =
+        Family::new(members, xyz, Values([zero, one, zero].repeat(n)))?;
+    let id = x.describe().storage.id;
+    (&mut x)
+        .result_in(SAME_OBJ)
+        .cross_product(&y, ALIGNED)?
+        .finish();
+    assert_eq!(x.read(Address::flat(3 * n))?, two);
+    (&mut x).result_in(SAME_OBJ).normalize()?.finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+    assert_eq!(x.describe().storage.id, id);
+    assert_eq!(x.read(Address::flat(3 * n))?, one);
+    let sizes: Family<Scalar<Real, F64>, 1> = (&x).result_in(NEW_OBJ).norm()?.finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+    let sum: Scalar<Real, F64> = (&sizes.into_tensor())
+        .result_in(NEW_OBJ)
+        .reduce(Reduction::SUM, [1])?
+        .finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+    assert_eq!(sum, scalar!(Real, F64, 8193.0)?);
+    Ok(())
+}
+
 fn check_member_products(rt: &Runtime) -> Result<()> {
     let set = IndexSet::new(["a", "b"])?;
     let members = Axis::new(2, Some((&set, set.members().to_vec())), None)?;
@@ -1471,12 +1507,10 @@ fn check_member_products(rt: &Runtime) -> Result<()> {
         assert_eq!(upload(), 0);
         assert_eq!(outer.read(Address::canonical([2, 2, 3]))?, three);
         if pass == 2 {
-            for repeat in 0..2 {
+            for _ in 0..2 {
                 let product: Family<Vector<Real, F64>> =
                     (&outer).result_in(NEW_OBJ).multiply(&b, ALIGNED)?.finish();
-                if repeat == 1 {
-                    assert_eq!(upload(), 0);
-                }
+                assert_eq!(upload(), 0);
                 assert_eq!(
                     product.read(Address::canonical([2, 2]))?,
                     scalar!(Real, F64, 9.0)?

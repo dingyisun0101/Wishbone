@@ -351,7 +351,31 @@ impl<D: Domain, T: DType, const N: usize> ViewMut<'_, D, T, N> {
     }
 }
 
-/// Prepare fallible sparse edits on an independent buffer. A dense commit cannot fail.
+/// Publish a full result without scattering each entry into the previous buffer.
+pub(crate) fn commit_allocated<D: Domain, T: DType, const N: usize>(
+    storage: &mut Storage<D, T>,
+    plan: &Plan<N>,
+    values: crate::memory::Allocation<Scalar<D, T>>,
+) -> Result<()> {
+    // A complete canonical replacement owns the final buffer already.
+    // Keep snapshots on the old generation and carry the logical owner
+    // over to the new one. Partial writes must preserve the other entries.
+    if matches!(storage.buffer, crate::storage::Buffer::Dense(_))
+        && values.len() == storage.len
+        && plan.span() == Some(0..storage.len)
+    {
+        *storage = Storage::allocated(storage.id.clone(), values);
+        return Ok(());
+    }
+    commit(
+        storage,
+        values
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, x)| (plan.resolve(i), x)),
+    )
+}
 pub(crate) fn commit<D: Domain, T: DType>(
     storage: &mut Storage<D, T>,
     values: impl Iterator<Item = (usize, Scalar<D, T>)>,
@@ -599,14 +623,7 @@ impl<D: Domain, T: DType, const N: usize>
                 length(&v.plan.axes)?,
                 || {
                     let data = crate::accelerator::unary_view(&v.as_view(), op)?;
-                    commit(
-                        v.storage,
-                        data.values
-                            .iter()
-                            .copied()
-                            .enumerate()
-                            .map(|(i, x)| (v.plan.resolve(i), x)),
-                    )
+                    commit_allocated(v.storage, &v.plan, data.values)
                 },
             )?;
             return Ok(self);
@@ -634,14 +651,7 @@ impl<D: Domain, T: DType, const N: usize>
                 length(&v.plan.axes)?,
                 || {
                     let data = crate::accelerator::binary(&v.as_view(), &b, &align, op)?;
-                    commit(
-                        v.storage,
-                        data.values
-                            .iter()
-                            .copied()
-                            .enumerate()
-                            .map(|(i, x)| (v.plan.resolve(i), x)),
-                    )
+                    commit_allocated(v.storage, &v.plan, data.values)
                 },
             )?;
             return Ok(self);

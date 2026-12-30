@@ -38,21 +38,22 @@ pub(crate) fn determinant<D: Domain, T: DType>(matrix: &View<'_, D, T, 2>) -> Re
 pub(crate) fn device<D: Domain, T: DType, const N: usize>(
     v: &View<'_, D, T, N>,
     n: usize,
-) -> Result<Vec<Entry<D, T>>> {
+) -> Result<crate::memory::Allocation<Entry<D, T>>> {
     use crate::accelerator as gpu;
     let members = &v.plan.axes[..N - 2];
     let batch = crate::index::length(members)?;
     if n == 0 {
         let mut out = buffer(batch)?;
         out.resize(batch, Scalar::one());
-        return Ok(out);
+        return crate::memory::Allocation::from_vec(out);
     }
-    gpu::dispatch(
+    gpu::retained(
         gpu::Op::Determinant,
         [n, n, 1, batch],
         &gpu::values(v)?,
         &[],
         batch,
+        [gpu::key(v), None],
     )
     .map_err(|mut e| {
         if let [index] = e.coordinate.as_slice() {

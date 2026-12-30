@@ -5,8 +5,9 @@ use wishbone_cuda::{HostBlock, Pinned, Target};
 use zerocopy::{FromBytes, Immutable, IntoBytes};
 
 const MIN: usize = 64 << 10;
-const MAX: usize = 8 << 20;
 const RETAIN: usize = 4;
+const POOL_LIMIT: usize = 64 << 20;
+const MAX: usize = POOL_LIMIT / RETAIN;
 
 #[derive(Debug, Default)]
 pub(super) struct Pool {
@@ -29,7 +30,7 @@ impl State {
         self.pages.total -= block.bytes();
     }
     fn pin_limit(&self) -> usize {
-        (self.limit / 8).min(64 << 20)
+        (self.limit / 8).min(POOL_LIMIT)
     }
 }
 

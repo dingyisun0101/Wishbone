@@ -451,8 +451,11 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
         }
         let x = operand(left, used_a, &contracted, false, k)?;
         let y = operand(right, used_b, &contracted, true, k)?;
-        let data = gpu::product(op, dims, &x, &y, n, keys).map_err(locate)?;
-        return O::from_storage(free, data);
+        let data = gpu::retained(op, dims, &x, &y, n, keys).map_err(locate)?;
+        return O::from_storage(
+            free,
+            Storage::allocated(crate::runtime::Owner::fresh(), data),
+        );
     }
     if !tensor_product
         && n > 0
