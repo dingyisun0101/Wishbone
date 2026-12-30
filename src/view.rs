@@ -593,7 +593,8 @@ impl<D: Domain, T: DType, const N: usize>
                     let data = crate::accelerator::unary_view(&v.as_view(), op)?;
                     commit(
                         v.storage,
-                        data.into_iter()
+                        data.values
+                            .into_iter()
                             .enumerate()
                             .map(|(i, x)| (v.plan.resolve(i), x)),
                     )
@@ -626,7 +627,8 @@ impl<D: Domain, T: DType, const N: usize>
                     let data = crate::accelerator::binary(&v.as_view(), &b, &align, op)?;
                     commit(
                         v.storage,
-                        data.into_iter()
+                        data.values
+                            .into_iter()
                             .enumerate()
                             .map(|(i, x)| (v.plan.resolve(i), x)),
                     )
@@ -778,9 +780,8 @@ macro_rules! view_math {
                 let n = length(&v.plan.axes)?;
                 run("reduce", Some(v.storage.id.observe()), T::NAME, n, || {
                     crate::tensor::reduce_values(
-                        &v.plan.axes,
+                        &v,
                         (0..n).map(|i| v.get(i)),
-                        v.dense(),
                         reduction,
                         &crate::mapping::positions(&v.plan.axes, axes)?,
                     )

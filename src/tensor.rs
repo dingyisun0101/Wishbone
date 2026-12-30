@@ -364,7 +364,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             use crate::{TensorSource, accelerator as gpu};
             let id = self.identity(same);
             let storage = if matches!(&self.storage.buffer, crate::storage::Buffer::Dense(_)) {
-                Storage::dense(id, gpu::unary_view(&self.as_view(), op)?)?
+                gpu::unary_view(&self.as_view(), op)?.storage(id)?
             } else {
                 gpu::map_storage(&self.storage, id, |x| gpu::unary(x, op)).map_err(|e| {
                     if let [p] = e.coordinate.as_slice() {
@@ -656,21 +656,19 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         reduction: Reduction,
         axes: &[usize],
     ) -> Result<R> {
-        let dense = match &self.storage.buffer {
-            crate::storage::Buffer::Dense(data) => Some(&data[..]),
-            _ => None,
-        };
-        reduce_values(&self.axes, self.storage.iter(), dense, reduction, axes)
+        use crate::TensorSource;
+        reduce_values(&self.as_view(), self.storage.iter(), reduction, axes)
     }
 }
 /// Common reduction over canonical logical entries. A view supplies its own order.
 pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: usize>(
-    input: &[Axis; N],
+    view: &crate::View<'_, D, T, N>,
     values: impl ExactSizeIterator<Item = Scalar<D, T>>,
-    dense: Option<&[Scalar<D, T>]>,
     reduction: Reduction,
     axes: &[usize],
 ) -> Result<R> {
+    let input = &view.plan.axes;
+    let dense = view.dense();
     let mut selected = [false; N];
     for &axis in axes {
         let i = position(axis, N)?;
@@ -689,7 +687,6 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
         return Err(mismatch("unexpected number of free indices"));
     }
     let n = length(&free)?;
-    let mut output = buffer(n)?;
     let initial = match reduction {
         Reduction::SUM => Scalar::zero(),
         Reduction::PRODUCT => Scalar::one(),
@@ -710,7 +707,14 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
         let width = values.len() / n;
         if let Some(data) = dense {
             if reduction == Reduction::SUM && selected[..axes.len()].iter().all(|&s| s) {
-                let reduced = gpu::dispatch(Op::ColumnSum, [n, width, 1, 1], data, &[], n)?;
+                let reduced = gpu::cached(
+                    Op::ColumnSum,
+                    [n, width, 1, 1],
+                    data,
+                    &[],
+                    n,
+                    [gpu::key(view), None],
+                )?;
                 return R::assemble(free, reduced);
             }
             if selected[N - axes.len()..].iter().all(|&s| s) {
@@ -720,7 +724,8 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
                     Reduction::MINIMUM => Op::Min,
                     Reduction::MAXIMUM => Op::Max,
                 };
-                let reduced = gpu::dispatch(op, [n, width, 1, 1], data, &[], n)?;
+                let reduced =
+                    gpu::cached(op, [n, width, 1, 1], data, &[], n, [gpu::key(view), None])?;
                 return R::assemble(free, reduced);
             }
         }
@@ -751,6 +756,7 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
     {
         return R::assemble(free, sum);
     }
+    let mut output = buffer(n)?;
     output.resize(n, initial);
     // Iterating the input in canonical order also fixes each output's integer intermediate order.
     for (i, x) in values.enumerate() {

@@ -198,7 +198,7 @@ impl Trial {
             json!({
                 "case":format!("{:?}",self.case),"shape":shape,"backend":if matches!(self.profile,Profile::Faer) {"faer".to_string()}else if matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse) {"cuBLAS".to_string()}else{format!("{:?}",self.backend)},
                 "profile":format!("{:?}",self.profile),
-                "size":format!("{:?}",self.size),"dtype":dtype,"workers":rayon::current_num_threads(),
+                "size":format!("{:?}",self.size),"dtype":dtype,"workers":rt.cpu_threads(),
                 "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":(self.backend == Backend::Wishbone && !matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse|Profile::Faer)).then_some(rt.statistics().config().bitwise),
                 "steps":steps,"samples":results,"median_recurring_ns":median,
                 "min_recurring_ns":durations[0],"max_recurring_ns":durations[samples-1],

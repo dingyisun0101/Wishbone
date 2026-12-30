@@ -135,6 +135,7 @@ impl Engine {
         let flag = x + status as u64;
         let index = if map.is_empty() { 0 } else { x + table as u64 };
         self.inputs = [None, None];
+        self.output = None;
         self.sparse.operator = None;
         // SAFETY: verified layouts and disjoint ranges above. The arguments
         // match convert.cu, the stream is drained before any borrow expires.

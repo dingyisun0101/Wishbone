@@ -147,6 +147,14 @@ impl<T> Allocation<T> {
             .get_or_init(|| std::sync::Arc::new(()))
             .clone()
     }
+    /// Bind a newly created host allocation to the exact bytes returned by
+    /// the device. This token is cleared on the first writable access.
+    #[cfg(feature = "cuda")]
+    pub(crate) fn from_device(data: Vec<T>, generation: std::sync::Arc<()>) -> Result<Self> {
+        let mut allocation = Self::from_vec(data)?;
+        allocation.generation = std::sync::OnceLock::from(generation);
+        Ok(allocation)
+    }
     fn invalidate(&mut self) {
         #[cfg(feature = "cuda")]
         self.generation.take();

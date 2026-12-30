@@ -29,7 +29,14 @@ fn norms<D: Domain, T: DType, const N: usize>(
     #[cfg(feature = "cuda")]
     if crate::accelerator::required() && width > 0 {
         use crate::accelerator::{self as gpu, Op};
-        return gpu::dispatch(Op::Norm, [count, width, 1, 1], &gpu::values(v)?, &[], count);
+        return gpu::cached(
+            Op::Norm,
+            [count, width, 1, 1],
+            &gpu::values(v)?,
+            &[],
+            count,
+            [gpu::key(v), None],
+        );
     }
     cpu::generate(count, width, |m| {
         let mut norm = Scalar::<Real, T>::zero();
@@ -61,12 +68,13 @@ fn normalized<D: Domain, T: DType, const N: usize>(
     if crate::accelerator::required() && width > 0 && T::INFALLIBLE {
         use crate::accelerator::{self as gpu, Op};
         let count = length(&v.plan.axes[..members])?;
-        return gpu::dispatch(
+        return gpu::cached(
             Op::Normalize,
             [count, width, 1, 1],
             &gpu::values(v)?,
             &[],
             count * width,
+            [gpu::key(v), None],
         )
         .map_err(|e| {
             if e.reason != Reason::OutOfRange || e.coordinate.is_empty() {

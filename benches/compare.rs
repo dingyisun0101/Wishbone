@@ -152,6 +152,10 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let config = Runtime::DEFAULT
         .collect(collection)
         .bitwise(matches!(profile, Profile::Ordered | Profile::GpuOrdered));
+    let bounded = matches!(
+        profile,
+        Profile::Gpu | Profile::GpuOrdered | Profile::Automatic | Profile::Cpu
+    );
     if matches!(
         profile,
         Profile::Gpu | Profile::GpuOrdered | Profile::Automatic
@@ -168,8 +172,21 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 Execution::Gpu
             })
             .start()?;
+    } else if bounded {
+        config
+            .limit(CPU, threads(workers))
+            .execute_on(CPU)
+            .start()?;
     } else {
         config.execute_on(CPU).start()?;
+    }
+    // A runtime-managed pool owns its team. Entering from a second pool
+    // adds an unrelated worker waiting for each submitted dispatch.
+    if bounded {
+        for trial in trials {
+            execute(&trial)?;
+        }
+        return Ok(());
     }
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(workers)

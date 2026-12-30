@@ -70,6 +70,33 @@ fn cuda_conformance() -> Result<()> {
     let failure = (&view).result_in(NEW_OBJ).convert(I8).unwrap_err();
     assert_eq!(failure.coordinate, [2, 1]);
     assert_eq!(failure.owner_coordinate, [1, 2]);
+    let mut chained = (&source)
+        .result_in(NEW_OBJ)
+        .add(&source, ALIGNED)?
+        .scale(&two)?
+        .finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 8);
+    assert_eq!(chained.read(Address::flat(3))?, scalar!(Real, F64, 8.0)?);
+    (&mut chained)
+        .result_in(SAME_OBJ)
+        .add(&source, ALIGNED)?
+        .add(&source, ALIGNED)?
+        .finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+    assert_eq!(chained.read(Address::flat(3))?, scalar!(Real, F64, 12.0)?);
+    chained.write(Address::flat(3), one)?;
+    (&mut chained)
+        .result_in(SAME_OBJ)
+        .add(&source, ALIGNED)?
+        .finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 48);
+    assert_eq!(chained.read(Address::flat(3))?, three);
+    let summed: Tensor<Real, F64, 1> = (&chained)
+        .result_in(NEW_OBJ)
+        .reduce(Reduction::SUM, [1])?
+        .finish();
+    assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+    assert_eq!(summed.read(Address::flat(3))?, scalar!(Real, F64, 38.0)?);
     check_determinants()?;
     check_short(rt)?;
     let m = Matrix::new(

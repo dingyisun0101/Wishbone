@@ -87,6 +87,8 @@ pub struct Engine {
     sparse: sparse::Sparse,
     workspace: dr::CUdeviceptr,
     inputs: [Option<(crate::InputId, usize, usize)>; 2],
+    // Last host-visible output, disjoint from both input regions.
+    output: Option<(crate::InputId, usize, usize)>,
     allocated: usize,
     capacity: usize,
     units: usize,
@@ -114,6 +116,7 @@ impl Engine {
             sparse: Default::default(),
             workspace: 0,
             inputs: [None, None],
+            output: None,
             allocated: 0,
             capacity,
             units: info.units,
@@ -257,6 +260,7 @@ impl Engine {
         unsafe {
             self.sparse.operator = None;
             self.inputs = [None, None];
+            self.output = None;
             if self.workspace != 0 {
                 check(dr::cuMemFree_v2(self.workspace))?;
                 self.workspace = 0;
@@ -412,6 +416,29 @@ impl Engine {
             .ok_or(Failure::Invalid)
     }
 
+    /// Publish a fresh generation for the returned data. A following call
+    /// can consume it directly from the workspace while the host retains the
+    /// normal synchronous result. No extra device allocation is retained.
+    pub fn run_retained(
+        &mut self,
+        plan: Plan,
+        x: &[u8],
+        y: &[u8],
+        output: &mut [u8],
+        ids: [Option<crate::InputId>; 2],
+    ) -> Result<(bool, usize, crate::InputId)> {
+        let (used, upload) = self.run_cached(plan, x, y, output, ids)?;
+        let offset = align(x.len())?
+            .checked_add(align(y.len())?)
+            .ok_or(Failure::Capacity)?;
+        let id = crate::InputId {
+            generation: std::sync::Arc::new(()),
+            region: [0; 4],
+        };
+        self.output = Some((id.clone(), offset, output.len()));
+        Ok((used, upload, id))
+    }
+
     /// Attempt a launch before materializing either host operand. A cache
     /// miss returns None with no kernel submitted or output written.
     pub fn resident(
@@ -467,7 +494,11 @@ impl Engine {
         // failed request must never leave a reusable entry.
         self.sparse.operator = None;
         let old = std::mem::take(&mut self.inputs);
-        let send_x = next[0].is_none() || next[0] != old[0];
+        let retained = self.output.as_ref().and_then(|(id, offset, len)| {
+            (next[0].as_ref().is_some_and(|(x, _, _)| x == id) && *len == nx && *offset >= nx)
+                .then_some(*offset)
+        });
+        let send_x = retained.is_none() && (next[0].is_none() || next[0] != old[0]);
         let send_y = ny != 0 && (next[1].is_none() || next[1] != old[1]);
         let upload = usize::from(send_x) * nx + usize::from(send_y) * ny;
 
@@ -475,12 +506,23 @@ impl Engine {
             self.inputs = old;
             return Ok(None);
         }
+        self.output = None;
         // SAFETY: each region is disjoint and contained in the allocation
         // checked above. Enqueue both inputs and initialization on the same
         // nonblocking stream as the kernel. Drain before any borrow can end,
         // including an early exit during compilation or argument setup.
         unsafe {
             let mut pending = Pending(Some(self.stream));
+            if let Some(offset) = retained {
+                // The prior result lies beyond the new left input. Move it
+                // before any upload or scratch write could overwrite it.
+                check(dr::cuMemcpyDtoDAsync_v2(
+                    a,
+                    self.workspace + offset as u64,
+                    nx,
+                    self.stream,
+                ))?;
+            }
             if send_x {
                 let x = host.ok_or(Failure::Invalid)?.0;
                 check(dr::cuMemcpyHtoDAsync_v2(

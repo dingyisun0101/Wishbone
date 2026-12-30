@@ -211,6 +211,7 @@ impl Engine {
                     continue;
                 }
                 self.inputs = [None, None];
+                self.output = None;
                 self.sparse.operator = None;
                 let mut pending = Pending(Some(self.stream));
                 let vector = key.map(|v| (v, x.len()));

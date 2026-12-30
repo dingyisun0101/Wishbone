@@ -746,13 +746,8 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
                 if axes.iter().any(|&p| p == 0 || p > N - M::ROLES.len()) {
                     return Err(mismatch("expected membership axes"));
                 }
-                let data = crate::tensor::reduce_values(
-                    &v.plan.axes,
-                    (0..n).map(|i| v.get(i)),
-                    v.dense(),
-                    reduction,
-                    &axes,
-                )?;
+                let data =
+                    crate::tensor::reduce_values(&v, (0..n).map(|i| v.get(i)), reduction, &axes)?;
                 R::finish(data).map(Output::ready)
             },
         )

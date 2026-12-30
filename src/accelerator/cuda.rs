@@ -195,6 +195,58 @@ pub(crate) fn key<D: Domain, T: DType, const N: usize>(
         region,
     })
 }
+/// A pointwise output is either scattered into an existing view or
+/// published as a new immutable generation shared with a device copy.
+pub(crate) struct Pointwise<D: Domain, T: DType> {
+    pub(crate) values: Vec<Scalar<D, T>>,
+    generation: Option<std::sync::Arc<()>>,
+}
+impl<D: Domain, T: DType> Pointwise<D, T> {
+    pub(crate) fn storage(self, id: Owner) -> Result<Storage<D, T>> {
+        let Some(token) = self.generation else {
+            return Storage::dense(id, self.values);
+        };
+        let len = self.values.len();
+        let allocation = crate::memory::Allocation::from_device(self.values, token)?;
+        Ok(Storage {
+            id,
+            len,
+            buffer: Buffer::Dense(std::sync::Arc::new(allocation)),
+        })
+    }
+}
+
+fn pointwise<D: Domain, T: DType>(
+    op: Op,
+    x: &[Scalar<D, T>],
+    y: &[Scalar<D, T>],
+    keys: [Option<wishbone_cuda::InputId>; 2],
+) -> Result<Pointwise<D, T>> {
+    let mut out = buffer(x.len())?;
+    if x.is_empty() {
+        return Ok(Pointwise {
+            values: out,
+            generation: None,
+        });
+    }
+    out.resize(x.len(), Scalar::zero());
+    let (card, plan) = request::<D, T>(op, [x.len(), 1, 1, 1])?;
+    let (used, upload, key) = card
+        .lock()?
+        .run_retained(
+            plan,
+            x.as_bytes(),
+            y.as_bytes(),
+            out.as_mut_slice().as_mut_bytes(),
+            keys,
+        )
+        .map_err(error)?;
+    crate::runtime::used_gpu(card.info, used, upload, size_of_val(out.as_slice()));
+    Ok(Pointwise {
+        values: out,
+        generation: Some(key.generation),
+    })
+}
 pub(crate) fn cached<D: Domain, T: DType, O: Domain>(
     op: Op,
     dimensions: [usize; 4],
@@ -270,7 +322,7 @@ pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
     y: &View<'_, D, T, N>,
     align: &Alignment<N>,
     op: dtype::Op,
-) -> Result<Vec<Scalar<D, T>>> {
+) -> Result<Pointwise<D, T>> {
     let xdata = values(x)?;
     let n = xdata.len();
     let ydata = if align.direct {
@@ -290,12 +342,10 @@ pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
         packed.extend((0..n).map(|i| y.get(align.offset(&x.plan.axes, &y.plan.axes, i))));
         Cow::Owned(packed)
     };
-    cached(
+    pointwise(
         binary_op(op),
-        [n, 1, 1, 1],
         &xdata,
         &ydata,
-        n,
         [key(x), if align.direct { key(y) } else { None }],
     )
     .map_err(|e| locate(x, e))
@@ -316,15 +366,14 @@ fn locate<D: Domain, T: DType, const N: usize>(v: &View<'_, D, T, N>, mut e: Err
 pub(crate) fn unary_view<D: Domain, T: DType, const N: usize>(
     v: &View<'_, D, T, N>,
     op: Unary<D, T>,
-) -> Result<Vec<Scalar<D, T>>> {
+) -> Result<Pointwise<D, T>> {
     let x = values(v)?;
-    let args = [x.len(), 1, 1, 1];
     let keys = [key(v), None];
     match op {
-        Unary::Scale(f) => cached(Op::Multiply, args, &x, &[f], x.len(), keys),
-        Unary::Divide(f) => cached(Op::Divide, args, &x, &[f], x.len(), keys),
-        Unary::Negate => cached(Op::Negate, args, &x, &[], x.len(), keys),
-        Unary::Conjugate => cached(Op::Conjugate, args, &x, &[], x.len(), keys),
+        Unary::Scale(f) => pointwise(Op::Multiply, &x, &[f], keys),
+        Unary::Divide(f) => pointwise(Op::Divide, &x, &[f], keys),
+        Unary::Negate => pointwise(Op::Negate, &x, &[], keys),
+        Unary::Conjugate => pointwise(Op::Conjugate, &x, &[], keys),
     }
     .map_err(|e| locate(v, e))
 }
@@ -343,12 +392,12 @@ pub(crate) fn unary<D: Domain, T: DType>(
 pub(crate) fn publish<D: Domain, T: DType, const N: usize>(
     x: &View<'_, D, T, N>,
     id: Owner,
-    entries: Vec<Scalar<D, T>>,
+    entries: Pointwise<D, T>,
 ) -> Result<Tensor<D, T, N>> {
     Ok(Tensor {
         axes: x.plan.axes.clone(),
         lineage: x.plan.lineage(),
-        storage: Storage::dense(id, entries)?,
+        storage: entries.storage(id)?,
     })
 }
 pub(crate) fn paired<D: Domain, T: DType, const N: usize>(
@@ -363,7 +412,7 @@ pub(crate) fn paired<D: Domain, T: DType, const N: usize>(
     Ok(Tensor {
         axes: t.axes.clone(),
         lineage: t.lineage.clone(),
-        storage: Storage::dense(id, data)?,
+        storage: data.storage(id)?,
     })
 }
 
@@ -391,12 +440,13 @@ pub(crate) fn transpose<D: Domain, T: DType, const N: usize>(
     } else {
         Op::Transpose
     };
-    dispatch(
+    cached(
         op,
         [a[N - 2].len, a[N - 1].len, 1, length(&a[..N - 2])?],
         &values(v)?,
         &[],
         length(a)?,
+        [key(v), None],
     )
 }
 

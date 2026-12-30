@@ -100,6 +100,53 @@ fn driver() {
     )
     .unwrap();
     assert_eq!(c, [5., 6., 1., 2.]);
+    p.op = Op::Add;
+    let mut result = [0.; 6];
+    let (_, _, generation) = e
+        .run_retained(
+            p,
+            a.as_bytes(),
+            b.as_bytes(),
+            result.as_mut_bytes(),
+            [None, None],
+        )
+        .unwrap();
+    let mut scaled = [0f64; 6];
+    p.op = Op::Multiply;
+    let (_, uploaded) = e
+        .run_cached(
+            p,
+            result.as_bytes(),
+            [2f64].as_bytes(),
+            scaled.as_mut_bytes(),
+            [Some(generation), None],
+        )
+        .unwrap();
+    assert_eq!(uploaded, 8);
+    assert_eq!(scaled, [0., 4., 8., 12., 16., 20.]);
+    // Conversion overwrites the workspace and invalidates a pending output.
+    let (_, _, generation) = e
+        .run_retained(
+            p,
+            a.as_bytes(),
+            [2f64].as_bytes(),
+            result.as_mut_bytes(),
+            [None, None],
+        )
+        .unwrap();
+    e.convert(binary, binary, b.as_bytes(), scaled.as_mut_bytes())
+        .unwrap();
+    let (_, uploaded) = e
+        .run_cached(
+            p,
+            result.as_bytes(),
+            [2f64].as_bytes(),
+            scaled.as_mut_bytes(),
+            [Some(generation), None],
+        )
+        .unwrap();
+    assert_eq!(uploaded, 56);
+    assert_eq!(scaled, [4., 8., 12., 16., 20., 24.]);
     let mut bad = [0f64; 3];
     assert!(matches!(
         e.run(p, a.as_bytes(), b.as_bytes(), bad.as_mut_bytes()),
