@@ -88,6 +88,16 @@ Fixing $a$ returns the member. [Restricting its range](indexing.md#fixing-an-ind
 
 Store a family of equally shaped numerical members with the same representation in one tensor. A million velocity vectors share one [operation profile and layout plan](runtime.md#choosing-a-layout-for-one-tensor). A bulk operation counts once. Selecting a borrowed member preserves its connection to the underlying tensor across the lifetime of the view.
 
+### Assembling existing members
+
+[`Family::from_members`](api/objects.md#constructing-a-family) takes a borrowed collection of mathematical objects. Require one object for each tuple of membership indices, in canonical order. The supplied membership axes assign the indices. A source object's own identity and operation history stay with that source. The family starts with a new identity and history.
+
+Use the first member's logical axes as the family member axes. Require matching mathematical form, domain, dtype, order, axis roles and extents. Apply the [usual pairing rules](tensor-arithmetic.md#pairing-entries) within each member. Align shared labels in a different order by identity. Reject incompatible sets, missing entries and ambiguous matches. Preserve component bits and any valid matrix declarations for each member. Never convert, reshape or broadcast a member to make it fit.
+
+If the collection is empty, the membership axes must describe zero members. Accept it only when the member type supplies the complete member description. If any component axis is unknown, return an error. [Direct construction](api/objects.md#constructing-a-family) can supply these axes explicitly.
+
+On failure, expose no partial family and leave every input intact. On success, the caller can drop all source objects immediately. The result has the same independence as a family built directly from the [corresponding values](api/workloads.md#assembling-particle-velocities).
+
 ### Matching family axes
 
 For [partial sharing](api/objects.md#sharing-across-family-axes), consider only membership axes. A time index and a component index play different roles even when their sets coincide.
@@ -132,7 +142,7 @@ The diagonal agrees with the two squared speeds. Computing the family result dir
 
 ## Ownership and validation
 
-- **Direct construction.** [`Vector::new` and `Matrix::new`](api/objects.md#construction-and-access) create an independent object from the supplied axes and contents. Validate the [initial values](api/values.md#standalone-storage), fixed extents, axis roles and any declared matrix properties before returning it. Use the same logical indexing and scalar rules as the equivalent tensor. The caller supplies no intermediate tensor.
+- **Direct construction.** [`Vector::new`, `Matrix::new`](api/objects.md#construction-and-access) and [`Family::new`](api/objects.md#constructing-a-family) create an independent object from the supplied axes and contents. Validate the [initial values](api/values.md#standalone-storage), fixed extents, axis roles and any declared matrix properties before returning it. Use the same logical indexing and scalar rules as the equivalent tensor. The caller supplies no intermediate tensor.
 - **Owned interpretation.** Validate the requested interpretation and transfer ownership of the compatible tensor data. The object retains the underlying tensor's identity and operation history. Only the planner selects the physical layout under the [usual conversion rules](storage.md#adapting-to-requests).
 - **Borrowed interpretation.** Validate a view of existing tensor data without copying the values. The interpretation lasts for the borrow. A mutable view can update only its selected entries. Wishbone can change storage to support the edit while preserving the view's mapping.
 

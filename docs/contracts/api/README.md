@@ -16,7 +16,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Construct, inspect and transform tensors](tensors.md#tensors) | `Tensor`, `View`, `ViewMut`, `Selection` |
 | [Calculate with tensors](tensors.md#arithmetic) | Explicit arithmetic methods, axis pairs, reductions and result destinations |
 | [Construct vectors and matrices](objects.md#construction-and-access) | `Vector.new`, `Matrix.new`, `Vector.from_tensor`, `Matrix.from_tensor`, `Vector.borrow`, `Matrix.borrow` |
-| [Interpret data as an indexed family](objects.md#indexed-families) | `Family.new`, `Family.borrow` |
+| [Construct an indexed family](objects.md#constructing-a-family) | `Family.new`, `Family.from_members`, `Family.from_tensor`, `Family.borrow` |
 | [Declare matrix properties](objects.md#declaring-matrix-properties) | `Matrix.new`, `Matrix.from_tensor`, `Matrix.borrow`, `Matrix.declare_properties`, `Matrix.describe` |
 | [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit` |
 | [Work with graphs and numerical representations](graphs.md) | `Graph<Direction, Arity>`, `GraphRecords`, `Representation`, `Projection` |

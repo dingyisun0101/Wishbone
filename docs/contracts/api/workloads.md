@@ -18,12 +18,27 @@ Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same pa
 | Declare axes | Use `IndexSet.new` once for particles $A,B$ and once for components $x,y,z$. Use `Axis.new` to request particle orders $A,B$ and $B,A$ over the same set. | Two valid particle orders with one shared component axis |
 | Create positions | Use `Tensor.new` with the position axes and `Values` in order $(1,2,3,4,5,6)$. | Positions $A=(1,2,3)$ and $B=(4,5,6)$ |
 | Create velocities | Use `Tensor.new` with the reversed particle axis and `Values` in order $(0,-2,4,2,0,-2)$. | Velocities $B=(0,-2,4)$ and $A=(2,0,-2)$ |
-| Interpret | Use `Family.new` on each tensor with the particle axis for membership and the component axis for each vector. | Two owned families of vectors |
+| Interpret | Use `Family::from_tensor(data, roles)?` on each tensor with the particle axis for membership and the component axis for each vector. | Two owned families of vectors |
 | Compute displacement | `(&velocities).result_in(NEW_OBJ).scale(&step)?.finish()` | A new displacement family. Velocities are unchanged. |
 | Advance positions | `(&mut positions).result_in(SAME_OBJ).add(&displacements, Pairing::ALIGNED)?.finish()` | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
 | Inspect | Read each `member` by identity. Use `result_in(NEW_OBJ)`, `reduce` with `Reduction::SUM` on the particle axis and `finish()`. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
 
 Replacing the velocity particle set with an independently created set containing the same labels must fail at alignment. The position family must retain its original entries.
+
+### Assembling particle velocities
+
+Repeat the velocity construction using the [family constructors](objects.md#constructing-a-family). Keep the particle axis in order $B,A$ and the component axis in order $x,y,z$.
+
+| Input | Expected result |
+| --- | --- |
+| `Family::new(particles, components, values)?` with entries $(0,-2,4,2,0,-2)$ | The vectors for $B$ and $A$ are $(0,-2,4)$ and $(2,0,-2)$ respectively. |
+| `Family::from_members(particles, &vectors)?` with the vector for $B$ first and the vector for $A$ second | The same two vectors and particle identities. The family is independent of both sources. |
+| Keep the first vector and supply the second in order $z,y,x$ with entries $(-2,0,2)$ over the same component set | The family still reads $(2,0,-2)$ for $A$ in order $x,y,z$. |
+| Supply just one vector, or give the second vector an independently created component set with the same labels | Construction fails. The inputs keep their values and identities. |
+
+With each successful family, repeat the displacement and position update from the same starting positions. Expect $A=(2,2,2)$ and $B=(4,4,8)$.
+
+For `from_members`, edit the first source vector and verify the assembled family still holds the original velocity for $B$. Edit the family's second member and verify the source vector for $A$ stays unchanged. Repeat with an empty particle axis. An empty list of `Vector<Real, F64>` supplies no component axis, so `from_members` fails. Direct construction with the $x,y,z$ axis and empty values preserves all three component identities for future insertions.
 
 ### Following a particle across row orders
 
@@ -96,7 +111,7 @@ Removing $C$ from those same three families in one call restores their original 
 
 Create a matrix directly with `Matrix::new(rows, columns, values, Property::GENERAL)?`. Supply two row indices, three column indices and `Values` in the order $3,4,0,0,1,0$. This gives rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW_OBJ)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix::from_tensor(data, roles, Property::GENERAL)?` on an owned tensor of the same entries and with `Matrix::borrow(view, roles, Property::GENERAL)?` over a strided selection. Check that all three products agree.
 
-Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family.borrow` with particles selecting members and spatial components forming vectors. Choose `result_in(NEW_OBJ)` and take the `InnerProduct::EUCLIDEAN` inner product of each vector with itself. The result contains only the two values $25,1$. Both interpretations share the original entries.
+Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family::borrow(view, roles)?` with particles selecting members and spatial components forming vectors. Choose `result_in(NEW_OBJ)` and take the `InnerProduct::EUCLIDEAN` inner product of each vector with itself. The result contains only the two values $25,1$. Both interpretations share the original entries.
 
 ### Breaking symmetry
 

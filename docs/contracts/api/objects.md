@@ -91,8 +91,6 @@ The matrix and vector must match in domain and dtype. For `SAME_OBJ`, the result
 
 ## Indexed families
 
-Use `Family::new(data, roles)?` for an owned tensor or `Family::borrow(view, roles)?` for a view. List the membership axes and give the interpretation of the remaining axes. Every axis must have exactly one role. A family of scalars has no internal component axis. A failed owned interpretation returns the original tensor with the error. A borrowed family retains the view's permissions and lifetime.
-
 **Agreed behavior.** An owned `Family` has [variable membership and a fixed member type](../objects.md#changing-membership). A borrowed family has fixed membership. Callers may edit one family independently or [group several edits](../objects.md#coordinated-membership-changes) so they succeed or fail together.
 
 | Operation | Arguments | Result |
@@ -101,6 +99,36 @@ Use `Family::new(data, roles)?` for an owned tensor or `Family::borrow(view, rol
 | `member` | One address on the family axes, access | One scalar or a borrowed member with its declared interpretation. Write access is checked. |
 | `select` | Selection on family axes, access | A borrowed family over the remaining family axes, or one member when all are fixed |
 | `reduce` | Reduction, selected family axes | `NEW_OBJ` only. Combine matching member components across those axes. Return a family if family axes remain or a single result otherwise. |
+
+### Constructing a family
+
+**Agreed for 0.0.1.** The membership axes identify the members. The remaining axes describe one member. For example, in a family of velocities, `particles` identifies a particle and `components` gives the coordinate order of its vector. Each constructor is a direct action and needs no `result_in`.
+
+| Starting point | Call | Ownership |
+| --- | --- | --- |
+| Axes and initial values | `Family::new(particles, components, values)?` | Create an independent family from wrapped values. |
+| Existing vectors | `Family::from_members(particles, &vectors)?` | Borrow the vectors during construction. The resulting family owns its values independently. |
+| Owned tensor | `Family::from_tensor(data, roles)?` | Take ownership and retain the tensor's identity and operation history. Return the original tensor with the error on failure. |
+| Tensor view | `Family::borrow(view, roles)?` | Retain the view's lifetime and permissions. Changes through a writable view reach the owner. |
+
+For direct construction, specify the member type when the inputs leave its mathematical interpretation open.
+
+```rust
+let velocities: Family<Vector<Real, F64>> =
+    Family::new(particles, components, values)?;
+```
+
+Supply one membership axis or several in order. For `new`, describe the member's axes and supply [initial contents](values.md#standalone-storage). In `Values`, list members in [canonical order](../indexing.md#mathematical-conventions) with the last membership index varying fastest. Within each member, follow its own logical entry order. For an existing tensor or view, `roles` assigns each axis exactly one role in the family or the member. A scalar member has no component axes.
+
+If the vectors already exist, supply one per membership position in the same canonical order.
+
+```rust
+let velocities = Family::from_members(particles, &vectors)?;
+```
+
+The first vector sets the component order. Wishbone [aligns compatible vectors by index identity](../objects.md#assembling-existing-members) and rejects a domain or dtype mismatch. Assembly can copy values. Editing the family leaves the original vectors unchanged and editing those vectors leaves the family unchanged.
+
+For an empty vector family, use `new` with an empty particle axis, the component axis and empty values. An empty list of vectors alone cannot supply the component indices.
 
 ### Independent and grouped edits
 
