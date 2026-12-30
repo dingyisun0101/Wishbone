@@ -18,7 +18,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit` |
 | [Work with graphs and numerical representations](graphs.md) | `Graph<Direction, Arity>`, `GraphRecords`, `Representation`, `Projection` |
 | [Configure the shared runtime and inspect measurements](runtime.md) | `Runtime`, `Statistics` |
-| [Save, verify and restore objects](datasets.md) | `Store`, `Dataset`, `Snapshot`, `Receipt` |
+| [Save, verify and restore objects](datasets.md) | Proposed `Runtime::current().io()`, `Store`, `Dataset`, `SaveHandle`, `Snapshot`, `Receipt` |
 | [Follow a complete calculation](workloads.md) | Caller walkthroughs for the seven release workloads |
 
 The proposed import path is the crate root, `wishbone`. Each section names the type that owns an operation. A name such as `Tensor.new` identifies the owner and method in this reference. Argument columns give the order of inputs after any required destination selection. A dash means the operation takes no additional input.
@@ -31,7 +31,7 @@ Type names in the tables omit their parameters for readability. A typed numerica
 - Every scalar input and result is a [`Scalar`](values.md#value-types), including factors, tolerances, weights, individual entries and reductions. Raw Rust numeric types cannot substitute for Wishbone types, even when their bit patterns match. Values of different types require an explicit conversion. A shape never selects a mathematical interpretation.
 - Observations and mathematical inputs borrow their arguments unless an entry explicitly transfers ownership. An owned result is independent of the input. A view retains the identity of its source, and a writable view requires exclusive access to the affected data.
 - A fallible operation returns its stated result or a structured `Error`. A command with no output reports success alone. A failed consuming interpretation returns the original input with the error. A failed update leaves the receiver at the last successful step.
-- Ordinary calls execute immediately. Each layer can be used independently. The [process-wide runtime](runtime.md) starts automatically and handles execution planning, backend selection and physical layout.
+- Numerical calls execute immediately. Each layer can be used independently. The [process-wide runtime](runtime.md) starts automatically and handles execution planning, backend selection and physical layout. [Checkpoint saves](datasets.md#checkpoint-completion) are synchronous by default and can explicitly use background publication.
 
 Infer the result type when the operands and operation determine it locally. If the number of free indices depends on a choice made at run time, the caller specifies the expected result type and Wishbone checks it. Reject a mismatch. No operation returns a tensor whose order can vary.
 

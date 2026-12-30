@@ -14,6 +14,8 @@ To correct data, restore a verified object, make the change through Wishbone and
 
 The destination enforces write protection. The reader verifies that the bytes presented under a snapshot identity are the authorized bytes. An external program can still modify an unprotected copy. Such a copy must pass the same independent verification before use.
 
+Apply these steps to [synchronous and background checkpoints](serialization.md#checkpoint-completion) alike. A pending save cannot authorize a restore. Issue a receipt only after successful verification and publication, even if the simulation resumed earlier.
+
 ## Reading and recovery
 
 Authenticate the manifest against the requested snapshot before following its references. The reader's trusted configuration determines the authorized source of verification. Reject missing trust information, a mismatched identity or digest, an invalid signature or an unsupported integrity scheme. Never silently switch to another trust source after a verification failure.
@@ -30,6 +32,7 @@ On failure, identify the snapshot and affected part or chunk where known. Do not
 | --- | --- |
 | Attempt to edit a published data file or manifest | Storage denies the edit. Corrections require a new revision. |
 | Destination cannot enforce immutability | Publication fails without changing previous snapshots. |
+| A background write fails verification after the simulation resumes | Waiting reports the failure. No receipt is issued. The incomplete revision cannot be opened and the previous checkpoint remains usable. |
 | A copied chunk changes, is reordered or is truncated | Reject the affected object before access. |
 | Metadata and local checksums change together | Reject the manifest against the independent trust record. |
 | A different valid snapshot appears under the requested name | Reject the snapshot identity mismatch. |

@@ -113,6 +113,8 @@ Wishbone aims to save and restore objects **without intermediate copies of their
 
 Wishbone defines its own [lossless serialization contract](docs/serialization.md). The complete dataset can span several files. An archive or checkpoint can share immutable data with other snapshots while retaining everything needed to reconstruct its objects and their relationships. Separate tools can later translate restored objects into external formats.
 
+[Checkpoint saves](docs/serialization.md#checkpoint-completion) are synchronous by default. Background saving lets a simulation continue once Wishbone has captured a consistent state. Both modes issue a receipt only after verification and publication. The [proposed I/O interface](docs/api/runtime.md#proposed-io-access) keeps the save call identical across modes.
+
 > [!IMPORTANT]
 > **No manual edits to published exports.** This includes manifests, metadata and shared data. Wishbone requires [immutable storage and built-in integrity verification](docs/integrity.md) for native snapshots. To correct a value, restore the verified object, change it through Wishbone and publish a new revision.
 

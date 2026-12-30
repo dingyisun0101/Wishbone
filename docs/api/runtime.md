@@ -12,13 +12,21 @@
 | `configure` | Policy settings to change | Apply the requested process-wide settings together or report an error and preserve the previous policy. |
 | `statistics` | — | Return a read-only snapshot of cumulative measurements, effective policy and observation point. |
 
-These are the only public runtime operations. Wishbone manages initialization, planning, reuse and shutdown. The caller writes the calculation once. Observing a call never executes it again. An unsupported request fails at the affected operation before it changes the target. Earlier successful steps retain their [usual effects](README.md#where-a-result-goes).
+These three operations form the agreed runtime interface. Wishbone manages initialization, planning, reuse and shutdown. The caller writes the calculation once. Observing a call never executes it again. An unsupported request fails at the affected operation before it changes the target. Earlier successful steps retain their [usual effects](README.md#where-a-result-goes).
 
 ### Configuration
 
 Automatic selection and `Summary` collection are the defaults. Proposed settings cover collection mode (`Disabled`, `Summary` or bounded `Trace`), memory budget and numerical reproducibility requirements. The application can require bitwise reproducibility for a stated execution configuration. If an operation cannot meet the requirement, return `Unsupported` without weakening it.
 
 Configuration affects all callers in the process. Applications should set policy centrally. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
+
+## Proposed I/O access
+
+Add one accessor, `io()`, for [native saves, verification and restoration](datasets.md#proposed-io-interface). It uses the existing runtime and memory budget. The application selects `CheckpointMode::Synchronous` (default) or `CheckpointMode::Background` through `configure`. Libraries can issue the same save request under either setting.
+
+In background mode, learn separately for each destination and recurring workload. Observe simulation pauses, throughput, time to publication, bytes copied, memory retained and time waiting for earlier writes. Adjust the amount of work in flight, transfer sizes and automatic compression only when observed savings justify the cost. For example, if extra concurrent writes increase the simulation pause without improving completed throughput, reduce concurrency.
+
+Keep pending work within the memory budget. When earlier writes temporarily fill the available capacity, the proposed default is to wait for capacity and report that delay. A checkpoint that cannot fit even on its own fails with `Resources`. Never skip a requested checkpoint, combine different steps, relax integrity checks or change the selected mode. Honor explicit encoding choices. With collection disabled, use conservative settings without collecting new performance measurements.
 
 ## Statistics
 
@@ -36,7 +44,7 @@ Subjects are `Operations`, `Layouts`, `Workspace`, `Serialization` and `Events`.
 | Operations | Counts, elapsed times, failures, computation dtype, native or emulated execution and allocations |
 | Layouts | Initial choice, conversions, triggering requirements, old and new layouts, time, bytes moved and failures |
 | Workspace | Bytes packed, peak concurrent working memory and measurable packing cost |
-| Serialization | Logical, reused, transferred, copied and hashed bytes, verification failures, temporary memory, checkpoint pause and completion times |
+| Serialization | Mode, outcome, logical and transferred bytes, reuse, copies, hashing, verification failures, retained and temporary memory, capacity wait, simulation pause and time to publication |
 | Events | Trace entries with timestamps, dependencies, shapes, types and execution details, including a dropped-event count |
 
 Use [the statistics contract](../runtime.md) for counting, timing and scope. Mark gaps in collection explicitly, including intervals when collection was disabled. Summary has no individual event history. Distinguish missing information from a measured zero. The caller can compare snapshots without resetting any other observer's totals.

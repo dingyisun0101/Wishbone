@@ -30,6 +30,8 @@ Apply all three limits independently to each representative sustained case in th
 
 Compare direct custom Rust, direct ndarray where applicable, fixed-plan Wishbone and automatic Wishbone. Select the fastest eligible fixed reference that runs the **entire** workload under the same numerical, hardware, worker and memory constraints. A sum of the best times from separately tuned operations is ineligible. For checkpoints, match the integrity protections and completion conditions.
 
+Compare synchronous and background checkpointing separately at the same save frequency. Include completion of all requested publications in the timed workload. Report simulation pauses separately from end-to-end time and account for [outstanding writes](runtime.md#serialization-costs) in peak memory.
+
 Fixed plans are internal benchmark controls. The [public runtime](api/runtime.md#runtime-access) manages its plans automatically. Hold the kernels, layout and operation sequence fixed when isolating overhead. This prevents a different plan chosen with collection Disabled from distorting the cost attributed to statistics. Measure Trace separately for diagnostics.
 
 For example, if the best eligible reference takes 100 ms, automatic Wishbone with Summary must take at most 110 ms. A result of 111 ms fails that case regardless of the average across the suite.

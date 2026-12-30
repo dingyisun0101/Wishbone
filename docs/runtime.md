@@ -111,7 +111,9 @@ For [native serialization](serialization.md), report the logical payload size, b
 
 Track [integrity verification](integrity.md) separately within serialization costs. Report bytes hashed, bytes whose prior verification was reused, time spent hashing and authenticating manifests, and failed checks. Reading bytes to compute a checksum incurs work even on a zero-copy path. Disabling statistics never disables integrity checks.
 
-For repeated checkpoints, distinguish one-time setup, the pause seen by the simulation and the time until the write completes. On restore, distinguish time to obtain a view from time through the first representative computation. A memory mapping can defer much of the input cost until that computation.
+For [both checkpoint modes](serialization.md#checkpoint-completion), distinguish one-time setup, the pause until the simulation can continue and the time from submission to verified publication or failure. Include delays waiting for capacity in the simulation pause. Account for memory held across outstanding saves and record the outcome of each accepted submission once. Observing a completed result adds no second save.
+
+Measure sustained checkpoint throughput through completion of the final write. Count only published checkpoints as successes. On restore, distinguish time to obtain a view from time through the first representative computation. A memory mapping can defer much of the input cost until that computation.
 
 ## Timing rules
 

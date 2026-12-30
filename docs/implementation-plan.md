@@ -52,7 +52,7 @@ These cases give each workload a result that can be checked by hand. Keep the sm
 | Field evolution | Start with $(0,0,4,0,0)$, fix the endpoints at zero and update each interior site to the mean of its two previous neighbors. Expect $(0,2,0,2,0)$ after one step and $(0,0,2,0,0)$ after two. |
 | Graph computation | Use the [three-edge example](graphs.md#round-trip-checks). Recover the two parallel edges, the loop, all six incidences and the isolated vertex even though the summed weight matrix vanishes. |
 | Tensor contraction | Contract a $2\times2$ array with rows $(1,2)$ and $(3,4)$ against a second copy over both indices. Reverse the logical row order of the second copy while preserving labels. The sum of paired products must remain 30. |
-| Simulation checkpointing | Save the first particle step with shared indices and separate position and velocity buffers. Verify the second step after restore and reject a copy with a changed data chunk. |
+| Simulation checkpointing | [Save the first particle step in both modes](api/workloads.md#simulation-checkpointing). Advance the simulation during a pending write. Verify each restored state, a failed background publication and rejection of a changed data chunk. |
 
 ## Release evidence
 

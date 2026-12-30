@@ -4,14 +4,19 @@
 
 Wishbone saves individual values and related objects under the same [native data contract](../serialization.md). A `Dataset` groups named roots and their shared data. A `Snapshot` is a published, immutable revision. A `Receipt` identifies a completed publication and the information required to locate and authenticate it.
 
-## Preparing a save
+## Proposed I/O interface
+
+Access the [shared runtime's I/O interface](runtime.md#proposed-io-access) through `Runtime::current().io()`. It coordinates transfers. The caller explicitly selects the `Store`, which carries the destination, access rights and trust configuration. Independent stores can use different credentials and protection mechanisms in the same process. The runtime never chooses a trust source from observed performance.
+
+### Preparing a save
 
 | Owner | Operation | Arguments | Result and effect |
 | --- | --- | --- | --- |
-| Store | `open` | Destination, access, trust configuration | Handle for `Read` or `Publish`. Check that the destination can enforce the requested protection. |
+| I/O | `open` | Destination, access, trust configuration | Store handle for `Read` or `Publish`. Check that the destination can enforce the requested protection. |
 | Store | `describe` | — | Supported access, immutability, direct buffer access and available verification facilities |
-| Dataset | `new` | Named objects, declared metadata | A collection that borrows its sources for the save. A single root is sufficient. |
-| Store | `save` | Dataset, save options | Publish a complete snapshot and return its receipt. Keep the previous snapshot intact on failure. |
+| Dataset | `new` | Named objects, declared metadata | A collection that borrows its sources for capture. A single root is sufficient. |
+| I/O | `save` | Store, dataset, save options | Consume the save description. Return a `SaveHandle` for this submission. |
+| SaveHandle | `wait` | — | Return the `Receipt` or publication error, waiting only if work remains. |
 
 Named roots may include standalone scalars, storage, index sets, reconstructible indexers, tensors, views, mathematical objects and graphs. Reject duplicate names. Persist the data selected by a view, including its required identities. No live borrow becomes a saved object. Preserve shared identity across all roots.
 
@@ -19,14 +24,29 @@ Save options select `Archive` by default or `Checkpoint` for a restart, optional
 
 The receipt contains the snapshot identity, location of the manifest, contract label and authenticated manifest reference. A caller configures a protected registry or an independently trusted signature verifier. Publication also requires authority to register or sign the new snapshot. A receipt alone cannot supply its own trust. See [export integrity](../integrity.md).
 
+## Checkpoint completion
+
+**Agreed behavior.** Checkpoints use synchronous saving by default. Background saving is opt-in. Both modes have [identical capture and publication guarantees](../serialization.md#checkpoint-completion).
+
+**Proposed call pattern.** Set `CheckpointMode` once through `configure`. All checkpoint submissions use the same `save` call and return the same handle type. A change of mode applies to later submissions. Each accepted save retains the settings in effect when submitted.
+
+| Configured mode | When `save` succeeds | Effect of `wait` |
+| --- | --- | --- |
+| `Synchronous` (default) | The checkpoint has been verified and published. | Return the available receipt immediately. |
+| `Background` | Wishbone has secured a consistent state and accepted the write. The caller can resume editing the live objects. | Wait for the outcome and return the receipt or error. |
+
+The handle holds no borrow of the caller's working objects. A failure before `save` accepts the work returns directly from `save`, as does a synchronous publication failure. A later background failure reaches the caller through `wait`. No failure supplies a receipt. `open_snapshot` and the previous-snapshot option accept only completed publications.
+
+The proposed handle observes a single save. Dropping it leaves the write running and gives up the caller's direct result. Wait before exiting if the application depends on that checkpoint. The [particle example](workloads.md#simulation-checkpointing) shows how to verify which state was captured.
+
 ## Reading and verification
 
 | Owner | Operation | Arguments | Result and effect |
 | --- | --- | --- | --- |
-| Store | `open_snapshot` | Receipt or registered snapshot identity | Authenticate the manifest for the exact requested snapshot and return a read handle |
+| I/O | `open_snapshot` | Store, receipt or registered snapshot identity | Authenticate the manifest for the exact requested snapshot and return a read handle |
 | Snapshot | `describe` | — | Root names, object descriptions, declared metadata, revision references and save purpose |
-| Snapshot | `verify` | Named roots or `All` | Verification report covering the requested roots and their dependencies, with checked objects, parts and bytes |
-| Snapshot | `restore` | Named roots or `All`, access | A collection of verified objects sharing the restored index identities |
+| I/O | `verify` | Snapshot, named roots or `All` | Verification report covering the requested roots and their dependencies, with checked objects, parts and bytes |
+| I/O | `restore` | Snapshot, named roots or `All`, access | A collection of verified objects sharing the restored index identities |
 | Dataset | `get` | Root name, expected object type and any applicable value type | Checked borrow of the named object. A type mismatch never requests conversion. |
 | Dataset | `take` | Root name, expected object type and any applicable value type | Transfer an owned object out of a working collection. Failure retains the entry. |
 

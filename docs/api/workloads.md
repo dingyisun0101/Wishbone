@@ -74,9 +74,19 @@ Try inserting a single edge of weight $1$ with tails $A,B$ and head $C$. The bin
 
 ## Simulation checkpointing
 
-After the first particle update, use `Dataset.new` to name positions, velocities and the step size. Use `Store.open` with publication authority, then `save` with `Checkpoint`. Keep the receipt. A later `Store.open_snapshot` authenticates the requested manifest.
+With the [proposed runtime I/O interface](runtime.md#proposed-io-access), obtain `io()` from `Runtime::current()` and use `open` with publication authority. After the first particle update, use `Dataset.new` to name positions, velocities and the step size. Call `save` with that store, the dataset and `Checkpoint`. The synchronous default completes publication before returning. Call `wait` to obtain the first receipt.
 
-Use `restore` for all roots with `Working` access. Take the position family with `take` and borrow the other two roots with `get`. Repeat the update. Check $A=(3,2,1)$ and $B=(4,3,10)$. The first checkpoint remains unchanged. A copied snapshot containing an altered particle chunk must fail verification before any requested object is returned.
+Configure `CheckpointMode::Background`. Make a new save description for the same state and repeat the same `save` call. Advance the live simulation one more step while publication is pending. Call `wait` for the second receipt. Open each checkpoint with `open_snapshot` and use `restore` for all roots with `Working` access.
+
+| Observation | Position of $A$ | Position of $B$ |
+| --- | --- | --- |
+| Live state after step two | $(3,2,1)$ | $(4,3,10)$ |
+| Restored synchronous checkpoint | $(2,2,2)$ | $(4,4,8)$ |
+| Restored background checkpoint | $(2,2,2)$ | $(4,4,8)$ |
+
+For each restored dataset, take the position family with `take` and borrow the other two roots with `get`. Repeat the update once and check that both recoveries match the live state at step two.
+
+Repeat with a background write that fails verification after capture. Expect `wait` to report an error. The first receipt must still open the synchronous checkpoint. A copied snapshot containing an altered particle chunk must fail verification before any requested object is returned.
 
 ## Observing any workload
 

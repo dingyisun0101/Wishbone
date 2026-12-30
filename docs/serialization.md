@@ -21,6 +21,16 @@ Support individual objects and collections. Report unsupported contracts or enco
 
 Restoring a checkpoint uses the [destination process's runtime](runtime.md#lifetime-and-scope). Validate saved layout and performance hints against the restored objects, available resources and current numerical policy before reuse. Restoration leaves process settings, live object profiles and existing measurement history intact. Account for the restoration itself as work in the destination process.
 
+## Checkpoint completion
+
+**Synchronous saving is the default.** The call completes publication or reports the failure before returning. The caller can explicitly choose [background checkpointing](api/datasets.md#checkpoint-completion) to overlap publication with later simulation steps.
+
+Both modes capture one consistent state across all selected roots, shared indices, metadata and buffer revisions. In background mode Wishbone secures that state before returning control. The simulation can then modify or release its working objects. A membership edit at step 101, for example, must leave the positions, velocities and particle identities captured at step 100 intact.
+
+The writer may retain compatible immutable regions directly. Account for any retained buffers, private copies and temporary space across all outstanding saves under the memory budget. If Wishbone cannot secure the requested state within the budget, report a resource error. Never fall back silently to a synchronous save or weaken snapshot isolation.
+
+Both modes apply the same [publication rules](integrity.md#publishing-a-snapshot). Only a fully published revision can yield a receipt, serve as a restart point or supply shared parts to a later save. A failed or interrupted write leaves earlier published revisions available. Waiting for a background save reports its outcome and never initiates another capture.
+
 ## Reconstructing a dataset
 
 A manifest describes a saved snapshot. It identifies the root objects and the exact revisions of the objects, index sets, mappings and data buffers they reference. The manifest can reside with the data or separately. The contract leaves file boundaries and physical placement open.
@@ -76,7 +86,9 @@ Use [runtime statistics](runtime.md#serialization-costs) to compare compatible d
 | One million three-component vectors with 64-bit components in three compatible buffers | Write the 24,000,000 value bytes directly from the three buffers. Reuse all three on a compatible read-only restore. Expect zero payload bytes copied by Wishbone in either direction. |
 | A compatible sparse tensor | Preserve the background, indices and exceptional values without expanding to dense storage. |
 | One buffer requires conversion | Convert that buffer alone. Verify the remaining buffers stay on the direct path. |
-| Repeated checkpoints during a stable simulation | No changes to the working layout. Inspect per-checkpoint time, copied bytes, peak temporary memory and time until computation resumes. |
+| Repeated checkpoints during a stable simulation | Check both completion modes. Preserve the working layout. Measure simulation pause, time to verified publication, copied bytes and peak live memory including outstanding saves. |
+| Background write still pending when the next step changes membership and values in several families | Restore the captured step with the original identities and values across all roots. Verify that the live simulation kept its edits. |
+| Insufficient memory to capture a background checkpoint | Reject the request without accepting pending work, mutating the sources or changing a published revision. |
 | Two checkpoints share an unchanged mesh | Write the mesh once and restore either snapshot by its own manifest. Changing the mesh later leaves both snapshots intact. |
 | A referenced part is missing or has the wrong revision | Identify the failed reference. Do not expose an incomplete object as a successful restoration. |
 
