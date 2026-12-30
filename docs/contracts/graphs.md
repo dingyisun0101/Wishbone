@@ -42,6 +42,10 @@ Create a fresh incidence set. For each endpoint occurrence, assign one distinct 
 
 Once assigned, these indices follow the same identity rules as supplied incidence records. Preserve them across layout changes, value updates, [lossless representations](#reversible-matrix-and-tensor-representations) and [serialization](serialization.md). The [edge-list checks](api/workloads.md#constructing-a-graph-from-edges) distinguish reconstruction from a second independent construction.
 
+### Incidence lookup
+
+Queries return occurrences in record order, preserving repeated endpoints and applying the role filter to each occurrence. During validation, larger graphs can build separate lists of record positions for vertices and edges. Each list uses one machine word per entity and one per incidence. Like an index set's key lookup, this metadata stays outside numerical payload counters. Small graphs, very sparse entity sets and graphs without space for an optional index can scan records. A successful graph edit replaces the index together with the records. A failed edit preserves both. Restoration rebuilds the index from the validated records.
+
 ## Updating numerical attributes
 
 For a [typed key](api/graphs.md#typed-attribute-keys), resolve the entity set and attribute name in the target graph. Check the declared domain, component dtype and order against the stored description, even for an empty set. A missing set or name gives an [`Index` error](api/README.md#failure-information). An incompatible key gives a `Type` error with the expected and actual descriptions. Never create an attribute, cast its values or reshape it during lookup.

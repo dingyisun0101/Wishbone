@@ -1,4 +1,5 @@
 //! Indexed graph records and reversible sparse occurrence tensors.
+mod lookup;
 use crate::{
     Calculation, Category, DType, Domain, Error, Exceptions, Index, IndexSet, Real, Reason, Result,
     Scalar, Tensor, TensorSource, U8, View, ViewMut,
@@ -10,6 +11,7 @@ use crate::{
     storage::buffer,
     view::{Read, Write},
 };
+use lookup::Lookup;
 use std::{
     any::{Any, type_name},
     collections::{BTreeMap, HashSet},
@@ -310,6 +312,12 @@ impl GraphRecords {
         Ok(())
     }
     pub(crate) fn validate<D: Direction, A: Arity>(&mut self) -> Result<()> {
+        self.validate_with::<D, A>(|_, _, _| {})
+    }
+    fn validate_with<D: Direction, A: Arity>(
+        &mut self,
+        mut visit: impl FnMut(usize, usize, usize),
+    ) -> Result<()> {
         let occurrences = self.set(Entity::Incidences)?;
         if self.vertices.id == self.edges.id
             || occurrences.id == self.vertices.id
@@ -321,13 +329,14 @@ impl GraphRecords {
         }
         let mut counts = vec![[0usize; 3]; self.edges.members().len()];
         let mut positions = HashSet::new();
-        for incidence in &self.incidences {
-            self.vertices.position(&incidence.vertex)?;
+        for (i, incidence) in self.incidences.iter().enumerate() {
+            let v = self.vertices.position(&incidence.vertex)?;
             let e = self.edges.position(&incidence.edge)?;
             if incidence.position == 0 || !positions.insert((e, incidence.position)) {
                 return Err(constraint("duplicate or zero endpoint position"));
             }
             counts[e][incidence.role as usize] += 1;
+            visit(i, v, e);
         }
         for (i, [tail, head, plain]) in counts.into_iter().enumerate() {
             let n = tail + head + plain;
@@ -452,16 +461,18 @@ impl<D: Direction, A: Arity> GraphInput<D, A> for Representation<D, A> {
 pub struct Graph<D: Direction, A: Arity> {
     pub(crate) id: Owner,
     records: GraphRecords,
+    lookup: Lookup,
     kind: PhantomData<(D, A)>,
 }
 impl<D: Direction, A: Arity> Graph<D, A> {
     /// Validate complete records, restore a lossless representation or expand explicit counts.
     pub fn new(source: impl GraphInput<D, A>, interpretation: Interpretation) -> Result<Self> {
         let mut records = source.records(interpretation)?;
-        records.validate::<D, A>()?;
+        let lookup = Lookup::build::<D, A>(&mut records)?;
         Ok(Self {
             id: Owner::fresh(),
             records,
+            lookup,
             kind: PhantomData,
         })
     }
@@ -507,14 +518,21 @@ impl<D: Direction, A: Arity> Graph<D, A> {
     pub fn edit(&mut self, edit: impl FnOnce(&mut GraphRecords) -> Result<()>) -> Result<()> {
         let mut candidate = self.records.duplicate()?;
         edit(&mut candidate)?;
-        candidate.validate::<D, A>()?;
+        let lookup = Lookup::build::<D, A>(&mut candidate)?;
         self.records = candidate;
+        self.lookup = lookup;
         Ok(())
     }
     /// Query one vertex or edge, preserving repeated occurrences.
     pub fn incidences(&self, index: &Index, filter: RoleFilter) -> Result<Vec<&Incidence>> {
-        if self.records.vertices.position(index).is_err() {
-            self.records.edges.position(index)?;
+        let (set, links) = if index.describe().0 == self.records.vertices.id {
+            (&self.records.vertices, &self.lookup.vertices)
+        } else {
+            (&self.records.edges, &self.lookup.edges)
+        };
+        let entity = set.position(index)?;
+        if let Some(links) = links {
+            return Ok(links.find(entity, &self.records.incidences, filter));
         }
         Ok(self
             .records
