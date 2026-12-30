@@ -476,6 +476,7 @@ pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
                 [a.start - lo, b.start - lo],
                 (&mut out, n),
                 id,
+                left.copied(lo..hi),
             )
             .map_err(|e| locate(x, error(e)))?;
         crate::runtime::used_gpu(card.info, used, upload, size_of_val(out.as_slice()));

@@ -393,7 +393,7 @@ fn assign_selected<D: Domain, T: DType, const M: usize>(
     storage: &mut Storage<D, T>,
     plan: Plan<M>,
     conflict: Conflict,
-    contiguous: Option<&[Scalar<D, T>]>,
+    contiguous: Option<&View<'_, D, T, M>>,
     value: impl Fn(usize) -> Scalar<D, T>,
 ) -> Result<()> {
     let count = length(&plan.axes)?;
@@ -403,13 +403,21 @@ fn assign_selected<D: Domain, T: DType, const M: usize>(
         if let Some(span) = plan.span()
             && let crate::storage::Buffer::Dense(data) = &mut storage.buffer
             && let Some(values) = std::sync::Arc::get_mut(data)
-            && let Some(dst) = values.get_mut(span)
+            && let Some(dst) = values.get_mut(span.clone())
         {
-            if let Some(src) = contiguous {
-                return crate::cpu::blocks(dst, crate::cpu::GRAIN, 1, |start, block| {
+            if let Some(view) = contiguous
+                && let Some(src) = view.dense()
+            {
+                crate::cpu::blocks(dst, crate::cpu::GRAIN, 1, |start, block| {
                     block.copy_from_slice(&src[start..start + block.len()]);
                     Ok(())
-                });
+                })?;
+                #[cfg(feature = "cuda")]
+                if let crate::storage::Buffer::Dense(source) = &view.storage.buffer
+                    && let Some(origin) = view.plan.span()
+                {
+                    values.remember_copy(span, source, origin.start);
+                }
             } else {
                 for (i, x) in dst.iter_mut().enumerate() {
                     *x = value(i);
@@ -466,7 +474,7 @@ macro_rules! assign_source {
                 let plan = dest.plan.select::<M>(selection, true)?;
                 let align = Alignment::new(&plan.axes, &src.plan.axes, Pairing::ALIGNED)?;
                 let axes = plan.axes.clone();
-                let contiguous = if align.direct { src.dense() } else { None };
+                let contiguous = align.direct.then_some(&src);
                 assign_selected(dest.storage, plan, conflict, contiguous, |i| {
                     src.get(align.offset(&axes, &src.plan.axes, i))
                 })

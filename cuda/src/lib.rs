@@ -28,6 +28,15 @@ pub struct InputId {
     pub generation: std::sync::Arc<()>,
     pub region: [usize; 4],
 }
+/// A contiguous copy within a window union. The caller associates an
+/// immutable identifier with exactly the bytes copied from that source.
+#[derive(Clone, Debug)]
+pub struct Copied {
+    pub generation: std::sync::Arc<()>,
+    pub origin: usize,
+    pub start: usize,
+    pub len: usize,
+}
 impl PartialEq for InputId {
     fn eq(&self, rhs: &Self) -> bool {
         std::sync::Arc::ptr_eq(&self.generation, &rhs.generation) && self.region == rhs.region

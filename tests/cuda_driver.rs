@@ -358,28 +358,74 @@ fn check_windows(units: usize) {
                 source.as_bytes(),
                 offsets,
                 z.as_mut_bytes(),
-                id.clone()
+                id.clone(),
+                None
             ),
             Err(Failure::Invalid)
         ));
         assert_eq!(z, [-1.; 3]);
     }
-    let (_, bytes, _) = e
+    for (start, len) in [(1, 0), (3, 3), (usize::MAX, 1), (0, usize::MAX)] {
+        let copied = Copied {
+            generation: id.generation.clone(),
+            origin: 0,
+            start,
+            len,
+        };
+        assert!(matches!(
+            e.run_windows(
+                plan,
+                source.as_bytes(),
+                [2, 0],
+                z.as_mut_bytes(),
+                id.clone(),
+                Some(copied)
+            ),
+            Err(Failure::Invalid)
+        ));
+        assert_eq!(z, [-1.; 3]);
+    }
+    let (_, bytes, previous) = e
         .run_windows(
             plan,
             source.as_bytes(),
             [2, 0],
             z.as_mut_bytes(),
             id.clone(),
+            None,
         )
         .unwrap();
     assert_eq!(bytes, 20);
     assert_eq!(z, [3., 6., 12.]);
     let (_, bytes, _) = e
-        .run_windows(plan, source.as_bytes(), [0, 2], z.as_mut_bytes(), id)
+        .run_windows(plan, source.as_bytes(), [0, 2], z.as_mut_bytes(), id, None)
         .unwrap();
     assert_eq!(bytes, 0);
     assert_eq!(z, [-3., -6., -12.]);
+    // No space to keep the old interval. Recover from the exact host data.
+    let next = [1f32, 3., 6., 12., 16.];
+    let copied = Copied {
+        generation: previous.generation,
+        origin: 0,
+        start: 1,
+        len: 3,
+    };
+    let unique = InputId {
+        generation: std::sync::Arc::new(()),
+        region: [0; 4],
+    };
+    let (_, bytes, _) = e
+        .run_windows(
+            plan,
+            next.as_bytes(),
+            [0, 2],
+            z.as_mut_bytes(),
+            unique,
+            Some(copied),
+        )
+        .unwrap();
+    assert_eq!(bytes, 20);
+    assert_eq!(z, [-5., -9., -10.]);
     assert_eq!(e.allocated(), 520);
 }
 

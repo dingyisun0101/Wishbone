@@ -85,6 +85,20 @@ impl Cache {
             .flatten()
             .any(|(k, s)| k == key && s.len == len)
     }
+    /// The previous assignment's device payload is read before publishing
+    /// the next generation. If packing took its space, use the host bytes.
+    pub(super) fn copy_source(
+        &self,
+        copy: &crate::Copied,
+        bytes: usize,
+        layout: &Layout,
+    ) -> Option<usize> {
+        let key = Key::Data(Arc::downgrade(&copy.generation), [copy.origin, 0, 0, 0]);
+        self.0.iter().flatten().find_map(|(k, s)| {
+            (k == &key && s.len == bytes && !layout.spans.iter().any(|b| b.overlaps(*s)))
+                .then_some(s.at)
+        })
+    }
     pub(super) fn plan(
         &self,
         keys: [Option<Key>; 3],

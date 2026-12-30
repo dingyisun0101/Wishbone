@@ -99,6 +99,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(summed.read(Address::flat(3))?, scalar!(Real, F64, 38.0)?);
     check_reduction_locations(rt)?;
     check_overlapping_views(rt)?;
+    check_window_assignment(rt)?;
     check_contraction_locations()?;
     check_shared_matrix(rt)?;
     check_member_products(rt)?;
@@ -580,6 +581,44 @@ fn check_overlapping_views(rt: &Runtime) -> Result<()> {
     assert_eq!(failure.reason, Reason::DivisionByZero);
     assert_eq!(failure.coordinate, [3]);
     assert_eq!(failure.owner_coordinate, [5]);
+    Ok(())
+}
+
+fn check_window_assignment(rt: &Runtime) -> Result<()> {
+    const N: usize = 8195;
+    let zero = scalar!(Real, F64, 0.0)?;
+    let one = scalar!(Real, F64, 1.0)?;
+    let half = scalar!(Real, F64, 0.5)?;
+    let mut numbers = vec![zero; N];
+    numbers[0] = one;
+    numbers[N - 1] = scalar!(Real, F64, 2.0)?;
+    let mut x = Tensor::new([Axis::new(N, None, None)?], Values(numbers))?;
+    let range = |start| Selection([AxisSelection::range(start, start + N - 3, 1)]);
+    for step in 0..5 {
+        if step == 3 {
+            // An unrelated host edit retires the last assignment's provenance.
+            x.write(Address::flat(3), one)?;
+        }
+        let a: View<_, _, 1> = x.select(range(1), Access::READ)?;
+        let b: View<_, _, 1> = x.select(range(3), Access::READ)?;
+        let sum = (&a).result_in(NEW_OBJ).add(&b, ALIGNED)?;
+        let bytes = rt.statistics().events().last().unwrap().upload_bytes;
+        assert_eq!(
+            bytes,
+            if step == 0 || step == 3 {
+                N as u128 * 8
+            } else {
+                16
+            }
+        );
+        let out = sum.scale(&half)?.finish();
+        assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 8);
+        x.assign(range(2), &out, Conflict::REJECT)?;
+        if step == 3 {
+            assert_eq!(x.read(Address::flat(2))?, one);
+        }
+    }
+    assert_eq!(x.read(Address::flat(N - 5))?, scalar!(Real, F64, 0.0625)?);
     Ok(())
 }
 

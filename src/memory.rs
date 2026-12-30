@@ -123,6 +123,8 @@ pub(crate) struct Allocation<T> {
     data: Vec<T>,
     #[cfg(feature = "cuda")]
     generation: std::sync::OnceLock<std::sync::Arc<()>>,
+    #[cfg(feature = "cuda")]
+    copied: Option<Box<wishbone_cuda::Copied>>,
     _claim: Claim,
 }
 impl<T> Allocation<T> {
@@ -136,6 +138,8 @@ impl<T> Allocation<T> {
             data,
             #[cfg(feature = "cuda")]
             generation: Default::default(),
+            #[cfg(feature = "cuda")]
+            copied: None,
             _claim: claim,
         })
     }
@@ -155,9 +159,43 @@ impl<T> Allocation<T> {
         allocation.generation = std::sync::OnceLock::from(generation);
         Ok(allocation)
     }
+    // Keep just the last direct assignment. Neither the source allocation
+    // nor a chain of earlier copies is retained by the destination.
+    #[cfg(feature = "cuda")]
+    pub(crate) fn remember_copy(
+        &mut self,
+        dest: std::ops::Range<usize>,
+        source: &Self,
+        origin: usize,
+    ) {
+        if dest.len() * size_of::<T>() >= 4096
+            && let Some(generation) = source.generation.get()
+        {
+            self.copied = Some(Box::new(wishbone_cuda::Copied {
+                generation: generation.clone(),
+                origin,
+                start: dest.start,
+                len: dest.len(),
+            }));
+        }
+    }
+    #[cfg(feature = "cuda")]
+    pub(crate) fn copied(&self, window: std::ops::Range<usize>) -> Option<wishbone_cuda::Copied> {
+        let copy = self.copied.as_deref()?;
+        if copy.start < window.start || copy.start + copy.len > window.end {
+            return None;
+        }
+        Some(wishbone_cuda::Copied {
+            start: copy.start - window.start,
+            ..copy.clone()
+        })
+    }
     fn invalidate(&mut self) {
         #[cfg(feature = "cuda")]
-        self.generation.take();
+        {
+            self.generation.take();
+            self.copied.take();
+        }
     }
     pub(crate) fn capacity(&self) -> usize {
         self.data.capacity()

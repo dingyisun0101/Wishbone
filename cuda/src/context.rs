@@ -81,6 +81,7 @@ struct Options<'a> {
     axes: Option<&'a Axes>,
     rows: Option<&'a Arc<[usize]>>,
     windows: Option<[usize; 2]>,
+    copied: Option<crate::Copied>,
     result: Option<&'a crate::InputId>,
 }
 mod conversion;
@@ -451,7 +452,8 @@ impl Engine {
 
     /// Apply a binary operation to two overlapping windows in one
     /// immutable region. Starts are element offsets from the union's base.
-    /// A single transfer populates the union and the output stays disjoint.
+    /// A device copy may populate part of the union when its original
+    /// immutable interval is still available. The output stays disjoint.
     pub fn run_windows(
         &mut self,
         plan: Plan,
@@ -459,6 +461,7 @@ impl Engine {
         starts: [usize; 2],
         mut output: impl Destination,
         source_id: crate::InputId,
+        copied: Option<crate::Copied>,
     ) -> Result<(bool, usize, crate::InputId)> {
         let id = crate::InputId {
             generation: Arc::new(()),
@@ -473,6 +476,7 @@ impl Engine {
                 [Some(source_id), None],
                 Options {
                     windows: Some(starts),
+                    copied,
                     result: Some(&id),
                     ..Default::default()
                 },
@@ -579,7 +583,19 @@ impl Engine {
             rows,
             result,
             windows,
+            copied,
         } = options;
+        if let Some(copy) = &copied
+            && (windows.is_none()
+                || copy.len == 0
+                || copy
+                    .start
+                    .checked_add(copy.len)
+                    .and_then(|end| end.checked_mul(plan.format.width()))
+                    .is_none_or(|end| end > nx))
+        {
+            return Err(Failure::Invalid);
+        }
         let shape = if let Some([left, right]) = windows {
             let delta = left
                 .max(right)
@@ -699,11 +715,8 @@ impl Engine {
         // when affordable. A failed optional reservation cannot prevent
         // the compact plan from running.
         if need > self.allocated {
-            let spare = if rows.is_some() {
+            let spare = if rows.is_some() || windows.is_some() {
                 align(nx)?.min(64 << 20) + 512
-            } else if windows.is_some() {
-                // A subsequent scalar update can reuse the retained result.
-                256
             } else {
                 0
             };
@@ -728,7 +741,12 @@ impl Engine {
             self.allocated,
         )?;
         let [send_x, send_y, send_map] = layout.send;
-        let upload = layout.upload();
+        let reuse = copied.as_ref().filter(|_| send_x).and_then(|copy| {
+            let bytes = copy.len * plan.format.width();
+            let from = self.dense.copy_source(copy, bytes, &layout)?;
+            Some((copy.start * plan.format.width(), from, bytes))
+        });
+        let upload = layout.upload() - reuse.map_or(0, |(_, _, len)| len);
         if host.is_none() && upload != 0 {
             return Ok(None);
         }
@@ -758,12 +776,34 @@ impl Engine {
             }
             if send_x {
                 let x = host.ok_or(Failure::Invalid)?.0;
-                check(dr::cuMemcpyHtoDAsync_v2(
-                    a,
-                    x.as_ptr().cast(),
-                    x.len(),
-                    self.stream,
-                ))?;
+                // The checked destination interval is within x. The
+                // original cache interval cannot overlap this plan.
+                let (start, from, bytes) = reuse.unwrap_or((0, 0, 0));
+                if start > 0 {
+                    check(dr::cuMemcpyHtoDAsync_v2(
+                        a,
+                        x.as_ptr().cast(),
+                        start,
+                        self.stream,
+                    ))?;
+                }
+                if bytes > 0 {
+                    check(dr::cuMemcpyDtoDAsync_v2(
+                        a + start as u64,
+                        self.workspace + from as u64,
+                        bytes,
+                        self.stream,
+                    ))?;
+                }
+                let end = start + bytes;
+                if end < x.len() {
+                    check(dr::cuMemcpyHtoDAsync_v2(
+                        a + end as u64,
+                        x[end..].as_ptr().cast(),
+                        x.len() - end,
+                        self.stream,
+                    ))?;
+                }
             }
             if send_y {
                 let y = host.ok_or(Failure::Invalid)?.1;
