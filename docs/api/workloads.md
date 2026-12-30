@@ -60,25 +60,25 @@ Removing $C$ from those same three families in one call restores their original 
 
 ## Dense linear algebra
 
-Use `Matrix::new(data, roles, Automatic)?` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix.borrow` over a strided selection containing the same values.
+Use `Matrix::new(data, roles, General)?` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix::borrow(view, roles, General)?` over a strided selection containing the same values.
 
 Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family.borrow` with particles selecting members and spatial components forming vectors. Choose `result_in(NEW)` and take the `Euclidean` inner product of each vector with itself. The result contains only the two values $25,1$. Both interpretations share the original entries.
 
 ### Breaking symmetry
 
-Use `Matrix::new(data, roles, PackedTriangle)?` for $A$ with rows $(1,2)$ and $(2,3)$ and positional axes. For $x=(1,1)^{\mathsf T}$, both $Ax$ and $A^{\mathsf T}x$ give $(3,5)^{\mathsf T}$. Release the transposed view. Use `write` to set $A_{12}=7$. Read back $A_{21}=2$.
+Use `Matrix::new(data, roles, Symmetric)?` for $A$ with rows $(1,2)$ and $(2,3)$ and positional axes. For $x=(1,1)^{\mathsf T}$, both $Ax$ and $A^{\mathsf T}x$ give $(3,5)^{\mathsf T}$. Release the transposed view. Use `write` to set $A_{12}=7$. Read back $A_{21}=2$. Check that `describe` no longer lists symmetry. Calling `matrix.declare_properties(Symmetric)` now returns `Constraint` and preserves both entries.
 
 Repeat both products with a fresh transposed view. Expect $Ax=(8,5)^{\mathsf T}$ and $A^{\mathsf T}x=(3,10)^{\mathsf T}$. These distinct answers check that Wishbone has stopped using symmetry even when the [edit](../objects.md#checking-a-matrix-edit) required no storage change.
 
-Release the new view and restore $A_{12}=2$. The matrix is symmetric again. If the first edit forced expansion, [repeating these edits](../runtime.md#checking-symmetry-changes) must reuse the expanded storage. Once assembly ends, `matrix.select_layout(PackedTriangle)?` lets Wishbone reconsider storing one triangle for subsequent products. Either layout must yield the original products.
+Release the new view and restore $A_{12}=2$. The matrix is symmetric again. Now `matrix.declare_properties(Symmetric)?` succeeds. Check the original products. If the first edit forced expansion, [repeating this sequence](../runtime.md#checking-symmetry-changes) must reuse the expanded storage even when the caller declares symmetry after every restoration.
 
 ### Checking the same layout with different matrices
 
-Use the [two matrices with the same upper triangle](../storage.md#reconstructing-omitted-entries). Request `Dense` and `PackedTriangle` in separate trials for each. With $x=(1,1)^{\mathsf T}$, verify $Sx=(3,5)^{\mathsf T}$ and $Ux=(3,3)^{\mathsf T}$ under both preferences. Only $S$ is symmetric. Confirm the actual layouts separately when checking the packed execution path.
+Use the [two matrices with the same upper triangle](../storage.md#reconstructing-omitted-entries). Declare `Symmetric` for $S$ and `UpperTriangular` for $U$. With $x=(1,1)^{\mathsf T}$, verify $Sx=(3,5)^{\mathsf T}$ and $Ux=(3,3)^{\mathsf T}$. A symmetry declaration must fail for $U$. Repeat with `General` for both and check the same products. Internal tests cover full and packed buffers without exposing a storage choice in the calls.
 
 ## Sparse linear algebra
 
-Use `Tensor.new` for a $3\times3$ array with `Exceptions` over a background of zero. Set $(1,2)$ to 2 and $(3,1)$ to 3. Use `Matrix::new(data, roles, Automatic)?` for $M$ and `Vector.new` for $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW)`. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. Applying `multiply` to a borrowed transposed view gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
+Use `Tensor.new` for a $3\times3$ array with `Exceptions` over a background of zero. Set $(1,2)$ to 2 and $(3,1)$ to 3. Use `Matrix::new(data, roles, General)?` for $M$ and `Vector.new` for $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW)`. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. Applying `multiply` to a borrowed transposed view gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
 
 ## Field evolution
 

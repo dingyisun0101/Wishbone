@@ -87,7 +87,7 @@ A [Wishbone tensor](docs/api/tensors.md#tensors) has a fixed number of axes, cal
 
 The caller declares how to interpret tensor data. For example, an $N\times 3$ tensor can represent a matrix or a family of $N$ three-component vectors. In the family, one index selects a member and the other selects a component. An owned family can [gain or lose members](docs/objects.md#changing-membership) while each vector keeps its three components. At any given size, a single tensor stores all the vectors and shares one layout plan across them.
 
-A real diagonal matrix is also symmetric. It retains both [properties](docs/objects.md#matrix-properties) in dense or compressed storage. Construct an owned matrix with [`Matrix::new(data, roles, Automatic)?`](docs/api/objects.md#matrix-layout) or express a storage preference such as `Dense`, `PackedTriangle` or `PackedDiagonals`. Borrow a view with `Matrix::borrow(view, roles)`.
+Declare mathematical properties directly with [`Matrix::new(data, roles, Symmetric)?`](docs/api/objects.md#declaring-matrix-properties). Wishbone checks symmetry against the entries. Use `General` when making no special declaration. The same matrix can use dense or compressed storage. Wishbone makes that choice internally.
 
 ## Graphs
 
@@ -105,9 +105,9 @@ An empty tensor can start with its shape, index sets, domain and dtype alone. A 
 
 The [runtime estimates the cost of each layout for each tensor](docs/runtime.md#choosing-a-layout-for-one-tensor). Among layouts that meet all access requirements, the numerical contract and the memory budget, choose the one with the lowest projected total time for the recurring workload. Weight each operation's cost by how often it runs. An optional change must also save enough time to cover the cost of moving the data and preparing the new layout.
 
-If a write breaks symmetry, Wishbone [preserves the opposite entry](docs/objects.md#checking-a-matrix-edit) and expands storage when needed. Restoring symmetry alone never triggers a return to packed storage. When assembly ends and a new calculation begins, `matrix.select_layout(PackedTriangle)?` can [reopen that choice](docs/runtime.md#matrix-layout-reselection). Use `matrix.select_layout(Automatic)?` to clear the preference.
+If a write breaks declared symmetry, Wishbone [preserves the opposite entry](docs/objects.md#checking-a-matrix-edit), drops the declaration and expands storage when needed. After restoring symmetry, the caller can verify it again with `matrix.declare_properties(Symmetric)?`. Neither restoring nor declaring symmetry [forces recompression](docs/runtime.md#independent-matrix-edits).
 
-An explicit request for a particular physical memory order is stronger. In a matrix with at least two rows and two columns, giving both axes a stride of one element would place entries $A_{12}$ and $A_{21}$ at the same address. If callers require incompatible physical layouts simultaneously, report the conflict and preserve the tensor.
+At the lower layer, a [direct access request](docs/api/values.md#standalone-storage) specifies how a temporary borrow must expose its data. Wishbone chooses how to satisfy it. In a matrix with at least two rows and two columns, giving both axes a stride of one element would place entries $A_{12}$ and $A_{21}$ at the same address. If direct access requests impose incompatible strides on the same buffer, report the conflict and preserve the tensor.
 
 See [Storage over a tensor's lifetime](docs/storage.md) for the selection rules, sparse and structured layouts, and a worked example.
 

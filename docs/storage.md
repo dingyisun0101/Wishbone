@@ -33,7 +33,7 @@ An unsuccessful access request cannot impose a new constraint on future operatio
 
 ## Initial selection
 
-Choose the first representation from the logical shape, index sets, domain, component dtype, initial values, validated structural facts and known access requirements. Use information already available at creation, including compatible layout hints from a restored checkpoint. When a tensor becomes an owned matrix, the [layout argument](api/objects.md#matrix-layout) guides the planner. Reuse compatible storage unless the expected benefit justifies conversion.
+Choose the first representation from the logical shape, index sets, domain, component dtype, initial values, validated structural facts and known access requirements. Use information already available at creation, including compatible layout hints from a restored checkpoint. When a tensor becomes a matrix, [validated properties](objects.md#matrix-properties) can make additional representations eligible. The planner selects among them automatically. Reuse compatible storage unless the expected benefit justifies conversion.
 
 | Initial state | Possible storage |
 | --- | --- |
@@ -80,7 +80,7 @@ If the caller stops after the reductions, the request for a contiguous buffer ne
 
 ## Sparse and structured layouts
 
-Before selecting a compressed layout, the planner needs evidence that omitted entries can be reconstructed exactly. A preference cannot establish that fact. For example, if reflecting one triangle would change a signed zero, use storage that preserves both entries exactly.
+Before selecting a compressed layout, the planner needs evidence that omitted entries can be reconstructed exactly. Equal mathematical values can have different component bits. For example, if reflecting one triangle would change a signed zero, use storage that preserves both entries exactly.
 
 The storage layer can consider a uniform value, a full buffer, coordinate lists, compressed sparse rows or columns, sparse blocks, packed diagonals, a packed triangle or a combination of these. The physical format describes where entries reside. The [mathematical properties](objects.md#matrix-properties) apply to the complete logical matrix.
 
@@ -90,7 +90,7 @@ For [graphs](graphs.md), preserve the distinction between an absent edge and a p
 
 ### Reconstructing omitted entries
 
-For a packed triangle, record the stored side, order, index correspondence and rule for recovering omitted values. The rule can copy the corresponding entry, take its complex conjugate or supply an exact background value. Choose a rule only when the input supports it, including the required component bits. Neither the format name nor the caller's preference supplies that evidence.
+For a packed triangle, record the stored side, order, index correspondence and rule for recovering omitted values. The rule can copy the corresponding entry, take its complex conjugate or supply an exact background value. Choose a rule only when the input supports it, including the required component bits. The format name alone supplies no such evidence.
 
 For example, the upper triangle $(1,2,3)$ can occur in both of these matrices.
 
@@ -107,7 +107,7 @@ For packed diagonals, record which offsets are present and how to recover other 
 
 When an edit breaks a pattern that storage relies on, automatically expand to a denser compatible representation during that operation. For example, storage holding a single diagonal can add another offset. A matrix stored as one triangle can expand to a full buffer. Choose the representation for the [whole workload](#adapting-to-requests). If the current layout already supports the result, reuse it.
 
-For a symmetric matrix with $A_{12}=A_{21}=2$, one stored value may supply both entries. Writing $A_{12}=7$ must preserve the original 2 at $A_{21}$. Recover omitted entries from the pre-edit values. Preserve every untouched component bit, including signed zeros and NaN payloads. If the caller later restores symmetry, keep support for independent writes under the [reselection rules](runtime.md#matrix-layout-reselection). The same rules apply to a [checked assignment](objects.md#checking-a-matrix-edit), a calculation using `SELF` and an edit through a view.
+For a symmetric matrix with $A_{12}=A_{21}=2$, one stored value may supply both entries. Writing $A_{12}=7$ must preserve the original 2 at $A_{21}$. Recover omitted entries from the pre-edit values. Preserve every untouched component bit, including signed zeros and NaN payloads. If the caller later restores symmetry, keep support for independent writes under the [runtime rules for independent edits](runtime.md#independent-matrix-edits). The same rules apply to a [checked assignment](objects.md#checking-a-matrix-edit), a calculation using `SELF` and an edit through a view.
 
 Before granting [direct write access](api/values.md#standalone-storage), provide independent storage for every entry the caller can change. Changes through the guard must leave all other entries intact. If a required expansion fails, return the error from the triggering request before granting access or applying any part of the edit.
 

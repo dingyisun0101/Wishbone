@@ -6,13 +6,13 @@ Use a mathematical interpretation when the axes have specific roles. An $N\times
 
 ## Construction and access
 
-`Vector`, `Matrix` and `Family` share the operations in the table. Only `Matrix::new` takes a layout argument. The receiving type declares the interpretation and retains the tensor's [domain and dtype](README.md#domain-and-dtype). For example, a `Tensor<Complex, F64, 2>` with row and column roles can supply a `Matrix<Complex, F64>`.
+`Vector`, `Matrix` and `Family` share the operations in the table. For matrices, `new` and `borrow` also take a mathematical declaration. The receiving type declares the interpretation and retains the tensor's [domain and dtype](README.md#domain-and-dtype). For example, a `Tensor<Complex, F64, 2>` with row and column roles can supply a `Matrix<Complex, F64>`.
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
-| `new` | Owned tensor, roles, then [layout](#matrix-layout) for `Matrix` only | Validate the roles and consider the requested layout. Return the original input with the error on failure. |
-| `borrow` | Read or writable tensor view, roles | Validate the roles and retain the lifetime and permissions of the view. |
-| `describe` | — | Underlying tensor identity, scalar type, roles and shape |
+| `new` | Owned tensor, roles, then [properties](#declaring-matrix-properties) for `Matrix` | Validate roles and declarations. Return the original input with the error on failure. |
+| `borrow` | Read or writable tensor view, roles, then [properties](#declaring-matrix-properties) for `Matrix` | Check the interpretation on the selected entries and retain the view's lifetime and permissions. |
+| `describe` | — | Underlying tensor identity, scalar type, roles, shape and current declarations for a matrix |
 | `as_tensor` | — | A read view of the same data |
 | `into_tensor` | — | Consume the owned wrapper and return its tensor. |
 | `read`, `write`, `assign` | Same arguments as the [tensor methods](tensors.md#tensors) | Read entries or apply checked edits in the object's logical coordinates |
@@ -20,28 +20,26 @@ Use a mathematical interpretation when the axes have specific roles. An $N\times
 
 A vector has one component axis. A matrix designates a row and a column axis. A family lists its member-selecting axes and gives the interpretation of the remaining axes. Every axis must have exactly one role. A family of scalars has no internal component axis.
 
-### Matrix layout
+### Declaring matrix properties
 
-Pass a `Layout` preference directly to `Matrix::new`. It guides the arrangement of the data. Independently, the axes and entries determine the [mathematical properties](../objects.md#matrix-properties) of the matrix. Several properties may hold at once.
+The caller declares [mathematical properties](../objects.md#matrix-properties) of the current matrix. Wishbone checks them against the axes and values. The runtime chooses storage automatically. The matrix API exposes no layout argument or setter.
 
-The proposed names below describe how to store entries. `Automatic` delegates the choice to Wishbone.
-
-| Construction | Storage preference |
+| Proposed call | Meaning |
 | --- | --- |
-| `Matrix::new(data, roles, Automatic)?` | Consider all compatible layouts. |
-| `Matrix::new(data, roles, Dense)?` | Store all entries. The planner chooses the physical order. |
-| `Matrix::new(data, roles, PackedTriangle)?` | Store one triangle with a lossless rule for recovering the other. |
-| `Matrix::new(data, roles, PackedDiagonals)?` | Group entries by diagonal offset. Store one or more diagonals and recover omitted entries exactly. |
+| `Matrix::new(data, roles, General)?` | Make no special declaration. Any matrix with valid roles qualifies. |
+| `Matrix::new(data, roles, Symmetric)?` | Check $A=A^{\mathsf T}$ under the row and column correspondence. |
+| `Matrix::new(data, roles, Diagonal)?` | Check that all entries off the diagonal are zero. |
+| `Matrix::borrow(view, roles, Hermitian)?` | Check $A=A^\dagger$ on the view, including its real diagonal. |
+| `matrix.declare_properties(Symmetric)?` | Check and record symmetry on an existing matrix. |
+| `matrix.declare_properties(General)?` | Clear the explicit declarations. The entries stay unchanged. |
 
-All four calls accept the same matrix values. A symmetric matrix may use `Dense`. A triangular matrix may use `PackedTriangle` with zeros on the omitted side. Wishbone must [establish how to recover omitted entries](../storage.md#reconstructing-omitted-entries) before packing. If a preference is unsuitable, the planner keeps or selects a compatible layout. A preference never authorizes changing a value or restricting a later edit.
+Pass the properties directly. Several can hold at once. The proposed `declare_properties` checks all the requested properties before replacing the current set. `General` denotes the empty set. A declaration on a borrowed view applies only to that interpretation. Edits through the view also update any affected declarations on the owner. Use `describe` to see which declarations remain active.
 
-Call `matrix.select_layout(PackedTriangle)?` on an exclusively held, owned matrix to [reconsider storage](../runtime.md#matrix-layout-reselection), even if the preference is unchanged. Use `matrix.select_layout(Automatic)?` to clear it. This direct action has no calculation destination. Success records the preference and can leave storage in place. A failed conversion returns the error and preserves the previous preference, layout and values. Use [direct access](values.md#standalone-storage) when a particular memory arrangement is essential.
-
-`Matrix::borrow(view, roles)` uses the owner's plan. Borrowing a view or selecting a matrix from a family cannot reset the owner's preference or operation history.
+A false declaration returns [`Err` with category `Constraint`](README.md#failure-information) with the conflicting entries when known. Keep the input, values and previous declarations intact. Declaring symmetry never averages or mirrors entries. A numerical transformation requires a separate calculation with `result_in`.
 
 ### Editing a matrix
 
-A matrix can become symmetric or lose symmetry as its values change. Its type stays the same.
+A declaration describes the current values. A valid edit can break symmetry. Wishbone then drops the symmetry declaration, keeps the matrix type and [preserves the operation history](../runtime.md#independent-matrix-edits). If symmetry returns, the caller can declare it again. Changing storage alone never changes a declaration.
 
 A `write` to $A_{12}$ leaves $A_{21}$ unchanged. To change both, write each one explicitly or use `assign` on a block containing both. The same rule applies to a writable view and to a matrix selected from a family. Wishbone [expands storage automatically](../storage.md#expanding-structured-storage) when needed. See the [matrix edit examples](../objects.md#checking-a-matrix-edit).
 
@@ -60,7 +58,7 @@ The operations in this table require `NEW`. A scalar result is always a wrapped 
 | Matrix | `trace` | Row-to-column correspondence | Scalar obtained by summing paired diagonal entries |
 | Matrix | `determinant` | — | Scalar in the specified row and column orders. Require a square matrix and supported arithmetic. |
 
-To borrow a plain transpose without computing a new matrix, take a read view with `as_tensor`, exchange the axes with [`permute`](tensors.md#structural-operations) and use `Matrix::borrow` with the exchanged roles.
+To borrow a plain transpose without computing a new matrix, take a read view with `as_tensor`, exchange the axes with [`permute`](tensors.md#structural-operations) and use `Matrix::borrow(view, exchanged_roles, General)?`.
 
 Conjugation choices for an outer product are `Neither`, `Left` and `Right`. A metric or a change of basis supplied by a scientific application must appear explicitly in the calculation.
 

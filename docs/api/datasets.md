@@ -54,7 +54,7 @@ Check the requested [domain and dtype](README.md#domain-and-dtype) independently
 
 For a saved tensor, `describe` reports its [order and shape](tensors.md#tensors). Both `get` and `take` check the requested order and any declared extents against the saved axes. The saved shape supplies any extents established at construction. For example, a saved $2\times3$ tensor matches a request for $N\times3$ with $N$ determined on restore. A request for $3\times2$ or a single axis of length six fails. Restoration preserves the original axes.
 
-For a saved vector, matrix or family, `describe` reports its mathematical form and axis roles. Restore validates the roles and index correspondences before exposing the object. A matrix saved as a single triangle permits the same [independent edits](objects.md#editing-a-matrix) after a `Working` restore as one saved in full.
+For a saved vector, matrix or family, `describe` reports its mathematical form and axis roles. For matrices it also reports the [active declarations](objects.md#declaring-matrix-properties) at capture. Restore validates the roles, index correspondences and declarations before exposing the object. A matrix saved as a single triangle permits the same [independent edits](objects.md#editing-a-matrix) after a `Working` restore as one saved in full.
 
 For a saved graph, `describe` reports its [declared directionality and arity](graphs.md#graph-types). Both `get` and `take` require a matching type. A saved `Graph<Mixed, Hyper>` retains that type even when every recorded edge has one tail and one head.
 

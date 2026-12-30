@@ -21,7 +21,7 @@ Scalars belong to the scalar layer. The tensor layer supplies the indexed data. 
 | --- | --- | --- |
 | Mathematical form and axis roles | Caller constructing or borrowing the object | A matrix with row and column indices |
 | [Mathematical properties](#matrix-properties) | Determined by the axes and current entries | A real diagonal matrix is also symmetric |
-| [Layout preference](api/objects.md#matrix-layout) | Owner of a matrix | `Automatic` or a storage choice such as `PackedTriangle` |
+| [Declared matrix properties](api/objects.md#declaring-matrix-properties) | Caller declares, Concepts validates | `Symmetric` requires equality of paired entries at declaration time |
 | Physical representation | Planner and Storage | A full buffer or a packed buffer with a reconstruction rule |
 
 The concept supplies validated facts and permitted access to the numerical layers. A backend may exploit those facts. The caller's request determines which entries change, regardless of the kernel or layout.
@@ -45,7 +45,7 @@ One public edit or calculation step has one outcome, even when it touches severa
 
 ### Checking a matrix edit
 
-Start each trial with the same symmetric matrix $A$ with rows $(1,2)$ and $(2,3)$. Use matching row and column orders. Repeat each successful trial with a full buffer and with [one stored triangle](storage.md#expanding-structured-storage).
+For each trial, give $A$ the rows $(1,2)$ and $(2,3)$ with matching row and column orders. Declare `Symmetric`. Run each trial internally with a full buffer and with [one stored triangle](storage.md#expanding-structured-storage).
 
 | Request | Immediate result | Final entries $(A_{12},A_{21})$ |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ Start each trial with the same symmetric matrix $A$ with rows $(1,2)$ and $(2,3)
 | Assign the full block with rows $(1,7)$ and $(8,3)$ | Success | $(7,8)$ |
 | Assign the full block with rows $(1,7)$ and $(7,3)$ | Success | $(7,7)$ |
 
-The diagonal stays $(1,3)$ in every trial. If a write requires expansion and no compatible representation fits the memory budget, return `Err` with category `Resources` and leave both rows unchanged.
+The diagonal stays $(1,3)$ in every trial. Check `describe` after each edit. The first three edits break symmetry and clear the declaration. The last assignment preserves it. Declaring symmetry again on the first result must fail with `Constraint` and leave $(7,2)$ intact. If a write requires expansion and no compatible representation fits the memory budget, return `Err` with category `Resources`. Preserve both rows and the original declaration.
 
 Repeat the first trial with rows ordered $a,b$ and columns ordered $b,a$ over the same index set. The displayed rows start as $(2,1)$ and $(3,2)$. The [index correspondence](tensor-arithmetic.md#pairing-entries) places $A_{ab}$ at position $(1,1)$ and $A_{ba}$ at $(2,2)$. Writing $A_{ab}=7$ gives rows $(7,1)$ and $(3,2)$. The entry $A_{ba}$ is still 2.
 
@@ -104,8 +104,8 @@ The diagonal agrees with the two squared speeds. Computing the family result dir
 
 ## Ownership and validation
 
-- **Owned interpretation.** Validate the requested interpretation and transfer ownership of the compatible tensor data. The object retains the underlying tensor's identity and operation history. An owned matrix can request a different layout under the [usual conversion rules](storage.md#adapting-to-requests).
-- **Borrowed interpretation.** Validate a view of existing tensor data without copying the values. The interpretation lasts for the borrow. A mutable view can update only its selected entries. Its owner can change storage to support the edit while preserving the view's mapping.
+- **Owned interpretation.** Validate the requested interpretation and transfer ownership of the compatible tensor data. The object retains the underlying tensor's identity and operation history. Only the planner selects the physical layout under the [usual conversion rules](storage.md#adapting-to-requests).
+- **Borrowed interpretation.** Validate a view of existing tensor data without copying the values. The interpretation lasts for the borrow. A mutable view can update only its selected entries. Wishbone can change storage to support the edit while preserving the view's mapping.
 
 An interpretation preserves domain, dtype and shape and never assigns missing index roles. A failed validation leaves the source data intact.
 
@@ -115,6 +115,12 @@ Properties can overlap. For example, a real diagonal matrix is symmetric, upper 
 
 The dimensions determine whether a matrix is square. For a square matrix with paired axes, the entries determine whether it is diagonal, triangular, symmetric or Hermitian. An edit can change any of these value-dependent properties while the matrix keeps its row and column axes, domain, dtype and identity. For example, writing a nonzero off-diagonal entry to a diagonal matrix is valid. A Hermitian matrix can acquire a nonreal diagonal entry and cease to be Hermitian.
 
-A property remains unknown until construction, a calculation or a check establishes whether it holds. Neither the caller's layout preference nor the physical arrangement alone proves it. An operation that requires a property must establish it for the current input or [report an error](api/README.md#failure-information). For example, a determinant requires a square matrix. When a property pairs rows and columns, first establish their [correspondence](tensor-arithmetic.md#pairing-entries). Require an explicit mapping if the pairing is ambiguous. Never infer exact structure from an approximate comparison.
+A property remains unknown until construction, a calculation or a check establishes whether it holds. Storage alone cannot establish it. An operation that requires a property must establish it for the current input or [report an error](api/README.md#failure-information). For example, a determinant requires a square matrix. When a property pairs rows and columns, first establish their [correspondence](tensor-arithmetic.md#pairing-entries). Require an explicit mapping if the pairing is ambiguous. Never infer exact structure from an approximate comparison.
+
+Check each [explicit declaration](api/objects.md#declaring-matrix-properties) when the caller makes it. Reuse a valid proof where available. `General` says nothing about which properties actually hold. The planner may use other verified facts internally without changing the caller's declarations.
+
+After a successful edit, retain declarations that still hold. Use the changed entries or the operation's mathematical rules to check them where possible. Invalidate affected facts before any dependent operation can use them, including after edits through views. An unchecked assumption can never qualify a kernel. If a step fails, restore the declarations along with the values.
+
+For example, start with a real diagonal matrix and declare both `Diagonal` and `UpperTriangular`. Write a nonzero entry above the diagonal. Only `UpperTriangular` remains declared, regardless of whether storage changed.
 
 Check which properties follow from a calculation before reusing them. In exact arithmetic, for symmetric matrices $A$ and $B$ of the same size, $(AB)^{\mathsf T}=BA$. Their product is symmetric only if they commute. Use a general representation whenever the computed entries require it.

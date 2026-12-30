@@ -49,7 +49,7 @@ $$
 
 Here $f_i$ is the expected number of calls to operation $i$ in that interval. Each $t_i(L)$ estimates the recurring time per call with a compatible kernel, including recurring access and dispatch costs. Timing the current layout alone cannot establish the speed of an alternative.
 
-A [named matrix layout](api/objects.md#matrix-layout) tells the planner which candidates to consider first. Favor the requested representation when choosing between equally suitable candidates for initial storage. Use measured costs and the current operation mix as they become available. Check the required [matrix properties](objects.md#matrix-properties) independently. A preference cannot establish a property or make an ineligible kernel usable.
+The [matrix properties](objects.md#matrix-properties) established for the current values can make specialized kernels or encodings eligible. The planner chooses among all eligible layouts automatically, including dense storage for a declared symmetric matrix. The same workload and verified facts should lead to the same choices whether a fact came from a declaration or a calculation.
 
 For an optional change, compare projected savings over a conservative estimate of future reuse with the one-time cost of conversion and preparing new bindings. The application supplies no iteration count. Keep the current layout on a tie or when there is insufficient evidence of a net saving. When the current layout cannot serve a request, apply the [required conversion rules](storage.md#adapting-to-requests) immediately.
 
@@ -78,13 +78,11 @@ The planner can decline an optional change before execution if its cost, feasibi
 
 [Expansion for an edit](storage.md#expanding-structured-storage) is required when the current representation cannot express the result. Retain the ability to edit those entries independently. If later edits temporarily restore symmetry, repeating the same workload must not alternate between packed and expanded layouts.
 
-### Matrix layout reselection
+### Independent matrix edits
 
-If breaking symmetry forced an expansion, keep a representation that supports independent writes to the two entries. Track this requirement on the underlying tensor even when the write goes through a view or statistics are disabled. While those writes recur, exclude layouts that would have to expand again. This applies even when the caller originally selected `PackedTriangle`. Regaining symmetry alone triggers neither repacking nor a search for another layout.
+If breaking symmetry forced an expansion, keep support for independent writes to the two entries. Track this requirement on the underlying tensor even when the write goes through a view or statistics are disabled. While those writes recur, exclude layouts that would have to expand again.
 
-An explicit `select_layout` call signals a possible change of workload. Reconsider the candidates for the new preference, including ones previously ruled out by the past pattern of edits. Retain the recorded history and check the current data, access requirements, memory budget and [cost of conversion](#optimization). A later independent write must still work. If it forces expansion again, apply the same rule against repeated conversions.
-
-When statistics are enabled, count a selection that leaves storage in place as a request with zero conversions. If a change takes place, attribute it to the selection. An attempted conversion follows the [same failure rules](#safe-replacement) as any other replacement.
+Restoring symmetry or [declaring it again](api/objects.md#declaring-matrix-properties) does not reset the operation history or request a conversion. A declaration can allow a specialized kernel to run on the existing buffer. Reconsider packing only when a sustained change in workload justifies the [conversion cost](#optimization) and the resulting layout supports the known operations. Count a layout change only when storage actually changes.
 
 ## Investigating layout changes
 
@@ -127,12 +125,12 @@ Check that both starting layouts produce results consistent with the same numeri
 
 ### Checking symmetry changes
 
-For this check, supply the [two-by-two matrix](objects.md#checking-a-matrix-edit) in a single packed triangle that must expand to support independent edits. Hold all other costs and requirements stable. Run the check for both `Automatic` and `PackedTriangle`.
+Use an internal fixture for the [two-by-two matrix](objects.md#checking-a-matrix-edit) with a packed triangle that must expand to support independent edits. Keep other costs and requirements stable. Repeat for the `General` and `Symmetric` declarations.
 
-1. Write $A_{12}=7$. Expect one expansion and $A_{21}=2$.
-2. Take a statistics snapshot. Alternate $A_{12}=2$ and $A_{12}=7$ for 100 pairs, then restore $A_{12}=2$. Verify $A_{21}=2$ throughout. Expect zero further conversions and zero bytes moved for conversion.
-3. Call `select_layout(PackedTriangle)`. Check that the planner reconsiders packing and preserves all four entries. With fixed cost estimates, cover both a profitable, compatible conversion and a case where retaining the layout costs less.
-4. Repeat the edits after reselection. Even if the planner chose packed storage, only the first independent change can require expansion for this sequence.
+1. Write $A_{12}=7$. Expect one expansion and $A_{21}=2$. No symmetry declaration remains active.
+2. Take a statistics snapshot. Alternate $A_{12}=2$ and $A_{12}=7$ for 100 pairs. In a second trial, explicitly declare `Symmetric` after each write of 2. The declaration must succeed and the subsequent write of 7 must still succeed.
+3. Verify $A_{21}=2$ throughout. Expect zero further conversions and zero bytes moved for conversion in both trials. Check the same logical results with statistics disabled.
+4. Repeat from a full buffer. Expect the same declarations and values with no expansion.
 
 ## Kernel workspace
 
