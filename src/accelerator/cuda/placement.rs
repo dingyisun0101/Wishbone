@@ -185,10 +185,15 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
         engine.has_inputs([&b], [right]),
     ];
     let horizon = if crate::runtime::observing() {
-        card.history
-            .lock()
-            .unwrap()
-            .horizon(Work::Product(op, [a, b], [m, k, n, batches]))
+        let mut history = card.history.lock().unwrap();
+        let projected = history.horizon(Work::Product(op, [a, b], [m, k, n, batches]));
+        // A matrix family uploads two full stacks. For a modest
+        // projected saving, wait for proportional evidence of reuse.
+        if batches > 1 {
+            projected.min(2. * f64::from(history.repetitions))
+        } else {
+            projected
+        }
     } else {
         1.
     };
@@ -619,6 +624,8 @@ mod tests {
         let dims = [96, 97, 99, 33];
         assert!(!estimate(dims, COMPLEX32, true, 4, 50, 1., [false; 2]));
         assert!(estimate(dims, COMPLEX32, true, 4, 50, 16., [false; 2]));
+        assert!(!estimate(dims, COMPLEX32, true, 12, 50, 12., [false; 2]));
+        assert!(estimate(dims, COMPLEX32, true, 12, 50, 128., [false; 2]));
         assert!(!estimate(dims, REAL64, true, 12, 50, 1024., [true; 2]));
         assert!(estimate(dims, REAL64, true, 1, 50, 16., [false; 2]));
         let key = || InputId {

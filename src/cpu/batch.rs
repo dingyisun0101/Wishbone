@@ -96,7 +96,11 @@ pub(crate) fn product<D: Domain, T: DType>(
                 };
                 let dest = bytemuck::cast_slice_mut::<u8, $f>(out.as_mut_slice().as_mut_bytes());
                 super::products::library(rt, len.saturating_mul(k), |par| {
-                    if count >= rt.cpu_threads() && !matches!(par, faer::Par::Seq) {
+                    // Splitting a small matrix across workers would require
+                    // a fresh team handoff for every member.
+                    let separate = count >= rt.cpu_threads()
+                        || (count > 1 && shape.saturating_mul(k) <= 1 << 21);
+                    if separate && !matches!(par, faer::Par::Seq) {
                         dest.par_chunks_exact_mut(shape)
                             .enumerate()
                             .for_each(|(p, z)| compute(p, z, faer::Par::Seq));
