@@ -118,6 +118,36 @@ The first line borrows `x` and gives `y` a separate identity. The second takes o
 
 For a tensor, keeping its identity also keeps its operation history. Wishbone checks which execution choices still apply at the new precision. Ordinary arithmetic always preserves dtype. Only an explicit conversion can change it.
 
+### When should I convert for a sum?
+
+Suppose `increments` is a `Tensor<Real, I8, 1>` containing $(120,20,-20)$ and `axes` selects its only axis. Summing over that axis produces a scalar, so the calculation requires `NEW_OBJ`. The scalar inherits the dtype used for the sum.
+
+To add in `I64`, convert the entries first.
+
+```rust
+let total = (&increments)
+    .result_in(NEW_OBJ)
+    .convert(I64)?
+    .reduce(Reduction::SUM, axes)?
+    .finish();
+```
+
+The partial sums are 120, 140 and 120. The result is a `Scalar<Real, I64>` equal to 120. The original tensor still holds its three `I8` entries.
+
+Now reverse the two steps.
+
+```rust
+let total = (&increments)
+    .result_in(NEW_OBJ)
+    .reduce(Reduction::SUM, axes)?
+    .convert(I64)?
+    .finish();
+```
+
+The [integer sum](../contracts/tensor-arithmetic.md#integer-reductions) runs in `I8`. At the second entry the sum reaches 140, above the maximum of 127. The `?` on `reduce` propagates the overflow before the conversion can run. Even though the final mathematical sum fits, every partial sum must fit too.
+
+Converting first applies to every input entry. On a large tensor this can cost a full pass and space for the converted entries. Converting last applies only to the scalar. Choose that order when the original dtype suffices for the entire sum.
+
 ### When does conversion round?
 
 You supply just the target dtype. With either destination, [`.convert(F32)`](../contracts/api/values.md#conversion-and-arithmetic) keeps the value exactly when possible. Otherwise, it rounds an in-range value to the nearest representable number. Halfway cases go to the neighbor whose last stored bit is zero.

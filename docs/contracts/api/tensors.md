@@ -109,6 +109,12 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 | `trace` | Pair of axes, correspondence | `NEW_OBJ` only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
 | `reduce` | Reduction, selected axes | `NEW_OBJ` only. Apply `Reduction::SUM`, `Reduction::PRODUCT`, `Reduction::MINIMUM` or `Reduction::MAXIMUM` over those axes. Keep the remaining axes in order. |
 
-The [free indices](../tensor-arithmetic.md#operations) determine the result order. With none left, the caller receives a `Scalar`. A calculation that changes order requires `NEW_OBJ`, even if the total entry count happens to stay the same. A `SAME_OBJ` chain must preserve the original axes at every step.
-
 Each contracted axis participates in one pair at most. Contraction never introduces complex conjugation. Sum and product use their additive and multiplicative identities for empty ranges where defined. Extrema require an ordered scalar type and a nonempty range.
+
+### Result order and dtype
+
+**Agreed for 0.0.1.** The [free indices](../tensor-arithmetic.md#operations) determine the result order. With none left, the caller receives a `Scalar`. An owned result of a different order requires `NEW_OBJ`, even when the entry count stays the same. A `SAME_OBJ` chain must preserve the original axes at every step. A [borrowed view](#structural-operations) can have fewer axes while its owner keeps all of them.
+
+Tensor arithmetic preserves the current component dtype. There is no target dtype argument on a reduction, trace, contraction or tensor product. For example, summing over one axis of a `Tensor<Real, I8, 2>` produces a `Tensor<Real, I8, 1>`. Summing over both produces a `Scalar<Real, I8>`. An expected result type with a different dtype is a mismatch.
+
+To calculate in another dtype, [convert](values.md#conversion-and-arithmetic) first. For a binary operation, both operands must already match when the method is called. Converting afterward changes only a successful result. See [integer reduction checks](../tensor-arithmetic.md#integer-reductions) and [the two orders of conversion and summation](../../readme/result-in.md#when-should-i-convert-for-a-sum).

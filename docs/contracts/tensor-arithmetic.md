@@ -95,6 +95,24 @@ $$
 
 Only $j$ is summed. Matrix multiplication uses one such pair. Double contraction uses two pairs. The occurrence of a label in both operands alone never requests a sum.
 
+### Integer reductions
+
+**Agreed for 0.0.1.** For `Reduction::SUM` and `Reduction::PRODUCT` with integer components, use the [dtype at the start of the reduction](api/tensors.md#result-order-and-dtype) for every addition or multiplication and for the result. For each output entry, hold the free indices fixed. Start with the additive or multiplicative identity and visit the reduced axes in [canonical order](indexing.md#mathematical-conventions), with the last reduced axis in the input varying fastest. For a view, use its logical axes and member order.
+
+Apply the [scalar arithmetic rules](api/values.md#conversion-and-arithmetic) at each step of that sequence. If any intermediate result overflows, `reduce` returns `Arithmetic` with reason `Overflow`. A later cancellation or zero cannot erase the error. The [whole reduction fails](#one-calculation-step). A backend may parallelize the work if it preserves these results and failures.
+
+Check the following cases with different storage layouts and worker counts. Each input has type `Tensor<Real, I8, 1>` and the reduction removes its only axis.
+
+| Input | Steps in a `NEW_OBJ` chain | Expected outcome |
+| --- | --- | --- |
+| $(120,20,-20)$ | Sum | Overflow at entry 2 because $120+20=140$. |
+| $(120,-20,20)$ | Sum | `Scalar<Real, I8>` equal to 120. All partial sums fit. |
+| $(120,20,-20)$ | Convert to `I64`, then sum | `Scalar<Real, I64>` equal to 120. |
+| $(120,20,-20)$ | Sum, then convert to `I64` | The sum fails. The conversion never runs. |
+| $(64,2,0)$ | Product | Overflow at entry 2 because $64\times2=128$. |
+
+Also sum over both axes of a `Tensor<Real, I8, 2>` with rows $(120,20)$ and $(-20,0)$. Canonical order reaches 140 at $(1,2)$ even in column storage. A view exchanging the axes visits $-20$ before $20$ and gives 120.
+
 ## Particle momentum
 
 For a particle label $a$ and spatial component $i$, let $p^i(a)=m(a)v^i(a)$. Align the particle indices and explicitly broadcast mass over $i$. Both $a$ and $i$ remain free. For one component, take masses in the order $A,B$ with values $2,3$ and velocities in the order $B,A$ with values $10,20$. The result is $p^i(A)=40$ and $p^i(B)=30$.

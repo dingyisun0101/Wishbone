@@ -16,7 +16,7 @@ When the caller enables [bitwise reproducibility](api/runtime.md#configuration),
 
 The planner may vary layout, kernel or work distribution only when the resulting execution preserves those bits. Two kernels can each give repeatable results yet disagree with each other. In that case the planner must keep their arithmetic consistent across worker counts or restrict its choices. These checks apply to cached plans and to parallel work inside a backend as well as work scheduled directly by Wishbone.
 
-For example, a parallel sum can partition entries by logical position into blocks independent of the worker count. Workers may finish blocks in any order. Combine the partial sums in a fixed tree over block indices. The contract permits any strategy meeting the same numerical and bitwise requirements.
+For example, when a floating-point sum permits regrouping, a kernel can partition entries by logical position into blocks independent of the worker count. Workers may finish blocks in any order. Combine the partial sums in a fixed tree over block indices. For [integer reductions](tensor-arithmetic.md#integer-reductions), any such plan must also preserve the overflow behavior of the canonical sequence.
 
 Ordinary execution can optimize for sustained performance within the operation's numerical contract. Neither policy permits an implicit change of domain or dtype. If no eligible implementation supports the requested bitwise behavior, return `Unsupported` before mutation.
 
