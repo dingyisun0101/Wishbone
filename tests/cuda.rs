@@ -449,7 +449,7 @@ fn cuda_conformance() -> Result<()> {
     // Automatic placement may change between calculations, and never
     // replays one request. A cold dot pays more to upload than to run locally.
     let axis = Axis::new(1 << 20, None, None)?;
-    let large = Vector::new(axis, Values(vec![one; 1 << 20]))?;
+    let mut large = Vector::new(axis, Values(vec![one; 1 << 20]))?;
     let start = rt.statistics();
     for _ in 0..7 {
         let r = (&large)
@@ -465,6 +465,35 @@ fn cuda_conformance() -> Result<()> {
     let last = interval.events().last().unwrap();
     assert_eq!(last.device, Some(usage[0].device));
     assert_eq!(last.upload_bytes, 0);
+    // A different reduction can reuse the resident generation immediately.
+    let start = rt.statistics();
+    let length = (&large)
+        .result_in(NEW_OBJ)
+        .execute_on(AUTOMATIC)
+        .norm()?
+        .finish();
+    let total: Scalar<Real, F64> = (&large.as_tensor())
+        .result_in(NEW_OBJ)
+        .execute_on(AUTOMATIC)
+        .reduce(Reduction::SUM, [1])?
+        .finish();
+    assert_eq!(length, scalar!(Real, F64, 1024.0)?);
+    assert_eq!(total, scalar!(Real, F64, 1048576.0)?);
+    let interval = rt.statistics().since(&start)?;
+    for op in ["norm", "reduce"] {
+        let event = interval.events().find(|e| e.operation == op).unwrap();
+        assert_eq!(event.device, Some(usage[0].device));
+        assert_eq!(event.upload_bytes, 0);
+    }
+    // Editing one entry invalidates both the residence and the reuse history.
+    large.write(Address::flat(1), two)?;
+    let changed: Scalar<Real, F64> = (&large.as_tensor())
+        .result_in(NEW_OBJ)
+        .execute_on(AUTOMATIC)
+        .reduce(Reduction::SUM, [1])?
+        .finish();
+    assert_eq!(rt.statistics().events().last().unwrap().device, None);
+    assert_eq!(changed, scalar!(Real, F64, 1048577.0)?);
     Ok(())
 }
 

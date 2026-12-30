@@ -27,7 +27,11 @@ fn norms<D: Domain, T: DType, const N: usize>(
     let count = length(&v.plan.axes[..members])?;
     let width = length(&v.plan.axes[members..])?;
     #[cfg(feature = "cuda")]
-    if crate::accelerator::required() && width > 0 {
+    if width > 0
+        && (crate::accelerator::required()
+            || (count == 1
+                && crate::accelerator::prefer_reduction(crate::accelerator::Op::Norm, v, width)))
+    {
         use crate::accelerator::{self as gpu, Op};
         return gpu::cached(
             Op::Norm,

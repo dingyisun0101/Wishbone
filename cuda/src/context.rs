@@ -370,8 +370,12 @@ impl Engine {
         static PRESENT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         *PRESENT.get_or_init(|| unsafe { blas::is_culib_present() })
     }
-    /// Both exact generations and the device byte regions must still agree.
-    pub fn has_inputs(&self, keys: [&crate::InputId; 2], sizes: [usize; 2]) -> bool {
+    /// All requested generations and the device byte regions must still agree.
+    pub fn has_inputs<const N: usize>(
+        &self,
+        keys: [&crate::InputId; N],
+        sizes: [usize; N],
+    ) -> bool {
         keys.into_iter()
             .zip(sizes)
             .all(|(id, n)| self.dense.contains(&Key::data(id), n))

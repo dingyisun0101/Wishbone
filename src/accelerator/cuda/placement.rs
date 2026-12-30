@@ -1,25 +1,26 @@
-//! Projection for host-visible dense products. A prior on compute time and
+//! Projection for host-visible products and scalar reductions. A prior on compute time and
 //! transfer bandwidth avoids running synthetic work in an application.
 //! Repeated inputs can amortize one upload over successive operations.
 use super::*;
 use wishbone_cuda::InputId;
 
+#[derive(PartialEq)]
+enum Work {
+    Product([InputId; 2], [usize; 3]),
+    Reduction(Op, InputId, usize),
+}
 #[derive(Default)]
 pub(super) struct History {
-    last: Option<([InputId; 2], [usize; 3])>,
+    last: Option<Work>,
     repetitions: u32,
 }
 impl History {
-    fn horizon(&mut self, keys: [InputId; 2], dims: [usize; 3]) -> f64 {
-        if self
-            .last
-            .as_ref()
-            .is_some_and(|(old, shape)| *old == keys && *shape == dims)
-        {
+    fn horizon(&mut self, work: Work) -> f64 {
+        if self.last.as_ref() == Some(&work) {
             self.repetitions = self.repetitions.saturating_add(1);
         } else {
             self.repetitions = 1;
-            self.last = Some((keys, dims));
+            self.last = Some(work);
         }
         match self.repetitions {
             1 => 1.,
@@ -129,7 +130,10 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     }
     let hit = engine.has_inputs([&a, &b], [left, right]);
     let horizon = if crate::runtime::observing() {
-        card.history.lock().unwrap().horizon([a, b], [m, k, n])
+        card.history
+            .lock()
+            .unwrap()
+            .horizon(Work::Product([a, b], [m, k, n]))
     } else {
         1.
     };
@@ -141,6 +145,75 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
         horizon,
         hit,
     ) && Engine::has_blas()
+}
+
+// Time in nanoseconds. Sums stream a single operand. Norms also do
+// exponent extraction and scaled squares. Private pool overhead and
+// diminishing CPU memory bandwidth matter more than peak FLOP rates.
+fn scalar_estimate(
+    op: Op,
+    bytes: usize,
+    workers: usize,
+    units: usize,
+    horizon: f64,
+    hit: bool,
+) -> bool {
+    let (cpu_rate, saturation, gpu_rate) = match op {
+        Op::Sum => (70., 8, 1100.),
+        Op::Norm => (50., 5, 340.),
+        _ => return false,
+    };
+    let bytes = bytes as f64;
+    let lanes = (units as f64 / 50.).clamp(0.05, 3.);
+    let cpu =
+        bytes / (cpu_rate * workers.min(saturation) as f64) + if workers > 1 { 11000. } else { 0. };
+    let upload = if hit { 0. } else { bytes / (11. * horizon) };
+    let gpu = 14000. + bytes / (gpu_rate * lanes) + upload;
+    gpu * 1.08 < cpu
+}
+
+/// Only native, contiguous inputs producing a single scalar qualify. The
+/// device may already hold an immutable operand from a different operation.
+pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
+    op: Op,
+    x: &View<'_, D, T, N>,
+    len: usize,
+) -> bool {
+    if crate::policy::selection() != Some(AUTOMATIC)
+        || D::COUNT != 1
+        || !T::INFALLIBLE
+        || !(262144..=i32::MAX as usize).contains(&len)
+        || x.dense().is_none()
+    {
+        return false;
+    }
+    let Ok(rt) = Runtime::current() else {
+        return false;
+    };
+    if rt.bitwise_policy() {
+        return false;
+    }
+    let Some(id) = key(x) else { return false };
+    let Some(card) = rt.fleet().ok().and_then(|fleet| fleet.0.first()) else {
+        return false;
+    };
+    let Ok(engine) = card.engine.try_lock() else {
+        return false;
+    };
+    let bytes = len.saturating_mul(size_of::<Scalar<D, T>>());
+    if bytes.saturating_add(1 << 16) > engine.capacity() {
+        return false;
+    }
+    let hit = engine.has_inputs([&id], [bytes]);
+    let horizon = if crate::runtime::observing() {
+        card.history
+            .lock()
+            .unwrap()
+            .horizon(Work::Reduction(op, id, len))
+    } else {
+        1.
+    };
+    scalar_estimate(op, bytes, rt.cpu_threads(), engine.units(), horizon, hit)
 }
 
 #[cfg(test)]
@@ -157,13 +230,38 @@ mod tests {
         let dot = [1, 1 << 20, 1];
         let mut horizon = 0.;
         for _ in 0..17 {
-            horizon = history.horizon(keys.clone(), dot);
+            horizon = history.horizon(Work::Product(keys.clone(), dot));
         }
         assert!(estimate(dot, 8, 12, 50, horizon, false));
-        assert_eq!(history.horizon(keys.clone(), [1, 1 << 18, 4]), 1.);
-        assert_eq!(history.horizon(keys.clone(), dot), 1.);
-        assert_eq!(history.horizon(keys.clone(), dot), 16.);
-        assert_eq!(history.horizon([keys[0].clone(), input()], dot), 1.);
+        assert_eq!(
+            history.horizon(Work::Product(keys.clone(), [1, 1 << 18, 4])),
+            1.
+        );
+        assert_eq!(history.horizon(Work::Product(keys.clone(), dot)), 1.);
+        assert_eq!(history.horizon(Work::Product(keys.clone(), dot)), 16.);
+        assert_eq!(
+            history.horizon(Work::Product([keys[0].clone(), input()], dot)),
+            1.
+        );
+    }
+    #[test]
+    fn reductions_pay_for_transfers_and_distinguish_operations() {
+        let size = 8 << 20;
+        for op in [Op::Sum, Op::Norm] {
+            assert!(!scalar_estimate(op, size, 1, 50, 1., false));
+            assert!(scalar_estimate(op, size, 1, 50, 16., false));
+            assert!(scalar_estimate(op, size, 4, 50, 1., true));
+            assert!(!scalar_estimate(op, size, 4, 4, 1., true));
+        }
+        let id = InputId {
+            generation: std::sync::Arc::new(()),
+            region: [0; 4],
+        };
+        let mut history = History::default();
+        let mut horizon = |op| history.horizon(Work::Reduction(op, id.clone(), size));
+        assert_eq!(horizon(Op::Sum), 1.);
+        assert_eq!(horizon(Op::Sum), 16.);
+        assert_eq!(horizon(Op::Norm), 1.);
     }
     #[test]
     fn transfers_and_capacity_change_the_preference() {

@@ -712,7 +712,17 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
         error.at(coords(input, offset).to_vec())
     };
     #[cfg(feature = "cuda")]
-    if crate::accelerator::required() && n > 0 && values.len() > 0 {
+    if n > 0
+        && values.len() > 0
+        && (crate::accelerator::required()
+            || (n == 1
+                && reduction == Reduction::SUM
+                && crate::accelerator::prefer_reduction(
+                    crate::accelerator::Op::Sum,
+                    view,
+                    values.len(),
+                )))
+    {
         let reduced = crate::accelerator::reduce(view, selected, reduction, n).map_err(|e| {
             if let [index] = e.coordinate[..] {
                 locate(e, index - 1)
