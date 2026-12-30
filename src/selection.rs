@@ -240,6 +240,28 @@ impl<const N: usize> Plan<N> {
             _ => None,
         }
     }
+    /// Return a single step only if advancing over each row boundary
+    /// reaches the next value at exactly the same distance. Singleton
+    /// dimensions contribute no offset. A broadcast may have step zero.
+    pub(crate) fn linear_step(&self) -> Option<(usize, usize)> {
+        let (start, strides) = self.affine()?;
+        let mut step = None;
+        let mut next = 0;
+        for (axis, stride) in self.axes.iter().zip(strides).rev() {
+            if axis.len == 0 {
+                return None;
+            }
+            if axis.len == 1 {
+                continue;
+            }
+            if step.is_some() && next != stride {
+                return None;
+            }
+            step.get_or_insert(stride);
+            next = stride.checked_mul(axis.len)?;
+        }
+        Some((start, step.unwrap_or(1)))
+    }
     /// A canonical dense interval is injective even if the selection allows
     /// duplicate destinations. Zero-length selections have no owner offsets.
     pub(crate) fn span(&self) -> Option<std::ops::Range<usize>> {

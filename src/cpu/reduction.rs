@@ -226,3 +226,57 @@ pub(crate) fn column_sum<D: Domain, T: DType, const N: usize>(
     }
     Ok(Some(out))
 }
+
+/// The remaining axes occupy a contiguous run. Flatten the leading
+/// summation axes into slabs and the trailing axes into runs within a
+/// slab. Every output keeps the input's canonical summation order.
+pub(crate) fn span_sum<D: Domain, T: DType, const N: usize>(
+    view: &View<'_, D, T, N>,
+    selected: [bool; N],
+    outputs: usize,
+) -> Result<Option<Vec<Scalar<D, T>>>> {
+    let Some(first) = selected.iter().position(|&s| !s) else {
+        return Ok(None);
+    };
+    let end = selected.iter().rposition(|&s| !s).unwrap() + 1;
+    if !T::INFALLIBLE || end == N || selected[first..end].contains(&true) {
+        return Ok(None);
+    }
+    let Some(input) = view.dense() else {
+        return Ok(None);
+    };
+    if input.is_empty() {
+        return Ok(None);
+    }
+    let width = crate::index::length(&view.plan.axes[end..])?;
+    let pitch = outputs * width;
+    let terms = input.len() / outputs;
+    // Keep fixed-width trailing dimensions visible to LLVM without
+    // building a temporary tensor or changing the addition order.
+    if width == 4 {
+        let rows = input.as_chunks::<4>().0;
+        return super::groups_with_cost(outputs, false, terms, |i| {
+            let mut sum = Scalar::<D, T>::zero();
+            for slab in rows.chunks_exact(outputs) {
+                for &x in &slab[i] {
+                    sum = sum
+                        .binary(crate::dtype::Op::Add, x)
+                        .expect("infallible native sum");
+                }
+            }
+            [sum]
+        });
+    }
+    let entry = |i: usize| {
+        let mut sum = Scalar::<D, T>::zero();
+        for slab in input.chunks_exact(pitch) {
+            for &x in &slab[i * width..][..width] {
+                sum = sum
+                    .binary(crate::dtype::Op::Add, x)
+                    .expect("infallible native sum");
+            }
+        }
+        [sum]
+    };
+    super::groups_with_cost(outputs, false, terms, entry)
+}

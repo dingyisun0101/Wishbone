@@ -1,5 +1,6 @@
 //! CPU schedule for independent outputs and fixed floating-point blocks.
 //! Checked reductions preserve their canonical logical evaluation order.
+pub(crate) mod convert;
 pub(crate) mod extrema;
 pub(crate) mod norm;
 pub(crate) mod products;

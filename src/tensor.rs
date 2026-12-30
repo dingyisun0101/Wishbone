@@ -232,18 +232,14 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                             e
                         }
                     })?;
-            if self.storage.id.id() == storage.id.id() {
-                crate::runtime::layout_changed(
-                    self.storage.describe().layout,
-                    storage.describe(),
-                    None,
-                );
-            }
-            return Ok(Tensor {
-                storage,
-                axes: self.axes.clone(),
-                lineage: self.lineage.clone(),
-            });
+            return Ok(self.with_storage(storage));
+        }
+        if let crate::storage::Buffer::Dense(data) = &self.storage.buffer
+            && let Some(result) =
+                crate::cpu::convert::native(data, |i, e| e.at(coords(&self.axes, i).to_vec()))?
+        {
+            let storage = Storage::dense(id, result)?;
+            return Ok(self.with_storage(storage));
         }
         self.transform(id, |x| x.cast())
     }
@@ -255,6 +251,9 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         let storage = self.storage.transform(id, |i, x| {
             f(x).map_err(|e| e.at(coords(&self.axes, i).to_vec()))
         })?;
+        Ok(self.with_storage(storage))
+    }
+    fn with_storage<U: DType>(&self, storage: Storage<D, U>) -> Tensor<D, U, N> {
         if self.storage.id.id() == storage.id.id() {
             crate::runtime::layout_changed(
                 self.storage.describe().layout,
@@ -262,11 +261,11 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                 None,
             );
         }
-        Ok(Tensor {
+        Tensor {
             axes: self.axes.clone(),
             lineage: self.lineage.clone(),
             storage,
-        })
+        }
     }
     pub(crate) fn observed<R>(
         &self,
@@ -753,6 +752,12 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
         && reduction == Reduction::SUM
         && selected[..axes.len()].iter().all(|&s| s)
         && let Some(sum) = crate::cpu::reduction::column_sum(view, n, values.len())?
+    {
+        return R::assemble(free, sum);
+    }
+    if n > 0
+        && reduction == Reduction::SUM
+        && let Some(sum) = crate::cpu::reduction::span_sum(view, selected, n)?
     {
         return R::assemble(free, sum);
     }
