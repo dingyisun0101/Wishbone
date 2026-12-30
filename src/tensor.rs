@@ -312,8 +312,11 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             x.binary(op, rhs.get(align.offset(&self.axes, right, i)))
         })
     }
-    pub(crate) fn scaled(&self, factor: Scalar<D, T>, same: bool) -> Result<Self> {
-        self.by_scalar(factor, Op::Multiply, same)
+    pub(crate) fn transformed(&self, op: crate::unary::Unary<D, T>, same: bool) -> Result<Self> {
+        if let Some((binary, k)) = op.binary() {
+            return self.by_scalar(k, binary, same);
+        }
+        self.transform(self.identity(same), |x| op.apply(x))
     }
     fn dense_result(
         &self,
@@ -382,9 +385,9 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             },
         )
     }
-    pub(crate) fn update_scale(&mut self, factor: Scalar<D, T>) -> Result<()> {
+    pub(crate) fn update_unary(&mut self, op: crate::unary::Unary<D, T>) -> Result<()> {
         run(
-            "scale",
+            op.name(),
             Some(self.storage.id.observe()),
             T::NAME,
             self.storage.len,
@@ -393,14 +396,23 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                     && let crate::storage::Buffer::Dense(data) = &mut self.storage.buffer
                     && let Some(values) = std::sync::Arc::get_mut(data)
                 {
-                    crate::cpu::dense(
-                        values,
-                        std::slice::from_ref(&factor),
-                        Op::Multiply,
-                        |i, e| e.at(coords(&self.axes, i).to_vec()),
-                    )?;
+                    if let Some((binary, factor)) = op.binary() {
+                        crate::cpu::dense(
+                            values,
+                            std::slice::from_ref(&factor),
+                            binary,
+                            |i, e| e.at(coords(&self.axes, i).to_vec()),
+                        )?;
+                    } else {
+                        crate::cpu::blocks(values, crate::cpu::GRAIN, 1, |_, block| {
+                            for x in block {
+                                *x = op.apply(*x).expect("infallible float operation");
+                            }
+                            Ok(())
+                        })?;
+                    }
                 } else {
-                    *self = self.scaled(factor, true)?;
+                    *self = self.transformed(op, true)?;
                 }
                 Ok(())
             },
@@ -476,12 +488,20 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
     ) -> Result<Next<D, T, N, S>> {
         self.binary(rhs, pairing, Op::Multiply, "componentwise_multiply")
     }
-    /// Multiply every entry by one wrapped scalar.
-    pub fn scale(self, factor: &Scalar<D, T>) -> Result<Next<D, T, N, S>> {
+    /// Divide corresponding entries. Integer quotients must be exact.
+    pub fn componentwise_divide(
+        self,
+        rhs: &impl crate::TensorSource<D, T, N>,
+        pairing: Pairing,
+    ) -> Result<Next<D, T, N, S>> {
+        self.binary(rhs, pairing, Op::Divide, "componentwise_divide")
+    }
+    crate::unary::methods!(Scalar<D,T>,Result<Next<D, T, N, S>>);
+    pub(crate) fn unary(self, op: crate::unary::Unary<D, T>) -> Result<Next<D, T, N, S>> {
         self.dispatch(
-            *factor,
-            |a, f| a.observed("scale", || a.scaled(f, false)),
-            Tensor::update_scale,
+            op,
+            |a, f| a.observed(op.name(), || a.transformed(f, false)),
+            Tensor::update_unary,
         )
     }
 }
@@ -640,9 +660,12 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
             })
         })
     }
-    /// Scale under the current type, retaining the converted input on failure.
-    pub fn scale(self, factor: &Scalar<D, T>) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer(|t| t.observed("scale", || t.scaled(*factor, true)))
+    crate::unary::methods!(Scalar<D,T>,Recovery<Tensor<D, T, N>, Tensor<D, T, N>>);
+    pub(crate) fn unary(
+        self,
+        op: crate::unary::Unary<D, T>,
+    ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
+        self.transfer(|t| t.observed(op.name(), || t.transformed(op, true)))
     }
     /// Add to the transferred tensor.
     pub fn add(
@@ -669,6 +692,18 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         self.transfer(|t| {
             t.observed("componentwise_multiply", || {
                 t.binary(rhs, pairing, Op::Multiply, true)
+            })
+        })
+    }
+    /// Divide corresponding entries. Integer quotients must be exact.
+    pub fn componentwise_divide(
+        self,
+        rhs: &Tensor<D, T, N>,
+        pairing: Pairing,
+    ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
+        self.transfer(|t| {
+            t.observed("componentwise_divide", || {
+                t.binary(rhs, pairing, Op::Divide, true)
             })
         })
     }

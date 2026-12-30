@@ -20,6 +20,8 @@ pub trait MemberType: Send + Sync {
     type D: Domain;
     /// Common component encoding.
     type T: DType;
+    /// Same mathematical member after an explicit dtype conversion.
+    type Converted<U: DType>: MemberType<D = Self::D, T = U>;
     /// Roles on each member, after all membership axes.
     const ROLES: &'static [Role];
 }
@@ -28,6 +30,7 @@ macro_rules! member {
         impl<D: Domain, T: DType> MemberType for $name<D, T> {
             type D = D;
             type T = T;
+            type Converted<U: DType> = $name<D, U>;
             const ROLES: &'static [Role] = $roles;
         }
     };
@@ -511,6 +514,14 @@ macro_rules! family_pairs {
         ) -> Result<$out> {
             self.entrywise(rhs, pairing, Op::Multiply, "componentwise_multiply")
         }
+        /// Divide corresponding entries. Integer quotients must be exact.
+        pub fn componentwise_divide<const K: usize>(
+            self,
+            rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
+            pairing: Pairing,
+        ) -> Result<$out> {
+            self.entrywise(rhs, pairing, Op::Divide, "componentwise_divide")
+        }
     };
 }
 
@@ -548,9 +559,12 @@ macro_rules! view_ops {
                 let result = a.result_in(NEW_OBJ).paired(&b, p, op, name)?.finish();
                 Ok(Output::ready(Family::wrap(result)))
             }
-            /// Scale visible members into an independent family.
-            pub fn scale(self, factor: &Value<M>) -> Result<Output<Family<M, N>>> {
-                let data = (&self.slot.data).result_in(NEW_OBJ).scale(factor)?.finish();
+            crate::unary::methods!(Value<M>, Result<Output<Family<M, N>>>);
+            pub(crate) fn unary(
+                self,
+                op: crate::unary::Unary<M::D, M::T>,
+            ) -> Result<Output<Family<M, N>>> {
+                let data = (&self.slot.data).result_in(NEW_OBJ).unary(op)?.finish();
                 Ok(Output::ready(Family::wrap(data)))
             }
         }
@@ -578,11 +592,11 @@ impl<M: MemberType, const N: usize>
         a.result_in(SAME_OBJ).paired(&b, p, op, name)?.finish();
         Ok(self)
     }
-    /// Scale only the selected family entries.
-    pub fn scale(self, factor: &Value<M>) -> Result<Self> {
+    crate::unary::methods!(Value<M>, Result<Self>);
+    pub(crate) fn unary(self, op: crate::unary::Unary<M::D, M::T>) -> Result<Self> {
         (&mut self.slot.data)
             .result_in(SAME_OBJ)
-            .scale(factor)?
+            .unary(op)?
             .finish();
         Ok(self)
     }
@@ -590,15 +604,15 @@ impl<M: MemberType, const N: usize>
 
 type Next<M, const N: usize, S> = Calculation<Family<M, N>, <S as Slot<Family<M, N>>>::Next>;
 impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M, N>, S> {
-    /// Scale all members as one tensor operation.
-    pub fn scale(self, factor: &Value<M>) -> Result<Next<M, N, S>> {
+    crate::unary::methods!(Value<M>, Result<Next<M, N, S>>);
+    pub(crate) fn unary(self, op: crate::unary::Unary<M::D, M::T>) -> Result<Next<M, N, S>> {
         self.dispatch(
-            *factor,
+            op,
             |f, k| {
                 f.data
-                    .observed("scale", || f.data.scaled(k, false).map(Family::wrap))
+                    .observed(op.name(), || f.data.transformed(k, false).map(Family::wrap))
             },
-            |f, k| f.data.update_scale(k),
+            |f, k| f.data.update_unary(k),
         )
     }
     fn entrywise<const K: usize, B: TensorSource<M::D, M::T, K>>(

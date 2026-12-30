@@ -25,6 +25,7 @@ Interpret a floating-point literal directly in its declared component dtype at c
 | Scalar | `new` | Ordered single-component `Scalar` values | One owned scalar of the requested type. Check the component count and encoding. |
 | Scalar | `components` | — | Ordered single-component `Scalar` values preserving every component bit |
 | Scalar | `convert` | Target component dtype | Either destination. Preserve the domain and component roles. A `SAME_OBJ` dtype change takes ownership. |
+| Scalar | `negate`, `conjugate` | — | Either destination. Reverse every component sign or just the imaginary sign. |
 | Scalar | `add`, `subtract`, `multiply`, `divide` | Other `Scalar` | Either destination. Both operands must match in domain and dtype and support the operation. |
 
 For existing wrapped components, the result type of `Scalar.new` determines their meaning. A complex scalar takes its real part first and imaginary part second. An ordered group of components without a declared arithmetic interpretation supports exact storage and retrieval. Its length alone never selects an arithmetic operation.

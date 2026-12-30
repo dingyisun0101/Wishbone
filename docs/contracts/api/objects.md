@@ -32,6 +32,8 @@ The following operations are common to vectors, matrices and [families](#indexed
 | `read`, `write`, `assign` | Same arguments as the [tensor methods](tensors.md#tensors) | Read entries or apply checked edits in the object's logical coordinates |
 | `copy` | — | `NEW_OBJ` only. An independent owned object preserving the declared interpretation. |
 
+Use `convert(dtype)` to change the component type of an entire vector, matrix or family. The domain and axes remain fixed. An independent result may come from a borrow. To retain the object identity, consume the complete owner and rebind it. For example, `let positions = positions.result_in(SAME_OBJ).convert(F64)?.finish();` preserves the family's identity. A conversion error returns the unchanged input in `Failed::input`. Matrix properties are checked against the converted values.
+
 ### Declaring matrix properties
 
 The caller declares [mathematical properties](../objects.md#matrix-properties) of the current matrix. Wishbone checks them against the axes and values. The runtime chooses storage automatically. The matrix API exposes no layout argument or setter.
@@ -59,7 +61,7 @@ A `write` to $A_{12}$ leaves $A_{21}$ unchanged. To change both, write each one 
 
 ## Products and reductions
 
-Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors and matrices, `add`, `subtract`, `componentwise_multiply` and `scale` use the [tensor arguments](tensors.md#arithmetic) and require either destination. `SAME_OBJ` preserves the receiver's type and axes. Either destination can produce a result with different [matrix properties](../objects.md#matrix-properties) from its inputs.
+Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors, matrices and families, `add`, `subtract`, `componentwise_multiply`, `componentwise_divide`, `scale`, `divide`, `negate` and `conjugate` use the [tensor arguments](tensors.md#arithmetic) and require either destination. `SAME_OBJ` preserves the receiver's type and axes. Either destination can produce a result with different [matrix properties](../objects.md#matrix-properties) from its inputs.
 
 All operations in this table support `NEW_OBJ`. Two also support `SAME_OBJ` when the result preserves the receiver's axes. Use `apply_matrix` to update a vector or `multiply` to update a matrix with a matrix product. A scalar result is always a wrapped `Scalar`.
 

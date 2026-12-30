@@ -403,7 +403,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> Matrix<D, T, B> {
         )?;
         Ok(())
     }
-    fn refresh(&mut self) {
+    pub(crate) fn refresh(&mut self) {
         // Previously checked axes remain immutable. Only entry-dependent facts can change.
         self.properties =
             check(&self.data.as_view(), self.properties, false).expect("validated axes retained")
@@ -810,6 +810,14 @@ macro_rules! component_pairs {
         ) -> Result<$out> {
             self.entrywise(rhs, pairing, Op::Multiply, "componentwise_multiply")
         }
+        /// Divide corresponding entries. Integer quotients must be exact.
+        pub fn componentwise_divide(
+            self,
+            rhs: &$object<D, T, impl TensorSource<D, T, $n>>,
+            pairing: Pairing,
+        ) -> Result<$out> {
+            self.entrywise(rhs, pairing, Op::Divide, "componentwise_divide")
+        }
     };
 }
 macro_rules! borrowed_read {
@@ -831,9 +839,9 @@ macro_rules! borrowed_read {
                     .finish();
                 Ok(Output::ready(self.slot.replacing(data)))
             }
-            /// Scale the visible entries into an independent object.
-            pub fn scale(self, factor: &Scalar<D, T>) -> Result<Output<$object<D, T>>> {
-                let data = (&self.slot.data).result_in(NEW_OBJ).scale(factor)?.finish();
+            crate::unary::methods!(Scalar<D,T>,Result<Output<$object<D, T>>>);
+            pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Output<$object<D, T>>> {
+                let data = (&self.slot.data).result_in(NEW_OBJ).unary(op)?.finish();
                 Ok(Output::ready(self.slot.replacing(data)))
             }
             /// Copy only the visible entries and retain their mathematical interpretation.
@@ -874,19 +882,16 @@ macro_rules! componentwise {
                     },
                 )
             }
-            /// Scale every entry by the same typed scalar.
-            pub fn scale(
-                self,
-                factor: &Scalar<D, T>,
-            ) -> Result<Calculation<$object<D, T>, S::Next>> {
+            crate::unary::methods!(Scalar<D,T>,Result<Calculation<$object<D, T>, S::Next>>);
+            pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Calculation<$object<D, T>, S::Next>> {
                 self.dispatch(
-                    *factor,
+                    op,
                     |x, f| {
                         x.data
-                            .observed("scale", || Ok(x.replacing(x.data.scaled(f, false)?)))
+                            .observed(op.name(), || Ok(x.replacing(x.data.transformed(f, false)?)))
                     },
                     |x, f| {
-                        x.data.update_scale(f)?;
+                        x.data.update_unary(f)?;
                         x.refresh();
                         Ok(())
                     },
@@ -925,11 +930,11 @@ macro_rules! componentwise {
                 self.slot.refresh();
                 Ok(self)
             }
-            /// Update just this borrow. Failure leaves every entry unchanged.
-            pub fn scale(self, factor: &Scalar<D, T>) -> Result<Self> {
+            crate::unary::methods!(Scalar<D,T>,Result<Self>);
+            pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Self> {
                 (&mut self.slot.data)
                     .result_in(SAME_OBJ)
-                    .scale(factor)?
+                    .unary(op)?
                     .finish();
                 self.slot.refresh();
                 Ok(self)

@@ -52,6 +52,19 @@ impl<T> Calculation<T, Transfer<T>> {
             }),
         }
     }
+    /// Reuse an atomic in-place step and recover the last successful owner on error.
+    pub(crate) fn update_owner(
+        mut self,
+        work: impl FnOnce(&mut T) -> Result<()>,
+    ) -> Recovery<T, T> {
+        match work(&mut self.slot.0) {
+            Ok(()) => Ok(self),
+            Err(error) => Err(Failed {
+                input: self.slot.0,
+                error: Box::new(error),
+            }),
+        }
+    }
     /// Rebind the owned object at its current static dtype.
     pub fn finish(self) -> T {
         self.slot.0

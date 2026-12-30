@@ -138,9 +138,8 @@ impl<D: Domain, T: DType> Scalar<D, T> {
     pub(crate) fn bits(&self) -> impl Iterator<Item = u128> + '_ {
         self.parts.as_ref().iter().copied().map(T::bits)
     }
-    pub(crate) fn conjugate(mut self) -> Result<Self> {
-        if D::COUNT == 2 {
-            let x = &mut self.parts.as_mut()[1];
+    fn change_sign(mut self, start: usize) -> Result<Self> {
+        for x in &mut self.parts.as_mut()[start..] {
             *x = if matches!(T::FORMAT, crate::Format::Binary { .. }) {
                 T::decode(T::bits(*x) ^ (1u128 << (T::FORMAT.bits() - 1)))
             } else {
@@ -148,6 +147,12 @@ impl<D: Domain, T: DType> Scalar<D, T> {
             };
         }
         Ok(self)
+    }
+    pub(crate) fn conjugate(self) -> Result<Self> {
+        self.change_sign(1)
+    }
+    pub(crate) fn negated(self) -> Result<Self> {
+        self.change_sign(0)
     }
     pub(crate) fn same_bits(&self, rhs: &Self) -> bool {
         self.bits().eq(rhs.bits())
@@ -198,6 +203,11 @@ impl<D: Domain, T: DType> Scalar<D, T> {
                     out[1] = add(mul(a, d)?, mul(b, c)?)?;
                 }
                 Op::Divide => {
+                    if let Some([real, imaginary]) = T::complex_quotient(a, b, c, d) {
+                        out[0] = real;
+                        out[1] = imaginary;
+                        return Ok(value);
+                    }
                     let norm = add(mul(c, c)?, mul(d, d)?)?;
                     out[0] = T::apply(op, add(mul(a, c)?, mul(b, d)?)?, norm)?;
                     out[1] = T::apply(op, sub(mul(b, c)?, mul(a, d)?)?, norm)?;
@@ -248,6 +258,14 @@ impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
     fn binary(self, rhs: &Scalar<D, T>, op: Op) -> Result<Next<D, T, S>> {
         self.step(|x| run(op.name(), None, T::NAME, 1, || x.binary(op, *rhs)))
     }
+    /// Negate all components without changing their dtype.
+    pub fn negate(self) -> Result<Next<D, T, S>> {
+        self.step(|x| run("negate", None, T::NAME, 1, || x.negated()))
+    }
+    /// Reverse only the imaginary component's sign.
+    pub fn conjugate(self) -> Result<Next<D, T, S>> {
+        self.step(|x| run("conjugate", None, T::NAME, 1, || x.conjugate()))
+    }
     /// Sum two values of the same type.
     #[allow(
         clippy::should_implement_trait,
@@ -288,6 +306,14 @@ impl<D: Domain, T: DType> Calculation<Scalar<D, T>, Transfer<Scalar<D, T>>> {
     }
     fn arithmetic(self, rhs: &Scalar<D, T>, op: Op) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
         self.transfer(|input| run(op.name(), None, T::NAME, 1, || input.binary(op, *rhs)))
+    }
+    /// Negate this value, retaining ownership on failure.
+    pub fn negate(self) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+        self.transfer(|x| run("negate", None, T::NAME, 1, || x.negated()))
+    }
+    /// Conjugate this value, retaining ownership on failure.
+    pub fn conjugate(self) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
+        self.transfer(|x| run("conjugate", None, T::NAME, 1, || x.conjugate()))
     }
     /// Add to the transferred value, retaining ownership on failure.
     #[allow(

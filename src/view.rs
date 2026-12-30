@@ -491,6 +491,14 @@ macro_rules! entrywise {
         ) -> Result<$out> {
             self.paired(rhs, pairing, Op::Multiply, "componentwise_multiply")
         }
+        /// Divide corresponding entries. Integer quotients must be exact.
+        pub fn componentwise_divide(
+            self,
+            rhs: &impl TensorSource<D, T, N>,
+            pairing: Pairing,
+        ) -> Result<$out> {
+            self.paired(rhs, pairing, Op::Divide, "componentwise_divide")
+        }
     };
 }
 impl<D: Domain, T: DType, const N: usize>
@@ -529,9 +537,9 @@ impl<D: Domain, T: DType, const N: usize>
         )?;
         Ok(self)
     }
-    /// Multiply the visible entries by a wrapped scalar.
-    pub fn scale(self, factor: &Scalar<D, T>) -> Result<Self> {
-        self.update("scale", |_, x| x.binary(Op::Multiply, *factor))
+    crate::unary::methods!(Scalar<D,T>,Result<Self>);
+    pub(crate) fn unary(self, op: crate::unary::Unary<D, T>) -> Result<Self> {
+        self.update(op.name(), |_, x| op.apply(x))
     }
     pub(crate) fn paired(
         self,
@@ -655,11 +663,11 @@ macro_rules! view_math {
                 })
             }
             independent_structure!();
-            /// Multiply visible entries by one typed factor.
-            pub fn scale(self, factor: &Scalar<D, T>) -> Result<Output<Tensor<D, T, N>>> {
+            crate::unary::methods!(Scalar<D,T>,Result<Output<Tensor<D, T, N>>>);
+            pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Output<Tensor<D, T, N>>> {
                 self.slot
                     .as_view()
-                    .materialize("scale", |_, x| x.binary(Op::Multiply, *factor))
+                    .materialize(op.name(), |_, x| op.apply(x))
             }
             /// Copy visible entries into an independent owner.
             pub fn copy(self) -> Result<Output<Tensor<D, T, N>>> {

@@ -8,6 +8,7 @@ mod destination;
 mod error;
 mod memory;
 mod runtime;
+mod unary;
 
 pub use destination::{Calculation, NEW_OBJ, ResultIn, SAME_OBJ};
 pub use error::{Category, Error, Failed, Reason, Result};
@@ -30,6 +31,7 @@ mod mapping;
 pub use mapping::{AxisRef, Indexer, Mapping};
 pub use storage::{Exceptions, Fill, Initial, Layout, Storage, StorageInfo, Values};
 mod contraction;
+mod conversion;
 pub use contraction::ContractPair;
 mod tensor;
 pub use tensor::{Pairing, Reduction, Tensor, TensorInfo};

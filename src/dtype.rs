@@ -38,6 +38,15 @@ pub trait Kernel {
     fn bits(v: Self::Word) -> u128;
     fn decode(v: u128) -> Self::Word;
     fn apply(op: Op, x: Self::Word, y: Self::Word) -> Result<Self::Word>;
+    /// A scaled native complex quotient, if available for these components.
+    fn complex_quotient(
+        _: Self::Word,
+        _: Self::Word,
+        _: Self::Word,
+        _: Self::Word,
+    ) -> Option<[Self::Word; 2]> {
+        None
+    }
     /// Return the length of the prefix computed by full SIMD lanes. With a
     /// multiplier, add the scaled right row using two distinct operations.
     fn vector<D: Domain>(
@@ -113,6 +122,21 @@ macro_rules! floating {
             type Word = $word;
             const ONE: $word = 1.0;
             const INFALLIBLE: bool = true;
+            fn complex_quotient(a:$word,b:$word,c:$word,d:$word)->Option<[$word;2]>{
+                let scale=c.abs().max(d.abs());
+                if scale==0.0 || ![a,b,c,d].into_iter().all(<$word>::is_finite){return None}
+                // Bound the squared denominator to [1,2]. Scale large numerators
+                // before forming the two sums to avoid an intermediate overflow.
+                let (u,v)=(c/scale,d/scale);
+                let den=u*u+v*v;
+                let large=a.abs().max(b.abs())> <$word>::MAX/2.0;
+                let (x,y)=if large {(a*0.5,b*0.5)} else {(a,b)};
+                let quotient=|p:$word|{
+                    let q=if scale<1.0 {p/den/scale} else {p/scale/den};
+                    if large {q*2.0} else {q}
+                };
+                Some([quotient(x*u+y*v),quotient(y*u-x*v)])
+            }
             fn vector<D:Domain>(x:&mut [Scalar<D,Self>],y:&[Scalar<D,Self>],op:Op,scale:Option<Scalar<D,Self>>) -> usize {
                 if D::COUNT!=1 || x.len()<$width {return 0;}
                 let end=x.len()/$width*$width;
