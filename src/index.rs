@@ -103,6 +103,15 @@ pub struct Axis {
     role: Option<Arc<str>>,
 }
 impl Axis {
+    pub(crate) fn set_id(&self) -> Option<ObjectId> {
+        self.members.as_ref().map(|m| m.set)
+    }
+    pub(crate) fn relabel(&self, indices: Vec<Index>) -> Result<Self> {
+        let id = self
+            .set_id()
+            .ok_or_else(|| problem(Reason::Missing, "membership edit requires a labelled axis"))?;
+        Self::build(indices.len(), Some((id, indices)), self.role.clone())
+    }
     pub(crate) fn subset(&self, positions: &[usize]) -> Result<Self> {
         let labels = self.members.as_ref().map(|m| {
             (

@@ -123,7 +123,7 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
     }
     O::assemble(free, values)
 }
-fn trace<D: Domain, T: DType, const N: usize, O: FreeIndices<D, T>>(
+pub(crate) fn trace<D: Domain, T: DType, const N: usize, O: FreeIndices<D, T>>(
     view: &View<'_, D, T, N>,
     axes: (usize, usize),
     pairing: Pairing,

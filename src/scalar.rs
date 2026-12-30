@@ -118,6 +118,17 @@ impl<D: Domain, T: DType> Scalar<D, T> {
     pub(crate) fn bits(&self) -> impl Iterator<Item = u128> + '_ {
         self.parts.as_ref().iter().copied().map(T::bits)
     }
+    pub(crate) fn conjugate(mut self) -> Result<Self> {
+        if D::COUNT == 2 {
+            let x = &mut self.parts.as_mut()[1];
+            *x = if matches!(T::FORMAT, crate::Format::Binary { .. }) {
+                T::decode(T::bits(*x) ^ (1u128 << (T::FORMAT.bits() - 1)))
+            } else {
+                T::apply(Op::Subtract, T::Word::default(), *x)?
+            };
+        }
+        Ok(self)
+    }
     pub(crate) fn same_bits(&self, rhs: &Self) -> bool {
         self.bits().eq(rhs.bits())
     }

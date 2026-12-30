@@ -26,6 +26,12 @@ pub use storage::{Exceptions, Fill, Initial, Layout, Storage, StorageInfo, Value
 mod contraction;
 mod tensor;
 pub use tensor::{Pairing, Reduction, Tensor, TensorInfo};
+mod family;
+pub use family::{Change, Family, FamilyAccess};
+mod objects;
+pub use objects::{
+    Conjugation, InnerProduct, Matrix, MatrixInfo, Property, Role, Transpose, Vector,
+};
 mod selection;
 mod view;
 pub use selection::{AxisSelection, Member, Selection};

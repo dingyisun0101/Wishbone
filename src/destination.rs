@@ -94,6 +94,8 @@ pub trait Slot<T>: Sized {
     type Next: Slot<T>;
     /// Whether to retain identity.
     const SAME: bool;
+    /// Only an exclusive reference fixes the free axes of every step.
+    const FIXED: bool = false;
     /// Obtain read-only access for evaluation.
     fn get(&self) -> &T;
     /// Publish only a complete successful step.
@@ -126,6 +128,7 @@ impl<T> Slot<T> for Owned<T> {
 impl<T> Slot<T> for &mut T {
     type Next = Self;
     const SAME: bool = true;
+    const FIXED: bool = true;
     fn get(&self) -> &T {
         self
     }

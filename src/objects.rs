@@ -1,0 +1,632 @@
+//! Vectors and matrices interpret existing tensor axes. Properties never select storage.
+use crate::{
+    Address, Axis, Calculation, Category, Conflict, DType, Domain, Error, Failed, Initial,
+    ObjectId, Pairing, Reason, Result, Scalar, Selection, Storage, Tensor, TensorInfo,
+    TensorSource, View, ViewMut,
+    contraction::{product, trace},
+    destination::{Independent, Output, Slot},
+    dtype::Op,
+    index::mismatch,
+    runtime::run,
+    storage::buffer,
+    tensor::Alignment,
+};
+use std::marker::PhantomData;
+
+/// Axis interpretation in source tensor order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// Component of a vector.
+    COMPONENT,
+    /// Matrix row.
+    ROW,
+    /// Matrix column.
+    COLUMN,
+    /// An index selecting a family member.
+    MEMBER,
+}
+/// Explicit declarations that currently hold. Combine several using an array.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Property(u8);
+impl Property {
+    /// No special declaration.
+    pub const GENERAL: Self = Self(0);
+    /// Zero outside the paired diagonal.
+    pub const DIAGONAL: Self = Self(1);
+    /// Zero below the diagonal.
+    pub const UPPER_TRIANGULAR: Self = Self(2);
+    /// Zero above the diagonal.
+    pub const LOWER_TRIANGULAR: Self = Self(4);
+    /// Equal entries under ordinary transposition.
+    pub const SYMMETRIC: Self = Self(8);
+    /// Equal entries under conjugate transposition.
+    pub const HERMITIAN: Self = Self(16);
+    /// Whether all requested declarations remain active.
+    pub fn contains(self, property: Self) -> bool {
+        self.0 & property.0 == property.0
+    }
+}
+impl<const N: usize> From<[Property; N]> for Property {
+    fn from(v: [Property; N]) -> Self {
+        Self(v.iter().fold(0, |bits, p| bits | p.0))
+    }
+}
+/// Transposition convention for a matrix.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Transpose {
+    /// Exchange axes.
+    PLAIN,
+    /// Exchange axes and conjugate each entry.
+    CONJUGATE,
+}
+/// Conjugation for an outer product.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Conjugation {
+    /// Bilinear product.
+    NEITHER,
+    /// Conjugate left entries.
+    LEFT,
+    /// Conjugate right entries.
+    RIGHT,
+}
+/// Inner product convention. Complex inputs require the conjugated side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InnerProduct {
+    /// Real Euclidean scalar product.
+    EUCLIDEAN,
+    /// Conjugate left entries.
+    LEFT,
+    /// Conjugate right entries.
+    RIGHT,
+}
+
+/// Mathematical vector backed by a tensor or a borrow of one.
+#[derive(Debug)]
+pub struct Vector<D: Domain, T: DType, B = Tensor<D, T, 1>> {
+    pub(crate) data: B,
+    marker: PhantomData<(D, T)>,
+}
+/// Mathematical matrix backed by a tensor or a borrow of one.
+#[derive(Debug)]
+pub struct Matrix<D: Domain, T: DType, B = Tensor<D, T, 2>> {
+    pub(crate) data: B,
+    properties: Property,
+    marker: PhantomData<(D, T)>,
+}
+/// Current matrix declarations and tensor metadata.
+#[derive(Debug)]
+pub struct MatrixInfo {
+    /// Underlying logical axes, identity and storage information.
+    pub tensor: TensorInfo<2>,
+    /// Only declarations that still hold.
+    pub properties: Property,
+}
+/// Sources that are already borrowed. Owned tensors use from_tensor.
+pub trait Borrowed<D: Domain, T: DType, const N: usize>: TensorSource<D, T, N> {}
+impl<D: Domain, T: DType, const N: usize> Borrowed<D, T, N> for View<'_, D, T, N> {}
+impl<D: Domain, T: DType, const N: usize> Borrowed<D, T, N> for ViewMut<'_, D, T, N> {}
+fn invalid(detail: &'static str) -> Error {
+    Error::new(
+        "declare_properties",
+        Category::Constraint,
+        Reason::Mismatch,
+        detail,
+    )
+}
+
+/// Inspect paired logical entries. A row and its corresponding column can have different positions.
+fn check<D: Domain, T: DType>(
+    v: &View<'_, D, T, 2>,
+    requested: Property,
+    strict: bool,
+) -> Result<Property> {
+    if requested == Property::GENERAL {
+        return Ok(requested);
+    }
+    let [row, col] = &v.plan.axes;
+    let map = row
+        .pair(col)
+        .map_err(|_| invalid("declarations need corresponding square axes"))?;
+    let n = row.len;
+    let index = |j: usize| map.as_ref().map_or(j, |m| m[j]);
+    let mut active = requested;
+    for i in 0..n {
+        for j in 0..n {
+            let x = v.get(i * n + index(j));
+            let y = v.get(j * n + index(i));
+            let mut failed = 0;
+            if i != j && x != Scalar::zero() {
+                failed |= Property::DIAGONAL.0;
+                failed |= if i > j {
+                    Property::UPPER_TRIANGULAR.0
+                } else {
+                    Property::LOWER_TRIANGULAR.0
+                };
+            }
+            if x != y {
+                failed |= Property::SYMMETRIC.0;
+            }
+            if active.contains(Property::HERMITIAN) && y.conjugate().ok() != Some(x) {
+                failed |= Property::HERMITIAN.0;
+            }
+            active.0 &= !failed;
+            if strict && active != requested {
+                return Err(
+                    invalid("entries contradict the declaration").at(vec![i + 1, index(j) + 1])
+                );
+            }
+            if active == Property::GENERAL {
+                return Ok(active);
+            }
+        }
+    }
+    Ok(active)
+}
+fn recovered<B>(input: B, error: Error) -> Failed<B> {
+    Failed {
+        input,
+        error: Box::new(error),
+    }
+}
+
+impl<D: Domain, T: DType> Vector<D, T> {
+    /// Build from a component axis and initial values.
+    pub fn new(components: Axis, values: impl Into<Initial<D, T>>) -> Result<Self> {
+        Ok(Self::wrap(Tensor::new([components], values)?))
+    }
+    /// Transfer the source tensor without copying. Failed interpretation returns its input.
+    pub fn from_tensor(
+        data: Tensor<D, T, 1>,
+        roles: [Role; 1],
+    ) -> std::result::Result<Self, Failed<Tensor<D, T, 1>>> {
+        if roles != [Role::COMPONENT] {
+            return Err(recovered(
+                data,
+                mismatch("vector requires a component axis"),
+            ));
+        }
+        Ok(Self::wrap(data))
+    }
+    /// Give a borrowed tensor a component interpretation.
+    pub fn borrow<B: Borrowed<D, T, 1>>(data: B, roles: [Role; 1]) -> Result<Vector<D, T, B>> {
+        if roles != [Role::COMPONENT] {
+            return Err(mismatch("vector requires a component axis"));
+        }
+        Ok(Vector::wrap(data))
+    }
+    /// Recover the original tensor owner.
+    pub fn into_tensor(self) -> Tensor<D, T, 1> {
+        self.data
+    }
+    /// Change one vector entry.
+    pub fn write(&mut self, address: Address<1>, value: Scalar<D, T>) -> Result<()> {
+        self.data.write(address, value)
+    }
+    /// Assign selected components in one checked step.
+    pub fn assign(
+        &mut self,
+        s: Selection<1>,
+        v: &impl TensorSource<D, T, 1>,
+        c: Conflict,
+    ) -> Result<()> {
+        self.data.assign(s, v, c)
+    }
+}
+impl<D: Domain, T: DType, B: TensorSource<D, T, 1>> Vector<D, T, B> {
+    pub(crate) fn wrap(data: B) -> Self {
+        Self {
+            data,
+            marker: PhantomData,
+        }
+    }
+    /// Borrow the underlying component axis.
+    pub fn as_tensor(&self) -> View<'_, D, T, 1> {
+        self.data.as_view()
+    }
+    /// Inspect the vector's shape and identity.
+    pub fn describe(&self) -> TensorInfo<1> {
+        self.as_tensor().describe()
+    }
+    /// Read one component.
+    pub fn read(&self, address: Address<1>) -> Result<Scalar<D, T>> {
+        self.as_tensor().read(address)
+    }
+}
+impl<D: Domain, T: DType> Matrix<D, T> {
+    /// Create a matrix and validate every declared property against its entries.
+    pub fn new(
+        rows: Axis,
+        columns: Axis,
+        values: impl Into<Initial<D, T>>,
+        properties: impl Into<Property>,
+    ) -> Result<Self> {
+        Self::validated(Tensor::new([rows, columns], values)?, properties.into())
+    }
+    /// Transfer an owned row-column tensor. Failure returns the entire input.
+    pub fn from_tensor(
+        data: Tensor<D, T, 2>,
+        roles: [Role; 2],
+        properties: impl Into<Property>,
+    ) -> std::result::Result<Self, Failed<Tensor<D, T, 2>>> {
+        let properties = properties.into();
+        if roles != [Role::ROW, Role::COLUMN] {
+            return Err(recovered(data, mismatch("expected row then column")));
+        }
+        if let Err(e) = check(&data.as_view(), properties, true) {
+            return Err(recovered(data, e));
+        }
+        Ok(Self::wrap(data, properties))
+    }
+    /// Interpret a tensor view as a matrix for the lifetime of its borrow.
+    pub fn borrow<B: Borrowed<D, T, 2>>(
+        view: B,
+        roles: [Role; 2],
+        properties: impl Into<Property>,
+    ) -> Result<Matrix<D, T, B>> {
+        if roles != [Role::ROW, Role::COLUMN] {
+            return Err(mismatch("expected row then column"));
+        }
+        Matrix::validated(view, properties.into())
+    }
+    /// Remove the interpretation and recover the underlying tensor.
+    pub fn into_tensor(self) -> Tensor<D, T, 2> {
+        self.data
+    }
+    /// Write one entry independently, then discard broken declarations.
+    pub fn write(&mut self, address: Address<2>, value: Scalar<D, T>) -> Result<()> {
+        self.data.write(address, value)?;
+        self.refresh();
+        Ok(())
+    }
+    /// Assign a block and evaluate declarations on the complete resulting state.
+    pub fn assign(
+        &mut self,
+        s: Selection<2>,
+        v: &impl TensorSource<D, T, 2>,
+        c: Conflict,
+    ) -> Result<()> {
+        self.data.assign(s, v, c)?;
+        self.refresh();
+        Ok(())
+    }
+}
+impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> Matrix<D, T, B> {
+    pub(crate) fn wrap(data: B, properties: Property) -> Self {
+        Self {
+            data,
+            properties,
+            marker: PhantomData,
+        }
+    }
+    fn validated(data: B, properties: Property) -> Result<Self> {
+        check(&data.as_view(), properties, true)?;
+        Ok(Self::wrap(data, properties))
+    }
+    /// Recheck all declarations as one atomic replacement.
+    pub fn declare_properties(&mut self, properties: impl Into<Property>) -> Result<()> {
+        let v = self.data.as_view();
+        self.properties = run(
+            "declare_properties",
+            Some(v.storage.id),
+            T::NAME,
+            v.storage.len,
+            || check(&v, properties.into(), true),
+        )?;
+        Ok(())
+    }
+    fn refresh(&mut self) {
+        // Previously checked axes remain immutable. Only entry-dependent facts can change.
+        self.properties =
+            check(&self.data.as_view(), self.properties, false).expect("validated axes retained")
+    }
+    /// Borrow the two logical axes without accessing physical buffers.
+    pub fn as_tensor(&self) -> View<'_, D, T, 2> {
+        self.data.as_view()
+    }
+    /// Inspect current declarations and underlying tensor identity.
+    pub fn describe(&self) -> MatrixInfo {
+        MatrixInfo {
+            tensor: self.as_tensor().describe(),
+            properties: self.properties,
+        }
+    }
+    /// Read a matrix entry.
+    pub fn read(&self, address: Address<2>) -> Result<Scalar<D, T>> {
+        self.as_tensor().read(address)
+    }
+}
+impl<D: Domain, T: DType> Matrix<D, T, ViewMut<'_, D, T, 2>> {
+    /// Edit a visible entry and update the declarations for this borrowed interpretation.
+    pub fn write(&mut self, address: Address<2>, value: Scalar<D, T>) -> Result<()> {
+        self.data.write(address, value)?;
+        self.refresh();
+        Ok(())
+    }
+}
+impl<D: Domain, T: DType> Vector<D, T, ViewMut<'_, D, T, 1>> {
+    /// Update a visible component of the owner.
+    pub fn write(&mut self, address: Address<1>, value: Scalar<D, T>) -> Result<()> {
+        self.data.write(address, value)
+    }
+}
+
+/// Right-hand factors determine the mathematical type of a matrix product.
+pub trait MatrixFactor<D: Domain, T: DType> {
+    /// Vector or matrix result.
+    type Product;
+    #[doc(hidden)]
+    fn multiply_left(&self, m: &View<'_, D, T, 2>, pairing: Pairing) -> Result<Self::Product>;
+}
+impl<D: Domain, T: DType, B: TensorSource<D, T, 1>> MatrixFactor<D, T> for Vector<D, T, B> {
+    type Product = Vector<D, T>;
+    fn multiply_left(&self, m: &View<'_, D, T, 2>, pairing: Pairing) -> Result<Self::Product> {
+        Ok(Vector::wrap(product(
+            m,
+            &self.as_tensor(),
+            &[(2, 1)],
+            pairing,
+            false,
+        )?))
+    }
+}
+impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> MatrixFactor<D, T> for Matrix<D, T, B> {
+    type Product = Matrix<D, T>;
+    fn multiply_left(&self, m: &View<'_, D, T, 2>, pairing: Pairing) -> Result<Self::Product> {
+        Ok(Matrix::wrap(
+            product(m, &self.as_tensor(), &[(2, 1)], pairing, false)?,
+            Property::GENERAL,
+        ))
+    }
+}
+impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, B>>>
+    Calculation<Matrix<D, T, B>, S>
+{
+    /// Multiply a vector or matrix, explicitly pairing the inside axes.
+    pub fn multiply<R: MatrixFactor<D, T>>(
+        self,
+        rhs: &R,
+        pairing: Pairing,
+    ) -> Result<Output<R::Product>> {
+        let m = self.slot.get().as_tensor();
+        run(
+            "multiply",
+            Some(m.storage.id),
+            T::NAME,
+            m.storage.len,
+            || rhs.multiply_left(&m, pairing).map(Output::ready),
+        )
+    }
+    /// Sum corresponding diagonal entries.
+    pub fn trace(self, pairing: Pairing) -> Result<Output<Scalar<D, T>>> {
+        let v = self.slot.get().as_tensor();
+        run("trace", Some(v.storage.id), T::NAME, v.storage.len, || {
+            trace(&v, (1, 2), pairing).map(Output::ready)
+        })
+    }
+    /// Copy with exchanged row and column roles and explicit conjugation.
+    pub fn transpose(self, mode: Transpose) -> Result<Output<Matrix<D, T>>> {
+        let v = self.slot.get().as_tensor();
+        run(
+            "transpose",
+            Some(v.storage.id),
+            T::NAME,
+            v.storage.len,
+            || {
+                let [rows, cols] = &v.plan.axes;
+                let mut values = buffer(rows.len * cols.len)?;
+                for j in 0..cols.len {
+                    for i in 0..rows.len {
+                        let x = v.get(i * cols.len + j);
+                        values.push(if mode == Transpose::CONJUGATE {
+                            x.conjugate()?
+                        } else {
+                            x
+                        });
+                    }
+                }
+                Ok(Output::ready(Matrix::wrap(
+                    Tensor {
+                        axes: [cols.clone(), rows.clone()],
+                        storage: Storage::dense(ObjectId::fresh(), values),
+                    },
+                    Property::GENERAL,
+                )))
+            },
+        )
+    }
+}
+impl<D: Domain, T: DType> Calculation<Matrix<D, T>, &mut Matrix<D, T>> {
+    /// Compute from the original entries. Both free axes must match the receiver.
+    pub fn multiply<B: TensorSource<D, T, 2>>(
+        self,
+        rhs: &Matrix<D, T, B>,
+        pairing: Pairing,
+    ) -> Result<Self> {
+        self.step(|m| {
+            m.data.observed("multiply", || {
+                let mut next: Tensor<D, T, 2> =
+                    product(&m.as_tensor(), &rhs.as_tensor(), &[(2, 1)], pairing, true)?;
+                next.storage.id = m.data.storage.id;
+                let mut result = Matrix::wrap(next, m.properties);
+                result.refresh();
+                Ok(result)
+            })
+        })
+    }
+}
+
+type VectorStep<D, T, S> = Calculation<Vector<D, T>, <S as Slot<Vector<D, T>>>::Next>;
+impl<D: Domain, T: DType, S: Slot<Vector<D, T>>> Calculation<Vector<D, T>, S> {
+    /// Compute A v. A same-object update requires the original component axis.
+    pub fn apply_matrix<B: TensorSource<D, T, 2>>(
+        self,
+        m: &Matrix<D, T, B>,
+        pairing: Pairing,
+    ) -> Result<VectorStep<D, T, S>> {
+        self.step(|v| {
+            v.data.observed("apply_matrix", || {
+                let mut out = v.multiply_left(&m.as_tensor(), pairing)?;
+                if S::SAME {
+                    if S::FIXED && out.data.axes != v.data.axes {
+                        return Err(mismatch("matrix changes vector components"));
+                    }
+                    out.data.storage.id = v.data.storage.id;
+                }
+                Ok(out)
+            })
+        })
+    }
+}
+impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, B>>>
+    Calculation<Vector<D, T, B>, S>
+{
+    /// Scalar product with a specified conjugated operand for complex values.
+    pub fn inner_product<C: TensorSource<D, T, 1>>(
+        self,
+        rhs: &Vector<D, T, C>,
+        pairing: Pairing,
+        convention: InnerProduct,
+    ) -> Result<Output<Scalar<D, T>>> {
+        let a = self.slot.get().as_tensor();
+        let b = rhs.as_tensor();
+        let n = a.plan.axes[0].len;
+        run("inner_product", Some(a.storage.id), T::NAME, n, || {
+            if (D::COUNT == 1) != (convention == InnerProduct::EUCLIDEAN) {
+                return Err(invalid("inner product convention and domain disagree"));
+            }
+            let alignment = Alignment::new(&a.plan.axes, &b.plan.axes, pairing)?;
+            let mut sum = Scalar::zero();
+            for i in 0..n {
+                let mut x = a.get(i);
+                let mut y = b.get(alignment.offset(&a.plan.axes, &b.plan.axes, i));
+                if convention == InnerProduct::LEFT {
+                    x = x.conjugate()?
+                }
+                if convention == InnerProduct::RIGHT {
+                    y = y.conjugate()?
+                }
+                sum = sum.binary(Op::Add, x.binary(Op::Multiply, y)?)?;
+            }
+            Ok(Output::ready(sum))
+        })
+    }
+    /// All pairwise products of vector components in their respective orders.
+    pub fn outer_product<C: TensorSource<D, T, 1>>(
+        self,
+        rhs: &Vector<D, T, C>,
+        conjugation: Conjugation,
+    ) -> Result<Output<Matrix<D, T>>> {
+        let a = self.slot.get().as_tensor();
+        let b = rhs.as_tensor();
+        let axes = [a.plan.axes[0].clone(), b.plan.axes[0].clone()];
+        let n = crate::index::length(&axes)?;
+        run("outer_product", Some(a.storage.id), T::NAME, n, || {
+            let mut values = buffer(n)?;
+            for i in 0..axes[0].len {
+                let x = a.get(i);
+                let x = if conjugation == Conjugation::LEFT {
+                    x.conjugate()?
+                } else {
+                    x
+                };
+                for j in 0..axes[1].len {
+                    let y = b.get(j);
+                    values.push(x.binary(
+                        Op::Multiply,
+                        if conjugation == Conjugation::RIGHT {
+                            y.conjugate()?
+                        } else {
+                            y
+                        },
+                    )?);
+                }
+            }
+            Ok(Output::ready(Matrix::wrap(
+                Tensor {
+                    axes,
+                    storage: Storage::dense(ObjectId::fresh(), values),
+                },
+                Property::GENERAL,
+            )))
+        })
+    }
+}
+
+macro_rules! componentwise {
+    ($object:ident) => {
+        impl<D: Domain, T: DType, S: Slot<$object<D, T>>> Calculation<$object<D, T>, S> {
+            fn entrywise(
+                self,
+                rhs: &$object<D, T>,
+                pairing: Pairing,
+                op: Op,
+                name: &'static str,
+            ) -> Result<Calculation<$object<D, T>, S::Next>> {
+                self.step(|x| {
+                    x.data.observed(name, || {
+                        Ok(x.replacing(x.data.binary(&rhs.data, pairing, op, S::SAME)?))
+                    })
+                })
+            }
+            /// Add after validating the component correspondences.
+            pub fn add(
+                self,
+                rhs: &$object<D, T>,
+                pairing: Pairing,
+            ) -> Result<Calculation<$object<D, T>, S::Next>> {
+                self.entrywise(rhs, pairing, Op::Add, "add")
+            }
+            /// Subtract corresponding entries.
+            pub fn subtract(
+                self,
+                rhs: &$object<D, T>,
+                pairing: Pairing,
+            ) -> Result<Calculation<$object<D, T>, S::Next>> {
+                self.entrywise(rhs, pairing, Op::Subtract, "subtract")
+            }
+            /// Multiply corresponding entries without contraction.
+            pub fn componentwise_multiply(
+                self,
+                rhs: &$object<D, T>,
+                pairing: Pairing,
+            ) -> Result<Calculation<$object<D, T>, S::Next>> {
+                self.entrywise(rhs, pairing, Op::Multiply, "componentwise_multiply")
+            }
+            /// Scale every entry by the same typed scalar.
+            pub fn scale(
+                self,
+                factor: &Scalar<D, T>,
+            ) -> Result<Calculation<$object<D, T>, S::Next>> {
+                self.step(|x| {
+                    x.data.observed(
+                        "scale",
+                        || Ok(x.replacing(x.data.scaled(*factor, S::SAME)?)),
+                    )
+                })
+            }
+        }
+        impl<D: Domain, T: DType, S: Independent<$object<D, T>>> Calculation<$object<D, T>, S> {
+            /// Duplicate the values and their mathematical interpretation independently.
+            pub fn copy(self) -> Result<Output<$object<D, T>>> {
+                let x = self.slot.get();
+                x.data.observed("copy", || {
+                    Ok(Output::ready(x.replacing(x.data.duplicate()?)))
+                })
+            }
+        }
+    };
+}
+impl<D: Domain, T: DType> Vector<D, T> {
+    fn replacing(&self, t: Tensor<D, T, 1>) -> Self {
+        Self::wrap(t)
+    }
+}
+impl<D: Domain, T: DType> Matrix<D, T> {
+    fn replacing(&self, t: Tensor<D, T, 2>) -> Self {
+        let mut m = Self::wrap(t, self.properties);
+        m.refresh();
+        m
+    }
+}
+componentwise!(Vector);
+componentwise!(Matrix);
