@@ -456,7 +456,11 @@ impl Engine {
                 }
             } else {
                 let function = self.kernel(plan.format)?;
-                let op = plan.op as u32;
+                let tree = plan.library
+                    && matches!(plan.op, Op::Sum | Op::ColumnSum)
+                    && shape.inner >= 256
+                    && shape.n <= 65535;
+                let op = plan.op as u32 + if tree { 100 } else { 0 };
                 macro_rules! arg {
                     ($v:expr) => {
                         std::ptr::from_ref(&$v).cast_mut().cast()
@@ -481,7 +485,7 @@ impl Engine {
                 };
                 check(dr::cuLaunchKernel(
                     function,
-                    count.div_ceil(256),
+                    if tree { count } else { count.div_ceil(256) },
                     1,
                     1,
                     256,

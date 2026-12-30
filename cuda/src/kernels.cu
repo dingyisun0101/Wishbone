@@ -66,6 +66,22 @@ __device__ Value divide(Value a,Value b) {
 }
 extern "C" __global__ void calculate(const Value* a, const Value* b, Value* out, Error* fail,
                                     U n, U ny, U rows, U k, U cols, U op) {
+    // Independent groups. This branch uses every lane in the block, including
+    // lanes past the last input element in a partial final tile.
+    if (op==110 || op==125) {
+        __shared__ Value partial[256];
+        U lane=threadIdx.x, group=blockIdx.x;
+        Value v=scalar(0);
+        for(U j=lane;j<k;j+=256) v=add(v,a[op==125 ? j*rows+group : group*k+j]);
+        partial[lane]=v;
+        __syncthreads();
+        for (U width=128;width!=0;width>>=1) {
+            if (lane<width) partial[lane]=add(partial[lane],partial[lane+width]);
+            __syncthreads();
+        }
+        if(lane==0) out[group]=partial[0];
+        return;
+    }
     U i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=n)return;
     if(op<=3) {
@@ -129,7 +145,11 @@ extern "C" __global__ void calculate(const Value* a, const Value* b, Value* out,
         Value v=scalar(0);
         for(U j=0;j<k;j++)v=add(v,a[(i*k+j)*k+j]);
         out[i]=v;
-    }else {
+    }else if(op==24) {
         out[i]=a[i*k+i%k];
+    }else {
+        Value v=scalar(0);
+        for(U j=0;j<k;j++)v=add(v,a[j*rows+i]);
+        out[i]=v;
     }
 }

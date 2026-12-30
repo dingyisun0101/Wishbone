@@ -265,6 +265,16 @@ pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
     let n = xdata.len();
     let ydata = if align.direct {
         values(y)?
+    } else if let Some(map) = align.leading()
+        && n > 0
+        && let Some(data) = y.dense()
+    {
+        let width = n / map.len();
+        let mut packed = buffer(n)?;
+        for &i in map {
+            packed.extend_from_slice(&data[i * width..(i + 1) * width]);
+        }
+        Cow::Owned(packed)
     } else {
         let mut packed = buffer(n)?;
         packed.extend((0..n).map(|i| y.get(align.offset(&x.plan.axes, &y.plan.axes, i))));

@@ -144,3 +144,66 @@ pub(crate) fn product<D: Domain, T: DType>(
         _ => Ok(None),
     }
 }
+
+/// A reduction over a leading set of contiguous dimensions leaves one
+/// accumulator per trailing component. No coordinate table is required.
+pub(crate) fn column_sum<D: Domain, T: DType>(
+    data: &[Scalar<D, T>],
+    cols: usize,
+) -> Result<Option<Vec<Scalar<D, T>>>> {
+    if !T::INFALLIBLE {
+        return Ok(None);
+    }
+    let mut out = buffer(cols)?;
+    out.resize(cols, Scalar::zero());
+    let width = cols * D::COUNT;
+    let rt = Runtime::current()?;
+    macro_rules! sum {
+        ($f:ty) => {{
+            let x = <[$f]>::ref_from_bytes(data.as_bytes()).expect("native component array");
+            let y =
+                <[$f]>::mut_from_bytes(out.as_mut_slice().as_mut_bytes()).expect("native result");
+            let accumulate = |values: &[$f], target: &mut [$f]| {
+                if let [a, b, c] = target {
+                    for &[u, v, w] in values.as_chunks::<3>().0 {
+                        *a += u;
+                        *b += v;
+                        *c += w;
+                    }
+                } else {
+                    for row in values.chunks_exact(width) {
+                        for (t, &v) in target.iter_mut().zip(row) {
+                            *t += v;
+                        }
+                    }
+                }
+            };
+            let tile = (16384 / width).max(1) * width;
+            let blocks = x.len().div_ceil(tile);
+            if blocks > 1
+                && rt.cpu_threads() > 1
+                && !rt.bitwise_policy()
+                && width <= 256
+                && let Ok(_claim) = crate::memory::Claim::workspace::<$f>(blocks * width)
+            {
+                let mut scratch = vec![0.; blocks * width];
+                super::blocks(&mut scratch, width, tile / width, |start, chunk| {
+                    for (i, target) in chunk.chunks_exact_mut(width).enumerate() {
+                        let first = (start / width + i) * tile;
+                        accumulate(&x[first..(first + tile).min(x.len())], target);
+                    }
+                    Ok(())
+                })?;
+                accumulate(&scratch, y);
+            } else {
+                accumulate(x, y);
+            }
+        }};
+    }
+    match T::NAME {
+        "F32" => sum!(f32),
+        "F64" => sum!(f64),
+        _ => return Ok(None),
+    }
+    Ok(Some(out))
+}

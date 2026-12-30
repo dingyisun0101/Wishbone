@@ -125,12 +125,26 @@ impl IndexSet {
 }
 
 /// The active ordered members of a set, including a set with no active members.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 struct Members {
     set: ObjectId,
     indices: Vec<Index>,
     lookup: HashMap<Index, usize>,
+    // One immutable correspondence per ordering. Weak ownership avoids
+    // retaining another set or creating a cycle between opposing mappings.
+    recent: std::sync::Mutex<Option<Correspondence>>,
 }
+#[derive(Debug)]
+struct Correspondence {
+    target: std::sync::Weak<Members>,
+    positions: Option<Arc<[usize]>>,
+}
+impl PartialEq for Members {
+    fn eq(&self, other: &Self) -> bool {
+        self.set == other.set && self.indices == other.indices
+    }
+}
+impl Eq for Members {}
 
 /// An immutable positional or labelled axis. Clones share its index mapping.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,6 +203,7 @@ impl Axis {
                 set,
                 indices,
                 lookup,
+                recent: Default::default(),
             }))
         } else {
             None
@@ -217,20 +232,41 @@ impl Axis {
     }
     /// Map left positions to right positions. Identical orders need no lookup table.
     pub(crate) fn pair(&self, rhs: &Axis) -> Result<Option<Vec<usize>>> {
+        self.shared_pair(rhs).map(|map| map.map(|p| p.to_vec()))
+    }
+    pub(crate) fn shared_pair(&self, rhs: &Axis) -> Result<Option<Arc<[usize]>>> {
         if self.len != rhs.len {
             return Err(mismatch("axis extents differ"));
         }
         match (&self.members, &rhs.members) {
             (None, None) => Ok(None),
             (Some(a), Some(b)) if a.set == b.set => {
-                if Arc::ptr_eq(a, b) || a.indices == b.indices {
+                if Arc::ptr_eq(a, b) {
                     return Ok(None);
                 }
-                a.indices
-                    .iter()
-                    .map(|index| rhs.position(index))
-                    .collect::<Result<_>>()
-                    .map(Some)
+                if let Some(hit) = a.recent.lock().unwrap().as_ref()
+                    && hit.target.as_ptr() == Arc::as_ptr(b)
+                {
+                    return Ok(hit.positions.clone());
+                }
+                let positions = if a.indices == b.indices {
+                    None
+                } else {
+                    let mut v = crate::storage::buffer(self.len)?;
+                    if a.indices.iter().eq(b.indices.iter().rev()) {
+                        v.extend((0..self.len).rev());
+                    } else {
+                        for index in &a.indices {
+                            v.push(rhs.position(index)?);
+                        }
+                    }
+                    Some(Arc::from(v))
+                };
+                *a.recent.lock().unwrap() = Some(Correspondence {
+                    target: Arc::downgrade(b),
+                    positions: positions.clone(),
+                });
+                Ok(positions)
             }
             _ => Err(problem(
                 Reason::Mismatch,

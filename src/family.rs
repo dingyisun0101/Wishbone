@@ -749,6 +749,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
                 let data = crate::tensor::reduce_values(
                     &v.plan.axes,
                     (0..n).map(|i| v.get(i)),
+                    v.dense(),
                     reduction,
                     &axes,
                 )?;

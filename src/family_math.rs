@@ -12,7 +12,8 @@ use crate::{
 };
 
 /// Strides name the receiver axis from which each argument coordinate is obtained.
-pub(crate) struct Membership(Vec<(usize, usize, Option<Vec<usize>>)>);
+type MemberAxis = (usize, usize, Option<std::sync::Arc<[usize]>>);
+pub(crate) struct Membership(Vec<MemberAxis>);
 impl Membership {
     pub(crate) fn placement(receiver: &[Axis], argument: &[Axis]) -> Result<Vec<usize>> {
         if argument.len() > receiver.len() {
@@ -51,7 +52,7 @@ impl Membership {
             terms.push((
                 length(&receiver[j + 1..])?,
                 axis.len,
-                receiver[j].pair(axis)?,
+                receiver[j].shared_pair(axis)?,
             ));
         }
         Ok(Self(terms))

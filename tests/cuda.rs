@@ -126,6 +126,15 @@ fn cuda_conformance() -> Result<()> {
         .contract(&t, [(2, 2), (1, 1)])?
         .finish();
     assert_eq!(sum, scalar!(Real, F64, 30.0)?);
+    let many = Tensor::new(
+        [Axis::new(1025, None, None)?, Axis::new(3, None, None)?],
+        Values(vec![two; 3075]),
+    )?;
+    let sum: Tensor<Real, F64, 1> = (&many)
+        .result_in(NEW_OBJ)
+        .reduce(Reduction::SUM, [1])?
+        .finish();
+    assert_eq!(sum.read(Address::flat(3))?, scalar!(Real, F64, 2050.0)?);
     let c = scalar!(Complex, F32, 1.0, 2.0)?;
     assert_eq!(
         (&c).result_in(NEW_OBJ).multiply(&c)?.finish(),

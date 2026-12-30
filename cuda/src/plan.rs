@@ -59,6 +59,7 @@ pub enum Op {
     Cross,
     Trace,
     Diagonal,
+    ColumnSum,
 }
 #[derive(Debug, Clone, Copy)]
 pub struct Plan {
@@ -104,6 +105,7 @@ impl Plan {
             Copy | Negate | Conjugate => (left, 0, left),
             Product => (left, mul(mul(b, k)?, c)?, mul(group, c)?),
             Transpose | Adjoint => (left, 0, left),
+            ColumnSum if b == 1 => (left, 0, group),
             Sum | ReduceProduct | Min | Max | Norm => (left, 0, group),
             Normalize => (left, 0, left),
             Inner | InnerLeft | InnerRight => (left, left, group),

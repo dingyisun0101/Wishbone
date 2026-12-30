@@ -48,7 +48,7 @@ impl Pairing {
 /// Associating logical axes once permits reuse throughout the component loop.
 pub(crate) struct Alignment<const N: usize> {
     order: [usize; N],
-    maps: [Option<Vec<usize>>; N],
+    maps: [Option<std::sync::Arc<[usize]>>; N],
     pub(crate) direct: bool,
 }
 impl<const N: usize> Alignment<N> {
@@ -79,11 +79,11 @@ impl<const N: usize> Alignment<N> {
                     }
                     seen[*item] = true;
                 }
-                maps[i] = Some(map);
+                maps[i] = Some(map.into());
             }
         } else {
             for i in 0..N {
-                maps[i] = left[i].pair(&right[i])?;
+                maps[i] = left[i].shared_pair(&right[i])?;
             }
         }
         Ok(Self {
@@ -91,6 +91,16 @@ impl<const N: usize> Alignment<N> {
             direct: maps.iter().all(Option::is_none),
             maps,
         })
+    }
+    /// A sole leading permutation moves complete contiguous member blocks.
+    pub(crate) fn leading(&self) -> Option<&[usize]> {
+        if N > 0
+            && self.order.iter().copied().eq(0..N)
+            && self.maps[1..].iter().all(Option::is_none)
+        {
+            return self.maps[0].as_deref();
+        }
+        None
     }
     pub(crate) fn offset(&self, left: &[Axis; N], right: &[Axis; N], i: usize) -> usize {
         if self.direct {
@@ -395,6 +405,22 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                         crate::cpu::dense(values, right, op, |i, e| {
                             e.at(coords(&self.axes, i).to_vec())
                         })?;
+                    } else if let Some(map) = align.leading()
+                        && !values.is_empty()
+                        && let crate::storage::Buffer::Dense(right) = &rhs.storage.buffer
+                    {
+                        let width = values.len() / map.len();
+                        let grain = (crate::cpu::GRAIN / width).max(1) * width;
+                        crate::cpu::blocks(values, grain, 1, |start, chunk| {
+                            for (m, row) in chunk.chunks_exact_mut(width).enumerate() {
+                                let base = map[start / width + m] * width;
+                                let other = &right[base..base + width];
+                                for (x, &y) in row.iter_mut().zip(other) {
+                                    *x = x.binary(op, y).expect("infallible floating-point kernel");
+                                }
+                            }
+                            Ok(())
+                        })?;
                     } else {
                         for (i, x) in values.iter_mut().enumerate() {
                             let y = rhs.storage.get(align.offset(&self.axes, axes, i));
@@ -579,13 +605,18 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         reduction: Reduction,
         axes: &[usize],
     ) -> Result<R> {
-        reduce_values(&self.axes, self.storage.iter(), reduction, axes)
+        let dense = match &self.storage.buffer {
+            crate::storage::Buffer::Dense(data) => Some(&data[..]),
+            _ => None,
+        };
+        reduce_values(&self.axes, self.storage.iter(), dense, reduction, axes)
     }
 }
 /// Common reduction over canonical logical entries. A view supplies its own order.
 pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: usize>(
     input: &[Axis; N],
     values: impl ExactSizeIterator<Item = Scalar<D, T>>,
+    dense: Option<&[Scalar<D, T>]>,
     reduction: Reduction,
     axes: &[usize],
 ) -> Result<R> {
@@ -626,6 +657,22 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
     if crate::accelerator::required() && n > 0 && values.len() > 0 {
         use crate::accelerator::{self as gpu, Op};
         let width = values.len() / n;
+        if let Some(data) = dense {
+            if reduction == Reduction::SUM && selected[..axes.len()].iter().all(|&s| s) {
+                let reduced = gpu::dispatch(Op::ColumnSum, [n, width, 1, 1], data, &[], n)?;
+                return R::assemble(free, reduced);
+            }
+            if selected[N - axes.len()..].iter().all(|&s| s) {
+                let op = match reduction {
+                    Reduction::SUM => Op::Sum,
+                    Reduction::PRODUCT => Op::ReduceProduct,
+                    Reduction::MINIMUM => Op::Min,
+                    Reduction::MAXIMUM => Op::Max,
+                };
+                let reduced = gpu::dispatch(op, [n, width, 1, 1], data, &[], n)?;
+                return R::assemble(free, reduced);
+            }
+        }
         let mut packed = buffer(values.len())?;
         packed.resize(values.len(), initial);
         for (i, x) in values.enumerate() {
@@ -644,6 +691,14 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
         };
         let data = gpu::dispatch(op, [n, width, 1, 1], &packed, &[], n)?;
         return R::assemble(free, data);
+    }
+    if n > 0
+        && reduction == Reduction::SUM
+        && selected[..axes.len()].iter().all(|&s| s)
+        && let Some(x) = dense
+        && let Some(sum) = crate::cpu::products::column_sum(x, n)?
+    {
+        return R::assemble(free, sum);
     }
     output.resize(n, initial);
     // Iterating the input in canonical order also fixes each output's integer intermediate order.

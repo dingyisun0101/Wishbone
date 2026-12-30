@@ -752,6 +752,7 @@ macro_rules! view_math {
                     crate::tensor::reduce_values(
                         &v.plan.axes,
                         (0..n).map(|i| v.get(i)),
+                        v.dense(),
                         reduction,
                         &crate::mapping::positions(&v.plan.axes, axes)?,
                     )
