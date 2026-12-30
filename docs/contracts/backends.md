@@ -78,7 +78,7 @@ Run `cargo bench --locked --bench compare -- --check` from the crate root. The d
 | `memberdot` | Inner product of each corresponding pair of three-component vectors | 5 / 16,387 / 262,147 members | All three |
 | `cross` | Right-handed cross product of each corresponding pair of three-component vectors | 5 / 16,387 / 262,147 members | All three |
 | `family` | Apply one shared 3 × 3 matrix to an indexed family of three-component vectors | 5 / 16,387 / 262,147 members | All three |
-| `sparse` | Apply a cyclic two-entry-per-row operator and its transpose | 11 / 4,096 / 65,537 rows | Rust and Wishbone |
+| `sparse` | Apply a cyclic two-entry-per-row operator and its transpose | 11 / 4,096 / 65,537 rows | Rust, Rust CSR, faer, cuSPARSE and Wishbone |
 | `particles` | Advance positions by half the velocity, align reversed member labels and sum each coordinate | 5 / 16,387 / 262,147 particles | All three |
 | `field` | Replace each interior site by the mean of its two old neighbors, with zero endpoints | 9 / 8,195 / 131,075 sites | All three |
 | `contract` | Contract an $n$ by 3 by 4 tensor with a 4 by 3 matrix over both matched axes | $n$ = 7 / 4,099 / 65,539 | All three |
@@ -105,6 +105,8 @@ Choose `wishbone` for ordered CPU results or `cpu` for the ordinary numerical po
 cargo bench --locked --features cuda --bench compare -- --measure strided large gpu 1 5 7 summary
 cargo bench --locked --features cuda --bench compare -- --measure strided large cublas 1 5 7 disabled
 ```
+
+For `sparse`, the direct `rust` reference traverses coordinate entries twice. The `rust-csr` reference prepares two compressed row matrices, one for each orientation, and partitions the outputs using Rayon. The `faer` reference prepares a single compressed row matrix and uses its borrowed transpose. The `cusparse` profile calls the same CUDA adapter as Wishbone with one device operator and an unchanged vector. Use one host worker for `cusparse`. Select disabled statistics for all direct references. All four paths produce and verify both full host vectors and include their allocations in the recurring interval.
 
 For Wishbone, repeat with `summary` to isolate collection costs. Vary the Rayon worker count separately to study scaling. The `cpu`, `automatic` and required GPU profiles run from the main thread with the worker ceiling installed by Wishbone. An extra outer Rayon pool can compete for a worker during a library dispatch. The ordered `wishbone` profile exercises the calling pool. The Rust and ndarray references run with one worker. The direct `faer` reference accepts a worker count for `dense`, `strided` and `family`. It uses the same borrowed inputs and allocates the complete output on each step. Record the CPU, available cores, build revision, `rustc -Vv`, `Cargo.lock` and compiler flags alongside each comparison. If using `RUSTFLAGS="-C target-cpu=native"`, rebuild every candidate with that setting on the same machine.
 

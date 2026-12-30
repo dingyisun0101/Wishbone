@@ -39,6 +39,8 @@ pub enum Profile {
     Ordered,
     Cpu,
     Faer,
+    RustCsr,
+    CuSparse,
     Gpu,
     GpuOrdered,
     CuBlas,
@@ -223,17 +225,25 @@ impl Trial {
         } else {
             "real f64"
         };
+        let reference = match self.profile {
+            Profile::Faer => Some("faer"),
+            Profile::CuBlas | Profile::CuBlasReuse => Some("cuBLAS"),
+            Profile::RustCsr => Some("Rust CSR"),
+            Profile::CuSparse => Some("cuSPARSE"),
+            _ => None,
+        };
+        let wishbone = self.backend == Backend::Wishbone && reference.is_none();
         println!(
             "{}",
             json!({
-                "case":format!("{:?}",self.case),"shape":shape,"backend":if matches!(self.profile,Profile::Faer) {"faer".to_string()}else if matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse) {"cuBLAS".to_string()}else{format!("{:?}",self.backend)},
+                "case":format!("{:?}",self.case),"shape":shape,"backend":reference.map_or_else(||format!("{:?}",self.backend),str::to_owned),
                 "profile":format!("{:?}",self.profile),
                 "size":format!("{:?}",self.size),"dtype":dtype,"workers":rt.cpu_threads(),
-                "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":(self.backend == Backend::Wishbone && !matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse|Profile::Faer)).then_some(rt.statistics().config().bitwise),
+                "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":wishbone.then_some(rt.statistics().config().bitwise),
                 "steps":steps,"samples":results,"median_recurring_ns":median,
                 "min_recurring_ns":durations[0],"max_recurring_ns":durations[samples-1],
                 "steps_per_second":1e9*steps as f64/median,
-                "wishbone_peak_payload_bytes":(self.backend==Backend::Wishbone && !matches!(self.profile,Profile::CuBlas|Profile::CuBlasReuse|Profile::Faer)).then(||rt.memory_usage().1),
+                "wishbone_peak_payload_bytes":wishbone.then(||rt.memory_usage().1),
                 "target":std::env::consts::ARCH,"os":std::env::consts::OS,
                 "package":env!("CARGO_PKG_VERSION"),"debug_assertions":cfg!(debug_assertions),
                 "compiled_features":{

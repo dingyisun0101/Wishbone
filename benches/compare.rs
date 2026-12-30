@@ -3,6 +3,8 @@
 mod algebra;
 #[path = "support/models.rs"]
 mod models;
+#[path = "support/operators.rs"]
+mod operators;
 #[path = "support/runner.rs"]
 mod runner;
 
@@ -48,6 +50,13 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         measure: None,
                     })
                 })
+                .chain([Profile::Faer, Profile::RustCsr].map(|profile| Trial {
+                    case: Case::Sparse,
+                    profile,
+                    backend: Backend::Wishbone,
+                    size: Size::Small,
+                    measure: None,
+                }))
                 .collect::<Vec<_>>();
             (trials, 2, Collection::SUMMARY)
         }
@@ -69,10 +78,19 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 "faer"
                     if matches!(
                         case,
-                        Case::Dense | Case::Strided | Case::Family | Case::Norm | Case::Normalize
+                        Case::Dense
+                            | Case::Strided
+                            | Case::Family
+                            | Case::Sparse
+                            | Case::Norm
+                            | Case::Normalize
                     ) =>
                 {
                     (Backend::Wishbone, Profile::Faer)
+                }
+                "rust-csr" if case == Case::Sparse => (Backend::Wishbone, Profile::RustCsr),
+                "cusparse" if cfg!(feature = "cuda") && case == Case::Sparse => {
+                    (Backend::Wishbone, Profile::CuSparse)
                 }
                 "cpu" => (Backend::Wishbone, Profile::Cpu),
                 "gpu" => (Backend::Wishbone, Profile::Gpu),
@@ -121,14 +139,17 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     "use an available worker count, 1..=1000000 steps and 3..=101 samples".into(),
                 );
             }
-            if matches!(profile, Profile::Faer) && *stats != "disabled" {
-                return Err("use disabled statistics for the faer reference".into());
+            if matches!(profile, Profile::Faer | Profile::RustCsr) && *stats != "disabled" {
+                return Err("use disabled statistics for the direct CPU reference".into());
             }
-            if matches!(profile, Profile::CuBlas | Profile::CuBlasReuse)
-                && (workers != 1 || *stats != "disabled")
+            if matches!(
+                profile,
+                Profile::CuBlas | Profile::CuBlasReuse | Profile::CuSparse
+            ) && (workers != 1 || *stats != "disabled")
             {
                 return Err(
-                    "use one host worker and disabled statistics for the cuBLAS reference".into(),
+                    "use one host worker and disabled statistics for the direct GPU reference"
+                        .into(),
                 );
             }
             if backend != Backend::Wishbone && workers != 1 {

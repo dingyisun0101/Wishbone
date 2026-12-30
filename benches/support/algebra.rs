@@ -742,6 +742,13 @@ pub fn sparse(t: &Trial) -> Result<()> {
         .map(|i| 2. * value(i) - value((i + n - 1) % n))
         .collect();
     let shape = [n, n, 2 * n];
+    match t.profile {
+        Profile::RustCsr => return crate::operators::csr(t, &shape, &expected, &dual),
+        Profile::Faer => return crate::operators::library(t, &shape, &expected, &dual),
+        #[cfg(feature = "cuda")]
+        Profile::CuSparse => return crate::operators::cuda(t, &shape, &expected, &dual),
+        _ => {}
+    }
     let positions = |i| (i * n + i, i * n + (i + 1) % n);
     match t.backend {
         Backend::Rust => t.run(

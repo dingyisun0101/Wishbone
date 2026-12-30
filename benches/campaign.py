@@ -26,6 +26,10 @@ def profiles(case, workers):
         yield "rust", 1, "disabled"
     if case not in ("graph", "sparse", "checkpoint"):
         yield "ndarray", 1, "disabled"
+    if case == "sparse":
+        yield "rust-csr", workers, "disabled"
+        yield "faer", workers, "disabled"
+        yield "cusparse", 1, "disabled"
     if case in ("dense", "strided"):
         yield "faer", workers, "disabled"
         yield "cublas-reuse", 1, "disabled"
