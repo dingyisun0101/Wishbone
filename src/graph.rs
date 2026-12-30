@@ -185,7 +185,7 @@ fn duplicate(attributes: &Attributes) -> Result<Attributes> {
         .map(|(key, value)| Ok((key.clone(), value.duplicate()?)))
         .collect()
 }
-fn constraint(reason: &'static str) -> Error {
+pub(crate) fn constraint(reason: &'static str) -> Error {
     Error::new("graph", Category::Constraint, Reason::Mismatch, reason)
 }
 fn wrong_kind<X>(actual: &str) -> Error {
@@ -294,13 +294,17 @@ impl GraphRecords {
         Ok(())
     }
 }
-/// Reconstruction rule for complete records or a numerical occurrence tensor.
+/// Reconstruction rule for complete records or a numerical representation.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Interpretation {
     /// Existing incidences.
     RECORDS,
     /// Vertex by edge by occurrence tensor.
     OCCURRENCES,
+    /// Vertex by edge matrix with endpoint records.
+    INCIDENCE,
+    /// Separate directed tail and head matrices.
+    ENDPOINTS,
 }
 /// General representation with independent incidence identities.
 pub struct Occurrences;

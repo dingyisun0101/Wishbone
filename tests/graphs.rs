@@ -32,6 +32,70 @@ fn graph_round_trips() -> Result<()> {
         ]),
     )?;
     graph.edit(|r| r.set_attribute(Entity::Edges, key, weights))?;
+    // Reverse both vertex and edge orders in just the tail matrix.
+    let mut endpoints = (&graph)
+        .result_in(NEW_OBJ)
+        .represent(Endpoints, Fidelity::LOSSLESS)?
+        .finish();
+    let loop_entry = || Address::by_index([b.clone(), e.index(3).unwrap()]);
+    assert_eq!(endpoints.tail.read(loop_entry())?, scalar!(Real, U64, 1)?);
+    assert_eq!(endpoints.head.read(loop_entry())?, scalar!(Real, U64, 1)?);
+    let order = Selection([
+        AxisSelection::members([3, 2, 1]),
+        AxisSelection::members([3, 2, 1]),
+    ]);
+    let tail = (&endpoints.tail.as_tensor())
+        .result_in(NEW_OBJ)
+        .select::<Tensor<_, _, 2>>(order)?
+        .finish();
+    endpoints.tail =
+        Matrix::from_tensor(tail, [Role::ROW, Role::COLUMN], Property::GENERAL).unwrap();
+    let restored = Graph::<Directed, Binary>::new(endpoints, Interpretation::ENDPOINTS)?;
+    let occurrences = (&restored)
+        .result_in(NEW_OBJ)
+        .represent(Occurrences, Fidelity::LOSSLESS)?
+        .finish();
+    let restored = Graph::<Directed, Binary>::new(occurrences, Interpretation::OCCURRENCES)?;
+    assert_eq!(restored.records().incidences, graph.records().incidences);
+    assert_eq!(restored.records().vertices.members(), v.members());
+    for i in 1..=3 {
+        let at = Address::by_index([e.index(i)?]);
+        assert_eq!(
+            restored
+                .attribute(Entity::Edges, key, Access::READ)?
+                .read(at.clone())?,
+            graph
+                .attribute(Entity::Edges, key, Access::READ)?
+                .read(at)?
+        );
+    }
+    let signed = (&graph)
+        .result_in(NEW_OBJ)
+        .represent(Incidence::SIGNED, Fidelity::LOSSLESS)?
+        .finish();
+    assert_eq!(signed.matrix.read(loop_entry())?, scalar!(Real, I64, 0)?);
+    let restored = Graph::<Directed, Binary>::new(signed, Interpretation::INCIDENCE)?;
+    assert_eq!(restored.records().incidences, graph.records().incidences);
+    let mut counts = (&graph)
+        .result_in(NEW_OBJ)
+        .represent(Incidence::COUNTS, Fidelity::LOSSLESS)?
+        .finish();
+    assert_eq!(counts.matrix.read(loop_entry())?, scalar!(Real, U64, 2)?);
+    counts.matrix.write(loop_entry(), scalar!(Real, U64, 0)?)?;
+    assert_eq!(
+        Graph::<Directed, Binary>::new(counts, Interpretation::INCIDENCE)
+            .unwrap_err()
+            .category,
+        Category::Constraint
+    );
+    let mut endpoints = (&graph)
+        .result_in(NEW_OBJ)
+        .represent(Endpoints, Fidelity::LOSSLESS)?
+        .finish();
+    endpoints
+        .head
+        .write(Address::canonical([3, 1]), scalar!(Real, U64, 1)?)?;
+    assert!(Graph::<Directed, Binary>::new(endpoints, Interpretation::ENDPOINTS).is_err());
     let spec =
         |allowed: Vec<Loss>| Projection::new(AdjacencyAxes::SOURCE_ROWS, LoopCount::ONCE, allowed);
     let multiplicity = (&graph)
@@ -201,6 +265,14 @@ fn graph_round_trips() -> Result<()> {
         counts.matrix.read(Address::canonical([2, 2]))?,
         scalar!(Real, U64, 2)?
     );
+    assert_eq!(
+        (&undirected)
+            .result_in(NEW_OBJ)
+            .represent(Incidence::SIGNED, Fidelity::LOSSLESS)
+            .unwrap_err()
+            .category,
+        Category::Constraint
+    );
     let presence = (&undirected)
         .result_in(NEW_OBJ)
         .represent(
@@ -227,6 +299,32 @@ fn graph_round_trips() -> Result<()> {
     assert!(Graph::<Directed, Binary>::from_edges(v.clone(), [hyper.clone()]).is_err());
     let h = Graph::<Directed, Hyper>::from_edges(v.clone(), [hyper])?;
     assert_eq!(h.incidences(&a, RoleFilter::ALL)?.len(), 2);
+    let endpoints = (&h)
+        .result_in(NEW_OBJ)
+        .represent(Endpoints, Fidelity::LOSSLESS)?
+        .finish();
+    assert_eq!(
+        endpoints.tail.read(Address::flat(1))?,
+        scalar!(Real, U64, 2)?
+    );
+    let signed = (&h)
+        .result_in(NEW_OBJ)
+        .represent(Incidence::SIGNED, Fidelity::LOSSLESS)?
+        .finish();
+    assert_eq!(
+        signed.matrix.read(Address::flat(1))?,
+        scalar!(Real, I64, -2)?
+    );
+    let members = (&h)
+        .result_in(NEW_OBJ)
+        .represent(Incidence::MEMBERSHIP, Fidelity::LOSSLESS)?
+        .finish();
+    assert_eq!(
+        members.matrix.read(Address::flat(1))?,
+        scalar!(Real, U8, 1)?
+    );
+    let restored = Graph::<Directed, Hyper>::new(members, Interpretation::INCIDENCE)?;
+    assert_eq!(restored.records().incidences, h.records().incidences);
     assert!(
         Graph::<Directed, Binary>::from_edges(v.clone(), [edges[0].clone(), edges[0].clone()])
             .is_err()
@@ -234,6 +332,11 @@ fn graph_round_trips() -> Result<()> {
     macro_rules! empty {
         ($d:ty,$a:ty) => {
             let g = Graph::<$d, $a>::from_edges(v.clone(), Vec::<Edge>::new())?;
+            let counts = (&g)
+                .result_in(NEW_OBJ)
+                .represent(Incidence::COUNTS, Fidelity::LOSSLESS)?
+                .finish();
+            let g = Graph::<$d, $a>::new(counts, Interpretation::INCIDENCE)?;
             let r = (&g)
                 .result_in(NEW_OBJ)
                 .represent(Occurrences, Fidelity::LOSSLESS)?

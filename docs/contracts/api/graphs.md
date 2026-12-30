@@ -112,6 +112,22 @@ Start a conversion with [`result_in(NEW_OBJ)`](README.md#where-a-result-goes), c
 
 Choose `Fidelity::LOSSLESS` to preserve both graph type parameters, all identities, metadata, attributes and connectivity. Retain auxiliary records where necessary and reject a representation that cannot carry them. Choose `Projection` with a specified aggregation and an explicit list of permitted losses to request a reduced result. Report actual losses. Reject any unapproved loss before returning data.
 
+### Reversible vertex–edge matrices
+
+In a directed graph, `Endpoints` produces separate tail and head counts with real `U64` entries. Each row represents a vertex and each column an edge. A loop gives one occurrence in each matrix. Repeated endpoints on a hyperedge each add one.
+
+```rust
+let endpoints = (&graph)
+    .result_in(NEW_OBJ)
+    .represent(Endpoints, Fidelity::LOSSLESS)?
+    .finish();
+let restored = Graph::<Directed, Binary>::new(endpoints, Interpretation::ENDPOINTS)?;
+```
+
+For a single matrix, pass `Incidence::MEMBERSHIP` (real `U8` indicator), `Incidence::COUNTS` (real `U64` number of occurrences) or `Incidence::SIGNED` (real `I64` number of heads minus number of tails). Use `Interpretation::INCIDENCE` on import. Signed incidence rejects unoriented endpoints.
+
+The result includes `records` alongside `tail` and `head` or `matrix`. These records preserve attributes, occurrence identities, roles, positions and endpoints even when opposite contributions sum to zero. Import checks the matrices against the records by vertex and edge identity. You can reorder the axes' members independently. An extra, missing or changed contribution fails validation.
+
 ### Projecting binary edges
 
 For a directed or undirected binary graph, choose the axis order and how a loop contributes to its diagonal entry. An undirected edge between distinct vertices contributes once to each symmetric entry. Presence uses a real `U8` indicator, multiplicity uses a real `U64` count and a weight reduction keeps the attribute's domain and dtype. Parallel weights combine in graph edge order after matching the attribute by edge identity.

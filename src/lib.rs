@@ -40,11 +40,13 @@ pub use snapshot::{
 mod adjacency;
 pub use adjacency::{Adjacency, AdjacencyAxes, LoopCount, Loss, ProjectedMatrix, Projection};
 mod graph;
+mod incidence;
 pub use graph::{
     AttributeAccess, AttributeKey, Binary, Directed, Edge, Endpoint, Entity, Fidelity, Graph,
     GraphRecords, Hyper, Incidence, Interpretation, Mixed, Occurrences, Representation, RoleFilter,
     Traversal, Undirected,
 };
+pub use incidence::{EndpointMatrices, Endpoints, IncidenceForm, IncidenceMatrix};
 mod family;
 mod family_math;
 pub use family::{Change, Family, FamilyAccess};
