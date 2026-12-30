@@ -1,6 +1,6 @@
 # Release criteria
 
-These acceptance criteria apply to [Wishbone 0.0.1](README.md). The [first CPU comparison](../measurements/29ffba8/README.md) found substantial gaps in recurring execution. Matched fixed-plan and automatic comparisons remain open.
+These acceptance criteria apply to [Wishbone 0.0.1](README.md). The [first CPU comparison](../measurements/29ffba8/README.md) found substantial gaps in recurring execution. The [CPU and CUDA comparison](../measurements/93a9c52/workloads/README.md) measures automatic placement and several fixed alternatives. Gaps remain on individual workloads and a matched measurement of dispatch overhead is still open.
 
 | Milestone | Objective |
 | --- | --- |

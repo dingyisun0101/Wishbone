@@ -25,6 +25,7 @@ Run `cargo bench --locked --bench compare -- --check` to check all small compari
 
 | Study | What it measures |
 | --- | --- |
+| [CPU and CUDA workload comparison](docs/measurements/93a9c52/workloads/README.md) | Eight workloads, remaining performance gaps and the effect of worker limits |
 | [Complex component arithmetic](docs/measurements/93a9c52/README.md) | SIMD performance and preserving NaN payloads across worker counts |
 | [Matrix–vector families](docs/measurements/60e3755/README.md) | Per-member transforms, first GPU use, automatic placement and library comparisons |
 | [Matrix families and complex arithmetic](docs/measurements/47a33c5/README.md) | CPU kernels for paired matrices, batched cuBLAS, ordered products and reuse across calls |

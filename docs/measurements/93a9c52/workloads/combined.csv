@@ -1,0 +1,9 @@
+case,automatic_us,fastest_profile,workers,fastest_us,ratio
+dense,274.9712,openblas,8,232.6345,1.182
+strided,300.5123,faer,10,266.5375,1.1275
+sparse,23.2503,rust-stencil,12,14.3439,1.6209
+particles,183.4365,cpu,8,175.1362,1.0474
+field,54.3672,ndarray,1,24.9356,2.1803
+graph,0.9926,cpu,12,0.6954,1.4273
+contract,28.2041,cpu,12,28.1446,1.0021
+checkpoint,1734.2586,cpu,1,1709.9173,1.0142

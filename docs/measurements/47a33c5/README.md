@@ -29,7 +29,7 @@ The first 55 shapes informed the rule. On the sixteen additional shapes the poli
 
 Each SIMD group holds complete complex values. Ordered matrix products update independent output columns together, preserving the sequence of terms within each sum. Tests compare component bytes, including signed zeros and scalar tails. The large ordered matrix case uses 384 × 385 by 385 × 387. At twelve workers the F32 product went from 44,794.8 µs at `2ef202d` to 2,901.3 µs at `8be81a2`. F64 went from 44,532.5 to 2,792.0 µs. Ordinary faer products can run faster with different rounding.
 
-The large pointwise cases contain 1,048,579 entries. Twelve-worker automatic F32 multiplication went from 423.1 to 166.8 µs. Direct parallel Rust took 67.6 µs. Single-worker F32 multiplication regressed from 1,088.1 to 1,409.3 µs. F64 multiplication improved from 1,092.5 to 343.1 µs with twelve automatic workers. Direct parallel Rust took 271.3 µs.
+The large pointwise cases contain 1,048,579 entries. Twelve-worker automatic F32 multiplication went from 423.1 to 166.8 µs. Direct parallel Rust took 67.6 µs. Single-worker F32 multiplication regressed from 1,088.1 to 1,409.3 µs. The [follow-up SIMD study](../93a9c52/README.md) reduced that time to 731.2 µs. F64 multiplication improved from 1,092.5 to 343.1 µs with twelve automatic workers. Direct parallel Rust took 271.3 µs.
 
 ## Reproduction
 
