@@ -99,37 +99,29 @@ impl<M: MemberType, const N: usize> Family<M, N> {
             .map_err(|_| mismatch("family tensor order"))?;
         Ok(Self::wrap(Tensor::new(axes, values)?))
     }
-    fn validate(roles: [Role; N]) -> Result<()> {
-        if N <= M::ROLES.len()
-            || !roles.ends_with(M::ROLES)
-            || roles[..N - M::ROLES.len()]
-                .iter()
-                .any(|&r| r != Role::MEMBER)
-        {
-            return Err(mismatch("expected membership axes then member roles"));
-        }
-        Ok(())
-    }
     /// Retain the tensor's identity and return the original owner if the roles disagree.
     pub fn from_tensor(
         data: Data<M, N>,
         roles: [Role; N],
     ) -> std::result::Result<Self, Failed<Data<M, N>>> {
-        if let Err(error) = Self::validate(roles) {
-            return Err(Failed {
-                input: data,
-                error: Box::new(error),
-            });
-        }
-        Ok(Self::wrap(data))
+        let order = match crate::objects::role_order(roles, M::ROLES, true) {
+            Ok(order) => order,
+            Err(error) => {
+                return Err(Failed {
+                    input: data,
+                    error: Box::new(error),
+                });
+            }
+        };
+        Ok(Self::wrap(crate::objects::orient_owned(data, order)?))
     }
     /// Borrow existing entries with fixed membership.
     pub fn borrow<B: Borrowed<M::D, M::T, N>>(
         data: B,
         roles: [Role; N],
     ) -> Result<Family<M, N, B>> {
-        Self::validate(roles)?;
-        Ok(Family::wrap(data))
+        let order = crate::objects::role_order(roles, M::ROLES, true)?;
+        Ok(Family::wrap(data.orient(order)?))
     }
     /// Recover ownership of the current fixed-shape tensor.
     pub fn into_tensor(self) -> Data<M, N> {
@@ -575,7 +567,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
     pub fn reduce<R: ReducedFamily<M>>(
         self,
         reduction: Reduction,
-        axes: impl AsRef<[usize]>,
+        axes: impl IntoIterator<Item = impl Into<crate::AxisRef>>,
     ) -> Result<Output<R>> {
         let v = self.slot.get().as_tensor();
         let n = length(&v.plan.axes)?;
@@ -585,18 +577,15 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
             M::T::NAME,
             n,
             || {
-                if axes
-                    .as_ref()
-                    .iter()
-                    .any(|&p| p == 0 || p > N - M::ROLES.len())
-                {
+                let axes = crate::mapping::positions(&v.plan.axes, axes)?;
+                if axes.iter().any(|&p| p == 0 || p > N - M::ROLES.len()) {
                     return Err(mismatch("expected membership axes"));
                 }
                 let data = crate::tensor::reduce_values(
                     &v.plan.axes,
                     (0..n).map(|i| v.get(i)),
                     reduction,
-                    axes.as_ref(),
+                    &axes,
                 )?;
                 R::finish(data).map(Output::ready)
             },

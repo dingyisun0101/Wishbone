@@ -83,6 +83,8 @@ In the table, `access` is `Access::READ` or `Access::WRITE` subject to the sourc
 
 A permutation includes each source axis exactly once. A reshape preserves the number of entries and requires explicit labels for any new labelled axes. Flattening is a one-axis reshape. A step that changes order, extents or the ordered axes cannot use `SAME_OBJ`. The source keeps its axes in both forms. See [the two forms of permutation](../../readme/result-in.md#when-should-i-borrow-a-view) for a worked example.
 
+Identify axes by one-based position or unique role name for permutation, broadcast placement, reduction, trace and contraction. Broadcast placement refers to the target axes. For example, `["component"]` locates the vector axis in a family of vectors. A missing or ambiguous role fails.
+
 Direct broadcasting always gives a read-only view because several positions can refer to one source entry. It takes no permission argument. An owned broadcast lets the caller edit each repeated position independently.
 
 #### Selecting entries
@@ -127,6 +129,8 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 | `contract` | Other tensor, ordered pairs of axes and any needed correspondence | `NEW_OBJ` or [`SAME_OBJ` when the result preserves the receiver's axes](#contraction-destinations). Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
 | `trace` | Pair of axes, correspondence | `NEW_OBJ` only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
 | `reduce` | Reduction, selected axes | `NEW_OBJ` only. Apply `Reduction::SUM`, `Reduction::PRODUCT`, `Reduction::MINIMUM` or `Reduction::MAXIMUM` over those axes. Keep the remaining axes in order. |
+
+For a contraction, each pair can be written as `("component", "input")` for aligned members or `("component", "input", pairing)` for an explicit correspondence. Resolve each name against its own operand.
 
 Each contracted axis participates in one pair at most. Contraction never introduces complex conjugation. Sum and product use their additive and multiplicative identities for empty ranges where defined. Extrema require an ordered scalar type and a nonempty range.
 

@@ -102,9 +102,94 @@ pub struct MatrixInfo {
     pub properties: Property,
 }
 /// Sources that are already borrowed. Owned tensors use from_tensor.
-pub trait Borrowed<D: Domain, T: DType, const N: usize>: TensorSource<D, T, N> {}
-impl<D: Domain, T: DType, const N: usize> Borrowed<D, T, N> for View<'_, D, T, N> {}
-impl<D: Domain, T: DType, const N: usize> Borrowed<D, T, N> for ViewMut<'_, D, T, N> {}
+pub trait Borrowed<D: Domain, T: DType, const N: usize>: TensorSource<D, T, N> + Sized {
+    /// Interpret existing axes in the logical order of the requested object.
+    #[doc(hidden)]
+    fn orient(self, order: [usize; N]) -> Result<Self>;
+}
+macro_rules! borrowed {
+    ($v:ident) => {
+        impl<D: Domain, T: DType, const N: usize> Borrowed<D, T, N> for $v<'_, D, T, N> {
+            fn orient(mut self, order: [usize; N]) -> Result<Self> {
+                if !order.iter().copied().eq(1..=N) {
+                    self.plan = self.plan.permute(order)?;
+                }
+                Ok(self)
+            }
+        }
+    };
+}
+borrowed!(View);
+borrowed!(ViewMut);
+
+/// Gather membership axes in the given order and each component role exactly once.
+pub(crate) fn role_order<const N: usize>(
+    roles: [Role; N],
+    components: &[Role],
+    family: bool,
+) -> Result<[usize; N]> {
+    let mut positions: Vec<_> = roles
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &r)| (r == Role::MEMBER).then_some(i + 1))
+        .collect();
+    if positions.is_empty() == family || positions.len() + components.len() != N {
+        return Err(mismatch("incorrect number of membership or component axes"));
+    }
+    for role in components {
+        positions.push(
+            roles
+                .iter()
+                .position(|r| r == role)
+                .ok_or_else(|| mismatch("missing or duplicate component role"))?
+                + 1,
+        )
+    }
+    positions.try_into().map_err(|_| mismatch("role count"))
+}
+/// Borrowed interpretations rearrange only coordinates. For an owned interpretation
+/// stage any reordered payload before replacing the original, retaining its identity.
+pub(crate) fn orient_owned<D: Domain, T: DType, const N: usize>(
+    data: Tensor<D, T, N>,
+    order: [usize; N],
+) -> std::result::Result<Tensor<D, T, N>, Failed<Tensor<D, T, N>>> {
+    if order.iter().copied().eq(1..=N) {
+        return Ok(data);
+    }
+    let candidate = data.observed("from_tensor", || {
+        let view = data.as_view().orient(order)?;
+        let storage = match &data.storage.buffer {
+            crate::storage::Buffer::Uniform(value) => Storage {
+                id: data.storage.id.clone(),
+                len: data.storage.len,
+                buffer: crate::storage::Buffer::Uniform(*value),
+            },
+            crate::storage::Buffer::Sparse(bg, entries) => {
+                let mut output = buffer(entries.len())?;
+                for &(i, x) in entries.iter() {
+                    let p = crate::index::coords(&data.axes, i);
+                    let q = order.map(|j| p[j - 1]);
+                    output.push((crate::index::flat(&view.plan.axes, q)? + 1, x));
+                }
+                let mut storage =
+                    Storage::build(data.storage.len, crate::Exceptions(*bg, output).into())?;
+                storage.id = data.storage.id.clone();
+                storage
+            }
+            crate::storage::Buffer::Dense(_) => {
+                let mut entries = buffer(data.storage.len)?;
+                entries.extend((0..data.storage.len).map(|i| view.get(i)));
+                Storage::dense(data.storage.id.clone(), entries)?
+            }
+        };
+        Ok(Tensor {
+            lineage: view.plan.lineage(),
+            axes: view.plan.axes,
+            storage,
+        })
+    });
+    candidate.map_err(|e| recovered(data, e))
+}
 fn invalid(detail: &'static str) -> Error {
     Error::new(
         "declare_properties",
@@ -249,13 +334,18 @@ impl<D: Domain, T: DType> Matrix<D, T> {
         properties: impl Into<Property>,
     ) -> std::result::Result<Self, Failed<Tensor<D, T, 2>>> {
         let properties = properties.into();
-        if roles != [Role::ROW, Role::COLUMN] {
-            return Err(recovered(data, mismatch("expected row then column")));
-        }
-        if let Err(e) = check(&data.as_view(), properties, true) {
+        let order = match role_order(roles, &[Role::ROW, Role::COLUMN], false) {
+            Ok(order) => order,
+            Err(e) => return Err(recovered(data, e)),
+        };
+        if let Err(e) = data
+            .as_view()
+            .orient(order)
+            .and_then(|v| check(&v, properties, true))
+        {
             return Err(recovered(data, e));
         }
-        Ok(Self::wrap(data, properties))
+        Ok(Self::wrap(orient_owned(data, order)?, properties))
     }
     /// Interpret a tensor view as a matrix for the lifetime of its borrow.
     pub fn borrow<B: Borrowed<D, T, 2>>(
@@ -263,10 +353,8 @@ impl<D: Domain, T: DType> Matrix<D, T> {
         roles: [Role; 2],
         properties: impl Into<Property>,
     ) -> Result<Matrix<D, T, B>> {
-        if roles != [Role::ROW, Role::COLUMN] {
-            return Err(mismatch("expected row then column"));
-        }
-        Matrix::validated(view, properties.into())
+        let order = role_order(roles, &[Role::ROW, Role::COLUMN], false)?;
+        Matrix::validated(view.orient(order)?, properties.into())
     }
     /// Remove the interpretation and recover the underlying tensor.
     pub fn into_tensor(self) -> Tensor<D, T, 2> {
@@ -384,8 +472,8 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>> MatrixFactor<D, T> for Vecto
         Ok(Vector::wrap(product(
             m,
             &self.as_tensor(),
-            &[(2, 1)],
-            pairing,
+            [(2, 1, pairing)],
+            false,
             false,
         )?))
     }
@@ -394,7 +482,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> MatrixFactor<D, T> for Matri
     type Product = Matrix<D, T>;
     fn multiply_left(&self, m: &View<'_, D, T, 2>, pairing: Pairing) -> Result<Self::Product> {
         Ok(Matrix::wrap(
-            product(m, &self.as_tensor(), &[(2, 1)], pairing, false)?,
+            product(m, &self.as_tensor(), [(2, 1, pairing)], false, false)?,
             Property::GENERAL,
         ))
     }
@@ -482,8 +570,13 @@ impl<D: Domain, T: DType> Calculation<Matrix<D, T>, &mut Matrix<D, T>> {
     ) -> Result<Self> {
         self.step(|m| {
             m.data.observed("multiply", || {
-                let mut next: Tensor<D, T, 2> =
-                    product(&m.as_tensor(), &rhs.as_tensor(), &[(2, 1)], pairing, true)?;
+                let mut next: Tensor<D, T, 2> = product(
+                    &m.as_tensor(),
+                    &rhs.as_tensor(),
+                    [(2, 1, pairing)],
+                    false,
+                    true,
+                )?;
                 next.storage.id = m.data.storage.id.clone();
                 let mut result = Matrix::wrap(next, m.properties);
                 result.refresh();

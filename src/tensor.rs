@@ -574,11 +574,12 @@ impl<D: Domain, T: DType, const N: usize, S: Independent<Tensor<D, T, N>>>
     pub fn reduce<R: FreeIndices<D, T>>(
         self,
         reduction: Reduction,
-        axes: impl AsRef<[usize]>,
+        axes: impl IntoIterator<Item = impl Into<crate::AxisRef>>,
     ) -> Result<Output<R>> {
         let t = self.slot.get();
         t.observed("reduce", || {
-            t.reduced(reduction, axes.as_ref()).map(Output::ready)
+            t.reduced(reduction, &crate::mapping::positions(&t.axes, axes)?)
+                .map(Output::ready)
         })
     }
     /// Produce an independent duplicate including all index identities.

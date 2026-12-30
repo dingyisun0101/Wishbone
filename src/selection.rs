@@ -373,7 +373,7 @@ impl<const N: usize> Plan<N> {
     pub(crate) fn broadcast<const M: usize>(
         &self,
         axes: [Axis; M],
-        placement: [usize; N],
+        placement: [impl Into<crate::AxisRef>; N],
     ) -> Result<Plan<M>> {
         let steps = strides(&self.axes);
         let mut used = [false; M];
@@ -386,7 +386,7 @@ impl<const N: usize> Plan<N> {
             })
             .collect();
         for (i, p) in placement.into_iter().enumerate() {
-            let j = position(p, M)?;
+            let j = p.into().find(&axes)?;
             if used[j] {
                 return Err(problem(Reason::Duplicate, "broadcast placement"));
             }

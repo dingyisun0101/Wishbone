@@ -11,6 +11,24 @@ use crate::{
     view::commit,
 };
 
+/// One explicitly paired summation axis, identified by role or position.
+/// A two-tuple uses identity alignment. A third item supplies the correspondence.
+pub struct ContractPair(crate::AxisRef, crate::AxisRef, Pairing);
+impl<L: Into<crate::AxisRef>, R: Into<crate::AxisRef>> From<(L, R)> for ContractPair {
+    fn from((l, r): (L, R)) -> Self {
+        Self(l.into(), r.into(), Pairing::ALIGNED)
+    }
+}
+impl<L: Into<crate::AxisRef>, R: Into<crate::AxisRef>> From<(L, R, Pairing)> for ContractPair {
+    fn from((l, r, p): (L, R, Pairing)) -> Self {
+        Self(l.into(), r.into(), p)
+    }
+}
+impl From<&(usize, usize)> for ContractPair {
+    fn from(pair: &(usize, usize)) -> Self {
+        (*pair).into()
+    }
+}
 /// Per summation index, map a position in the left order to its matching right position.
 struct Pair {
     i: usize,
@@ -46,8 +64,8 @@ fn offset(axes: &[Axis], indices: &[usize]) -> usize {
 pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: FreeIndices<D, T>>(
     left: &View<'_, D, T, L>,
     right: &View<'_, D, T, R>,
-    pairs: &[(usize, usize)],
-    pairing: Pairing,
+    pairs: impl IntoIterator<Item = impl Into<ContractPair>>,
+    tensor_product: bool,
     same: bool,
 ) -> Result<O> {
     let a = &left.plan.axes;
@@ -56,15 +74,19 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
     let mut used_b = [false; R];
     let mut contracted = Vec::new();
     let mut sum_axes = Vec::new();
-    for &(l, r) in pairs {
-        let (i, j) = (position(l, L)?, position(r, R)?);
+    for raw in pairs {
+        let ContractPair(l, r, pairing) = raw.into();
+        let (i, j) = (l.find(a)?, r.find(b)?);
         if used_a[i] || used_b[j] {
             return Err(problem(Reason::Duplicate, "axis contracted twice"));
         }
         used_a[i] = true;
         used_b[j] = true;
-        contracted.push(Pair::new(i, j, &a[i], &b[j], pairing.clone())?);
+        contracted.push(Pair::new(i, j, &a[i], &b[j], pairing)?);
         sum_axes.push(a[i].clone());
+    }
+    if !tensor_product && contracted.is_empty() {
+        return Err(mismatch("use tensor_product for no contracted indices"));
     }
     let free: Vec<_> = a
         .iter()
@@ -112,7 +134,7 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
                 .binary(Op::Multiply, right.get(offset(b, &cb)))
                 .map_err(|e| e.at(coords(a, i).to_vec()))?;
             // A tensor product has no summation and must preserve a negative zero product.
-            sum = if pairs.is_empty() {
+            sum = if tensor_product {
                 term
             } else {
                 sum.binary(Op::Add, term)
@@ -175,7 +197,7 @@ macro_rules! independent {
             pub fn contract<O: FreeIndices<D, T>, const M: usize>(
                 self,
                 rhs: &impl TensorSource<D, T, M>,
-                pairs: impl AsRef<[(usize, usize)]>,
+                pairs: impl IntoIterator<Item = impl Into<ContractPair>>,
             ) -> Result<Output<O>> {
                 let v = Slot::get(&self.slot).as_view();
                 run(
@@ -183,13 +205,7 @@ macro_rules! independent {
                     Some(v.storage.id.observe()),
                     T::NAME,
                     length(&v.plan.axes)?,
-                    || {
-                        if pairs.as_ref().is_empty() {
-                            return Err(mismatch("use tensor_product for no contracted indices"));
-                        }
-                        product(&v, &rhs.as_view(), pairs.as_ref(), Pairing::ALIGNED, false)
-                            .map(Output::ready)
-                    },
+                    || product(&v, &rhs.as_view(), pairs, false, false).map(Output::ready),
                 )
             }
             /// Multiply all pairs of entries, keeping the axes of both operands.
@@ -203,13 +219,22 @@ macro_rules! independent {
                     Some(v.storage.id.observe()),
                     T::NAME,
                     length(&v.plan.axes)?,
-                    || product(&v, &rhs.as_view(), &[], Pairing::ALIGNED, false).map(Output::ready),
+                    || {
+                        product(
+                            &v,
+                            &rhs.as_view(),
+                            std::iter::empty::<ContractPair>(),
+                            true,
+                            false,
+                        )
+                        .map(Output::ready)
+                    },
                 )
             }
             /// Sum corresponding diagonal entries and retain all other axes.
             pub fn trace<O: FreeIndices<D, T>>(
                 self,
-                axes: (usize, usize),
+                axes: (impl Into<crate::AxisRef>, impl Into<crate::AxisRef>),
                 pairing: Pairing,
             ) -> Result<Output<O>> {
                 let v = Slot::get(&self.slot).as_view();
@@ -218,7 +243,17 @@ macro_rules! independent {
                     Some(v.storage.id.observe()),
                     T::NAME,
                     length(&v.plan.axes)?,
-                    || trace(&v, axes, pairing).map(Output::ready),
+                    || {
+                        trace(
+                            &v,
+                            (
+                                axes.0.into().find(&v.plan.axes)? + 1,
+                                axes.1.into().find(&v.plan.axes)? + 1,
+                            ),
+                            pairing,
+                        )
+                        .map(Output::ready)
+                    },
                 )
             }
         }
@@ -234,17 +269,12 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, &mut Tens
     pub fn contract<const M: usize>(
         self,
         rhs: &impl TensorSource<D, T, M>,
-        pairs: impl AsRef<[(usize, usize)]>,
+        pairs: impl IntoIterator<Item = impl Into<ContractPair>>,
     ) -> Result<Self> {
         self.step(|t| {
             t.observed("contract", || {
-                let mut next: Tensor<D, T, N> = product(
-                    &t.as_view(),
-                    &rhs.as_view(),
-                    pairs.as_ref(),
-                    Pairing::ALIGNED,
-                    true,
-                )?;
+                let mut next: Tensor<D, T, N> =
+                    product(&t.as_view(), &rhs.as_view(), pairs, false, true)?;
                 next.storage.id = t.storage.id.clone();
                 Ok(next)
             })
@@ -258,7 +288,7 @@ impl<D: Domain, T: DType, const N: usize>
     pub fn contract<const M: usize>(
         self,
         rhs: &impl TensorSource<D, T, M>,
-        pairs: impl AsRef<[(usize, usize)]>,
+        pairs: impl IntoIterator<Item = impl Into<ContractPair>>,
     ) -> Result<Self> {
         let v = &mut *self.slot;
         run(
@@ -267,13 +297,8 @@ impl<D: Domain, T: DType, const N: usize>
             T::NAME,
             length(&v.plan.axes)?,
             || {
-                let next: Tensor<D, T, N> = product(
-                    &v.as_view(),
-                    &rhs.as_view(),
-                    pairs.as_ref(),
-                    Pairing::ALIGNED,
-                    true,
-                )?;
+                let next: Tensor<D, T, N> =
+                    product(&v.as_view(), &rhs.as_view(), pairs, false, true)?;
                 commit(
                     v.storage,
                     next.storage

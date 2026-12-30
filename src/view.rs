@@ -63,7 +63,7 @@ pub trait TensorSource<D: Domain, T: DType, const N: usize> {
     fn broadcast<const M: usize>(
         &self,
         axes: [Axis; M],
-        placement: [usize; N],
+        placement: [impl Into<crate::AxisRef>; N],
     ) -> Result<View<'_, D, T, M>> {
         let v = self.as_view();
         Ok(View {
@@ -110,7 +110,8 @@ pub trait Structure<P, const N: usize>: Sized {
         R::select_from(self, selection, access)
     }
     /// Reorder all axes using one-based positions.
-    fn permute(self, order: [usize; N], access: P) -> Result<Self::Borrowed<N>>;
+    fn permute(self, order: [impl Into<crate::AxisRef>; N], access: P)
+    -> Result<Self::Borrowed<N>>;
     /// Preserve canonical flat order with new explicit axes.
     fn reshape<const M: usize>(self, axes: [Axis; M], access: P) -> Result<Self::Borrowed<M>>;
     /// Expose a single positional axis in canonical order.
@@ -181,12 +182,20 @@ macro_rules! structure {
         }
         impl<'a, D: Domain, T: DType, const N: usize> Structure<$perm, N> for $source {
             type Borrowed<const M: usize> = $view<'a, D, T, M>;
-            fn permute(self, order: [usize; N], _: $perm) -> Result<Self::Borrowed<N>> {
+            fn permute(
+                self,
+                order: [impl Into<crate::AxisRef>; N],
+                _: $perm,
+            ) -> Result<Self::Borrowed<N>> {
                 let $borrow = self;
                 let (storage, plan) = $get;
                 Ok($view {
                     storage,
-                    plan: plan.permute(order)?,
+                    plan: plan.permute(
+                        crate::mapping::positions(&plan.axes, order)?
+                            .try_into()
+                            .expect("fixed permutation length"),
+                    )?,
                 })
             }
             fn reshape<const M: usize>(
@@ -573,7 +582,10 @@ impl<D: Domain, T: DType, const M: usize> SelectedValue<D, T> for Tensor<D, T, M
 macro_rules! independent_structure {
     () => {
         /// Own a permutation of the current axes.
-        pub fn permute(self, order: [usize; N]) -> Result<Output<Tensor<D, T, N>>> {
+        pub fn permute(
+            self,
+            order: [impl Into<crate::AxisRef>; N],
+        ) -> Result<Output<Tensor<D, T, N>>> {
             crate::destination::Slot::get(&self.slot)
                 .permute(order, Access::READ)?
                 .materialize("permute", |_, x| Ok(x))
@@ -601,7 +613,7 @@ macro_rules! independent_structure {
         pub fn broadcast<const M: usize>(
             self,
             axes: [Axis; M],
-            placement: [usize; N],
+            placement: [impl Into<crate::AxisRef>; N],
         ) -> Result<Output<Tensor<D, T, M>>> {
             crate::destination::Slot::get(&self.slot)
                 .broadcast(axes, placement)?
@@ -631,7 +643,7 @@ macro_rules! view_math {
             pub fn reduce<R: crate::tensor::FreeIndices<D, T>>(
                 self,
                 reduction: crate::Reduction,
-                axes: impl AsRef<[usize]>,
+                axes: impl IntoIterator<Item = impl Into<crate::AxisRef>>,
             ) -> Result<Output<R>> {
                 let v = self.slot.as_view();
                 let n = length(&v.plan.axes)?;
@@ -640,7 +652,7 @@ macro_rules! view_math {
                         &v.plan.axes,
                         (0..n).map(|i| v.get(i)),
                         reduction,
-                        axes.as_ref(),
+                        &crate::mapping::positions(&v.plan.axes, axes)?,
                     )
                     .map(Output::ready)
                 })

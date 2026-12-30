@@ -29,6 +29,7 @@ mod mapping;
 pub use mapping::{AxisRef, Indexer, Mapping};
 pub use storage::{Exceptions, Fill, Initial, Layout, Storage, StorageInfo, Values};
 mod contraction;
+pub use contraction::ContractPair;
 mod tensor;
 pub use tensor::{Pairing, Reduction, Tensor, TensorInfo};
 mod snapshot;

@@ -20,6 +20,8 @@ Initialize the entries with [`Fill`, `Values` or `Exceptions`](values.md#standal
 
 For `from_tensor` and `borrow`, `roles` identifies the existing component axis or the row and column axes. The source must have order one for a vector and order two for a matrix. Both preserve the source's domain, dtype, axes and logical values. A successful `from_tensor` retains [identity and operation history](../objects.md#ownership-and-validation). On failure it returns the original tensor with the error. A borrowed interpretation retains the view's lifetime and permissions.
 
+List roles in the source's axis order. With `[Role::COLUMN, Role::ROW]` the second source axis supplies rows. A family may interleave membership and component axes. The interpreted tensor exposes membership axes in source order followed by components, with rows before columns. Borrowing only changes how coordinates are read. Taking ownership can require allocating a reordered payload.
+
 The following operations are common to vectors, matrices and [families](#indexed-families).
 
 | Operation | Arguments | Result and effect |
@@ -73,7 +75,7 @@ All operations in this table support `NEW_OBJ`. Two also support `SAME_OBJ` when
 
 For $A B$, the result takes its rows from $A$ and its columns from $B$. To update $A$ with `SAME_OBJ`, the result must preserve its [ordered axes and roles](tensors.md#contraction-destinations), including the identities and order of its columns.
 
-To borrow a plain transpose without computing a new matrix, take a read view with `as_tensor`, exchange the axes with [`permute`](tensors.md#structural-operations) and use `Matrix::borrow(view, exchanged_roles, Property::GENERAL)?`.
+To borrow a plain transpose without computing a new matrix, take a read view with `as_tensor`, then use `Matrix::borrow(view, [Role::COLUMN, Role::ROW], Property::GENERAL)?`. If you already exchanged the axes with [`permute`](tensors.md#structural-operations), use `[Role::ROW, Role::COLUMN]` instead.
 
 Conjugation choices for an outer product are `Conjugation::NEITHER`, `Conjugation::LEFT` and `Conjugation::RIGHT`. A metric or a change of basis supplied by a scientific application must appear explicitly in the calculation.
 

@@ -19,10 +19,23 @@ impl From<usize> for AxisRef {
         Self::Position(n)
     }
 }
+impl From<&usize> for AxisRef {
+    fn from(n: &usize) -> Self {
+        Self::Position(*n)
+    }
+}
 impl From<&str> for AxisRef {
     fn from(s: &str) -> Self {
         Self::Role(s.to_owned())
     }
+}
+pub(crate) fn positions(
+    axes: &[Axis],
+    refs: impl IntoIterator<Item = impl Into<AxisRef>>,
+) -> Result<Vec<usize>> {
+    refs.into_iter()
+        .map(|key| key.into().find(axes).map(|n| n + 1))
+        .collect()
 }
 impl AxisRef {
     pub(crate) fn find(&self, axes: &[Axis]) -> Result<usize> {
