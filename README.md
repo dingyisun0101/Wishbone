@@ -23,6 +23,7 @@ Run `cargo bench --locked --bench compare -- --check` to check all small compari
 
 | Study | What it measures |
 | --- | --- |
+| [Matrix transpose and adjoint](docs/measurements/8eea862/README.md) | Choosing CPU libraries by shape and testing CUDA tiles with exact component bits |
 | [Real and complex products](docs/measurements/f4f7533/README.md) | Automatic CPU or GPU selection, ordered kernels, cuBLAS, faer and NumPy with OpenBLAS |
 | [Grouping adjacent outputs](docs/measurements/0fe9707/README.md) | CPU throughput, caller overhead and parallel Rust comparisons |
 | [Reducing selected axes](docs/measurements/5520e8e/README.md) | CPU grouping, GPU kernel choice, automatic placement and comparison to parallel Rust |
