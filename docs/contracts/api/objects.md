@@ -48,22 +48,35 @@ A `write` to $A_{12}$ leaves $A_{21}$ unchanged. To change both, write each one 
 
 Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors and matrices, `add`, `subtract`, `componentwise_multiply` and `scale` use the [tensor arguments](tensors.md#arithmetic) and require either destination. `SAME_OBJ` preserves the receiver's type and axes. Either destination can produce a result with different [matrix properties](../objects.md#matrix-properties) from its inputs.
 
-All operations in this table support `NEW_OBJ`. Only matrix–matrix multiplication can also use `SAME_OBJ`, subject to the [contraction destination rules](tensors.md#contraction-destinations). A scalar result is always a wrapped `Scalar`.
+All operations in this table support `NEW_OBJ`. Two also support `SAME_OBJ` when the result preserves the receiver's axes. Use `apply_matrix` to update a vector or `multiply` to update a matrix with a matrix product. A scalar result is always a wrapped `Scalar`.
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |
 | Vector | `inner_product` | Other vector, pairing, inner product convention | Scalar. Use `InnerProduct::EUCLIDEAN` for real components or specify the conjugated operand for complex components. |
 | Vector | `outer_product` | Other vector, conjugation choice | New matrix. The left component axis supplies rows and the right supplies columns. |
+| Vector | `apply_matrix` | Matrix, pairing | [Apply a matrix to the receiving vector](#applying-a-matrix-to-a-vector) to obtain $A v$. |
 | Matrix | `multiply` | Vector or matrix, correspondence of inner axes | Vector or matrix, respectively. Pair the left columns with the right component or row axis. |
 | Matrix | `transpose` | `Transpose::PLAIN` or `Transpose::CONJUGATE` | Independent matrix with exchanged axis roles and the requested conjugation. |
 | Matrix | `trace` | Row-to-column correspondence | Scalar obtained by summing paired diagonal entries |
 | Matrix | `determinant` | — | Scalar in the specified row and column orders. Require a square matrix and supported arithmetic. |
 
-For $A B$, the result takes its rows from $A$ and its columns from $B$. To update $A$ with `SAME_OBJ`, the result must preserve its ordered axes and roles, including the identities and order of its columns. A matrix–vector product always requires `NEW_OBJ` because the receiver is a matrix and the result is a vector.
+For $A B$, the result takes its rows from $A$ and its columns from $B$. To update $A$ with `SAME_OBJ`, the result must preserve its [ordered axes and roles](tensors.md#contraction-destinations), including the identities and order of its columns.
 
 To borrow a plain transpose without computing a new matrix, take a read view with `as_tensor`, exchange the axes with [`permute`](tensors.md#structural-operations) and use `Matrix::borrow(view, exchanged_roles, Property::GENERAL)?`.
 
 Conjugation choices for an outer product are `Conjugation::NEITHER`, `Conjugation::LEFT` and `Conjugation::RIGHT`. A metric or a change of basis supplied by a scientific application must appear explicitly in the calculation.
+
+### Applying a matrix to a vector
+
+**Agreed for 0.0.1.** Both methods compute $A v$. The receiver determines which object the caller can update. Use the same [pairing](../tensor-arithmetic.md#pairing-entries) in both forms, from the columns of $A$ to the components of $v$. The row indices of $A$ become the component indices of the result in row order.
+
+| Call | Effect |
+| --- | --- |
+| `(&a).result_in(NEW_OBJ).multiply(&v, pairing)?.finish()` | Return an independent vector. A matrix receiver cannot take a vector result with `SAME_OBJ`. |
+| `(&v).result_in(NEW_OBJ).apply_matrix(&a, pairing)?.finish()` | Return an independent vector, keeping both operands unchanged. |
+| `(&mut v).result_in(SAME_OBJ).apply_matrix(&a, pairing)?.finish()` | Update the vector, retaining its identity and operation history. The matrix stays read-only. |
+
+The matrix and vector must match in domain and dtype. For `SAME_OBJ`, the resulting component axis must [match the vector's original axis](tensors.md#contraction-destinations) after interpreting rows as components. A different component set or member order requires `NEW_OBJ`, even for a square matrix. See [the rotation example](../../readme/result-in.md#how-do-i-rotate-a-vector).
 
 ## Indexed families
 

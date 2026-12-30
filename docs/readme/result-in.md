@@ -201,6 +201,28 @@ This gives `rotated` the rows $(-2,1)$ and $(-4,3)$ and leaves `positions` uncha
 
 Both output components use the original coordinates. Wishbone can use temporary storage to do this. If the output axis instead used a separately created set also labelled $x,y$, the result would still have shape $2\times2$, but only `NEW_OBJ` would be valid.
 
+## How do I rotate a vector?
+
+Suppose `v` is a vector with components $(1,2)^{\mathsf T}$ and `a` has rows $(0,-1)$ and $(1,0)$. The components and both matrix axes use the same indices $x,y$. This matrix acts on a column vector, so its rows are the columns of the rotation used for the particle rows above.
+
+To keep the original vector, start with either operand. Both expressions calculate $A v$ and give an independent vector with components $(-2,1)^{\mathsf T}$.
+
+```rust
+let first = (&a).result_in(NEW_OBJ).multiply(&v, Pairing::ALIGNED)?.finish();
+let second = (&v).result_in(NEW_OBJ).apply_matrix(&a, Pairing::ALIGNED)?.finish();
+```
+
+To keep tracking the same vector as it rotates, make the vector the receiver.
+
+```rust
+(&mut v)
+    .result_in(SAME_OBJ)
+    .apply_matrix(&a, Pairing::ALIGNED)?
+    .finish();
+```
+
+The matrix stays unchanged. The [output components](../contracts/api/objects.md#applying-a-matrix-to-a-vector) follow the matrix's row order. If those rows use a different index set or order, choose `NEW_OBJ`.
+
 ## When is there only one choice?
 
 A vector inner product produces a scalar. A vector cannot become that scalar and keep its identity, so the calculation requires `NEW_OBJ`. A read-only view also permits only `NEW_OBJ`. The destination stays explicit even in these cases.

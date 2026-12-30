@@ -6,7 +6,7 @@ The caller declares the mathematical interpretation of the data. Shape alone can
 | --- | --- | --- |
 | Scalar | A single numerical value with a concrete representation | Scalar arithmetic |
 | Tensor | A numerical value for each tuple of indices on a fixed set of ordered axes | Selection, permutation, contraction, reduction |
-| Vector | One component index | Inner and outer products |
+| Vector | One component index | Inner and outer products, matrix application |
 | Matrix | A row index and a column index | Matrix multiplication, determinant for square matrices |
 | Graph | Directionality, edge arity, vertex, edge and incidence identities | Incidence queries and conversion between representations |
 | Family | Indices that select members and a common interpretation for each member | Selection by identity and application of a member operation across the family |
@@ -30,12 +30,28 @@ The concept supplies validated facts and permitted access to the numerical layer
 
 | Object | What the concept decides | What the numerical operation receives |
 | --- | --- | --- |
-| Vector | Which axis holds components and which operand to conjugate for an inner product | The paired component axes, conjugation choice and reduction |
+| Vector | Which axis holds components, which operand to conjugate for an inner product and how matrix rows become output components | The paired axes and the requested product or contraction |
 | Matrix | Which axes are rows and columns, which inner axes to pair and whether the operation applies | The requested contraction or other operation with the validated axis correspondence |
 | Family | Which axes select members and which belong to each member | One bulk request that pairs members by identity and keeps their axes free unless explicitly reduced |
 | Graph | Which vertices, edges and incidences exist, their roles and the permitted losses of a projection | The relevant indexed numerical data and explicit aggregation rules when aggregation is requested |
 
 For example, [the same two velocity vectors](#one-shape-two-calculations) can supply a matrix product or two separate inner products. For the family, pair particles by identity and sum over components alone. For the matrix product, keep the two particle axes independent. This distinction lets the planner choose a specialized routine without constructing a pairwise matrix just to extract its diagonal.
+
+### Checking matrix application
+
+For both [receivers of a matrix–vector product](api/objects.md#applying-a-matrix-to-a-vector), compute $w_i = \sum_j A_{ij} v_j$ using the supplied column-to-component correspondence. Changing the receiver never transposes or conjugates the matrix. For an update, use the original vector for every row and [commit the whole result together](tensor-arithmetic.md#updating-a-tensor-by-contraction).
+
+Use a shared set with components $x,y$, vector $(1,2)^{\mathsf T}$ and matrix rows $(0,-1)$ and $(1,0)$. Start each trial with the original inputs.
+
+| Trial | Expected outcome |
+| --- | --- |
+| Calculate with either receiver and `NEW_OBJ` | Both give $(-2,1)^{\mathsf T}$. Both inputs stay unchanged. |
+| Apply the matrix to the vector with `SAME_OBJ` | The vector becomes $(-2,1)^{\mathsf T}$. Transposing the matrix would give $(2,-1)^{\mathsf T}$. Reading an overwritten component would give $(-2,-2)^{\mathsf T}$. |
+| Reverse the matrix columns and their labels together | Pairing by identity still produces $(-2,1)^{\mathsf T}$. The output component order stays $x,y$. |
+| Reverse the matrix rows and their labels together | `NEW_OBJ` gives $(1,-2)^{\mathsf T}$ in order $y,x$. `SAME_OBJ` fails before mutation. |
+| Supply a third row $(1,1)$ for an additional output component | `NEW_OBJ` gives $(-2,1,3)^{\mathsf T}$. `SAME_OBJ` fails and the vector keeps its two original components. |
+
+To check complex arithmetic, use a one-component complex vector with entry $1+i$ and a one-by-one complex matrix with entry $i$. Both methods must give $i(1+i)=-1+i$. Conjugating either input would change the result.
 
 ### Applying an edit
 
