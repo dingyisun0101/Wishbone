@@ -240,6 +240,7 @@ fn driver() {
         Err(Failure::Invalid)
     ));
 
+    let norm = check_norms(&mut e);
     let bits = check_trees(&mut e);
     let first_units = e.units();
     drop(e);
@@ -249,6 +250,7 @@ fn driver() {
         half.units()
     );
     assert_eq!(bits, check_trees(&mut half));
+    assert_eq!(norm, check_norms(&mut half));
     drop(half);
     check_tiny_tree(device.units * 2 / 5);
     // Five 256-byte aligned regions plus one status word fit exactly one
@@ -422,4 +424,97 @@ fn check_tiny_tree(units: usize) {
     engine.run(p, x.as_bytes(), &[], z.as_mut_bytes()).unwrap();
     assert_eq!(z, [n as f64]);
     assert_eq!(engine.allocated(), capacity);
+    engine
+        .run(
+            Plan { op: Op::Norm, ..p },
+            x.as_bytes(),
+            &[],
+            z.as_mut_bytes(),
+        )
+        .unwrap();
+    assert_eq!(z, [(n as f64).sqrt()]);
+    assert_eq!(engine.allocated(), capacity);
+}
+
+fn check_norms(engine: &mut Engine) -> Vec<u64> {
+    let mut bits = Vec::new();
+    for n in [256usize, 257, 2048, 2049, 8193, 1_048_579] {
+        let p = Plan {
+            format: Format {
+                component: Precision::F64,
+                complex: true,
+            },
+            op: Op::Norm,
+            rows: 2,
+            inner: n,
+            cols: 1,
+            batches: 1,
+            library: false,
+        };
+        let mut x = vec![[3.0f64, -4.]; 2 * n];
+        x[n..].fill([0., 0.]);
+        x[n + 1] = [1.0e300, 1.0e-300];
+        let mut z = [0f64; 2];
+        engine.run(p, x.as_bytes(), &[], z.as_mut_bytes()).unwrap();
+        assert_eq!(z, [((25 * n) as f64).sqrt(), 1.0e300]);
+        bits.extend(z.map(f64::to_bits));
+        let mut result = Vec::<[f64; 2]>::with_capacity(2 * n);
+        engine
+            .run_cached(
+                Plan {
+                    op: Op::Normalize,
+                    ..p
+                },
+                x.as_bytes(),
+                &[],
+                (&mut result, 2 * n),
+                [None, None],
+            )
+            .unwrap();
+        assert_eq!(result[n + 1], [1., 0.]);
+        assert!(result[..n].iter().all(|v| *v == [3. / z[0], -4. / z[0]]));
+        bits.extend(result[0].map(f64::to_bits));
+    }
+    let n = 8195;
+    let p = Plan {
+        format: Format {
+            component: Precision::F32,
+            complex: false,
+        },
+        op: Op::Norm,
+        rows: 5,
+        inner: n,
+        cols: 1,
+        batches: 1,
+        library: false,
+    };
+    let mut x = vec![0f32; n * 5];
+    x[0] = f32::MAX;
+    x[n] = f32::from_bits(1);
+    x[2 * n] = f32::NAN;
+    x[3 * n] = f32::NAN;
+    x[4 * n - 1] = f32::INFINITY;
+    let mut z = [0f32; 5];
+    engine.run(p, x.as_bytes(), &[], z.as_mut_bytes()).unwrap();
+    assert_eq!(z[0], f32::MAX);
+    assert_eq!(z[1].to_bits(), 1);
+    assert!(z[2].is_nan());
+    assert_eq!(z[3], f32::INFINITY);
+    assert_eq!(z[4], 0.);
+    let mut result = Vec::<f32>::with_capacity(n * 5);
+    assert!(matches!(
+        engine.run_cached(
+            Plan {
+                op: Op::Normalize,
+                ..p
+            },
+            x.as_bytes(),
+            &[],
+            (&mut result, 5 * n),
+            [None, None]
+        ),
+        Err(Failure::Arithmetic { index: 2, code: 5 })
+    ));
+    assert!(result.is_empty());
+    bits
 }

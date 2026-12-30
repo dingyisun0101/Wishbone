@@ -101,6 +101,7 @@ fn cuda_conformance() -> Result<()> {
     check_contraction_locations()?;
     check_shared_matrix(rt)?;
     check_member_products(rt)?;
+    check_long_norms(rt)?;
     check_determinants()?;
     check_short(rt)?;
     check_storage_encodings()?;
@@ -1100,5 +1101,40 @@ fn check_member_products(rt: &Runtime) -> Result<()> {
         assert_eq!(cross.read(Address::canonical([2, 1, 2]))?, two);
         assert_eq!(cross.read(Address::canonical([2, 2, 3]))?, three);
     }
+    Ok(())
+}
+
+fn check_long_norms(rt: &Runtime) -> Result<()> {
+    let n = 8193;
+    let z = scalar!(Real, F64, 0.0)?;
+    let a = scalar!(Real, F64, 3.0)?;
+    let b = scalar!(Real, F64, 4.0)?;
+    let mut v = vec![z; n * 4];
+    v[0] = a;
+    v[n - 1] = b;
+    v[n] = a;
+    let pair = Axis::new(2, None, None)?;
+    let mut vectors: Family<Vector<Real, F64>, 3> =
+        Family::new([pair.clone(), pair], Axis::new(n, None, None)?, Values(v))?;
+    let sizes: Family<Scalar<Real, F64>, 2> = (&vectors).result_in(NEW_OBJ).norm()?.finish();
+    assert_eq!(sizes.read(Address::flat(1))?, scalar!(Real, F64, 5.0)?);
+    let err = (&mut vectors).result_in(SAME_OBJ).normalize().unwrap_err();
+    assert_eq!(
+        (err.reason, err.coordinate),
+        (Reason::OutOfRange, vec![2, 1])
+    );
+    assert_eq!(vectors.read(Address::flat(1))?, a);
+    assert_eq!(vectors.read(Address::flat(n))?, b);
+    for i in [2 * n + 1, 3 * n + 1] {
+        vectors.write(Address::flat(i), a)?;
+    }
+    (&mut vectors).result_in(SAME_OBJ).normalize()?.finish();
+    assert!(rt.statistics().events().last().unwrap().device.is_some());
+    assert_eq!(vectors.read(Address::flat(1))?, scalar!(Real, F64, 0.6)?);
+    assert_eq!(vectors.read(Address::flat(n))?, scalar!(Real, F64, 0.8)?);
+    assert_eq!(
+        vectors.read(Address::flat(2 * n + 1))?,
+        scalar!(Real, F64, 1.0)?
+    );
     Ok(())
 }

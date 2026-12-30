@@ -96,6 +96,7 @@ __device__ Value divide(Value a,Value b) {
 }
 #endif
 #include "determinant.cu"
+#include "norm.cu"
 extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error* fail,
                                     U n, U ny, U rows, U k, U cols, U op, const Axes axes, const Error* row_map, U width) {
 #if INTEGER

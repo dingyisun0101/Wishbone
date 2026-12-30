@@ -85,6 +85,7 @@ struct Options<'a> {
 mod conversion;
 mod download;
 pub use download::Destination;
+mod norm;
 mod sparse;
 pub use conversion::{Encoding, Gather};
 pub use sparse::{Csr, Operator, SparseMode};
@@ -311,6 +312,7 @@ impl Engine {
             };
             let encoded = u32::from(fmt.component.storage_only());
             let body = include_str!("kernels.cu")
+                .replace("#include \"norm.cu\"", include_str!("norm.cu"))
                 .replace("#include \"encoded.cu\"", include_str!("encoded.cu"))
                 .replace("#include \"short.cu\"", include_str!("short.cu"))
                 .replace(
@@ -600,7 +602,10 @@ impl Engine {
         if status.saturating_add(partials) > self.capacity {
             tiles = 1;
         }
-        let scratch = if use_blas {
+        let norm = norm::Norm::prepare(plan, self.capacity.saturating_sub(status));
+        let scratch = if let Some(ref norm) = norm {
+            norm.scratch
+        } else if use_blas {
             extra
         } else if tiles > 1 {
             partials
@@ -688,7 +693,9 @@ impl Engine {
             if !use_blas && (checked || matches!(plan.op, Op::Normalize | Op::Min | Op::Max)) {
                 check(dr::cuMemsetD8Async(err, 255, 8, self.stream))?;
             }
-            if use_blas {
+            if let Some(norm) = norm {
+                norm.launch(self, plan.format, a, z, err)?;
+            } else if use_blas {
                 library(blas::cublasSetWorkspace_v2(self.blas, err as *mut _, extra))?;
                 // C^T = B^T A^T permits row-major operands without transposition.
                 let nn = blas::cublasOperation_t::CUBLAS_OP_N;
