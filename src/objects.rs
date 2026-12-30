@@ -407,6 +407,18 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
             || trace(&v, (1, 2), pairing).map(Output::ready),
         )
     }
+    /// Evaluate a square matrix in its current row and column orders.
+    /// Integer elimination checks every intermediate at the declared dtype.
+    pub fn determinant(self) -> Result<Output<Scalar<D, T>>> {
+        let v = self.slot.get().as_tensor();
+        run(
+            "determinant",
+            Some(v.storage.id.observe()),
+            T::NAME,
+            crate::index::length(&v.plan.axes)?,
+            || crate::determinant::determinant(&v).map(Output::ready),
+        )
+    }
     /// Copy with exchanged row and column roles and explicit conjugation.
     pub fn transpose(self, mode: Transpose) -> Result<Output<Matrix<D, T>>> {
         let v = self.slot.get().as_tensor();

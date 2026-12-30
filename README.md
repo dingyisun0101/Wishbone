@@ -4,6 +4,8 @@ Wishbone is a Rust project for storing and operating on typed numerical data, in
 
 **Status** — The [Wishbone 0.0.1 specification](docs/contracts/README.md) covers all four reviewed API layers. The CPU implementation now runs and resumes the [two-particle calculation](docs/contracts/implementation-plan.md#first-working-calculation). See [implementation status](docs/contracts/implementation-plan.md#implementation-status) for coverage and limitations. Benchmarking has yet to begin.
 
+From a checkout, run `cargo run --example particles`. The example supplies positions in the order A, B and velocities in the order B, A. It checks each particle's updated position by identity and reports the payload reservations and layout changes for the two operations. Run `cargo test` for the other checks, including resuming the calculation from a verified snapshot.
+
 [`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
 
 **Immediately after this implementation round**, the goal is to [fully replace Physics-in-Parallel](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). That stage adds convenience constructors, reproducible random generation and the remaining capabilities needed by downstream applications.

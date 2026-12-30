@@ -44,6 +44,7 @@ pub use graph::{
 };
 mod family;
 pub use family::{Change, Family, FamilyAccess};
+mod determinant;
 mod objects;
 pub use objects::{
     Conjugation, InnerProduct, Matrix, MatrixInfo, Property, Role, Transpose, Vector,
