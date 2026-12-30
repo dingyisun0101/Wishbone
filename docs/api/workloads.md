@@ -25,6 +25,18 @@ Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same pa
 
 Replacing the velocity particle set with an independently created set containing the same labels must fail at alignment. The position family must retain its original entries.
 
+### Following a particle across row orders
+
+After the first update, select positions in order $B,A$ through a read view. Keep the original particle and component indices. Both the source and the view have shape $2\times3$. Compare the [three addresses](tensors.md#indices-and-axes) below.
+
+| Read | Source $A,B$ | View $B,A$ |
+| --- | --- | --- |
+| `ByIndex` for $(B,x)$ | 4 at $(2,1)$ | 4 at $(1,1)$ |
+| `Canonical` at $(2,1)$ | 4 for $B$ | 2 for $A$ |
+| `Flat` at position 4 | 4 for $B$ | 2 for $A$ |
+
+Use `NEW` to add the existing displacements in order $B,A$ to the view with `Aligned` pairing. Expect $B=(4,3,10)$ followed by $A=(3,2,1)$. Reusing the source's reversed correspondence here would swap the displacements. The original positions must remain at step one.
+
 ### Changing particle membership
 
 On a separate copy of the particle example after the first update, retain the original indices for $A$ and $B$. Use [`edit`](objects.md#indexed-families) to remove $A$ from positions alone. The same index for $B$ now finds $(4,4,8)$ at position 1. Looking up $A$ in positions fails. Its velocity remains $(2,0,-2)$.
@@ -86,7 +98,7 @@ On the same runtime, call `runtime.configure(CheckpointMode::Background)?`. Make
 | Restored synchronous checkpoint | $(2,2,2)$ | $(4,4,8)$ |
 | Restored background checkpoint | $(2,2,2)$ | $(4,4,8)$ |
 
-For each restored dataset, take the position family with `take` and borrow the other two roots with `get`. Repeat the update once and check that both recoveries match the live state at step two.
+For each restored dataset, take the position family with `take` and borrow the other two roots with `get`. Obtain $B$ from the restored position axis. The same index must resolve to position row 2 and velocity row 1. Repeat the update once and check that both recoveries match the live state at step two.
 
 Repeat with a background write that fails verification after capture. Expect `wait` to report an error. The first receipt must still open the synchronous checkpoint. A copied snapshot containing an altered particle chunk must fail verification before any requested object is returned.
 

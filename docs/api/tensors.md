@@ -16,7 +16,9 @@ An `IndexSet` gives keys a shared mathematical identity. A key can be an integer
 | Indexer | `resolve` | Ordered indices | Canonical coordinate after checking sets and bounds |
 | Indexer | `inverse` | Canonical coordinate | The unique preimage, or an error if missing, ambiguous or unavailable |
 | Indexer | `compose` | Next mapping | A new mapping applying the first rule and then the next, with a checked intermediate domain |
-| Axis | `new` | Extent, index description, optional role | A positional axis or a labelled axis with a declared set and logical member order |
+| Axis | `new` | Extent, index description, optional role | A positional axis or a labelled axis with a declared set and ordered active members. Check that the active count matches the extent. |
+
+For a particle set $A,B,C$, `members` lists all three. An axis can use only $B,A$ and have extent two. The index for $C$ remains valid in the set, but addressing that axis by $C$ fails. See the [index module contract](../indexing.md#index-module-contract).
 
 An indexer can use an arithmetic rule, lookup table or caller-supplied function. Arithmetic rules include translation, reversal, permutation and explicit periodicity. A functional mapping must provide a reconstructible rule or a complete mapping for a lossless save. Identity, domain, extents and available inverse information are visible through `describe` on an axis or indexer.
 

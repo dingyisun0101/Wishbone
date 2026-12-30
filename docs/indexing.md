@@ -4,13 +4,29 @@ An **Index** identifies a member of a mathematical index set. A caller can defin
 
 An **Indexer** maps an index to a logical coordinate on an axis or across several axes. The caller can reuse an indexer wherever the same mapping applies. Storage determines how to access the value at the resulting coordinate.
 
+## Index module contract
+
+**Internal review draft.** The [public addressing forms](api/tensors.md#indices-and-axes) share one set of rules. The Index module supplies logical coordinates and correspondences independently of numerical domains, component dtypes and physical layouts.
+
+| Question | Owner | Example |
+| --- | --- | --- |
+| Which identities exist? | `IndexSet` | The particle set $P$ contains $A,B,C$. |
+| Which member is this? | `Index` | The pair of set identity $P$ and key $B$ names one particle. |
+| Which members appear here, and in what order? | Labelled `Axis` | Positions use $A,B$. Velocities use $B,A$. Each axis has extent two. |
+| Where is this member on the specified axes? | `Indexer` | Particle $B$ occupies row 2 of positions and row 1 of velocities. |
+| How is the entry accessed? | [Storage](storage.md) | The logical coordinate can refer to a stored entry or an implicit background value. |
+
+An index set's declared order determines how `members` enumerates it. Each labelled axis specifies its own ordered active members from that set. An axis can use the full set, a subset or no members. A [family edit](objects.md#changing-membership) changes the affected axes while other users of the set keep their own memberships and orders. A positional axis needs only its extent.
+
+For one access, resolve the address against the target's logical axes. For a view, follow its [map back to the source](#selection-and-reshaping). Storage then supplies the value or performs the permitted update. A logical coordinate can remain valid across storage changes even when every physical offset changes.
+
 ## Mathematical conventions
 
 Use the index set of the problem. For example, a spacetime index can run over $\mu=0,1,2,3$ and a magnetic quantum number over $m=-\ell,\ldots,\ell$ for a given orbital angular momentum quantum number $\ell$. Both zero and negative indices have their declared meanings. A negative index never implicitly counts backwards from the end of an axis.
 
 For an axis of length $n$ with no declared labels, use $1,\ldots,n$. Number flat positions from 1 in lexicographic order, with the last index varying fastest. For an $m\times n$ matrix the flat position of $A_{ij}$ is $k=(i-1)n+j$. This rule fixes the order for reshaping independently of the physical layout.
 
-The **order** of a Wishbone tensor counts its free indices. Its **shape** lists the sizes of their index sets in sequence. Both stay fixed for that tensor. For example, $T_{ijk}$ with shape $2\times 3\times 4$ has order three. A singleton axis still counts. An axis of extent zero also counts, even though the tensor has no entries. **Matrix rank** is the dimension of the image of a matrix.
+The **order** of a Wishbone tensor counts its free indices. Its **shape** lists the axis extents in sequence. A labelled axis counts the members active on that axis. Both order and shape stay fixed for that tensor. For example, $T_{ijk}$ with shape $2\times 3\times 4$ has order three. A singleton axis still counts. An axis of extent zero also counts, even though the tensor has no entries. **Matrix rank** is the dimension of the image of a matrix.
 
 An indexed family of particle positions has a particle label and a spatial component index. Its underlying tensor has order two. Each member is a vector with one component index, however many particles the family contains.
 
@@ -86,6 +102,22 @@ Compose successive maps in the order needed to recover the source entry. Wishbon
 - A [physical layout change](../README.md#automatic-layout-changes) preserves every logical coordinate, flat position and index mapping. Flat positions count logical elements, even when the underlying storage is compressed or split across buffers.
 - A logical row permutation changes which particle occupies each position. Carry the particle mapping through the permutation or require a compatible replacement before using particle indices again. A positional index continues to select the specified position.
 - A selection can omit a particle without changing its identity. Looking up that particle in the selection fails. The index remains usable in other tensors containing the particle.
+
+### Reusing a mapping
+
+For a bulk operation, use the [axis pairing rules](tensor-arithmetic.md#pairing-entries) to establish the correspondence once. Matching orders permit direct traversal. Different orders can use a prepared permutation. A kernel can consume that correspondence without comparing keys in the numerical loop. These rules require no particular lookup table or allocation.
+
+Reuse a prepared mapping only while its source and target still satisfy the assumptions used to build it. For identity alignment, check the sets, participating axes, active members and their order. For a composed view, also check the relevant selection and transformation rules. An implementation can establish this through unchanged descriptions or revisions. Equal shapes alone are insufficient.
+
+| Change | Effect on an existing identity alignment |
+| --- | --- |
+| Write new numerical values or change the physical layout | Keep the logical correspondence. Refresh storage access if necessary. |
+| Reverse the logical row order of one operand | Resolve the correspondence for the new order before use. |
+| Exchange one active member for another at the same extent | Recheck the identities. Reject whole-axis pairing if the active sets differ. |
+| Reject a grouped family edit | The original axes and their correspondence remain valid. |
+| Restore a checkpoint | Recover shared set identities and each axis's saved order. Validate mappings against the restored axes before use. |
+
+An explicit custom indexer follows its declared rule. For example, a rule that always selects the first row keeps selecting row 1 after a reorder. Use `ByIndex` to follow a particle through the change. Reject an incompatible supplied mapping before accessing data.
 
 ## Invalid indices and collisions
 
