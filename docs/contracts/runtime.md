@@ -18,7 +18,7 @@ Release an object's active optimization state when its lifetime ends. Keep cumul
 
 ## Runtime module contract
 
-**Agreed for 0.0.1.** One process runtime coordinates numerical work, storage changes and serialization under a shared memory budget. The [planner](#planner-module-contract) supplies eligible plans and their resource needs. The runtime checks capacity before starting work and accounts for reservations across concurrent calls.
+One process runtime coordinates numerical work, storage changes and serialization under a shared memory budget. The [planner](#planner-module-contract) supplies eligible plans and their resource needs. The runtime checks capacity before starting work and accounts for reservations across concurrent calls.
 
 ### Temporary memory pressure
 
@@ -46,7 +46,7 @@ Keep one set of process totals. Callers can filter by object and operation and c
 
 ## Planner module contract
 
-**Agreed for 0.0.1.** The planner chooses a layout and a compatible [kernel](backends.md#kernels-module-contract) for each operation using verified input properties, access requirements, numerical policy, resource limits and the runtime's observations. It returns a reusable plan with the conditions for reuse. Storage performs any required conversion. The runtime schedules the operation and accounts for its costs.
+The planner chooses a layout and a compatible [kernel](backends.md#kernels-module-contract) for each operation using verified input properties, access requirements, numerical policy, resource limits and the runtime's observations. It returns a reusable plan with the conditions for reuse. Storage performs any required conversion. The runtime schedules the operation and accounts for its costs.
 
 ### Bounded active exploration
 

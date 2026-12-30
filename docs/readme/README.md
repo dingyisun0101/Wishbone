@@ -2,7 +2,7 @@
 
 [Project overview](../../README.md) · [Contracts](../contracts/README.md)
 
-These memos explain design choices through examples from the proposed 0.0.1 API. For the exact rules of a method, follow the links to its contract.
+These memos explain design choices through examples from the [0.0.1 API](../contracts/api/README.md). For the exact rules of a method, follow the links to its contract.
 
 ## Calculations
 

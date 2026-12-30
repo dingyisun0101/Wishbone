@@ -4,7 +4,7 @@
 
 ## Tensor module contract
 
-**Agreed for 0.0.1.** A tensor owns one logical object with a fixed domain, order and ordered axes. Each valid tuple of indices selects one scalar. All entries share one component dtype. Only [explicit conversion](api/tensors.md#tensors) can change it. A [storage replacement](storage.md#storage-module-contract) preserves the tensor's identity, axes, dtype and values. If a [family changes size](objects.md#changing-membership), the family replaces its underlying tensor.
+A tensor owns one logical object with a fixed domain, order and ordered axes. Each valid tuple of indices selects one scalar. All entries share one component dtype. Only [explicit conversion](api/tensors.md#tensors) can change it. A [storage replacement](storage.md#storage-module-contract) preserves the tensor's identity, axes, dtype and values. If a [family changes size](objects.md#changing-membership), the family replaces its underlying tensor.
 
 ### Ownership and views
 
@@ -112,7 +112,7 @@ Check the [particle rotation](../readme/result-in.md#can-a-contraction-update-th
 
 ### Rounding in contractions
 
-**Agreed for 0.0.1.** Within one floating-point contraction, a kernel may use fused multiply-add to evaluate $a b + c$ with a single rounding, where $c$ is the accumulator. This also applies to [vector inner products and matrix multiplication](objects.md#operations-by-form). Preserve the declared component dtype, accuracy requirements and [reproducibility policy](backends.md#thread-independent-bitwise-reproducibility).
+Within one floating-point contraction, a kernel may use fused multiply-add to evaluate $a b + c$ with a single rounding, where $c$ is the accumulator. This also applies to [vector inner products and matrix multiplication](objects.md#operations-by-form). Preserve the declared component dtype, accuracy requirements and [reproducibility policy](backends.md#thread-independent-bitwise-reproducibility).
 
 With separate calls to `componentwise_multiply` and `reduce`, each product has already been rounded when the reduction begins. Preserve that [intermediate result](scalar.md#operation-boundary) and report any failure from the method where it occurs.
 
@@ -128,7 +128,7 @@ The two contraction cases describe possible kernel choices for the same request.
 
 ### Integer reductions
 
-**Agreed for 0.0.1.** For `Reduction::SUM` and `Reduction::PRODUCT` with integer components, use the [dtype at the start of the reduction](api/tensors.md#result-order-and-dtype) for every addition or multiplication and for the result. For each output entry, hold the free indices fixed. Start with the additive or multiplicative identity and visit the reduced axes in [canonical order](indexing.md#mathematical-conventions), with the last reduced axis in the input varying fastest. For a view, use its logical axes and member order.
+For `Reduction::SUM` and `Reduction::PRODUCT` with integer components, use the [dtype at the start of the reduction](api/tensors.md#result-order-and-dtype) for every addition or multiplication and for the result. For each output entry, hold the free indices fixed. Start with the additive or multiplicative identity and visit the reduced axes in [canonical order](indexing.md#mathematical-conventions), with the last reduced axis in the input varying fastest. For a view, use its logical axes and member order.
 
 Apply the [scalar arithmetic rules](api/values.md#conversion-and-arithmetic) at each step of that sequence. If any intermediate result overflows, `reduce` returns `Arithmetic` with reason `Overflow`. A later cancellation or zero cannot erase the error. The [whole reduction fails](#one-calculation-step). A backend may parallelize the work if it preserves these results and failures.
 
@@ -146,7 +146,7 @@ Also sum over both axes of a `Tensor<Real, I8, 2>` with rows $(120,20)$ and $(-2
 
 ### Floating-point reductions
 
-**Agreed for 0.0.1.** For `Reduction::SUM` and `Reduction::PRODUCT` with floating-point components, Wishbone may regroup the terms contributing to each output entry. Each group uses the declared component dtype. The selected axes, participating entries and applicable accuracy requirements stay the same.
+For `Reduction::SUM` and `Reduction::PRODUCT` with floating-point components, Wishbone may regroup the terms contributing to each output entry. Each group uses the declared component dtype. The selected axes, participating entries and applicable accuracy requirements stay the same.
 
 | Runtime setting | Grouping and result |
 | --- | --- |

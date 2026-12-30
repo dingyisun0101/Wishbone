@@ -1,6 +1,6 @@
 # Wishbone 0.0.1 implementation plan
 
-**Status** — Implementation is pending authorization. This plan describes how to build and evaluate Wishbone. The [public API](api/README.md) defines names and call patterns. No Rust implementation, backend selection or performance results exist yet.
+The [0.0.1 specification](README.md) defines the required behavior and the [public API](api/README.md) defines names and call patterns. This plan describes the build order and the evidence needed to evaluate the result. Implementation is pending authorization.
 
 The first release should let a scientific application construct typed, indexed objects, update them repeatedly, inspect execution costs, serialize a consistent state and resume from its verified representation in memory. Start with CPU execution in one Rust library. Follow the [internal module boundaries](architecture.md) and keep the four [layers](../../README.md#planned-layers) independently usable from the bottom up. A standalone caller should be able to exercise the entire release without NSwan.
 
@@ -59,3 +59,15 @@ These cases give each workload a result that can be checked by hand. Keep the sm
 Before measuring performance, fix the inputs, reference results, numerical tolerances and configurations. Exercise small, medium and large sizes and designate the representative sustained cases in advance. Use the [backend comparison plan](backends.md#comparison-plan) for the measurements.
 
 For each case, report setup and conversion separately from recurring costs. Record the [three timing ratios](release.md#sustained-performance), peak live memory, layout changes and copied bytes. A missing measurement stays unverified. Release readiness requires evidence for every applicable criterion.
+
+## Replacing Physics-in-Parallel
+
+Immediately after this implementation round, the next goal is to **fully replace Physics-in-Parallel**. Keep the existing [0.0.1 constructors](api/README.md#find-an-operation) in the current round. The following work belongs to the next stage.
+
+1. **Convenience constructors.** Identify repeated setup in downstream simulations and provide shorter ways to create those objects. Check each against the equivalent explicit construction for values, domain, dtype, axes and mathematical interpretation.
+2. **Random generation.** Specify how to reproduce a run and resume it from a checkpoint. Match or exceed the reproducibility of Physics-in-Parallel. Check the statistical properties of each supported distribution separately from reproducibility. Choose generators and distributions in that stage.
+3. **Remaining capabilities.** Inventory the operations Physics-in-Parallel provides and map them to Wishbone and the workloads that use them. Record gaps and add a check for each one. Apply the [pre-1.0 policy](../../README.md#pre-10-policy) when designing the new interfaces.
+
+For a [bitwise reproducibility](api/runtime.md#configuration) check, hold the generator, seed, sampling settings, logical inputs, hardware and software build fixed. Compare samples by logical identity across worker counts and schedules. Then resume from a checkpoint with a different worker count and compare every subsequent sample bit for bit with the uninterrupted run.
+
+Verify replacement by running downstream workloads end to end with Wishbone and no dependency on Physics-in-Parallel. Check results against independent references and the required reproducibility. Compare sustained time and memory with the original runs, reporting setup costs separately. Keep any unverified capability visible until the evidence is available.

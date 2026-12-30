@@ -4,7 +4,7 @@
 
 ## Serialization module contract
 
-**Agreed for 0.0.1.** The module owns conversion between Rust objects and their serialized representation in both directions. It has no knowledge of the producer or consumer. The [API draft](api/datasets.md) accepts named roots and metadata. Serialization produces a snapshot with a manifest and identified payload regions. Deserialization takes an existing snapshot or caller-supplied parts, validates the requested data and returns usable Wishbone objects. Both directions operate on data alone. The API accepts no path, stream, storage handle or callback for fetching or delivering bytes.
+The module owns conversion between Rust objects and their serialized representation in both directions. It has no knowledge of the producer or consumer. The [serialization API](api/datasets.md) accepts named roots and metadata. Serialization produces a snapshot with a manifest and identified payload regions. Deserialization takes an existing snapshot or caller-supplied parts, validates the requested data and returns usable Wishbone objects. Both directions operate on data alone. The API accepts no path, stream, storage handle or callback for fetching or delivering bytes.
 
 | Responsibility | Owner |
 | --- | --- |

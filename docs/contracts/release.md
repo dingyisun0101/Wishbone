@@ -1,10 +1,11 @@
 # Release criteria
 
-These are acceptance targets for Wishbone. No performance measurements have been made.
+These acceptance criteria apply to [Wishbone 0.0.1](README.md). No performance measurements have been made.
 
 | Milestone | Objective |
 | --- | --- |
 | 0.0.1 | Provide a usable foundation for downstream scientific workloads and demonstrate the criteria below. |
+| Immediately after the 0.0.1 implementation round | [Fully replace Physics-in-Parallel](implementation-plan.md#replacing-physics-in-parallel) with convenient object creation, reproducible random generation and coverage of remaining downstream needs. |
 | Later 0.x releases | Expand numerical coverage and improve measured performance. Follow the [pre-1.0 policy](../../README.md#pre-10-policy) and keep the native data contract at `v0.1`. |
 | 1.0.0 | Establish stable public interfaces and persistent data compatibility guarantees. |
 

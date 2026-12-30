@@ -8,7 +8,7 @@ Check the [mathematical properties](objects.md#matrix-properties) and the data a
 
 ## Kernels module contract
 
-**Agreed for 0.0.1.** Each kernel reports the operations, domains, dtypes, layouts and numerical policies it supports, the access it needs and the workspace it uses. The planner checks eligibility before comparing costs. Execution receives compatible access to the operands and the selected destination. Preserve the [failure behavior of a tensor step](tensor-arithmetic.md#tensor-module-contract) across worker and backend boundaries.
+Each kernel reports the operations, domains, dtypes, layouts and numerical policies it supports, the access it needs and the workspace it uses. The planner checks eligibility before comparing costs. Execution receives compatible access to the operands and the selected destination. Preserve the [failure behavior of a tensor step](tensor-arithmetic.md#tensor-module-contract) across worker and backend boundaries.
 
 ### Applying matrices across a family
 

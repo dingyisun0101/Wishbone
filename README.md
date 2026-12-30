@@ -2,11 +2,13 @@
 
 Wishbone is a Rust project for storing and operating on typed numerical data, including tensors and graphs. It is designed for independent use and as the numerical backend for NSwan.
 
-**Status** — The [0.0.1 public API](docs/contracts/api/README.md) is under review. Implementation and benchmarking have not started.
+**Status** — The [Wishbone 0.0.1 specification](docs/contracts/README.md) covers all four reviewed API layers. Implementation and benchmarking have yet to begin.
 
 [`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
 
-Start with the [user memos](docs/readme/README.md) for the reasoning behind the API. The first memo explains [how to choose a destination with `result_in`](docs/readme/result-in.md). The [contracts](docs/contracts/README.md) specify behavior, with [caller walkthroughs](docs/contracts/api/workloads.md) for seven scientific workloads.
+**Immediately after this implementation round**, the goal is to [fully replace Physics-in-Parallel](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). That stage adds convenience constructors, reproducible random generation and the remaining capabilities needed by downstream applications.
+
+Start with the [user memos](docs/readme/README.md) for the reasoning behind the API. The first memo explains [how to choose a destination with `result_in`](docs/readme/result-in.md). Use the [public API reference](docs/contracts/api/README.md) to find a method or follow the [caller walkthroughs](docs/contracts/api/workloads.md) for seven scientific workloads.
 
 **No silent failures.** Each operation [returns its own error directly](docs/contracts/api/README.md#failure-information), even when statistics are disabled. A failed update preserves the last successful state.
 

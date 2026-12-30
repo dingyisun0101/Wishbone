@@ -1,24 +1,35 @@
-# Wishbone contracts
+# Wishbone 0.0.1 specification
 
 [Project overview](../../README.md) · [User memos](../readme/README.md)
 
-These documents define the planned behavior of Wishbone 0.0.1. Sections marked **Agreed** record decisions. The remaining API proposals are under review. Implementation and benchmarking have yet to begin.
+The public API review is complete for all four layers. This specification defines the target behavior for the first working release. Implementation and benchmarking have yet to begin. Backend selection depends on those measurements.
 
-Start with the [public API](api/README.md) for shared rules, including [result destinations](api/README.md#where-a-result-goes) and [failure information](api/README.md#failure-information). The [caller walkthroughs](api/workloads.md) give expected results for the seven release workloads.
+## Public layers
 
-| Layer | Caller reference | Behavior |
+Each layer works without the layers above it. The [public API reference](api/README.md) defines how callers express operations. The linked contracts define the results and errors that every implementation must produce.
+
+| Layer | Caller reference | Required behavior |
 | --- | --- | --- |
-| Scalar | [Values and conversions](api/values.md#scalars) | [Domains, component encodings and arithmetic](scalar.md) |
-| Storage | [Standalone storage](api/values.md#standalone-storage) | [Layout, compression and access](storage.md) |
-| Tensor | [Indices and tensors](api/tensors.md) | [Index identity](indexing.md) and [tensor arithmetic](tensor-arithmetic.md) |
-| Tensor-based concepts | [Vectors, matrices and families](api/objects.md) and [graphs](api/graphs.md) | [Mathematical objects](objects.md) and [graph representations](graphs.md) |
+| 0 · Scalar | [Values and conversions](api/values.md#scalars) | Keep mathematical domain and component dtype [independent](scalar.md). Arithmetic preserves both. Only explicit conversion changes dtype. |
+| 1 · Storage | [Standalone storage](api/values.md#standalone-storage) | Provide logical access to wrapped values. Preserve their bits through [automatic layout changes and compression](storage.md). |
+| 2 · Tensor | [Indices and tensors](api/tensors.md) | Keep order and extents fixed. Use [index identity](indexing.md) to align labelled entries and [free indices](tensor-arithmetic.md) to determine result axes. |
+| 3 · Tensor-based concepts | [Vectors, matrices and families](api/objects.md) and [graphs](api/graphs.md) | Respect [axis roles, matrix declarations and family membership](objects.md). Preserve [graph identities and connectivity](graphs.md) unless the caller explicitly permits a lossy projection. |
+
+## Rules across layers
+
+- Set up the [shared runtime](api/runtime.md#runtime-access) once at application startup. The caller specifies mathematical intent. Wishbone selects the physical layout and execution path.
+- Use [wrapped numerical values](api/README.md#domain-and-dtype) and explicit mathematical methods. Infer a type only when the local inputs or expected result determine it unambiguously.
+- Choose [`NEW_OBJ` or `SAME_OBJ`](api/README.md#where-a-result-goes) once per calculation. Construction, observations, borrowing, direct edits and serialization have their own calls.
+- Each step [reports its own failure](api/README.md#failure-information) and leaves the last successful state intact. A caller never needs to read statistics to discover an error.
 
 ## Shared services
 
 - [Runtime API](api/runtime.md) and [runtime behavior](runtime.md) cover setup, statistics, resource limits and planning.
 - [Serialization API](api/datasets.md), [data contract](serialization.md) and [integrity checks](integrity.md) cover conversion between objects and serialized data.
-- [Architecture](architecture.md) defines the module boundaries. [Numerical backends](backends.md) defines the requirements on interchangeable implementations.
+- [Architecture](architecture.md) defines the module boundaries. The [backend contract](backends.md) defines the requirements for interchangeable implementations.
 
 ## Development and verification
 
-The [implementation plan](implementation-plan.md) describes the proposed order of work. The [release criteria](release.md) specify the evidence required for 0.0.1.
+The [implementation plan](implementation-plan.md) starts with a [two-particle update](implementation-plan.md#first-working-calculation). The [caller walkthroughs](api/workloads.md) give expected results for seven scientific workloads. The [release criteria](release.md) define the correctness, memory and sustained performance evidence required for 0.0.1.
+
+The [next stage](implementation-plan.md#replacing-physics-in-parallel) begins immediately after this implementation round and targets full replacement of Physics-in-Parallel.

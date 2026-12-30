@@ -1,6 +1,6 @@
 # Indices and tensors
 
-[Public API](README.md) · Review draft
+[Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
 ## Indices and axes
 
@@ -61,7 +61,7 @@ Initial values use canonical flat order. For exceptions, the position can be any
 
 ### Structural operations
 
-**Agreed for 0.0.1.** Each structural operation has two forms. Call it directly on a tensor or view to borrow a view or [select one entry](#selecting-entries). Call the same method in a [`NEW_OBJ` chain](README.md#where-a-result-goes) for an independent result. Both forms use the same [index mapping](../indexing.md#selection-and-reshaping) and preserve the domain and dtype.
+Each structural operation has two forms. Call it directly on a tensor or view to borrow a view or [select one entry](#selecting-entries). Call the same method in a [`NEW_OBJ` chain](README.md#where-a-result-goes) for an independent result. Both forms use the same [index mapping](../indexing.md#selection-and-reshaping) and preserve the domain and dtype.
 
 In the table, `access` is `Access::READ` or `Access::WRITE` subject to the source's permissions. The last column shows the step between `(&t).result_in(NEW_OBJ)` and `.finish()`. A calculation needs no access argument or intermediate `copy()`.
 
@@ -115,7 +115,7 @@ For `Reduction::SUM` and `Reduction::PRODUCT`, [integer reductions](../tensor-ar
 
 ### Result order and dtype
 
-**Agreed for 0.0.1.** The [free indices](../tensor-arithmetic.md#operations) determine the result order. With none left, the caller receives a `Scalar`. An owned result of a different order requires `NEW_OBJ`, even when the entry count stays the same. A `SAME_OBJ` chain must preserve the original axes at every step. A [borrowed view](#structural-operations) can have fewer axes while its owner keeps all of them.
+The [free indices](../tensor-arithmetic.md#operations) determine the result order. With none left, the caller receives a `Scalar`. An owned result of a different order requires `NEW_OBJ`, even when the entry count stays the same. A `SAME_OBJ` chain must preserve the original axes at every step. A [borrowed view](#structural-operations) can have fewer axes while its owner keeps all of them.
 
 Tensor arithmetic preserves the current component dtype. There is no target dtype argument on a reduction, trace, contraction or tensor product. For example, summing over one axis of a `Tensor<Real, I8, 2>` produces a `Tensor<Real, I8, 1>`. Summing over both produces a `Scalar<Real, I8>`. An expected result type with a different dtype is a mismatch.
 
@@ -123,7 +123,7 @@ To calculate in another dtype, [convert](values.md#conversion-and-arithmetic) fi
 
 ### Contraction destinations
 
-**Agreed for 0.0.1.** A valid contraction can always produce an independent result with `NEW_OBJ`. Choose `SAME_OBJ` on a writable receiver when the result preserves its domain, dtype, order and ordered axes. Compare each output axis with the receiver's axis in that position. The extent, role and kind of indexing must match. Labelled axes must use the same index set with the same active members in the same order.
+A valid contraction can always produce an independent result with `NEW_OBJ`. Choose `SAME_OBJ` on a writable receiver when the result preserves its domain, dtype, order and ordered axes. Compare each output axis with the receiver's axis in that position. The extent, role and kind of indexing must match. Labelled axes must use the same index set with the same active members in the same order.
 
 The [pairing](../tensor-arithmetic.md#pairing-entries) describes the summed indices. The destination check applies to the free indices, including those supplied by the other tensor. For example, a [rotation](../../readme/result-in.md#can-a-contraction-update-the-same-tensor) can replace the summed component axis with an identical component axis. An equally long axis from a different set requires `NEW_OBJ`. A scalar result always requires `NEW_OBJ`.
 

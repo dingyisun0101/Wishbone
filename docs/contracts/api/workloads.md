@@ -1,8 +1,8 @@
 # Caller walkthroughs
 
-[Public API](README.md) · Review draft
+[Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
-These examples trace the proposed calls and expected values for the [seven release workloads](../backends.md#representative-workloads). They describe behavior for review. No examples have been executed.
+These examples give the calls and expected results for the [seven release workloads](../backends.md#representative-workloads). They describe acceptance cases for the future implementation.
 
 At application startup, call [`let runtime = Runtime::setup(RuntimeConfig::default())?;`](runtime.md#runtime-access) once. Supply a custom configuration here if needed. All examples in the same process share this setup, including those called through libraries. No workload or worker repeats it.
 

@@ -1,12 +1,12 @@
 # Graphs and representations
 
-[Public API](README.md) · Review draft
+[Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
 `Graph` uses the same identities and typed numerical data as the other objects. The [graph contract](../graphs.md) defines connectivity and the information needed for reconstruction.
 
 ## Graph types
 
-**Agreed.** `Graph<Direction, Arity>` exposes [two independent structural guarantees](../graphs.md#graph-type) in its public type. The table lists the six combinations.
+`Graph<Direction, Arity>` exposes [two independent structural guarantees](../graphs.md#graph-type) in its public type. The table lists the six combinations.
 
 | Direction | Exactly two endpoint occurrences per edge | Variable number of endpoint occurrences per edge |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 
 ## Construction from an edge list
 
-**Agreed for 0.0.1.** Use `from_edges` when you have vertex and edge identities and want Wishbone to assign [incidence identities](../graphs.md#creating-incidences). Construction is a direct action and needs no `result_in`.
+Use `from_edges` when you have vertex and edge identities and want Wishbone to assign [incidence identities](../graphs.md#creating-incidences). Construction is a direct action and needs no `result_in`.
 
 ```rust
 let graph = Graph::<Directed, Binary>::from_edges(vertices, edges)?;
@@ -62,7 +62,7 @@ Keep entity identities stable through edits. A vertex removal must account for s
 
 ### Typed attribute keys
 
-**Agreed for 0.0.1.** Declare a numerical attribute's name and expected type once with `AttributeKey<Domain, DType, Order>`. For example, one real binary64 weight per edge has one axis.
+Declare a numerical attribute's name and expected type once with `AttributeKey<Domain, DType, Order>`. For example, one real binary64 weight per edge has one axis.
 
 ```rust
 let weight = AttributeKey::<Real, F64, 1>::new("weight")?;
@@ -75,7 +75,7 @@ Creating a key leaves the graph unchanged. At each lookup, the graph and entity 
 
 ### Numerical attribute views
 
-**Agreed for 0.0.1.** Call `attribute` directly on the graph to borrow existing vertex, edge or incidence values. Choose the [access permission](tensors.md#structural-operations) explicitly. The view retains the attribute's domain, dtype, order and axes. Check the requested attribute and type before returning the view. A missing attribute or mismatched type returns an error.
+Call `attribute` directly on the graph to borrow existing vertex, edge or incidence values. Choose the [access permission](tensors.md#structural-operations) explicitly. The view retains the attribute's domain, dtype, order and axes. Check the requested attribute and type before returning the view. A missing attribute or mismatched type returns an error.
 
 | Call | Permitted operations |
 | --- | --- |

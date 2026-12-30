@@ -1,8 +1,8 @@
 # Execution and observation
 
-[Public API](README.md) · Review draft
+[Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
-**Agreed for 0.0.1.** The application explicitly sets up [one runtime per process](../runtime.md#lifetime-and-scope) before any Wishbone work. Libraries and workers then share it automatically. Ordinary calculations execute immediately without a runtime argument.
+The application explicitly sets up [one runtime per process](../runtime.md#lifetime-and-scope) before any Wishbone work. Libraries and workers then share it automatically. Ordinary calculations execute immediately without a runtime argument.
 
 ## Runtime access
 
@@ -13,7 +13,7 @@
 | `configure` | Policy settings to change | Apply the requested process-wide settings together or report an error and preserve the previous policy. |
 | `statistics` | — | Return a read-only snapshot of cumulative measurements, effective policy and observation point. |
 
-With default settings, the proposed startup call is `let runtime = Runtime::setup(RuntimeConfig::default())?;`. A library that needs a handle uses `Runtime::current()?`. The application may discard its handle after setup.
+To use the defaults, call `let runtime = Runtime::setup(RuntimeConfig::default())?;`. A library that needs a handle uses `Runtime::current()?`. The application may discard its handle after setup.
 
 Missing setup and duplicate setup are `Configuration` errors with distinct reasons, `NotInitialized` and `AlreadyInitialized`. Invalid initial settings leave the application free to retry. Once setup succeeds, repeating it cannot change policy, clear measurements or disturb ongoing operations.
 
@@ -23,13 +23,13 @@ Wishbone manages planning, reuse and shutdown. In `Collection::SUMMARY` and `Col
 
 The defaults are automatic selection and `Collection::SUMMARY`. Choose `Collection::DISABLED` to turn off statistics or `Collection::TRACE` for a bounded history of events. Configuration also covers the memory budget and numerical reproducibility.
 
-**Agreed for 0.0.1.** Bitwise reproducibility is opt-in. By default Wishbone optimizes for sustained performance within the requested numerical contract. With [thread-independent bitwise reproducibility](../backends.md#thread-independent-bitwise-reproducibility) enabled, identical logical inputs and operations under the same numerical settings, hardware and software build must produce identical result bits even when the worker count or schedule changes. If the operation cannot meet that policy, it returns `Unsupported` before modifying the destination.
+Bitwise reproducibility is opt-in. By default Wishbone optimizes for sustained performance within the requested numerical contract. With [thread-independent bitwise reproducibility](../backends.md#thread-independent-bitwise-reproducibility) enabled, identical logical inputs and operations under the same numerical settings, hardware and software build must produce identical result bits even when the worker count or schedule changes. If the operation cannot meet that policy, it returns `Unsupported` before modifying the destination.
 
 The application supplies its initial policy in `RuntimeConfig`. Later `configure` calls update policy on the same runtime for all callers. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
 
 ### Waiting for memory
 
-**Agreed for 0.0.1.** If no compatible plan fits now, the request waits automatically when work already in progress can independently release enough memory. If no compatible plan can fit after those releases or the runtime cannot establish that progress is possible, the call returns `Resources` immediately, before mutation. The caller need not retry temporary shortages. See the [shared memory rules](../runtime.md#temporary-memory-pressure).
+If no compatible plan fits now, the request waits automatically when work already in progress can independently release enough memory. If no compatible plan can fit after those releases or the runtime cannot establish that progress is possible, the call returns `Resources` immediately, before mutation. The caller need not retry temporary shortages. See the [shared memory rules](../runtime.md#temporary-memory-pressure).
 
 ## Serialization
 

@@ -1,6 +1,6 @@
 # Wishbone 0.0.1 public API
 
-**Review draft.** Numerical values always use Wishbone wrappers. The [argument naming convention](#argument-names), [result destinations](#where-a-result-goes) and [matrix property declarations](objects.md#declaring-matrix-properties) are agreed for 0.0.1. Other names and call shapes remain proposals unless explicitly marked as agreed. The [contracts](../README.md) supply the rules each operation must follow. Rust declarations, kernel selection and execution strategy are separate work.
+This reference defines the call patterns for the four public layers of [Wishbone 0.0.1](../README.md). The individual contracts specify the required behavior. Rust declarations, kernel selection and execution strategy belong to implementation.
 
 **Public API design principle.** Define each public object by its mathematical meaning and preserve its defining properties. If an operation changes those properties, give the result its own appropriate type. Symmetry describes the current entries of a matrix. Breaking symmetry leaves the matrix type intact. Storage convenience cannot relax the definition of an object.
 
@@ -25,11 +25,11 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Serialize, verify and deserialize objects](datasets.md) | `Dataset`, `Snapshot` |
 | [Follow a complete calculation](workloads.md) | Caller walkthroughs for the seven release workloads |
 
-The proposed import path is the crate root, `wishbone`. Each section names the type that owns an operation. A name such as `Tensor.new` identifies the owner and method in this reference. Argument columns give the order of inputs after any required destination selection. A dash means the operation takes no additional input.
+Examples assume imports from the crate root, `wishbone`. In a table, `Tensor.new` identifies the owner and operation. A Rust call uses `Tensor::new(axes, values)?` for construction and method syntax such as `tensor.read(address)?` on an existing object. Argument columns list inputs after any required destination selection. A dash means the operation takes no additional input.
 
 ## Argument names
 
-**Agreed for 0.0.1.** Express a fixed choice as an associated constant on the type that describes the choice. Use `Type::NAME` even when the method accepts several different kinds of arguments. For example, in `tensor.select(selection, Access::READ)`, the first argument selects the entries and the second specifies the permission.
+Express a fixed choice as an associated constant on the type that describes the choice. Use `Type::NAME` even when the method accepts several different kinds of arguments. For example, in `tensor.select(selection, Access::READ)`, the first argument selects the entries and the second specifies the permission.
 
 | Intent | Argument | Meaning |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ The two [result destinations](#where-a-result-goes) are the exception. Write `re
 
 ## Domain and dtype
 
-**Agreed.** Numerical types take the mathematical domain first, the component dtype second and any object-specific parameters after them. Both choices are part of the static type. The operation tables abbreviate type names for readability.
+Numerical types take the mathematical domain first, the component dtype second and any object-specific parameters after them. Both choices are part of the static type. The operation tables abbreviate type names for readability.
 
 | Object | Real entries | Complex entries |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ Infer the result type when the operands and operation determine it locally. If t
 
 ## Where a result goes
 
-**Agreed for 0.0.1.** Choose the mathematical object's identity with `result_in` **once at the start** of every calculation. Call `finish()` **once at the successful end**. This applies to arithmetic, reductions, numerical conversions, copies and [structural operations producing owned results](tensors.md#structural-operations), even for a single step with only one valid destination. There is no default. Additional operands are read-only. See the [user memo on `result_in`](../../readme/result-in.md) for the rationale and worked examples.
+Choose the mathematical object's identity with `result_in` **once at the start** of every calculation. Call `finish()` **once at the successful end**. This applies to arithmetic, reductions, numerical conversions, copies and [structural operations producing owned results](tensors.md#structural-operations), even for a single step with only one valid destination. There is no default. Additional operands are read-only. See the [user memo on `result_in`](../../readme/result-in.md) for the rationale and worked examples.
 
 | Start of chain | Effect | `finish()` |
 | --- | --- | --- |
@@ -92,13 +92,15 @@ Constructing an object from inputs, reading an entry, borrowing a view, editing 
 
 ### Ownership and independent copies
 
-**Agreed for 0.0.1.** Owned `Storage` and `Tensor` types implement neither Rust's `Copy` nor `Clone`. Moving an owner preserves its identity. Borrowing it, copying a shared reference or borrowing a view leaves the same underlying object. An existing shared reference can start a `NEW_OBJ` calculation directly.
+Owned `Storage` and `Tensor` types implement neither Rust's `Copy` nor `Clone`. Moving an owner preserves its identity. Borrowing it, copying a shared reference or borrowing a view leaves the same underlying object. An existing shared reference can start a `NEW_OBJ` calculation directly.
 
 Arithmetic never requires a preliminary `copy()` to preserve its source. `NEW_OBJ` gives the calculated result independent identity. Use `copy()` with `NEW_OBJ` when the desired result is an [independent duplicate of the current values](../../readme/result-in.md#borrowing-and-copying). The operation is fallible and reports allocation failure through the usual [resource rules](runtime.md#waiting-for-memory). A copy of a view contains its visible entries in logical order.
 
 ## Failure information
 
-**No silent failures.** Every fallible call returns `Result<T, Error>`, including `Result<(), Error>` for a command with no output. Return `Err` from the call that fails, even when the receiver is unchanged. Never substitute a default value, report success, defer a known error to `finish()` or require the caller to inspect logs or statistics. This rule applies with collection disabled.
+**No silent failures.** Every fallible call returns `Result<T, Error>`, including `Result<(), Error>` for a command with no output. For a failed consuming interpretation or `SAME_OBJ` conversion, the failure includes the input in its last successful state.
+
+Return `Err` from the call that fails, even when the receiver is unchanged. Never substitute a default value, report success, defer a known error to `finish()` or require the caller to inspect logs or statistics. This rule applies with collection disabled.
 
 An `Error` identifies the operation, category, specific reason and relevant input details. Preserve the underlying cause across module and worker boundaries. Callers can branch on the category and reason without parsing text. For a failed tensor entry, include the logical coordinate when known. A storage offset alone cannot identify an entry across layouts.
 

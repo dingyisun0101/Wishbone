@@ -1,6 +1,6 @@
 # Scalar values and storage
 
-[Public API](README.md) · Review draft
+[Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
 ## Scalars
 
@@ -15,7 +15,9 @@ Declare the scalar directly with [domain and dtype](README.md#domain-and-dtype) 
 | `scalar!(Real, F64, 3.0)` | `Scalar<Real, F64>` | The real number $3$ in binary64 |
 | `scalar!(Complex, F64, 3.0, 4.0)` | `Scalar<Complex, F64>` | The complex number $3+4i$ with binary64 components |
 
-Two real scalars remain separate until the caller constructs a complex value. A complex scalar whose imaginary part is zero keeps its domain. Numerals belong to the literal syntax. Arithmetic methods require wrapped values. An exact bit-pattern literal must identify its encoding and match its width.
+Two real scalars remain separate until the caller constructs a complex value. A complex scalar whose imaginary part is zero keeps its domain. Numerals belong to the literal syntax. Arithmetic methods require wrapped values.
+
+Interpret a floating-point literal directly in its declared component dtype at compile time. When an in-range numeral falls between representable values, round to nearest with ties to even. For example, `scalar!(Real, F32, 16777217.0)` represents 16,777,216. An exact bit-pattern literal must identify its encoding and match its width.
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |
@@ -38,7 +40,7 @@ For wrapped scalars `x`, `y` and `z`, both [destinations](README.md#where-a-resu
 
 The same rule applies to a single step. `x.add(&y)` omits the destination. `(&x).result_in(NEW_OBJ).add(2.0)?.finish()` supplies a raw number. Both are invalid. Ordinary arithmetic requires identical domain and dtype parameters at compile time and preserves both at every step. Even an exact widening requires an explicit conversion.
 
-**Agreed for 0.0.1.** `convert` takes only the target dtype. The [same numerical rule](../scalar.md#explicit-dtype-conversion) applies to both destinations. Preserve each value exactly when possible. Round in-range values to nearest with ties to even when necessary. An out-of-range value or unsupported special value returns `Conversion`. There is no rounding option.
+`convert` takes only the target dtype. The [same numerical rule](../scalar.md#explicit-dtype-conversion) applies to both destinations. Preserve each value exactly when possible. Round in-range values to nearest with ties to even when necessary. An out-of-range value or unsupported special value returns `Conversion`. There is no rounding option.
 
 For a `Scalar<Real, F32>` named `x`, the following alternatives both return a `Scalar<Real, F64>`.
 
@@ -55,7 +57,7 @@ For integer arithmetic, the affected method [returns an arithmetic error](README
 
 `Storage` holds a known number of logical entries. Its public positions run from 1 through the length. A zero-length store has no valid position. It can be used directly without constructing a tensor.
 
-**Agreed for 0.0.1.** Callers read, edit and iterate over logical entries. Only [internal components](../storage.md#storage-module-contract) can request physical buffers or specify storage strides.
+Callers read, edit and iterate over logical entries. Only [internal components](../storage.md#storage-module-contract) can request physical buffers or specify storage strides.
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |

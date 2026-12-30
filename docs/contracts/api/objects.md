@@ -1,12 +1,12 @@
 # Mathematical objects
 
-[Public API](README.md) · Review draft
+[Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
 Use a mathematical interpretation when the axes have specific roles. An $N\times3$ tensor can describe a matrix or an indexed family of three-component vectors. Only the caller can choose. The [object contract](../objects.md) defines how these roles affect operations.
 
 ## Construction and access
 
-**Agreed for 0.0.1.** Use `new` to build a vector or matrix directly, `from_tensor` to take ownership of an existing tensor, or `borrow` to work through a view. All three are [direct actions](README.md#where-a-result-goes). Each matrix constructor takes an explicit [property declaration](#declaring-matrix-properties).
+Use `new` to build a vector or matrix directly, `from_tensor` to take ownership of an existing tensor, or `borrow` to work through a view. All three are [direct actions](README.md#where-a-result-goes). Each matrix constructor takes an explicit [property declaration](#declaring-matrix-properties).
 
 | Starting point | Vector | Matrix |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ The following operations are common to vectors, matrices and [families](#indexed
 
 ### Declaring matrix properties
 
-**Agreed for 0.0.1.** The caller declares [mathematical properties](../objects.md#matrix-properties) of the current matrix. Wishbone checks them against the axes and values. The runtime chooses storage automatically. The matrix API exposes no layout argument or setter.
+The caller declares [mathematical properties](../objects.md#matrix-properties) of the current matrix. Wishbone checks them against the axes and values. The runtime chooses storage automatically. The matrix API exposes no layout argument or setter.
 
 | Call | Meaning |
 | --- | --- |
@@ -79,7 +79,7 @@ Conjugation choices for an outer product are `Conjugation::NEITHER`, `Conjugatio
 
 ### Applying a matrix to a vector
 
-**Agreed for 0.0.1.** Both methods compute $A v$. The receiver determines which object the caller can update. Use the same [pairing](../tensor-arithmetic.md#pairing-entries) in both forms, from the columns of $A$ to the components of $v$. The row indices of $A$ become the component indices of the result in row order.
+Both methods compute $A v$. The receiver determines which object the caller can update. Use the same [pairing](../tensor-arithmetic.md#pairing-entries) in both forms, from the columns of $A$ to the components of $v$. The row indices of $A$ become the component indices of the result in row order.
 
 | Call | Effect |
 | --- | --- |
@@ -91,7 +91,7 @@ The matrix and vector must match in domain and dtype. For `SAME_OBJ`, the result
 
 ## Indexed families
 
-**Agreed behavior.** An owned `Family` has [variable membership and a fixed member type](../objects.md#changing-membership). A borrowed family has fixed membership. Callers may edit one family independently or [group several edits](../objects.md#coordinated-membership-changes) so they succeed or fail together.
+An owned `Family` has [variable membership and a fixed member type](../objects.md#changing-membership). A borrowed family has fixed membership. Callers may edit one family independently or [group several edits](../objects.md#coordinated-membership-changes) so they succeed or fail together.
 
 | Operation | Arguments | Result |
 | --- | --- | --- |
@@ -102,7 +102,7 @@ The matrix and vector must match in domain and dtype. For `SAME_OBJ`, the result
 
 ### Constructing a family
 
-**Agreed for 0.0.1.** The membership axes identify the members. The remaining axes describe one member. For example, in a family of velocities, `particles` identifies a particle and `components` gives the coordinate order of its vector. Each constructor is a direct action and needs no `result_in`.
+The membership axes identify the members. The remaining axes describe one member. For example, in a family of velocities, `particles` identifies a particle and `components` gives the coordinate order of its vector. Each constructor is a direct action and needs no `result_in`.
 
 | Starting point | Call | Ownership |
 | --- | --- | --- |
@@ -132,7 +132,7 @@ For an empty vector family, use `new` with an empty particle axis, the component
 
 ### Independent and grouped edits
 
-The proposed `Family.edit` uses the same call for one family or several. Each change names the owned family, its membership axis, insertions with their values and removals by identity. The caller supplies exclusive access to each target. As with `write`, this is a direct edit and takes no calculation destination.
+Use `Family.edit` for one family or several. Each change names the owned family, its membership axis, insertions with their values and removals by identity. The caller supplies exclusive access to each target. As with `write`, this is a direct edit and takes no calculation destination.
 
 Use the same `Index` across targets to add or remove the same member. Targets can have different domains, dtypes, member shapes and logical orders. Validate each value against its own family. If a family has several membership axes, inserting one index on an axis supplies a complete slice over the others. For example, adding a time point to a time-by-particle family requires one value for every current particle.
 
@@ -146,7 +146,7 @@ Pair corresponding families by member identity before pairing component indices.
 
 #### Sharing across family axes
 
-**Agreed for 0.0.1.** When a family argument has fewer membership axes than the receiver, Wishbone shares its members over the remaining receiver axes if [index identities give a unique match](../objects.md#matching-family-axes). The result keeps the receiver's membership axes in their original order. The same rule applies to both destinations.
+When a family argument has fewer membership axes than the receiver, Wishbone shares its members over the remaining receiver axes if [index identities give a unique match](../objects.md#matching-family-axes). The result keeps the receiver's membership axes in their original order. The same rule applies to both destinations.
 
 For velocities $v(t,p)$ indexed by time and particle, one rotation per particle $R(p)$ gives $w(t,p)=R(p)v(t,p)$ at every time. Pass the rotation family directly to `apply_matrix`. The time axis needs no extra argument.
 
@@ -154,7 +154,7 @@ An absent axis allows sharing. An axis present in both families requires the sam
 
 #### Applying a matrix to a family of vectors
 
-**Agreed for 0.0.1.** The argument to [`apply_matrix`](#applying-a-matrix-to-a-vector) determines which matrix acts on each vector. The `pairing` argument matches matrix columns to vector components in every case.
+The argument to [`apply_matrix`](#applying-a-matrix-to-a-vector) determines which matrix acts on each vector. The `pairing` argument matches matrix columns to vector components in every case.
 
 | Argument | Result for a velocity $v(t,p)$ |
 | --- | --- |

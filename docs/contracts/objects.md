@@ -15,7 +15,7 @@ Scalars belong to the scalar layer. The tensor layer supplies the indexed data. 
 
 ## Concepts module contract
 
-**Agreed for 0.0.1.** Each concept assigns mathematical roles to the underlying data and enforces its defining rules. The [tensor module](tensor-arithmetic.md#tensor-module-contract) handles alignment, views and numerical operations. A change of storage preserves the object's mathematical form and identity.
+Each concept assigns mathematical roles to the underlying data and enforces its defining rules. The [tensor module](tensor-arithmetic.md#tensor-module-contract) handles alignment, views and numerical operations. A change of storage preserves the object's mathematical form and identity.
 
 | Decision | Owner | Example |
 | --- | --- | --- |

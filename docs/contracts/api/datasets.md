@@ -1,6 +1,6 @@
 # Serialization and deserialization
 
-[Public API](README.md) · Review draft
+[Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
 A `Dataset` names related objects. Serializing it produces an immutable `Snapshot`, the [native representation](../serialization.md) of one consistent state. Deserialization reconstructs objects from supplied data. Both operations work entirely in memory.
 
