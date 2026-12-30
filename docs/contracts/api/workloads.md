@@ -51,6 +51,26 @@ Use [`apply_matrix` on the velocity family](objects.md#applying-a-matrix-to-a-fa
 
 Repeat with each destination. A successful `NEW_OBJ` result leaves the initial velocities intact. A successful `SAME_OBJ` call updates both particles together. With statistics enabled, check that each call counts as one operation regardless of the worker count.
 
+### Sharing rotations across time
+
+Give `velocities` two membership axes, times $t_1,t_2$ and particles $B,A$. Use distinct index sets for time and particle. Give `rotations` only the particle axis in order $A,B$ with the same $R$ and $R^{-1}$ as above. Both receiver axes have length two. The shared particle set [identifies the pairing](objects.md#sharing-across-family-axes).
+
+```rust
+let rotated = (&velocities)
+    .result_in(NEW_OBJ)
+    .apply_matrix(&rotations, Pairing::ALIGNED)?
+    .finish();
+```
+
+| Time | Input for $B$ | Input for $A$ | Output for $B$ | Output for $A$ |
+| --- | --- | --- | --- | --- |
+| $t_1$ | $(0,-2,4)$ | $(2,0,-2)$ | $(-2,0,4)$ | $(0,2,-2)$ |
+| $t_2$ | $(1,2,3)$ | $(4,5,6)$ | $(2,-1,3)$ | $(-5,4,6)$ |
+
+Repeat with `SAME_OBJ` and check both times in the original order. Then start again from the original velocities and supply the same two matrices indexed by time, $R$ at $t_1$ and $R^{-1}$ at $t_2$. The call and shapes stay the same. Now $B$ at $t_1$ gives $(2,0,4)$ and $A$ at $t_2$ gives $(5,-4,6)$.
+
+Check three invalid particle pairings separately. Omit the matrix for $B$, use a separately created particle set with the same labels, or give the receiver two membership axes over the same particle set without distinguishing them. Each `SAME_OBJ` request must fail before any velocity changes.
+
 ### Changing particle membership
 
 On a separate copy of the particle example after the first update, retain the original indices for $A$ and $B$. Use [`edit`](objects.md#indexed-families) to remove $A$ from positions alone. The same index for $B$ now finds $(4,4,8)$ at position 1. Looking up $A$ in positions fails. Its velocity remains $(2,0,-2)$.

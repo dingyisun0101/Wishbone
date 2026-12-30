@@ -88,7 +88,17 @@ Fixing $a$ returns the member. [Restricting its range](indexing.md#fixing-an-ind
 
 Store a family of equally shaped numerical members with the same representation in one tensor. A million velocity vectors share one [operation profile and layout plan](runtime.md#choosing-a-layout-for-one-tensor). A bulk operation counts once. Selecting a borrowed member preserves its connection to the underlying tensor across the lifetime of the view.
 
-For [matrix application](api/objects.md#applying-a-matrix-to-a-family-of-vectors), pass a single matrix to the planner as one read-only operand shared across every membership axis. For a family of matrices, validate all membership axes and active members, then supply the correspondence to the vector family. An axis of length one keeps its identity. Reject missing or extra members before mutation. A change of physical layout cannot change which matrix applies to a member.
+### Matching family axes
+
+For [partial sharing](api/objects.md#sharing-across-family-axes), consider only membership axes. A time index and a component index play different roles even when their sets coincide.
+
+1. Match every membership axis of the argument to a distinct membership axis of the receiver by shared `IndexSet` identity. Require exactly one such assignment. Never infer a match from equal extents, label text or physical positions.
+2. On each matched axis, check that the active members agree and [align by identity](tensor-arithmetic.md#pairing-entries) if their orders differ. Reject missing or extra members before mutation. A singleton axis still participates in this check.
+3. For each tuple of receiver indices, use the matched indices in the argument's axis order. Reuse that argument member over all unmatched receiver axes. Never introduce an extra result axis by inference.
+
+If no unique assignment exists, reject the inferred pairing. For example, when two receiver axes use the same particle set, a particle index alone cannot choose between them. The ordinary [positional pairing rule](tensor-arithmetic.md#pairing-entries) still applies to corresponding unlabelled axes when no partial sharing is needed.
+
+For [matrix application](api/objects.md#applying-a-matrix-to-a-family-of-vectors), tell the planner which axes match, how their members correspond and which axes share each matrix. A single matrix is shared across every membership axis. A change of physical layout preserves the mapping.
 
 ### Changing membership
 
@@ -96,7 +106,7 @@ An owned family can grow or shrink along a member-selecting axis. An edit preser
 
 For example, when a family of three-component positions grows from $N$ to $N+1$ particles, the family replaces its $N\times3$ tensor with an $(N+1)\times3$ tensor. Each tensor has a [fixed order and shape](indexing.md#mathematical-conventions). Storage can reuse compatible buffers.
 
-Each family records its own active members on each membership axis. A surviving member keeps its declared [index identity](indexing.md#what-remains-stable) even if its position changes. Removing a particle from positions leaves its velocity and its identity in the shared index set intact. Operations that pair whole families require matching active members. The caller can explicitly select a common subset.
+Each family records its own active members on each membership axis. A surviving member keeps its declared [index identity](indexing.md#what-remains-stable) even if its position changes. Removing a particle from positions leaves its velocity and its identity in the shared index set intact. Operations that pair whole families require matching active members on each paired axis. The caller can explicitly select a common subset.
 
 ### Coordinated membership changes
 

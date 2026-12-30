@@ -103,14 +103,24 @@ Use a member's mathematical methods on the family to apply them to all members. 
 
 Pair corresponding families by member identity before pairing component indices. For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `multiply` on corresponding families of matrices and vectors returns a family of vectors. A single scalar supplied to `scale` gives every member the same factor.
 
+#### Sharing across family axes
+
+**Agreed for 0.0.1.** When a family argument has fewer membership axes than the receiver, Wishbone shares its members over the remaining receiver axes if [index identities give a unique match](../objects.md#matching-family-axes). The result keeps the receiver's membership axes in their original order. The same rule applies to both destinations.
+
+For velocities $v(t,p)$ indexed by time and particle, one rotation per particle $R(p)$ gives $w(t,p)=R(p)v(t,p)$ at every time. Pass the rotation family directly to `apply_matrix`. The time axis needs no extra argument.
+
+An absent axis allows sharing. An axis present in both families requires the same active members, even when one side has only one member. Equal lengths or equal labels alone cannot identify a shared axis. An ambiguous match fails before mutation. General [tensor broadcasting](tensors.md#structural-operations) remains explicit.
+
 #### Applying a matrix to a family of vectors
 
-**Agreed for 0.0.1.** The type of the argument to [`apply_matrix`](#applying-a-matrix-to-a-vector) determines which matrix acts on each vector. The `pairing` argument matches matrix columns to vector components in both cases.
+**Agreed for 0.0.1.** The argument to [`apply_matrix`](#applying-a-matrix-to-a-vector) determines which matrix acts on each vector. The `pairing` argument matches matrix columns to vector components in every case.
 
-| Argument | Meaning for member $p$ |
+| Argument | Result for a velocity $v(t,p)$ |
 | --- | --- |
-| A single `Matrix` | Use the same matrix for every member, $w(p)=A v(p)$. |
-| A family of matrices | Use the matrix with the matching member identity, $w(p)=A(p)v(p)$. |
+| A single `Matrix` | $A v(t,p)$ for all times and particles |
+| A matrix family indexed by particle | $A(p)v(t,p)$ with each particle's matrix shared across time |
+| A matrix family indexed by time | $A(t)v(t,p)$ with each time's matrix shared across particles |
+| A matrix family indexed by time and particle | $A(t,p)v(t,p)$ with a matrix for each pair |
 
 Pass one matrix to rotate every velocity in the same way.
 
@@ -130,6 +140,6 @@ Pass a family of matrices to use each particle's own rotation.
     .finish();
 ```
 
-Both forms also support `NEW_OBJ`. The result follows the vector family's membership and order. A family containing just one matrix still pairs by identity. To share that matrix across all particles, pass the matrix obtained with `member`. General [tensor broadcasting](tensors.md#structural-operations) remains explicit.
+Both forms also support `NEW_OBJ`. A family containing just one matrix still pairs by identity. To share that matrix across all particles, pass the matrix obtained with `member`.
 
-Each call is [one bulk operation](../backends.md#applying-matrices-across-a-family). An error in any member fails the entire step. See the [particle rotation walkthrough](workloads.md#rotating-particle-velocities).
+Each call is [one bulk operation](../backends.md#applying-matrices-across-a-family). An error in any member fails the entire step. See the [particle rotation walkthrough](workloads.md#rotating-particle-velocities) and [the same operation at two times](workloads.md#sharing-rotations-across-time).
