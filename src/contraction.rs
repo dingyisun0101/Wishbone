@@ -267,8 +267,6 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
             data.resize(n, Scalar::zero());
             return O::assemble(free, data);
         }
-        let x = operand(left, used_a, &contracted, false, k)?;
-        let y = operand(right, used_b, &contracted, true, k)?;
         let op = if tensor_product {
             Op::Outer
         } else {
@@ -292,14 +290,18 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
         } else {
             None
         };
-        let data = gpu::cached(
-            op,
-            [x.len() / k, k, y.len() / k, 1],
-            &x,
-            &y,
-            n,
-            [key_x, key_y],
-        )?;
+        let keys = [key_x, key_y];
+        let sizes = [length(a)?, length(b)?];
+        let dims = [sizes[0] / k, k, sizes[1] / k, 1];
+        if keys.iter().all(Option::is_some)
+            && (left.dense().is_none() || right.dense().is_none())
+            && let Some(data) = gpu::resident::<D, T>(op, dims, sizes, n, keys.clone())?
+        {
+            return O::assemble(free, data);
+        }
+        let x = operand(left, used_a, &contracted, false, k)?;
+        let y = operand(right, used_b, &contracted, true, k)?;
+        let data = gpu::cached(op, dims, &x, &y, n, keys)?;
         return O::assemble(free, data);
     }
     if !tensor_product

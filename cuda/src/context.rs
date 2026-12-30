@@ -345,10 +345,35 @@ impl Engine {
         output: &mut [u8],
         ids: [Option<crate::InputId>; 2],
     ) -> Result<(bool, usize)> {
-        let shape = plan.check(x.len(), y.len(), output.len())?;
+        self.submit(plan, Some((x, y)), [x.len(), y.len()], output, ids)?
+            .ok_or(Failure::Invalid)
+    }
+
+    /// Attempt a launch before materializing either host operand. A cache
+    /// miss returns None with no kernel submitted or output written.
+    pub fn resident(
+        &mut self,
+        plan: Plan,
+        lengths: [usize; 2],
+        output: &mut [u8],
+        ids: [Option<crate::InputId>; 2],
+    ) -> Result<Option<bool>> {
+        self.submit(plan, None, lengths, output, ids)
+            .map(|result| result.map(|(used, _)| used))
+    }
+
+    fn submit(
+        &mut self,
+        plan: Plan,
+        host: Option<(&[u8], &[u8])>,
+        [nx, ny]: [usize; 2],
+        output: &mut [u8],
+        ids: [Option<crate::InputId>; 2],
+    ) -> Result<Option<(bool, usize)>> {
+        let shape = plan.check(nx, ny, output.len())?;
         let _bound = self.bind()?;
-        let yoff = align(x.len())?;
-        let zoff = yoff.checked_add(align(y.len())?).ok_or(Failure::Capacity)?;
+        let yoff = align(nx)?;
+        let zoff = yoff.checked_add(align(ny)?).ok_or(Failure::Capacity)?;
         let status = zoff
             .checked_add(align(output.len())?)
             .ok_or(Failure::Capacity)?;
@@ -372,16 +397,18 @@ impl Engine {
             self.workspace + status as u64,
         );
         let [left, right] = ids;
-        let next = [
-            left.map(|id| (id, 0, x.len())),
-            right.map(|id| (id, yoff, y.len())),
-        ];
+        let next = [left.map(|id| (id, 0, nx)), right.map(|id| (id, yoff, ny))];
         // Invalidate before submitting any copy. A partially completed or
         // failed request must never leave a reusable entry.
         let old = std::mem::take(&mut self.inputs);
         let send_x = next[0].is_none() || next[0] != old[0];
-        let send_y = !y.is_empty() && (next[1].is_none() || next[1] != old[1]);
-        let upload = usize::from(send_x) * x.len() + usize::from(send_y) * y.len();
+        let send_y = ny != 0 && (next[1].is_none() || next[1] != old[1]);
+        let upload = usize::from(send_x) * nx + usize::from(send_y) * ny;
+
+        if host.is_none() && (send_x || send_y) {
+            self.inputs = old;
+            return Ok(None);
+        }
         // SAFETY: each region is disjoint and contained in the allocation
         // checked above. Enqueue both inputs and initialization on the same
         // nonblocking stream as the kernel. Drain before any borrow can end,
@@ -389,6 +416,7 @@ impl Engine {
         unsafe {
             let mut pending = Pending(Some(self.stream));
             if send_x {
+                let x = host.ok_or(Failure::Invalid)?.0;
                 check(dr::cuMemcpyHtoDAsync_v2(
                     a,
                     x.as_ptr().cast(),
@@ -397,6 +425,7 @@ impl Engine {
                 ))?;
             }
             if send_y {
+                let y = host.ok_or(Failure::Invalid)?.1;
                 check(dr::cuMemcpyHtoDAsync_v2(
                     b,
                     y.as_ptr().cast(),
@@ -549,6 +578,6 @@ impl Engine {
             ))?;
         }
         self.inputs = next;
-        Ok((use_blas, upload))
+        Ok(Some((use_blas, upload)))
     }
 }

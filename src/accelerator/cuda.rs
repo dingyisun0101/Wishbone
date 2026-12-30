@@ -203,32 +203,7 @@ pub(crate) fn cached<D: Domain, T: DType, O: Domain>(
     {
         return Ok(out);
     }
-    let component = match T::NAME {
-        "F32" => Precision::F32,
-        "F64" => Precision::F64,
-        _ => {
-            return Err(unsupported(
-                "no CUDA kernel for the requested component type",
-            ));
-        }
-    };
-    let rt = Runtime::current()?;
-    let card = rt
-        .fleet()?
-        .select(crate::policy::selection().unwrap_or(AUTOMATIC))?;
-    let [rows, inner, cols, batches] = dimensions;
-    let plan = Plan {
-        format: Format {
-            component,
-            complex: D::COUNT == 2,
-        },
-        op,
-        rows,
-        inner,
-        cols,
-        batches,
-        library: !rt.bitwise_policy(),
-    };
+    let (card, plan) = request::<D, T>(op, dimensions)?;
     let (used, upload) = card
         .lock()?
         .run_cached(
@@ -386,4 +361,60 @@ pub(crate) fn transpose<D: Domain, T: DType, const N: usize>(
         &[],
         length(a)?,
     )
+}
+
+fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'static Card, Plan)> {
+    let component = match T::NAME {
+        "F32" => Precision::F32,
+        "F64" => Precision::F64,
+        _ => {
+            return Err(unsupported(
+                "no CUDA kernel for the requested component type",
+            ));
+        }
+    };
+    let rt = Runtime::current()?;
+    let card = rt
+        .fleet()?
+        .select(crate::policy::selection().unwrap_or(AUTOMATIC))?;
+    let [rows, inner, cols, batches] = dimensions;
+    let plan = Plan {
+        format: Format {
+            component,
+            complex: D::COUNT == 2,
+        },
+        op,
+        rows,
+        inner,
+        cols,
+        batches,
+        library: !rt.bitwise_policy(),
+    };
+    Ok((card, plan))
+}
+
+/// Check residency before paying to gather a strided or permuted matrix.
+pub(crate) fn resident<D: Domain, T: DType>(
+    op: Op,
+    dimensions: [usize; 4],
+    entries: [usize; 2],
+    n: usize,
+    keys: [Option<wishbone_cuda::InputId>; 2],
+) -> Result<Option<Vec<Scalar<D, T>>>> {
+    let (card, plan) = request::<D, T>(op, dimensions)?;
+    let [x, y] = entries.map(|n| {
+        n.checked_mul(size_of::<Scalar<D, T>>())
+            .ok_or_else(|| Error::capacity("gpu"))
+    });
+    let mut out = buffer(n)?;
+    out.resize(n, Scalar::zero());
+    let Some(used) = card
+        .lock()?
+        .resident(plan, [x?, y?], out.as_mut_slice().as_mut_bytes(), keys)
+        .map_err(error)?
+    else {
+        return Ok(None);
+    };
+    crate::runtime::used_gpu(card.info, used, 0, size_of_val(out.as_slice()));
+    Ok(Some(out))
 }

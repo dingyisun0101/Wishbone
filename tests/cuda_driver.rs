@@ -43,6 +43,36 @@ fn driver() {
             .unwrap()
     );
     assert_eq!(custom, c);
+    let ids = std::array::from_fn(|_| {
+        Some(InputId {
+            generation: std::sync::Arc::new(()),
+            region: [0; 4],
+        })
+    });
+    let mut z = [0f64; 4];
+    let sizes = [a.as_bytes().len(), b.as_bytes().len()];
+    assert_eq!(
+        e.resident(p, sizes, z.as_mut_bytes(), ids.clone()).unwrap(),
+        None
+    );
+    assert_eq!(z, [0.; 4]);
+    let (_, uploaded) = e
+        .run_cached(p, a.as_bytes(), b.as_bytes(), z.as_mut_bytes(), ids.clone())
+        .unwrap();
+    assert_eq!(uploaded, 96);
+    z.fill(-1.);
+    assert_eq!(
+        e.resident(p, sizes, z.as_mut_bytes(), ids.clone()).unwrap(),
+        Some(false)
+    );
+    assert_eq!(z, c);
+    let mut shifted = ids;
+    shifted[1].as_mut().unwrap().region[0] = 1;
+    assert_eq!(
+        e.resident(p, sizes, z.as_mut_bytes(), shifted).unwrap(),
+        None
+    );
+    assert_eq!(z, c);
     let mut bad = [0f64; 3];
     assert!(matches!(
         e.run(p, a.as_bytes(), b.as_bytes(), bad.as_mut_bytes()),
