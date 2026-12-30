@@ -260,6 +260,80 @@ fn cuda_conformance() -> Result<()> {
         (&min).result_in(NEW_OBJ).negate().unwrap_err().reason,
         Reason::Overflow
     );
+    macro_rules! parity {
+        ($input:expr,$target:expr) => {{
+            let scalar = $input;
+            let cpu = (&scalar)
+                .result_in(NEW_OBJ)
+                .execute_on(CPU)
+                .convert($target)
+                .map(|x| x.finish())
+                .map_err(|e| e.reason);
+            let gpu = (&scalar)
+                .result_in(NEW_OBJ)
+                .convert($target)
+                .map(|x| x.finish())
+                .map_err(|e| e.reason);
+            match (cpu, gpu) {
+                (Ok(x), Ok(y)) => {
+                    use zerocopy::IntoBytes;
+                    assert_eq!(x.as_bytes(), y.as_bytes(), "{scalar:?}");
+                }
+                (Err(x), Err(y)) => assert_eq!(x, y),
+                (x, y) => panic!("conversion mismatch {scalar:?} {x:?} {y:?}"),
+            }
+        }};
+    }
+    for x in [
+        scalar!(Real, F64, 0.0)?,
+        scalar!(Real, F64, -0.0)?,
+        scalar!(Real, F64, 2.5)?,
+        scalar!(Real, F64, -3.5)?,
+        scalar!(Real, F64, 255.25)?,
+        scalar!(Real,F64,bits 1)?,
+        scalar!(Real,F64,bits 0x7ff0000000000000)?,
+        scalar!(Real,F64,bits 0xfffa00000000000f)?,
+        scalar!(Real,F64,bits 0x7fefffffffffffff)?,
+    ] {
+        parity!(x, F32);
+        parity!(x, F16);
+        parity!(x, BF16);
+        parity!(x, F8E4M3FN);
+        parity!(x, F8E5M2);
+        parity!(x, F128);
+        parity!(x, U8);
+        parity!(x, I16);
+        parity!(x, I128);
+    }
+    parity!(
+        scalar!(Real,U128,bits 0xffffffffffffffffffffffffffffffff)?,
+        F128
+    );
+    parity!(
+        scalar!(Real,I128,bits 0x80000000000000000000000000000000)?,
+        F32
+    );
+    parity!(
+        scalar!(Complex,F128,bits 0x3fff0000000000000000000000000001,0x80000000000000000000000000000000)?,
+        F64
+    );
+    let compressed = Tensor::new(
+        [Axis::new(1000000, None, None)?],
+        Exceptions(z, vec![(63, five)]),
+    )?;
+    let compact = (&compressed).result_in(NEW_OBJ).convert(I16)?.finish();
+    assert_eq!(compact.describe().storage.layout, Layout::Sparse);
+    assert_eq!(compact.read(Address::flat(63))?, scalar!(Real, I16, 5)?);
+    let mut copy = (&compact).result_in(NEW_OBJ).copy()?.finish();
+    copy.write(Address::flat(63), scalar!(Real, I16, 999)?)?;
+    let failure = copy.result_in(SAME_OBJ).convert(I8).unwrap_err();
+    assert_eq!(failure.error.category, Category::Conversion);
+    assert_eq!(failure.error.coordinate, [63]);
+    assert_eq!(
+        failure.input.read(Address::flat(63))?,
+        scalar!(Real, I16, 999)?
+    );
+    assert_eq!(compact.read(Address::flat(63))?, scalar!(Real, I16, 5)?);
     // Automatic placement may change between calculations, and never
     // replays one request. A cold dot pays more to upload than to run locally.
     let axis = Axis::new(1 << 20, None, None)?;

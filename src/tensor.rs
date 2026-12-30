@@ -214,6 +214,34 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             storage: Storage::dense(id, data)?,
         })
     }
+    pub(crate) fn converted<U: DType>(&self, id: Owner) -> Result<Tensor<D, U, N>> {
+        #[cfg(feature = "cuda")]
+        if crate::accelerator::required() {
+            let storage =
+                crate::accelerator::map_storage(&self.storage, id, crate::accelerator::convert)
+                    .map_err(|e| {
+                        if let [p] = e.coordinate.as_slice() {
+                            let c = coords(&self.axes, p - 1);
+                            e.at(c.to_vec())
+                        } else {
+                            e
+                        }
+                    })?;
+            if self.storage.id.id() == storage.id.id() {
+                crate::runtime::layout_changed(
+                    self.storage.describe().layout,
+                    storage.describe(),
+                    None,
+                );
+            }
+            return Ok(Tensor {
+                storage,
+                axes: self.axes.clone(),
+                lineage: self.lineage.clone(),
+            });
+        }
+        self.transform(id, |x| x.cast())
+    }
     pub(crate) fn transform<U: DType>(
         &self,
         id: Owner,
@@ -334,11 +362,23 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         #[cfg(feature = "cuda")]
         if crate::accelerator::required() {
             use crate::{TensorSource, accelerator as gpu};
-            let data = gpu::unary_view(&self.as_view(), op)?;
+            let id = self.identity(same);
+            let storage = if matches!(&self.storage.buffer, crate::storage::Buffer::Dense(_)) {
+                Storage::dense(id, gpu::unary_view(&self.as_view(), op)?)?
+            } else {
+                gpu::map_storage(&self.storage, id, |x| gpu::unary(x, op)).map_err(|e| {
+                    if let [p] = e.coordinate.as_slice() {
+                        let c = coords(&self.axes, p - 1);
+                        e.at(c.to_vec())
+                    } else {
+                        e
+                    }
+                })?
+            };
             return Ok(Self {
                 axes: self.axes.clone(),
                 lineage: self.lineage.clone(),
-                storage: Storage::dense(self.identity(same), data)?,
+                storage,
             });
         }
         if let Some((binary, k)) = op.binary() {
@@ -759,8 +799,7 @@ impl<D: Domain, T: DType, const N: usize, S: Independent<Tensor<D, T, N>>>
         let _placement = self.enter("convert")?;
         let t = self.slot.get();
         t.observed("convert", || {
-            t.transform(t.identity(S::SAME), |x| x.cast())
-                .map(Output::ready)
+            t.converted(t.identity(S::SAME)).map(Output::ready)
         })
     }
 }
@@ -774,9 +813,7 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
     /// Convert under the same identity. Recover the complete owner on failure.
     pub fn convert<U: DType>(self, _: U) -> Recovery<Tensor<D, T, N>, Tensor<D, U, N>> {
         self.transfer("convert", |t| {
-            t.observed("convert", || {
-                t.transform(t.storage.id.clone(), |x| x.cast())
-            })
+            t.observed("convert", || t.converted(t.storage.id.clone()))
         })
     }
     crate::unary::methods!(Scalar<D,T>,Recovery<Tensor<D, T, N>, Tensor<D, T, N>>);

@@ -61,6 +61,8 @@ pub(crate) fn enter(
         if matches!(
             operation,
             "entrywise"
+                | "convert"
+                | "copy"
                 | "unary"
                 | "multiply"
                 | "trace"

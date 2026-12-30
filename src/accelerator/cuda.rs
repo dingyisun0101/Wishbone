@@ -1,8 +1,10 @@
 //! CUDA driver handles stay behind the process runtime. Each stream is
 //! serialized independently, including workspace growth and library calls.
+mod convert;
 mod placement;
 use super::*;
 use crate::{Category, Error, Reason, policy::invalid};
+pub(crate) use convert::{convert, convert_view, map_storage};
 pub(crate) use placement::prefer;
 use std::sync::{Mutex, MutexGuard};
 use wishbone_cuda::{Engine, Failure};
@@ -300,7 +302,7 @@ pub(crate) fn binary<D: Domain, T: DType, const N: usize>(
 /// Device status reports a flat lane. Restore the public one-based logical
 /// position and its address in the backing allocation before returning it.
 fn locate<D: Domain, T: DType, const N: usize>(v: &View<'_, D, T, N>, mut e: Error) -> Error {
-    if e.category == Category::Arithmetic
+    if matches!(e.category, Category::Arithmetic | Category::Conversion)
         && let [i] = e.coordinate.as_slice()
     {
         let p = i - 1;

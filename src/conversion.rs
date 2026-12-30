@@ -14,7 +14,7 @@ fn convert<D: Domain, T: DType, U: DType, const N: usize>(
     same: bool,
 ) -> Result<Tensor<D, U, N>> {
     if let Some(t) = source.owner() {
-        t.observed("convert", || t.transform(t.identity(same), |x| x.cast()))
+        t.observed("convert", || t.converted(t.identity(same)))
     } else {
         Ok((&source.as_view())
             .result_in(NEW_OBJ)

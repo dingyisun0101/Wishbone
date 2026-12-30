@@ -193,6 +193,12 @@ impl<D: Domain, T: DType> Scalar<D, T> {
         self.bits().eq(rhs.bits())
     }
     pub(crate) fn cast<U: DType>(&self) -> Result<Scalar<D, U>> {
+        #[cfg(feature = "cuda")]
+        if crate::accelerator::required() {
+            return crate::accelerator::convert(&[*self])
+                .map(|v| v[0])
+                .map_err(|e| e.at(Vec::new()));
+        }
         let mut out = Scalar::<D, U>::zero();
         for (target, bits) in out.parts.as_mut().iter_mut().zip(self.bits()) {
             *target = U::decode(convert(bits, T::FORMAT, U::FORMAT)?);
@@ -365,6 +371,12 @@ impl<D: Domain, T: DType, S: Independent<Scalar<D, T>>> Calculation<Scalar<D, T>
     /// Create an independent value with identical component bits.
     pub fn copy(self) -> Result<Output<Scalar<D, T>>> {
         let _placement = self.enter("copy")?;
+        #[cfg(feature = "cuda")]
+        if crate::accelerator::required() {
+            return run("copy", None, T::NAME, 1, || {
+                self.slot.get().cast().map(Output::ready)
+            });
+        }
         Ok(Output::ready(*self.slot.get()))
     }
 }

@@ -73,8 +73,10 @@ impl Drop for Binding {
         }
     }
 }
+mod conversion;
+pub use conversion::Encoding;
 pub struct Engine {
-    modules: std::collections::HashMap<Format, (dr::CUmodule, dr::CUfunction)>,
+    modules: std::collections::HashMap<Option<Format>, (dr::CUmodule, dr::CUfunction)>,
     device: dr::CUdevice,
     context: dr::CUcontext,
     green: dr::CUgreenCtx,
@@ -259,7 +261,7 @@ impl Engine {
         }
         Ok(())
     }
-    fn kernel(&mut self, fmt: Format) -> Result<dr::CUfunction> {
+    fn kernel(&mut self, fmt: Option<Format>) -> Result<dr::CUfunction> {
         if let Some(&(_, function)) = self.modules.get(&fmt) {
             return Ok(function);
         }
@@ -267,26 +269,31 @@ impl Engine {
         if !unsafe { cudarc::nvrtc::sys::is_culib_present() } {
             return Err(Failure::Unavailable("NVRTC is unavailable".into()));
         }
-        let (integer, signed, unsigned, big) = match fmt.component {
-            Precision::Integer { bits, signed } => (
-                1,
-                u32::from(signed),
-                Precision::Integer {
-                    bits,
-                    signed: false,
-                }
-                .cuda(),
-                bits == 128,
-            ),
-            _ => (0, 0, "unsigned int", false),
+        let (source, big) = if let Some(fmt) = fmt {
+            let (integer, signed, unsigned, big) = match fmt.component {
+                Precision::Integer { bits, signed } => (
+                    1,
+                    u32::from(signed),
+                    Precision::Integer {
+                        bits,
+                        signed: false,
+                    }
+                    .cuda(),
+                    bits == 128,
+                ),
+                _ => (0, 0, "unsigned int", false),
+            };
+            let body = include_str!("kernels.cu")
+                .replace("#include \"integer.cu\"", include_str!("integer.cu"));
+            let source = format!(
+                "using W={};\nusing UW={unsigned};\n#define INTEGER {integer}\n#define SIGNED {signed}\n#define COMPLEX {}\n{body}",
+                fmt.component.cuda(),
+                u32::from(fmt.complex)
+            );
+            (source, big)
+        } else {
+            (include_str!("convert.cu").to_owned(), true)
         };
-        let body = include_str!("kernels.cu")
-            .replace("#include \"integer.cu\"", include_str!("integer.cu"));
-        let source = format!(
-            "using W={};\nusing UW={unsigned};\n#define INTEGER {integer}\n#define SIGNED {signed}\n#define COMPLEX {}\n{body}",
-            fmt.component.cuda(),
-            u32::from(fmt.complex)
-        );
         let options = cudarc::nvrtc::CompileOptions {
             options: if big {
                 vec!["--device-int128".into()]
@@ -593,7 +600,7 @@ impl Engine {
                     return Err(e);
                 }
             } else {
-                let function = self.kernel(plan.format)?;
+                let function = self.kernel(Some(plan.format))?;
                 let tree = !checked
                     && plan.library
                     && matches!(plan.op, Op::Sum | Op::ColumnSum)

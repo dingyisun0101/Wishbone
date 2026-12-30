@@ -404,6 +404,14 @@ impl<D: Domain, T: DType> Storage<D, T> {
         })
     }
     pub(crate) fn duplicate(&self) -> Result<Self> {
+        #[cfg(feature = "cuda")]
+        if crate::accelerator::required() {
+            return crate::accelerator::map_storage(
+                self,
+                Owner::fresh(),
+                crate::accelerator::convert,
+            );
+        }
         let data = match &self.buffer {
             Buffer::Uniform(x) => Buffer::Uniform(*x),
             Buffer::Sparse(x, entries) => {

@@ -775,11 +775,25 @@ macro_rules! view_math {
             /// Copy visible entries into an independent owner.
             pub fn copy(self) -> Result<Output<Tensor<D, T, N>>> {
                 let _placement=self.enter("copy")?;
+                #[cfg(feature="cuda")]
+                if crate::accelerator::required(){
+                    let v=self.slot.as_view();
+                    return run("copy",Some(v.storage.id.observe()),T::NAME,length(&v.plan.axes)?,||{
+                        crate::accelerator::convert_view(&v).map(Output::ready)
+                    });
+                }
                 self.slot.as_view().materialize("copy", |_, x| Ok(x))
             }
             /// Explicitly convert visible entries into an independent owner.
             pub fn convert<U: DType>(self, _: U) -> Result<Output<Tensor<D, U, N>>> {
                 let _placement=self.enter("convert")?;
+                #[cfg(feature="cuda")]
+                if crate::accelerator::required(){
+                    let v=self.slot.as_view();
+                    return run("convert",Some(v.storage.id.observe()),T::NAME,length(&v.plan.axes)?,||{
+                        crate::accelerator::convert_view(&v).map(Output::ready)
+                    });
+                }
                 self.slot.as_view().materialize("convert", |_, x| x.cast())
             }
         }
