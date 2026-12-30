@@ -203,17 +203,26 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
 // diminishing CPU memory bandwidth matter more than peak FLOP rates.
 fn scalar_estimate(
     op: Op,
+    format: Format,
     bytes: usize,
     workers: usize,
     units: usize,
-    horizon: f64,
-    repetitions: u32,
+    (horizon, repetitions): (f64, u32),
     hit: bool,
 ) -> bool {
-    let (cpu_rate, saturation, gpu_rate) = match op {
-        Op::Sum | Op::ReduceProduct => (70., 8, 1100.),
-        Op::Norm => (50., 5, 340.),
-        Op::Min | Op::Max => (42., 10, 310.),
+    // Input bytes already include both components. F64 complex products
+    // and scaled norms are arithmetic-limited on the reference device.
+    let single = format.component == Precision::F32;
+    let (cpu_rate, saturation, gpu_rate) = match (op, format.complex) {
+        (Op::Sum | Op::ReduceProduct, false) => (70., 8, 1100.),
+        (Op::Norm, false) => (50., 5, 340.),
+        (Op::Min | Op::Max, false) => (42., 10, 310.),
+        (Op::Sum, true) if single => (80., 7, 2100.),
+        (Op::Sum, true) => (68., 7, 1450.),
+        (Op::ReduceProduct, true) if single => (39., 9, 2100.),
+        (Op::ReduceProduct, true) => (45., 8, 450.),
+        (Op::Norm, true) if single => (55., 5, 1800.),
+        (Op::Norm, true) => (51., 5, 400.),
         _ => return false,
     };
     let bytes = bytes as f64;
@@ -275,7 +284,7 @@ pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
     outputs: usize,
 ) -> bool {
     if crate::policy::selection() != Some(AUTOMATIC)
-        || D::COUNT != 1
+        || (D::COUNT != 1 && outputs != 1)
         || !T::INFALLIBLE
         || !(262144..=i32::MAX as usize).contains(&len)
         || x.dense().is_none()
@@ -285,7 +294,7 @@ pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
     let Ok(rt) = Runtime::current() else {
         return false;
     };
-    if rt.bitwise_policy() {
+    if rt.bitwise_policy() || !Engine::has_compiler() {
         return false;
     }
     let Some(id) = key(x) else { return false };
@@ -326,13 +335,19 @@ pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
             hit,
         );
     }
+    let Ok(component) = precision::<T>() else {
+        return false;
+    };
     scalar_estimate(
         op,
+        Format {
+            component,
+            complex: D::COUNT == 2,
+        },
         bytes,
         rt.cpu_threads(),
         engine.units(),
-        horizon,
-        repetitions,
+        (horizon, repetitions),
         hit,
     )
 }
@@ -414,18 +429,42 @@ mod tests {
     fn reductions_pay_for_transfers_and_distinguish_operations() {
         let size = 8 << 20;
         for op in [Op::Min, Op::Max] {
-            assert!(!scalar_estimate(op, size, 1, 50, 1., 1, false));
-            assert!(scalar_estimate(op, size, 1, 50, 16., 2, false));
-            assert!(scalar_estimate(op, size, 4, 50, 64., 5, false));
-            assert!(!scalar_estimate(op, size, 12, 50, 1024., 256, true));
+            assert!(!scalar_estimate(op, REAL64, size, 1, 50, (1., 1), false));
+            assert!(scalar_estimate(op, REAL64, size, 1, 50, (16., 2), false));
+            assert!(scalar_estimate(op, REAL64, size, 4, 50, (64., 5), false));
+            assert!(!scalar_estimate(
+                op,
+                REAL64,
+                size,
+                12,
+                50,
+                (1024., 256),
+                true
+            ));
         }
         for op in [Op::Sum, Op::ReduceProduct, Op::Norm] {
-            assert!(!scalar_estimate(op, size, 1, 50, 1., 1, false));
-            assert!(scalar_estimate(op, size, 1, 50, 16., 2, false));
-            assert!(scalar_estimate(op, size, 4, 50, 1., 1, true));
-            assert!(!scalar_estimate(op, size, 4, 4, 1., 1, true));
-            assert!(!scalar_estimate(op, size, 12, 50, 1024., 65, false));
-            assert!(scalar_estimate(op, size, 12, 50, 1024., 256, false));
+            assert!(!scalar_estimate(op, REAL64, size, 1, 50, (1., 1), false));
+            assert!(scalar_estimate(op, REAL64, size, 1, 50, (16., 2), false));
+            assert!(scalar_estimate(op, REAL64, size, 4, 50, (1., 1), true));
+            assert!(!scalar_estimate(op, REAL64, size, 4, 4, (1., 1), true));
+            assert!(!scalar_estimate(
+                op,
+                REAL64,
+                size,
+                12,
+                50,
+                (1024., 65),
+                false
+            ));
+            assert!(scalar_estimate(
+                op,
+                REAL64,
+                size,
+                12,
+                50,
+                (1024., 256),
+                false
+            ));
         }
         let id = InputId {
             generation: std::sync::Arc::new(()),
@@ -437,6 +476,57 @@ mod tests {
         assert_eq!(horizon(Op::Sum), 16.);
         assert_eq!(horizon(Op::Norm), 1.);
     }
+    #[test]
+    fn single_complex_reductions_include_transfer_and_component_cost() {
+        for op in [Op::Sum, Op::ReduceProduct, Op::Norm] {
+            for format in [COMPLEX32, COMPLEX64] {
+                let bytes = (1 << 20) * format.width();
+                assert!(!scalar_estimate(op, format, bytes, 1, 50, (1., 1), false));
+                assert!(scalar_estimate(op, format, bytes, 4, 50, (1., 1), true));
+                assert!(scalar_estimate(op, format, bytes, 4, 50, (256., 17), false));
+            }
+        }
+        // A small partition can finish a sum while a product of the
+        // same complex operands would be slower than the CPU.
+        let size = 16 << 20;
+        assert!(scalar_estimate(
+            Op::Sum,
+            COMPLEX64,
+            size,
+            12,
+            24,
+            (1., 1),
+            true
+        ));
+        assert!(!scalar_estimate(
+            Op::ReduceProduct,
+            COMPLEX64,
+            size,
+            12,
+            24,
+            (1., 1),
+            true
+        ));
+        assert!(!scalar_estimate(
+            Op::ReduceProduct,
+            COMPLEX64,
+            size,
+            12,
+            50,
+            (1024., 65),
+            false
+        ));
+        assert!(scalar_estimate(
+            Op::ReduceProduct,
+            COMPLEX64,
+            size,
+            12,
+            50,
+            (1024., 512),
+            false
+        ));
+    }
+
     #[test]
     fn partial_outputs_pay_for_every_readback() {
         let n = 131075 * 8;

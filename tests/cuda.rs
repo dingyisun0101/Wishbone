@@ -495,6 +495,7 @@ fn cuda_conformance() -> Result<()> {
     check_mixed_sparse(rt)?;
     check_zero_operator(rt)?;
     check_partial_placement(rt)?;
+    check_complex_reduction_placement(rt)?;
     // Automatic placement may change between calculations, and never
     // replays one request. A cold dot pays more to upload than to run locally.
     let axis = Axis::new(1 << 20, None, None)?;
@@ -1704,6 +1705,71 @@ fn check_long_norms(rt: &Runtime) -> Result<()> {
         vectors.read(Address::flat(2 * n + 1))?,
         scalar!(Real, F64, 1.0)?
     );
+    Ok(())
+}
+
+fn check_complex_reduction_placement(rt: &Runtime) -> Result<()> {
+    let n = 1 << 20;
+    let i = scalar!(Complex, F32, 0.0, 1.0)?;
+    let one = scalar!(Complex, F32, 1.0, 0.0)?;
+    let mut x = Vector::new(Axis::new(n, None, None)?, Values(vec![i; n]))?;
+    let reduce = |v: &Vector<Complex, F32>, op| -> Result<_> {
+        Ok((&v.as_tensor())
+            .result_in(NEW_OBJ)
+            .execute_on(AUTOMATIC)
+            .reduce::<Scalar<_, _>>(op, [1])?
+            .finish())
+    };
+    let mut moved = false;
+    for step in 0..19 {
+        assert_eq!(
+            reduce(&x, Reduction::SUM)?,
+            scalar!(Complex, F32, 0.0, 1048576.0)?
+        );
+        let event = rt.statistics().events().last().unwrap().clone();
+        if step == 0 {
+            assert!(event.device.is_none() && event.faer);
+        }
+        if event.device.is_some() {
+            assert_eq!(event.upload_bytes, if moved { 0 } else { 8 << 20 });
+            assert_eq!(event.download_bytes, 8);
+            moved = true;
+        }
+    }
+    if rt.gpu_usage()?[0].units >= 24 {
+        assert!(moved);
+    }
+    // The same input can remain resident through three different
+    // reductions, including the change to a real output for the norm.
+    assert_eq!(reduce(&x, Reduction::PRODUCT)?, one);
+    if moved {
+        let log = rt.statistics();
+        let event = log.events().last().unwrap();
+        assert!(event.device.is_some() && event.upload_bytes == 0);
+    }
+    assert_eq!(
+        (&x).result_in(NEW_OBJ)
+            .execute_on(AUTOMATIC)
+            .norm()?
+            .finish(),
+        scalar!(Real, F32, 1024.0)?
+    );
+    if moved {
+        let event = rt.statistics().events().last().unwrap().clone();
+        assert!(event.device.is_some());
+        assert_eq!((event.upload_bytes, event.download_bytes), (0, 4));
+    }
+    let config = rt.statistics().config();
+    rt.configure(config.bitwise(true))?;
+    assert_eq!(reduce(&x, Reduction::PRODUCT)?, one);
+    assert!(rt.statistics().events().last().unwrap().device.is_none());
+    rt.configure(config)?;
+    x.write(Address::flat(1), one)?;
+    assert_eq!(
+        reduce(&x, Reduction::PRODUCT)?,
+        scalar!(Complex, F32, 0.0, -1.0)?
+    );
+    assert!(rt.statistics().events().last().unwrap().device.is_none());
     Ok(())
 }
 
