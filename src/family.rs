@@ -815,15 +815,21 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
         use crate::accelerator as gpu;
         let batch = length(&source[..N - 1])?;
         let n = length(&axes)?;
-        let x = crate::cpu::generate(
-            n.checked_mul(cols)
-                .ok_or_else(|| crate::Error::capacity("apply_matrix"))?,
-            1,
-            |i| {
-                let width = rows.len * cols;
-                Ok(matrices.get(matches.offset(i / width) * width + i % width))
-            },
-        )?;
+        let shared = K == 2;
+        let direct = shared || matches.direct(N - 1);
+        let x = if direct {
+            gpu::values(&matrices)?
+        } else {
+            std::borrow::Cow::Owned(crate::cpu::generate(
+                n.checked_mul(cols)
+                    .ok_or_else(|| crate::Error::capacity("apply_matrix"))?,
+                1,
+                |i| {
+                    let width = rows.len * cols;
+                    Ok(matrices.get(matches.offset(i / width) * width + i % width))
+                },
+            )?)
+        };
         let y = if aligned.direct {
             gpu::values(input)?
         } else {
@@ -831,7 +837,20 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
                 Ok(input.get(i / cols * cols + aligned.offset(&left, &right, i % cols)))
             })?)
         };
-        let data = gpu::dispatch(gpu::Op::Product, [rows.len, cols, 1, batch], &x, &y, n)
+        let op = if shared {
+            gpu::Op::SharedMatrix
+        } else {
+            gpu::Op::Product
+        };
+        let keys = [
+            if direct { gpu::key(&matrices) } else { None },
+            if aligned.direct {
+                gpu::key(input)
+            } else {
+                None
+            },
+        ];
+        let data = gpu::cached(op, [rows.len, cols, 1, batch], &x, &y, n, keys)
             .map_err(|e| gpu::result_position(e, &[], &axes))?;
         let id = if same {
             input.storage.id.clone()
@@ -844,7 +863,25 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
             storage: Storage::dense(id, data)?,
         });
     }
-    let values = crate::cpu::generate(length(&axes)?, cols, |index| {
+    let size = length(&axes)?;
+    if aligned.direct
+        && (K == 2 || matches.direct(N - 1))
+        && let (Some(v), Some(m)) = (input.dense(), matrices.dense())
+        && let Some(data) =
+            crate::cpu::products::apply(v, m, K == 2, [length(&source[..N - 1])?, rows.len, cols])?
+    {
+        let id = if same {
+            input.storage.id.clone()
+        } else {
+            Owner::fresh()
+        };
+        return Ok(Tensor {
+            lineage: None,
+            axes,
+            storage: Storage::dense(id, data)?,
+        });
+    }
+    let values = crate::cpu::generate(size, cols, |index| {
         let (member, i) = (index / rows.len, index % rows.len);
         let matrix = matches.offset(member);
         let mut sum = Scalar::zero();

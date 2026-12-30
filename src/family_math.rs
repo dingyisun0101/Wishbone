@@ -57,6 +57,17 @@ impl Membership {
         }
         Ok(Self(terms))
     }
+    /// True when the argument contains exactly one member per receiver
+    /// member in the same logical order. Missing axes imply broadcasting.
+    pub(crate) fn direct(&self, rank: usize) -> bool {
+        let mut step = 1;
+        self.0.len() == rank
+            && self.0.iter().rev().all(|(stride, n, map)| {
+                let direct = *stride == step && map.is_none();
+                step = step.saturating_mul(*n);
+                direct
+            })
+    }
     pub(crate) fn offset(&self, member: usize) -> usize {
         self.0.iter().fold(0, |p, (stride, n, map)| {
             let i = member / stride % n;

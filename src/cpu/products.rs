@@ -32,11 +32,100 @@ impl<'a, D: Domain, T: DType> Matrix<'a, D, T> {
             strides: [strides[0], strides[1]],
         })
     }
+    fn transpose(self) -> Self {
+        Self {
+            data: self.data,
+            strides: [self.strides[1], self.strides[0]],
+        }
+    }
     fn typed<F: bytemuck::Pod>(&self, r: usize, c: usize) -> Option<ArrayView2<'a, F>> {
         let data = bytemuck::try_cast_slice(self.data.as_bytes()).ok()?;
         let [rs, cs] = self.strides;
         ArrayView2::from_shape((r, c).strides((rs, cs)), data).ok()
     }
+}
+
+/// Dense component transforms have a short, fixed inner loop. Each
+/// output group occupies exactly one vector in its final allocation.
+fn small_apply<D: Domain, T: DType, const WIDTH: usize>(
+    vectors: &[Scalar<D, T>],
+    matrices: &[Scalar<D, T>],
+    shared: bool,
+) -> Result<Option<Vec<Scalar<D, T>>>> {
+    macro_rules! typed {
+        ($f:ty) => {{
+            let inputs = <[$f]>::ref_from_bytes(vectors.as_bytes()).expect("native real data");
+            let rows = <[$f]>::ref_from_bytes(matrices.as_bytes()).expect("native real matrix");
+            let inputs = inputs.as_chunks::<WIDTH>().0;
+            let rows = rows.as_chunks::<WIDTH>().0.as_chunks::<WIDTH>().0;
+            // Keep the shared coefficients visible to the optimizer across
+            // consecutive vectors. An out-of-line call reloads every row.
+            #[inline(always)]
+            fn transform<D: Domain, T: DType, const WIDTH: usize>(
+                x: &[$f; WIDTH],
+                a: &[[$f; WIDTH]; WIDTH],
+            ) -> [Scalar<D, T>; WIDTH] {
+                let output: [$f; WIDTH] = std::array::from_fn(|r| {
+                    let mut sum: $f = 0.;
+                    for (&coefficient, &value) in a[r].iter().zip(x) {
+                        sum += coefficient * value;
+                    }
+                    sum
+                });
+                <[Scalar<D, T>; WIDTH]>::read_from_bytes(output.as_bytes())
+                    .expect("matching vector layout")
+            }
+            if !super::parallel(vectors.len(), super::GRAIN, 1) {
+                let mut out = buffer::<[Scalar<D, T>; WIDTH]>(inputs.len())?;
+                if shared {
+                    let a = &rows[0];
+                    for x in inputs {
+                        out.push(transform(x, a));
+                    }
+                } else {
+                    for (x, a) in inputs.iter().zip(rows) {
+                        out.push(transform(x, a));
+                    }
+                }
+                return Ok(Some(out.into_flattened()));
+            }
+            super::groups::<_, WIDTH>(vectors.len(), false, |i| {
+                transform(&inputs[i], &rows[if shared { 0 } else { i }])
+            })
+        }};
+    }
+    match T::NAME {
+        "F32" => typed!(f32),
+        "F64" => typed!(f64),
+        _ => Ok(None),
+    }
+}
+
+pub(crate) fn apply<D: Domain, T: DType>(
+    vectors: &[Scalar<D, T>],
+    matrices: &[Scalar<D, T>],
+    shared: bool,
+    [batch, rows, cols]: [usize; 3],
+) -> Result<Option<Vec<Scalar<D, T>>>> {
+    if batch == 0 || rows == 0 || cols == 0 || !T::INFALLIBLE {
+        return Ok(None);
+    }
+    if D::COUNT == 1 && rows == cols {
+        match rows {
+            2 => return small_apply::<_, _, 2>(vectors, matrices, shared),
+            3 => return small_apply::<_, _, 3>(vectors, matrices, shared),
+            4 => return small_apply::<_, _, 4>(vectors, matrices, shared),
+            _ => {}
+        }
+    }
+    if !shared || Runtime::current()?.bitwise_policy() {
+        return Ok(None);
+    }
+    product(
+        Matrix::rows(vectors, cols),
+        Matrix::rows(matrices, cols).transpose(),
+        [batch, cols, rows],
+    )
 }
 
 pub(crate) fn dot<D: Domain, T: DType>(

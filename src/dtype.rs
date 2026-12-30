@@ -176,7 +176,7 @@ macro_rules! floating {
                     let row=&src.as_chunks::<$width>().0[i];
                     <$lane>::from_array(std::array::from_fn(|j|row[j].parts.as_ref()[0]))
                 };
-                crate::cpu::lanes::<_,$width>(left.len(),|i|{
+                crate::cpu::groups::<_,$width>(left.len(),true,|i|{
                     let a=read(left,i);
                     let b=if right.len()==1{<$lane>::splat(right[0].parts.as_ref()[0])}else{read(right,i)};
                     let c=match op{

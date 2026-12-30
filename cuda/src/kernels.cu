@@ -140,16 +140,18 @@ extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error
         out[i]=op==0?add(x,y):op==1?sub(x,y):op==2?mul(x,y):divide(x,y);
     }else if(op<=6) {
         out[i]=op==4?neg(a[i]):op==5?conjv(a[i]):a[i];
-    }else if(op==7) {
+    }else if(op==7 || op==27) {
         U row=i/cols,col=i%cols,base=(row/rows)*k*cols;
         Value sum=scalar(0);
+        const U start=(op==27?row%rows:row)*k;
         for(U j=0;j<k;j++){
-            sum=add(sum,mul(a[row*k+j],b[base+j*cols+col]));
+            sum=add(sum,mul(a[start+j],b[base+j*cols+col]));
 #if INTEGER
             // The first failed output, then its first failed term. Both
             // indices are below 2^31 and the checked codes occupy two bits.
             if(ar.code){
-                atomicMin(fail,(Error(i)<<33)|(Error(j)<<2)|ar.code);
+                if(op==27)atomicMin(fail,(Error(i)<<8)|ar.code);
+                else atomicMin(fail,(Error(i)<<33)|(Error(j)<<2)|ar.code);
                 return;
             }
 #endif

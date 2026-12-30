@@ -298,7 +298,10 @@ pub(crate) fn cached<D: Domain, T: DType, O: Domain>(
     out.resize(n, Scalar::zero());
     if n == 0
         || (dimensions[1] == 0
-            && matches!(op, Op::Product | Op::Inner | Op::InnerLeft | Op::InnerRight))
+            && matches!(
+                op,
+                Op::Product | Op::SharedMatrix | Op::Inner | Op::InnerLeft | Op::InnerRight
+            ))
     {
         return Ok(out);
     }

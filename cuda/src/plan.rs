@@ -101,6 +101,8 @@ pub enum Op {
     Diagonal,
     ColumnSum,
     Determinant,
+    /// One row-major matrix applied to each of batches column vectors.
+    SharedMatrix,
 }
 #[derive(Debug, Clone, Copy)]
 pub struct Plan {
@@ -187,11 +189,12 @@ impl Plan {
                 .ok_or(Failure::Invalid)
         };
         let group = mul(r, b)?;
-        let left = mul(group, k)?;
+        let left = mul(if self.op == SharedMatrix { r } else { group }, k)?;
         let (len_x, len_y, len_out) = match self.op {
             Add | Subtract | Multiply | Divide => (left, if y == width { 1 } else { left }, left),
             Copy | Negate | Conjugate => (left, 0, left),
             Product => (left, mul(mul(b, k)?, c)?, mul(group, c)?),
+            SharedMatrix if c == 1 => (left, mul(b, k)?, group),
             Transpose | Adjoint => (left, 0, left),
             ColumnSum if b == 1 => (left, 0, group),
             Sum | ReduceProduct | Min | Max | Norm => (left, 0, group),

@@ -556,7 +556,14 @@ impl Engine {
         let dot = matches!(reduction, Op::Inner | Op::InnerLeft | Op::InnerRight)
             && plan.rows == 1
             && plan.batches == 1;
-        let use_blas = (plan.op == Op::Product || dot)
+        // Very short real transforms have too little work per vector
+        // for a general GEMM on a tall, narrow family.
+        let short_transform = plan.op == Op::SharedMatrix
+            && !plan.format.complex
+            && plan.rows <= 4
+            && plan.inner <= 4;
+        let use_blas = !short_transform
+            && (matches!(plan.op, Op::Product | Op::SharedMatrix) || dot)
             && plan.library
             && matches!(plan.format.component, Precision::F32 | Precision::F64)
             && status.saturating_add(extra) <= self.capacity
@@ -729,7 +736,27 @@ impl Engine {
                 } else {
                     macro_rules! gemm {
                         ($single:ident,$batched:ident,$one:expr,$zero:expr) => {
-                            if plan.batches == 1 {
+                            if plan.op == Op::SharedMatrix {
+                                // Column-major cuBLAS sees A as k by m and
+                                // the vector family as k by batches. Use a
+                                // plain transpose even for complex values.
+                                blas::$single(
+                                    self.blas,
+                                    blas::cublasOperation_t::CUBLAS_OP_T,
+                                    nn,
+                                    m,
+                                    plan.batches as i32,
+                                    k,
+                                    &$one,
+                                    a as *const _,
+                                    k,
+                                    b as *const _,
+                                    k,
+                                    &$zero,
+                                    z as *mut _,
+                                    m,
+                                )
+                            } else if plan.batches == 1 {
                                 blas::$single(
                                     self.blas,
                                     nn,

@@ -99,6 +99,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(summed.read(Address::flat(3))?, scalar!(Real, F64, 38.0)?);
     check_reduction_locations(rt)?;
     check_contraction_locations()?;
+    check_shared_matrix(rt)?;
     check_determinants()?;
     check_short(rt)?;
     check_storage_encodings()?;
@@ -209,7 +210,8 @@ fn cuda_conformance() -> Result<()> {
         .result_in(SAME_OBJ)
         .apply_matrix(&m, ALIGNED)?
         .finish();
-    assert!(rt.statistics().events().last().unwrap().blas);
+    let transform = rt.statistics().events().last().unwrap().clone();
+    assert!(transform.device.is_some() && !transform.blas);
     assert_eq!(f.read(Address::flat(2))?, ip);
     let t = Tensor::new([a.clone(), a], Values([one, two, three, four]))?;
     let d: Tensor<Real, F64, 1> = (&t)
@@ -946,5 +948,65 @@ fn check_storage_encodings() -> Result<()> {
         Reason::NoKernel
     );
     assert_eq!(keep, x);
+    Ok(())
+}
+
+fn check_shared_matrix(rt: &Runtime) -> Result<()> {
+    let pair = Axis::new(2, None, None)?;
+    let rows = Axis::new(3, None, None)?;
+    let one = scalar!(Complex, F64, 1.0, 0.0)?;
+    let i = scalar!(Complex, F64, 0.0, 1.0)?;
+    let q = scalar!(Complex, F64, -1.0, 2.0)?;
+    let a = Matrix::new(
+        rows,
+        pair.clone(),
+        Values([one, i, q, one, i, q]),
+        Property::GENERAL,
+    )?;
+    let vectors: Family<Vector<Complex, F64>> =
+        Family::new(pair.clone(), pair.clone(), Values([q, i, one, q]))?;
+    let reference = (&vectors)
+        .result_in(NEW_OBJ)
+        .execute_on(CPU)
+        .apply_matrix(&a, ALIGNED)?
+        .finish();
+    let config = rt.statistics().config();
+    for ordered in [false, true] {
+        rt.configure(config.bitwise(ordered))?;
+        let actual = (&vectors)
+            .result_in(NEW_OBJ)
+            .execute_on(GPU)
+            .apply_matrix(&a, ALIGNED)?
+            .finish();
+        let event = rt.statistics().events().last().unwrap().clone();
+        assert_eq!(event.blas, !ordered);
+        assert_eq!(event.upload_bytes, if ordered { 0 } else { 160 });
+        for p in 1..=6 {
+            assert_eq!(
+                actual.read(Address::flat(p))?,
+                reference.read(Address::flat(p))?
+            );
+        }
+    }
+    rt.configure(config)?;
+    let zero = scalar!(Real, I8, 0)?;
+    let a = Matrix::new(
+        pair.clone(),
+        pair.clone(),
+        Values([zero, zero, zero, scalar!(Real, I8, 2)?]),
+        Property::GENERAL,
+    )?;
+    let hi = scalar!(Real, I8, 120)?;
+    let mut vectors: Family<Vector<Real, I8>> =
+        Family::new(pair.clone(), pair, Values([hi, zero, zero, hi]))?;
+    let failure = (&mut vectors)
+        .result_in(SAME_OBJ)
+        .apply_matrix(&a, ALIGNED)
+        .unwrap_err();
+    assert_eq!(
+        (failure.reason, failure.coordinate),
+        (Reason::Overflow, vec![2, 2])
+    );
+    assert_eq!(vectors.read(Address::flat(1))?, hi);
     Ok(())
 }

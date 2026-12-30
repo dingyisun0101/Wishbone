@@ -97,11 +97,12 @@ pub(crate) fn generate<D: Domain, T: DType>(
     Ok(output)
 }
 
-/// Fill full SIMD lanes directly in the final allocation. Rayon initializes
+/// Fill fixed-width groups directly in the final allocation. Rayon initializes
 /// disjoint destinations through its indexed collector. Flattening the arrays
 /// transfers ownership without copying the computed bytes.
-pub(crate) fn lanes<V: Send, const W: usize>(
+pub(crate) fn groups<V: Send, const W: usize>(
     n: usize,
+    simd: bool,
     make: impl Fn(usize) -> [V; W] + Sync,
 ) -> Result<Option<Vec<V>>> {
     let rt = crate::Runtime::current()?;
@@ -149,7 +150,7 @@ pub(crate) fn lanes<V: Send, const W: usize>(
                 runtime::parallel_path(
                     workers.into_iter().filter(|w| w.load(Relaxed) != 0).count(),
                     false,
-                    true,
+                    simd,
                 );
             }
         } else {
@@ -158,7 +159,9 @@ pub(crate) fn lanes<V: Send, const W: usize>(
     } else {
         out.extend((0..count).map(make));
     }
-    runtime::used_simd();
+    if simd {
+        runtime::used_simd();
+    }
     Ok(Some(out.into_flattened()))
 }
 
