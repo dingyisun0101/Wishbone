@@ -752,11 +752,8 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
     {
         return R::assemble(free, sum);
     }
-    if n > 0
-        && reduction == Reduction::SUM
-        && let Some(sum) = crate::cpu::reduction::span_sum(view, selected, n)?
-    {
-        return R::assemble(free, sum);
+    if let Some(out) = crate::cpu::axes::partial(view, selected, n, reduction)? {
+        return R::assemble(free, out);
     }
     let mut output = buffer(n)?;
     output.resize(n, initial);

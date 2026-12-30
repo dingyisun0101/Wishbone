@@ -20,6 +20,8 @@ The runtime can traverse contiguous entries linearly, vectorize across independe
 
 Keep the receiver's logical member order and read each vector's original components throughout the step. A worker failure must reach the caller without exposing partial updates. Count the [bulk operation once](runtime.md#collection-modes) and enforce the active [reproducibility policy](#thread-independent-bitwise-reproducibility).
 
+For dense native F32 and F64 reductions with several outputs, the CPU can coalesce consecutive axes of the same kind. It walks adjacent results together and keeps all terms of an output on the same worker. Products and sums through this path retain canonical term order. For ordered real extrema, equal terms retain the first component, including its zero sign. A detected NaN routes the operation to the canonical scan, preserving the first failed comparison and its coordinates. A group with only one term needs no comparison.
+
 ### Thread-independent bitwise reproducibility
 
 When the caller enables [bitwise reproducibility](api/runtime.md#configuration), keep the hardware, software build (including numerical libraries), numerical settings, operation and logical inputs fixed. The inputs include the component bits, index order and explicit pairings. Every successful execution must produce identical bits for every output component across supported worker counts and scheduling orders. This includes both components of a complex value and any signed zeros or NaN payloads in the output. The contract makes no promise across different hardware or builds.
