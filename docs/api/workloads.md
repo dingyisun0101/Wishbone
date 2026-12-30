@@ -33,6 +33,17 @@ Try to reinsert $A$ with a two-component position. The edit must fail and leave 
 
 For an equal-length check, start with a shared particle set $A,B,C$ and active members $A,B$ in both families. Replace $A$ with $C$ in positions alone. Both families still contain two vectors. An aligned addition of the velocity-derived displacements to positions must fail without writing any entry because $C$ has no corresponding velocity.
 
+### Adding a particle to several families
+
+Start with a shared particle set $A,B,C$ and three owned families containing $A,B$. Positions and velocities each hold three-component vectors. Masses hold scalars. Use the same index for $C$ in all three changes in one [`Family.edit`](objects.md#independent-and-grouped-edits) call.
+
+| Trial | Position for $C$ | Velocity for $C$ | Mass for $C$ | Expected result |
+| --- | --- | --- | --- | --- |
+| Invalid velocity | $(7,8,9)$ | $(0,2)$ | $4$ | Report the velocity shape error for $C$. All three families retain their original members, values and order. |
+| Corrected velocity | $(7,8,9)$ | $(0,2,-2)$ | $4$ | All three families gain $C$. Looking up $C$ in each returns the corresponding value. |
+
+Removing $C$ from those same three families in one call restores their original membership. A fourth family sharing the particle set but omitted from the group remains unchanged throughout.
+
 ## Dense linear algebra
 
 Use `Matrix.new` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix.borrow` over a strided selection containing the same values.

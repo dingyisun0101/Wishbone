@@ -35,6 +35,12 @@ For example, when a family of three-component positions grows from $N$ to $N+1$ 
 
 Each family records its own active members on each membership axis. A surviving member keeps its declared [index identity](indexing.md#what-remains-stable) even if its position changes. Removing a particle from positions leaves its velocity and its identity in the shared index set intact. Operations that pair whole families require matching active members. The caller can explicitly select a common subset.
 
+### Coordinated membership changes
+
+The caller can edit one owned family independently or explicitly group edits to several owned families. A group succeeds or fails as a single operation. On success, every requested change takes effect. On failure, all participating families retain their original membership, order, identities, values and guarantees. This includes failures caused by insufficient memory. Families outside the request remain untouched, even when they share the same index set.
+
+For example, the caller can add one particle to positions, velocities and masses together. Each family checks its own member type and constraints. The shared particle identity connects the three supplied values. Wishbone infers no physical relationship and supplies no missing values. Separate calls remain independent, so failure of a later call leaves earlier successful edits in place.
+
 ### One shape, two calculations
 
 Consider particles $A$ and $B$ with Cartesian velocities $(3,4,0)$ and $(0,1,0)$. Taking the Euclidean inner product of each velocity with itself gives one squared speed per particle.

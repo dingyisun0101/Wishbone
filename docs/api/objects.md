@@ -45,18 +45,24 @@ Conjugation choices for an outer product are `Neither`, `Left` and `Right`. A me
 
 ## Indexed families
 
-**Agreed behavior.** An owned `Family` has [variable membership and a fixed member type](../objects.md#changing-membership). A borrowed family has fixed membership. The proposed `edit` method changes membership directly. As with `write`, it requires exclusive access and takes no calculation destination.
+**Agreed behavior.** An owned `Family` has [variable membership and a fixed member type](../objects.md#changing-membership). A borrowed family has fixed membership. Callers may edit one family independently or [group several edits](../objects.md#coordinated-membership-changes) with an all-or-nothing guarantee.
 
 | Operation | Arguments | Result |
 | --- | --- | --- |
-| `edit` | Membership axis, insertions with their values and removals by identity | Apply the changes together to the owned family. Reject a duplicate identity, unknown removal target or incompatible member before changing the family. |
+| `edit` | One or more explicit membership changes | Apply all changes together. Return success or an error with every participating family unchanged. |
 | `member` | One address on the family axes, access | One scalar or a borrowed member with its declared interpretation. Write access is checked. |
 | `select` | Selection on family axes, access | A borrowed family over the remaining family axes, or one member when all are fixed |
 | `reduce` | Reduction, selected family axes | New only. Combine matching member components across those axes. Return a family if family axes remain or a single result otherwise. |
 
-If a family has several membership axes, inserting one index on an axis supplies a complete slice over the others. For example, adding a time point to a time-by-particle family requires one value for every current particle.
+### Independent and grouped edits
 
-The edit affects only the named family. For the resulting [alignment rules](../tensor-arithmetic.md#pairing-entries), compare the active identities on each axis. See the [particle example](workloads.md#changing-particle-membership).
+The proposed `Family.edit` uses the same call for one family or several. Each change names the owned family, its membership axis, insertions with their values and removals by identity. The caller supplies exclusive access to each target. As with `write`, this is a direct edit and takes no calculation destination.
+
+Use the same `Index` across targets to add or remove the same member. Targets can have different dtypes, member shapes and logical orders. Validate each value against its own family. If a family has several membership axes, inserting one index on an axis supplies a complete slice over the others. For example, adding a time point to a time-by-particle family requires one value for every current particle.
+
+Reject duplicate insertions, unknown removal targets, incompatible values and conflicting requests. An [error](README.md#failure-information) identifies the affected family and index when known. After success, apply the usual [alignment rules](../tensor-arithmetic.md#pairing-entries) to the updated memberships. See the [independent](workloads.md#changing-particle-membership) and [grouped](workloads.md#adding-a-particle-to-several-families) particle examples.
+
+### Member arithmetic
 
 Use a member's mathematical methods on the family to apply them to all members. Pair family indices by identity before pairing component indices. Scalar multiplication through `scale` already specifies a common factor. Sharing another operand across the family requires an explicit broadcast. Family arithmetic retains all family axes unless the caller reduces them.
 

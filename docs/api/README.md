@@ -15,6 +15,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Construct, inspect and transform tensors](tensors.md#tensors) | `Tensor`, `View`, `ViewMut`, `Selection` |
 | [Calculate with tensors](tensors.md#arithmetic) | Explicit arithmetic methods, axis pairs, reductions and result destinations |
 | [Interpret data as mathematical objects](objects.md) | `Vector`, `Matrix`, `Family` |
+| [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit` |
 | [Work with graphs and numerical representations](graphs.md) | `Graph`, `GraphRecords`, `Representation`, `Projection` |
 | [Inspect capability, prepare a workload and measure it](runtime.md) | `Runtime`, `Plan`, `Statistics` |
 | [Save, verify and restore objects](datasets.md) | `Store`, `Dataset`, `Snapshot`, `Receipt` |
@@ -65,5 +66,7 @@ An `Error` reports the operation, category and relevant input details. Callers c
 | `Unsupported`, `Access`, `Resources` | Unsupported operation and dtype, incompatible access requests or unavailable resources |
 | `Plan`, `Statistics` | Affected binding or execution context and invalid request |
 | `Format`, `Integrity`, `Publication`, `Io` | Snapshot, object and part when known, and the failed validation or storage action |
+
+One [grouped membership edit](objects.md#independent-and-grouped-edits) is a single operation. On failure, every participant retains its state from before the call. The error identifies the affected family and index when known. Separate calls have separate outcomes.
 
 An automatic layout change or compatible emulation is a normal outcome. Callers can inspect these through the [runtime](runtime.md). A failed required layout change preserves the original object. A failed publication leaves previously published snapshots intact.
