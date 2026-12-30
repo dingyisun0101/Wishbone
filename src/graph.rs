@@ -64,7 +64,7 @@ impl Arity for Hyper {
 }
 
 /// Incidence orientation within an edge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Endpoint {
     /// Source of a directed edge.
     Tail,
@@ -124,7 +124,9 @@ pub enum Traversal {
     EITHER,
 }
 /// Entity set addressed by a numerical attribute.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum Entity {
     /// Vertices.
     Vertices,
@@ -154,10 +156,15 @@ impl<'a, D: Domain, T: DType, const N: usize> AttributeKey<'a, D, T, N> {
 }
 
 /// Erasure stays at the heterogeneous attribute dictionary. Entry arithmetic remains typed.
-trait Attribute: Any + Send + Sync + std::fmt::Debug {
+pub(crate) trait Attribute: Any + Send + Sync + std::fmt::Debug + crate::Capture {
     fn duplicate(&self) -> Result<Box<dyn Attribute>>;
     fn validate(&self, set: &IndexSet) -> Result<()>;
-    fn kind(&self) -> &'static str;
+    fn component_type(&self) -> (usize, &str, usize);
+    fn kind(&self) -> String {
+        let (parts, dtype, order) = self.component_type();
+        let domain = if parts == 1 { "Real" } else { "Complex" };
+        format!("Tensor<{domain}, {dtype}, {order}>")
+    }
 }
 impl<D: Domain, T: DType, const N: usize> Attribute for Tensor<D, T, N> {
     fn duplicate(&self) -> Result<Box<dyn Attribute>> {
@@ -167,8 +174,8 @@ impl<D: Domain, T: DType, const N: usize> Attribute for Tensor<D, T, N> {
         set.axis()?.pair(&self.axes[0])?;
         Ok(())
     }
-    fn kind(&self) -> &'static str {
-        type_name::<Self>()
+    fn component_type(&self) -> (usize, &str, usize) {
+        (D::COUNT, T::NAME, N)
     }
 }
 type Attributes = BTreeMap<(Entity, String), Box<dyn Attribute>>;
@@ -199,7 +206,7 @@ pub struct GraphRecords {
     pub edges: IndexSet,
     /// Distinct endpoint occurrences.
     pub incidences: Vec<Incidence>,
-    attributes: Attributes,
+    pub(crate) attributes: Attributes,
 }
 impl GraphRecords {
     /// Assemble existing records. The graph constructor checks directionality and arity.
@@ -211,7 +218,7 @@ impl GraphRecords {
             attributes: BTreeMap::new(),
         }
     }
-    fn duplicate(&self) -> Result<Self> {
+    pub(crate) fn duplicate(&self) -> Result<Self> {
         Ok(Self {
             vertices: self.vertices.clone(),
             edges: self.edges.clone(),
@@ -219,7 +226,7 @@ impl GraphRecords {
             attributes: duplicate(&self.attributes)?,
         })
     }
-    fn set(&self, entity: Entity) -> Result<IndexSet> {
+    pub(crate) fn set(&self, entity: Entity) -> Result<IndexSet> {
         match entity {
             Entity::Vertices => Ok(self.vertices.clone()),
             Entity::Edges => Ok(self.edges.clone()),
@@ -237,15 +244,15 @@ impl GraphRecords {
     ) -> Result<()> {
         let name = (entity, key.name.to_owned());
         if let Some(old) = self.attributes.get(&name)
-            && !(old.as_ref() as &dyn Any).is::<Tensor<D, T, N>>()
+            && old.component_type() != (D::COUNT, T::NAME, N)
         {
-            return Err(wrong_kind::<Tensor<D, T, N>>(old.kind()));
+            return Err(wrong_kind::<Tensor<D, T, N>>(&old.kind()));
         }
         values.validate(&self.set(entity)?)?;
         self.attributes.insert(name, Box::new(values));
         Ok(())
     }
-    fn validate<D: Direction, A: Arity>(&self) -> Result<()> {
+    pub(crate) fn validate<D: Direction, A: Arity>(&self) -> Result<()> {
         let occurrences = self.set(Entity::Incidences)?;
         if self.vertices.id == self.edges.id
             || occurrences.id == self.vertices.id
@@ -425,7 +432,7 @@ impl<D: Direction, A: Arity> Graph<D, A> {
         &self.records
     }
     /// List declared entity sets, attribute names and their complete static types.
-    pub fn describe(&self) -> impl Iterator<Item = (Entity, &str, &'static str)> {
+    pub fn describe(&self) -> impl Iterator<Item = (Entity, &str, String)> {
         self.records
             .attributes
             .iter()
@@ -511,9 +518,14 @@ impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize> AttributeA
             .attributes
             .get(&(entity, key.name.to_owned()))
             .ok_or_else(|| problem(Reason::Missing, key.name))?;
+        if let Some(field) =
+            (value.as_ref() as &dyn Any).downcast_ref::<crate::snapshot::EncodedField>()
+        {
+            return Ok(field.get::<D, T, N>()?.as_view());
+        }
         let t = (value.as_ref() as &dyn Any)
             .downcast_ref::<Tensor<D, T, N>>()
-            .ok_or_else(|| wrong_kind::<Tensor<D, T, N>>(value.kind()))?;
+            .ok_or_else(|| wrong_kind::<Tensor<D, T, N>>(&value.kind()))?;
         Ok(t.as_view())
     }
 }
@@ -532,10 +544,17 @@ impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize>
             .attributes
             .get_mut(&(entity, key.name.to_owned()))
             .ok_or_else(|| problem(Reason::Missing, key.name))?;
-        let kind = value.kind();
+        if let Some(field) =
+            (value.as_ref() as &dyn Any).downcast_ref::<crate::snapshot::EncodedField>()
+        {
+            *value = Box::new(field.working::<D, T, N>()?);
+        }
+        if !(value.as_ref() as &dyn Any).is::<Tensor<D, T, N>>() {
+            return Err(wrong_kind::<Tensor<D, T, N>>(&value.kind()));
+        }
         let t = (value.as_mut() as &mut dyn Any)
             .downcast_mut::<Tensor<D, T, N>>()
-            .ok_or_else(|| wrong_kind::<Tensor<D, T, N>>(kind))?;
+            .expect("type checked");
         Ok(ViewMut {
             storage: &mut t.storage,
             plan: Plan::root(&t.axes, t.lineage.clone()),

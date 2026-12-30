@@ -33,8 +33,8 @@ mod tensor;
 pub use tensor::{Pairing, Reduction, Tensor, TensorInfo};
 mod snapshot;
 pub use snapshot::{
-    Capture, Dataset, ImmutableRegion, ManifestDigest, Metadata, Parts, Purpose, Restore, Restored,
-    Roots, Snapshot, Verification,
+    Capture, Dataset, Form as ObjectForm, ImmutableRegion, ManifestDigest, Metadata, Parts,
+    Purpose, Restore, Restored, RootInfo, Roots, Snapshot, SnapshotInfo, Verification,
 };
 mod adjacency;
 pub use adjacency::{Adjacency, AdjacencyAxes, LoopCount, Loss, ProjectedMatrix, Projection};

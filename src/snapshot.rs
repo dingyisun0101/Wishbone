@@ -96,19 +96,46 @@ pub struct Parts {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
-enum Form {
+/// Retained mathematical form, including graph guarantees independent of current edges.
+pub enum Form {
+    /// One numerical value.
     Scalar,
+    /// Linear storage with no declared axes.
     Storage,
+    /// Fixed-order tensor.
     Tensor,
+    /// One component axis.
     Vector,
+    /// Row and column axes.
     Matrix,
+    /// Family of scalars.
     Scalars,
+    /// Family of vectors.
     Vectors,
+    /// Family of matrices.
     Matrices,
+    /// Graph, including its declared directionality and arity.
+    Graph {
+        /// Directed edges are permitted.
+        directed: bool,
+        /// Undirected edges are permitted.
+        undirected: bool,
+        /// Every edge must have exactly two incidences.
+        binary: bool,
+    },
+    /// Standalone index.
     Index,
+    /// Index set in declared order.
     Set,
+    /// Positional or labelled axis.
     Axis,
-    Indexer { sources: usize, direct: bool },
+    /// Mapping from source identities to logical coordinates.
+    Indexer {
+        /// Number of leading source axes.
+        sources: usize,
+        /// Positional correspondence with no table.
+        direct: bool,
+    },
 }
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 enum Layout {
@@ -196,7 +223,16 @@ impl SourceAxes {
 }
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
+struct AttributeSpec {
+    entity: crate::Entity,
+    name: String,
+    region: String,
+    spec: Spec,
+}
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
 struct Spec {
+    attributes: Vec<AttributeSpec>,
     history: Vec<SourceAxes>,
     form: Form,
     properties: u8,
@@ -237,6 +273,7 @@ fn missing(name: &str) -> Error {
 
 /// Prepared logical metadata with one protected numerical region.
 pub struct Captured {
+    fields: Vec<(crate::Entity, String, Captured)>,
     spec: Spec,
     region: ImmutableRegion,
 }
@@ -278,7 +315,9 @@ fn capture_storage<D: Domain, T: DType>(
         Buffer::Dense(_) => return Err(format_error("unsupported byte order")),
     };
     Ok(Captured {
+        fields: Vec::new(),
         spec: Spec {
+            attributes: Vec::new(),
             history: SourceAxes::record(source),
             form,
             properties,
@@ -298,7 +337,9 @@ fn capture_storage<D: Domain, T: DType>(
 // namespace as every numerical and graph root in the snapshot.
 fn capture_metadata(form: Form, axes: &[Axis], payload: Vec<u8>) -> Captured {
     Captured {
+        fields: Vec::new(),
         spec: Spec {
+            attributes: Vec::new(),
             form,
             history: vec![],
             properties: 0,
@@ -458,6 +499,218 @@ impl<D: Domain, T: DType, const N: usize> Capture for ViewMut<'_, D, T, N> {
     }
 }
 
+/// A graph records its declared type separately from the current incidence list.
+/// Attribute tensors keep separate immutable regions and the same set namespace.
+fn graph_form<D: crate::graph::Direction, A: crate::graph::Arity>() -> Form {
+    Form::Graph {
+        directed: D::allows(true),
+        undirected: D::allows(false),
+        binary: A::BINARY,
+    }
+}
+impl<D: crate::graph::Direction, A: crate::graph::Arity> Capture for crate::Graph<D, A> {
+    fn capture(&self) -> Result<Captured> {
+        let r = self.records();
+        let occurrences = r.set(crate::Entity::Incidences)?;
+        let axes = [r.vertices.axis()?, r.edges.axis()?, occurrences.axis()?];
+        let mut entries = Vec::new();
+        for i in &r.incidences {
+            entries.push((
+                r.vertices.position(&i.vertex)?,
+                r.edges.position(&i.edge)?,
+                i.role,
+                i.position,
+            ));
+        }
+        let bytes = serde_json::to_vec(&entries).map_err(|e| format_error(e.to_string()))?;
+        let mut capture = capture_metadata(graph_form::<D, A>(), &axes, bytes);
+        for ((entity, name), value) in &r.attributes {
+            capture
+                .fields
+                .push((*entity, name.clone(), value.capture()?));
+        }
+        Ok(capture)
+    }
+}
+
+/// A restored graph attribute can have arbitrary tensor order. Delay Rust type
+/// binding until the caller supplies its first matching typed attribute key.
+pub(crate) struct EncodedField(Entry);
+impl std::fmt::Debug for EncodedField {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EncodedField")
+            .field("dtype", &self.0.spec.dtype)
+            .field("axes", &self.0.axes)
+            .finish()
+    }
+}
+impl EncodedField {
+    pub(crate) fn get<D: Domain, T: DType, const N: usize>(&self) -> Result<&Tensor<D, T, N>> {
+        self.0.typed()
+    }
+    pub(crate) fn working<D: Domain, T: DType, const N: usize>(&self) -> Result<Tensor<D, T, N>> {
+        self.0.tensor(Form::Tensor)
+    }
+}
+impl Capture for EncodedField {
+    fn capture(&self) -> Result<Captured> {
+        let mut spec = self.0.spec.clone();
+        // The restored axes use the current namespace. The original numbers have
+        // meaning only within the original manifest.
+        spec.axes = self.0.axes.iter().map(AxisSpec::record).collect();
+        spec.history = SourceAxes::record(self.0.lineage.as_deref());
+        Ok(Captured {
+            spec,
+            region: self.0.region.clone(),
+            fields: vec![],
+        })
+    }
+}
+impl crate::graph::Attribute for EncodedField {
+    fn duplicate(&self) -> Result<Box<dyn crate::graph::Attribute>> {
+        Ok(Box::new(Self(Entry {
+            graph: None,
+            axes: self.0.axes.clone(),
+            lineage: self.0.lineage.clone(),
+            spec: self.0.spec.clone(),
+            region: self.0.region.clone(),
+            value: OnceLock::new(),
+        })))
+    }
+    fn validate(&self, set: &IndexSet) -> Result<()> {
+        set.axis()?.pair(
+            self.0
+                .axes
+                .first()
+                .ok_or_else(|| format_error("missing attribute axis"))?,
+        )?;
+        Ok(())
+    }
+    fn component_type(&self) -> (usize, &str, usize) {
+        (
+            self.0.spec.components,
+            &self.0.spec.dtype,
+            self.0.axes.len(),
+        )
+    }
+}
+fn axis_set(axis: &Axis) -> Result<IndexSet> {
+    let id = axis
+        .set_id()
+        .ok_or_else(|| format_error("expected graph index set"))?;
+    IndexSet::with_id(
+        id,
+        axis.describe()
+            .1
+            .unwrap()
+            .iter()
+            .map(|i| i.describe().1.clone()),
+    )
+}
+impl Snapshot {
+    /// Validate all entity references before an attribute can be accessed.
+    fn bind_entry(
+        &self,
+        spec: &Spec,
+        region: ImmutableRegion,
+        ids: &mut HashMap<u64, ObjectId>,
+    ) -> Result<Entry> {
+        let axes = spec
+            .axes
+            .iter()
+            .map(|a| a.recover(ids))
+            .collect::<Result<Vec<_>>>()?;
+        let lineage = SourceAxes::recover(&spec.history, spec.entries, ids)?;
+        let graph = if let Form::Graph {
+            directed,
+            undirected,
+            binary,
+        } = spec.form
+        {
+            let vertices = axis_set(&axes[0])?;
+            let edges = axis_set(&axes[1])?;
+            let occurrences = axis_set(&axes[2])?;
+            let rows: Vec<(usize, usize, crate::Endpoint, usize)> =
+                serde_json::from_slice(region.bytes())
+                    .map_err(|_| format_error("graph incidence list"))?;
+            if rows.len() != occurrences.members().len() {
+                return Err(format_error("graph incidence count"));
+            }
+            let mut incidences = Vec::new();
+            for ((v, e, role, position), index) in rows.into_iter().zip(occurrences.members()) {
+                incidences.push(crate::Incidence {
+                    index: index.clone(),
+                    role,
+                    position,
+                    vertex: vertices
+                        .members()
+                        .get(v)
+                        .ok_or_else(|| format_error("unknown vertex"))?
+                        .clone(),
+                    edge: edges
+                        .members()
+                        .get(e)
+                        .ok_or_else(|| format_error("unknown edge"))?
+                        .clone(),
+                });
+            }
+            let mut records = crate::GraphRecords::new(vertices, edges, incidences);
+            for a in &spec.attributes {
+                let part = self
+                    .parts
+                    .regions
+                    .get(&a.region)
+                    .ok_or_else(|| integrity(&a.region))?;
+                let child = self.bind_entry(&a.spec, part.clone(), ids)?;
+                if records
+                    .attributes
+                    .insert((a.entity, a.name.clone()), Box::new(EncodedField(child)))
+                    .is_some()
+                {
+                    return Err(format_error("duplicate graph attribute"));
+                }
+            }
+            match (directed, undirected, binary) {
+                (true, false, true) => records.validate::<crate::Directed, crate::Binary>()?,
+                (true, false, false) => records.validate::<crate::Directed, crate::Hyper>()?,
+                (false, true, true) => records.validate::<crate::Undirected, crate::Binary>()?,
+                (false, true, false) => records.validate::<crate::Undirected, crate::Hyper>()?,
+                (true, true, true) => records.validate::<crate::Mixed, crate::Binary>()?,
+                (true, true, false) => records.validate::<crate::Mixed, crate::Hyper>()?,
+                _ => return Err(format_error("invalid graph direction")),
+            }
+            Some(records)
+        } else {
+            None
+        };
+        Ok(Entry {
+            graph,
+            spec: spec.clone(),
+            axes,
+            lineage,
+            region,
+            value: OnceLock::new(),
+        })
+    }
+}
+impl<
+    D: crate::graph::Direction + Send + Sync + 'static,
+    A: crate::graph::Arity + Send + Sync + 'static,
+> Decode for crate::Graph<D, A>
+{
+    fn decode(entry: &Entry) -> Result<Self> {
+        if entry.spec.form != graph_form::<D, A>() {
+            return Err(type_error("graph directionality or arity"));
+        }
+        let records = entry
+            .graph
+            .as_ref()
+            .ok_or_else(|| format_error("missing graph records"))?
+            .duplicate()?;
+        Self::new(records, crate::Interpretation::RECORDS)
+    }
+}
+
 /// A consistent set of shared borrows, consumed by serialization.
 pub struct Dataset<'a> {
     roots: BTreeMap<String, &'a dyn Capture>,
@@ -511,13 +764,37 @@ impl<'a> Dataset<'a> {
             }
             let mut roots = BTreeMap::new();
             let mut regions = BTreeMap::new();
+            let reserved: HashSet<_> = self.roots.keys().cloned().collect();
+            let mut next = 0usize;
             for (name, source) in self.roots {
-                let Captured { mut spec, region } = source.capture()?;
+                let Captured {
+                    mut spec,
+                    region,
+                    fields,
+                } = source.capture()?;
+                for (entity, field_name, mut child) in fields {
+                    let part = loop {
+                        next += 1;
+                        let part = format!("attribute-{next}");
+                        if !reserved.contains(&part) {
+                            break part;
+                        }
+                    };
+                    child.spec.digest = checksum(child.region.bytes());
+                    regions.insert(part.clone(), child.region);
+                    spec.attributes.push(AttributeSpec {
+                        entity,
+                        name: field_name,
+                        region: part,
+                        spec: child.spec,
+                    });
+                }
                 let previous = options.previous.filter(|s| {
-                    s.parts
-                        .regions
-                        .get(&name)
-                        .is_some_and(|old| region.shares_storage(old))
+                    s.schema.roots.contains_key(&name)
+                        && s.parts
+                            .regions
+                            .get(&name)
+                            .is_some_and(|old| region.shares_storage(old))
                 });
                 spec.digest = if let Some(prior) = previous {
                     prior.schema.roots[&name].digest
@@ -557,17 +834,71 @@ pub struct Snapshot {
     parts: Parts,
     schema: Manifest,
 }
+/// Inspect a protected root without constructing the numerical object.
+#[derive(Debug)]
+pub struct RootInfo<'a> {
+    /// Declared object form.
+    pub form: Form,
+    /// Ordered extents. Graphs list vertex, edge and incidence counts.
+    pub shape: Vec<usize>,
+    /// Optional user-assigned name on each axis.
+    pub roles: Vec<Option<&'a str>>,
+    /// Component encoding for numerical objects.
+    pub dtype: Option<&'a str>,
+    /// Number of real components per entry. Nonnumerical roots have none.
+    pub components: usize,
+    /// Declared mathematical properties for a matrix.
+    pub properties: Option<Property>,
+    /// Digest of the root region. The manifest binds its interpretation and dependencies.
+    pub digest: ManifestDigest,
+    /// Graph attribute name, entity set and required region.
+    pub attributes: Vec<(&'a str, crate::Entity, &'a str)>,
+}
+/// Read-only description of the manifest and its named objects.
+#[derive(Debug)]
+pub struct SnapshotInfo<'a> {
+    /// Current data contract label.
+    pub version: &'a str,
+    /// Identity within the encoding process.
+    pub identity: u64,
+    /// Archive or checkpoint purpose.
+    pub purpose: Purpose,
+    /// Exact descriptive metadata from the caller.
+    pub metadata: &'a Metadata,
+    /// Protected roots indexed by their caller-provided names.
+    pub roots: BTreeMap<&'a str, RootInfo<'a>>,
+}
 /// Amount of data covered by an integrity check.
 #[derive(Debug)]
 pub struct Verification {
     /// Number of named roots verified.
     pub objects: usize,
+    /// Number of payload regions checked, including dependencies.
+    pub regions: usize,
     /// Number of region bytes checked.
     pub bytes: usize,
 }
 impl Spec {
     /// Validate lengths, encodings and sparse coverage before binding any typed object.
     fn validate(&self, bytes: &[u8]) -> Result<()> {
+        if matches!(self.form, Form::Graph { .. }) {
+            if self.axes.len() != 3
+                || self.axes.iter().any(|a| a.set.is_none())
+                || self.components != 0
+                || self.width != 0
+                || self.properties != 0
+                || !self.dtype.is_empty()
+                || self.entries != 0
+                || !self.history.is_empty()
+                || self.layout != Layout::Dense
+            {
+                return Err(format_error("graph declaration"));
+            }
+            return Ok(());
+        }
+        if !self.attributes.is_empty() {
+            return Err(format_error("attributes require a graph root"));
+        }
         SourceAxes::recover(&self.history, self.entries, &mut HashMap::new())?;
         if matches!(
             self.form,
@@ -726,11 +1057,17 @@ impl Snapshot {
             {
                 return Err(format_error("noncanonical or ambiguous manifest"));
             }
-            if parts
-                .regions
-                .keys()
-                .any(|name| !schema.roots.contains_key(name))
-            {
+            let mut known: HashSet<_> = schema.roots.keys().collect();
+            for a in schema.roots.values().flat_map(|r| &r.attributes) {
+                if a.name.is_empty()
+                    || a.region.is_empty()
+                    || !known.insert(&a.region)
+                    || a.spec.form != Form::Tensor
+                {
+                    return Err(format_error("graph attribute declaration"));
+                }
+            }
+            if parts.regions.keys().any(|name| !known.contains(name)) {
                 return Err(format_error("unreferenced region"));
             }
             let snapshot = Self { parts, schema };
@@ -738,13 +1075,39 @@ impl Snapshot {
             Ok(snapshot)
         })
     }
-    /// Purpose, caller metadata and the names of all roots.
-    pub fn describe(&self) -> (Purpose, &Metadata, impl Iterator<Item = &str>) {
-        (
-            self.schema.purpose,
-            &self.schema.metadata,
-            self.schema.roots.keys().map(String::as_str),
-        )
+    /// Inspect types, extents, properties and dependencies without decoding payloads.
+    pub fn describe(&self) -> SnapshotInfo<'_> {
+        let roots = self
+            .schema
+            .roots
+            .iter()
+            .map(|(name, s)| {
+                (
+                    name.as_str(),
+                    RootInfo {
+                        form: s.form,
+                        shape: s.axes.iter().map(|a| a.extent).collect(),
+                        roles: s.axes.iter().map(|a| a.role.as_deref()).collect(),
+                        dtype: (s.components != 0).then_some(s.dtype.as_str()),
+                        components: s.components,
+                        properties: (s.form == Form::Matrix).then_some(Property(s.properties)),
+                        digest: s.digest,
+                        attributes: s
+                            .attributes
+                            .iter()
+                            .map(|a| (a.name.as_str(), a.entity, a.region.as_str()))
+                            .collect(),
+                    },
+                )
+            })
+            .collect();
+        SnapshotInfo {
+            version: &self.schema.version,
+            identity: self.schema.identity,
+            purpose: self.schema.purpose,
+            metadata: &self.schema.metadata,
+            roots,
+        }
     }
     fn names<'a>(&'a self, roots: &Roots<'_>) -> Result<Vec<&'a str>> {
         match roots {
@@ -782,12 +1145,34 @@ impl Snapshot {
                 return Err(integrity(name));
             }
             spec.validate(data)?;
+            for attr in &spec.attributes {
+                let region = self
+                    .parts
+                    .regions
+                    .get(&attr.region)
+                    .ok_or_else(|| integrity(&attr.region))?;
+                let payload = region.bytes();
+                if payload.len() != attr.spec.bytes || checksum(payload) != attr.spec.digest {
+                    return Err(integrity(&attr.region));
+                }
+                attr.spec.validate(payload)?;
+                bytes = bytes
+                    .checked_add(payload.len())
+                    .ok_or_else(|| Error::capacity("verify"))?;
+            }
+            if matches!(spec.form, Form::Graph { .. }) {
+                self.bind_entry(spec, region.clone(), &mut HashMap::new())?;
+            }
             bytes = bytes
                 .checked_add(data.len())
                 .ok_or_else(|| Error::capacity("verify"))?;
         }
         Ok(Verification {
             objects: names.len(),
+            regions: names
+                .iter()
+                .map(|name| 1 + self.schema.roots[*name].attributes.len())
+                .sum(),
             bytes,
         })
     }
@@ -809,24 +1194,12 @@ impl Snapshot {
                 let mut ids = HashMap::new();
                 let mut objects = BTreeMap::new();
                 for name in self.names(&roots)? {
-                    let spec = self.schema.roots[name].clone();
-                    let axes = spec
-                        .axes
-                        .iter()
-                        .map(|a| a.recover(&mut ids))
-                        .collect::<Result<_>>()?;
-                    let lineage = SourceAxes::recover(&spec.history, spec.entries, &mut ids)?;
-                    let region = self.parts.regions[name].clone();
-                    objects.insert(
-                        name.to_owned(),
-                        Entry {
-                            spec,
-                            axes,
-                            lineage,
-                            region,
-                            value: OnceLock::new(),
-                        },
-                    );
+                    let entry = self.bind_entry(
+                        &self.schema.roots[name],
+                        self.parts.regions[name].clone(),
+                        &mut ids,
+                    )?;
+                    objects.insert(name.to_owned(), entry);
                 }
                 Ok(Restored {
                     objects,
@@ -840,6 +1213,7 @@ impl Snapshot {
 
 /// One protected root. The first typed request binds its in-process representation.
 pub struct Entry {
+    graph: Option<crate::GraphRecords>,
     spec: Spec,
     axes: Vec<Axis>,
     lineage: Option<Arc<Lineage>>,
@@ -847,6 +1221,16 @@ pub struct Entry {
     value: OnceLock<Box<dyn Any + Send + Sync>>,
 }
 impl Entry {
+    fn typed<T: Decode>(&self) -> Result<&T> {
+        if self.value.get().is_none() {
+            let value = T::decode(self)?;
+            self.value.get_or_init(|| Box::new(value));
+        }
+        self.value
+            .get()
+            .and_then(|v| v.downcast_ref())
+            .ok_or_else(|| type_error("different requested type"))
+    }
     fn decode<D: Domain, T: DType>(&self, form: Form) -> Result<Storage<D, T>> {
         let spec = &self.spec;
         if spec.form != form
@@ -1023,15 +1407,7 @@ impl Restored {
     /// Request an exact type. A mismatch never consumes a root or casts its values.
     pub fn get<T: Decode>(&self, name: &str) -> Result<&T> {
         let entry = self.objects.get(name).ok_or_else(|| missing(name))?;
-        if entry.value.get().is_none() {
-            let value = T::decode(entry)?;
-            entry.value.get_or_init(|| Box::new(value));
-        }
-        entry
-            .value
-            .get()
-            .and_then(|x| x.downcast_ref())
-            .ok_or_else(|| type_error(name))
+        entry.typed()
     }
     /// Move a working root out of the group, retaining the entry on failure.
     pub fn take<T: Decode>(&mut self, name: &str) -> Result<T> {
