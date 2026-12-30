@@ -588,7 +588,7 @@ impl<D: Domain, T: DType> Calculation<Matrix<D, T>, &mut Matrix<D, T>> {
 }
 
 // A product must be fully staged before any of the receiver's entries change.
-fn update_product<D: Domain, T: DType, const N: usize>(
+pub(crate) fn update_product<D: Domain, T: DType, const N: usize>(
     view: &mut ViewMut<'_, D, T, N>,
     name: &'static str,
     evaluate: impl FnOnce(&View<'_, D, T, N>) -> Result<Tensor<D, T, N>>,

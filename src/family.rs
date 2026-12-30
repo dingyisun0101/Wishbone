@@ -1,8 +1,8 @@
 //! Families share one tensor, including when the membership of an owned family changes.
 use crate::{
-    Address, Axis, AxisSelection, Calculation, DType, Domain, Error, Failed, Index, Initial,
-    Matrix, Member, Pairing, Reason, Reduction, Result, Role, Scalar, Selection, Storage,
-    Structure, Tensor, TensorInfo, TensorSource, Vector, View, ViewMut,
+    Address, Axis, AxisSelection, Calculation, Conflict, DType, Domain, Error, Failed, Index,
+    Initial, Matrix, Member, NEW_OBJ, Pairing, Reason, Reduction, Result, ResultIn, Role, SAME_OBJ,
+    Scalar, Selection, Storage, Structure, Tensor, TensorInfo, TensorSource, Vector, View, ViewMut,
     destination::{Independent, Output, Slot},
     dtype::Op,
     index::{coords, length, mismatch, position, problem},
@@ -126,6 +126,15 @@ impl<M: MemberType, const N: usize> Family<M, N> {
     /// Recover ownership of the current fixed-shape tensor.
     pub fn into_tensor(self) -> Data<M, N> {
         self.data
+    }
+    /// Assign a scalar or aligned values at the specified full tensor coordinates.
+    pub fn assign(
+        &mut self,
+        s: Selection<N>,
+        v: &impl crate::view::Assignment<M::D, M::T, N>,
+        conflict: Conflict,
+    ) -> Result<()> {
+        self.data.assign(s, v, conflict)
     }
     /// Edit a single entry without changing the axes.
     pub fn write(&mut self, address: Address<N>, value: Value<M>) -> Result<()> {
@@ -432,6 +441,153 @@ impl<'a, D: Domain, T: DType, const N: usize> FamilySelection<Scalar<D, T>, View
     }
 }
 
+impl<M: MemberType, const N: usize> Family<M, N, ViewMut<'_, M::D, M::T, N>> {
+    /// Update an entry through a writable family selection.
+    pub fn write(&mut self, address: Address<N>, value: Value<M>) -> Result<()> {
+        self.data.write(address, value)
+    }
+    /// Assign only within the visible membership and member axes.
+    pub fn assign(
+        &mut self,
+        s: Selection<N>,
+        v: &impl crate::view::Assignment<M::D, M::T, N>,
+        conflict: Conflict,
+    ) -> Result<()> {
+        self.data.assign(s, v, conflict)
+    }
+}
+
+type Operand<'a, M, const N: usize> = (
+    View<'a, <M as MemberType>::D, <M as MemberType>::T, N>,
+    Pairing,
+);
+fn shared<'a, M: MemberType, const N: usize, const K: usize>(
+    axes: &[Axis; N],
+    rhs: &'a Family<M, K, impl TensorSource<M::D, M::T, K>>,
+    pairing: Pairing,
+    placement: &[usize],
+) -> Result<Operand<'a, M, N>> {
+    let source = rhs.as_tensor();
+    let member = N - M::ROLES.len();
+    let other = K - M::ROLES.len();
+    let mut shape = axes.clone();
+    shape[member..].clone_from_slice(&source.plan.axes[other..]);
+    let order = std::array::from_fn(|i| {
+        if i < other {
+            placement[i] + 1
+        } else {
+            member + i - other + 1
+        }
+    });
+    Ok((
+        rhs.data.broadcast(shape, order)?,
+        pairing.members(&axes[..member])?,
+    ))
+}
+
+macro_rules! family_pairs {
+    ($out:ty) => {
+        /// Add aligned members, sharing missing membership axes by identity.
+        pub fn add<const K: usize>(
+            self,
+            rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
+            pairing: Pairing,
+        ) -> Result<$out> {
+            self.entrywise(rhs, pairing, Op::Add, "add")
+        }
+        /// Subtract aligned members in receiver order.
+        pub fn subtract<const K: usize>(
+            self,
+            rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
+            pairing: Pairing,
+        ) -> Result<$out> {
+            self.entrywise(rhs, pairing, Op::Subtract, "subtract")
+        }
+        /// Multiply corresponding member components without contracting any axes.
+        pub fn componentwise_multiply<const K: usize>(
+            self,
+            rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
+            pairing: Pairing,
+        ) -> Result<$out> {
+            self.entrywise(rhs, pairing, Op::Multiply, "componentwise_multiply")
+        }
+    };
+}
+
+fn visible_operand<'a, M: MemberType, const N: usize, const K: usize>(
+    axes: &[Axis; N],
+    rhs: &'a Family<M, K, impl TensorSource<M::D, M::T, K>>,
+    pairing: Pairing,
+) -> Result<Operand<'a, M, N>> {
+    let b = rhs.as_tensor();
+    let placement = crate::family_math::Membership::placement(
+        &axes[..N - M::ROLES.len()],
+        &b.plan.axes[..K - M::ROLES.len()],
+    )?;
+    shared(axes, rhs, pairing, &placement)
+}
+
+macro_rules! view_ops {
+    ($view:ident) => {
+        impl<M: MemberType, const N: usize>
+            Calculation<
+                Family<M, N, $view<'_, M::D, M::T, N>>,
+                &Family<M, N, $view<'_, M::D, M::T, N>>,
+            >
+        {
+            family_pairs!(Output<Family<M, N>>);
+            fn entrywise<const K: usize>(
+                self,
+                rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
+                pairing: Pairing,
+                op: Op,
+                name: &'static str,
+            ) -> Result<Output<Family<M, N>>> {
+                let a = &self.slot.data;
+                let (b, p) = visible_operand(&a.plan.axes, rhs, pairing)?;
+                let result = a.result_in(NEW_OBJ).paired(&b, p, op, name)?.finish();
+                Ok(Output::ready(Family::wrap(result)))
+            }
+            /// Scale visible members into an independent family.
+            pub fn scale(self, factor: &Value<M>) -> Result<Output<Family<M, N>>> {
+                let data = (&self.slot.data).result_in(NEW_OBJ).scale(factor)?.finish();
+                Ok(Output::ready(Family::wrap(data)))
+            }
+        }
+    };
+}
+view_ops!(View);
+view_ops!(ViewMut);
+
+impl<M: MemberType, const N: usize>
+    Calculation<
+        Family<M, N, ViewMut<'_, M::D, M::T, N>>,
+        &mut Family<M, N, ViewMut<'_, M::D, M::T, N>>,
+    >
+{
+    family_pairs!(Self);
+    fn entrywise<const K: usize>(
+        self,
+        rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
+        pairing: Pairing,
+        op: Op,
+        name: &'static str,
+    ) -> Result<Self> {
+        let a = &mut self.slot.data;
+        let (b, p) = visible_operand(&a.plan.axes, rhs, pairing)?;
+        a.result_in(SAME_OBJ).paired(&b, p, op, name)?.finish();
+        Ok(self)
+    }
+    /// Scale only the selected family entries.
+    pub fn scale(self, factor: &Value<M>) -> Result<Self> {
+        (&mut self.slot.data)
+            .result_in(SAME_OBJ)
+            .scale(factor)?
+            .finish();
+        Ok(self)
+    }
+}
+
 type Next<M, const N: usize, S> = Calculation<Family<M, N>, <S as Slot<Family<M, N>>>::Next>;
 impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M, N>, S> {
     /// Scale all members as one tensor operation.
@@ -472,17 +628,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
                 |f, p| f.data.update_binary(t, p, op, name),
             );
         }
-        let mut shape = axes.clone();
-        shape[member..].clone_from_slice(&source.plan.axes[other..]);
-        let order = std::array::from_fn(|i| {
-            if i < other {
-                placement[i] + 1
-            } else {
-                member + i - other + 1
-            }
-        });
-        let b = rhs.data.broadcast(shape, order)?;
-        let pairing = pairing.members(&axes[..member])?;
+        let (b, pairing) = shared(axes, rhs, pairing, &placement)?;
         self.step(|f| {
             f.data.observed(name, || {
                 let align = Alignment::new(&f.data.axes, &b.plan.axes, pairing)?;
@@ -500,30 +646,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
             })
         })
     }
-    /// Add aligned members, sharing missing membership axes by identity.
-    pub fn add<const K: usize>(
-        self,
-        rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
-        pairing: Pairing,
-    ) -> Result<Next<M, N, S>> {
-        self.entrywise(rhs, pairing, Op::Add, "add")
-    }
-    /// Subtract aligned members in receiver order.
-    pub fn subtract<const K: usize>(
-        self,
-        rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
-        pairing: Pairing,
-    ) -> Result<Next<M, N, S>> {
-        self.entrywise(rhs, pairing, Op::Subtract, "subtract")
-    }
-    /// Multiply corresponding member components without contracting any axes.
-    pub fn componentwise_multiply<const K: usize>(
-        self,
-        rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
-        pairing: Pairing,
-    ) -> Result<Next<M, N, S>> {
-        self.entrywise(rhs, pairing, Op::Multiply, "componentwise_multiply")
-    }
+    family_pairs!(Next<M,N,S>);
 }
 /// Reducing all membership axes yields one member. Otherwise the remaining
 /// axes still identify a family of the same mathematical member type.
@@ -563,6 +686,16 @@ impl<D: Domain, T: DType> ReducedFamily<Matrix<D, T>> for Matrix<D, T> {
 impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independent<Family<M, N, B>>>
     Calculation<Family<M, N, B>, S>
 {
+    /// Copy the visible members and preserve their mathematical interpretation.
+    pub fn copy(self) -> Result<Output<Family<M, N>>> {
+        let f = self.slot.get();
+        let data = if let Some(t) = f.data.owner() {
+            t.result_in(NEW_OBJ).copy()?.finish()
+        } else {
+            (&f.as_tensor()).result_in(NEW_OBJ).copy()?.finish()
+        };
+        Ok(Output::ready(Family::wrap(data)))
+    }
     /// Reduce only membership axes, preserving the complete mathematical member.
     pub fn reduce<R: ReducedFamily<M>>(
         self,
@@ -600,7 +733,7 @@ pub trait Matrices<D: Domain, T: DType> {
     #[doc(hidden)]
     fn apply<const N: usize>(
         &self,
-        input: &Tensor<D, T, N>,
+        input: &View<'_, D, T, N>,
         pairing: Pairing,
         same: bool,
     ) -> Result<Tensor<D, T, N>>;
@@ -609,18 +742,20 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> Matrices<D, T> for Matrix<D,
     type Source = B;
     fn apply<const N: usize>(
         &self,
-        input: &Tensor<D, T, N>,
+        input: &View<'_, D, T, N>,
         pairing: Pairing,
         same: bool,
     ) -> Result<Tensor<D, T, N>> {
         apply(input, self.as_tensor(), pairing, same)
     }
 }
-impl<D: Domain, T: DType, const K: usize> Matrices<D, T> for Family<Matrix<D, T>, K> {
-    type Source = Tensor<D, T, K>;
+impl<D: Domain, T: DType, const K: usize, B: TensorSource<D, T, K>> Matrices<D, T>
+    for Family<Matrix<D, T>, K, B>
+{
+    type Source = B;
     fn apply<const N: usize>(
         &self,
-        input: &Tensor<D, T, N>,
+        input: &View<'_, D, T, N>,
         pairing: Pairing,
         same: bool,
     ) -> Result<Tensor<D, T, N>> {
@@ -629,12 +764,12 @@ impl<D: Domain, T: DType, const K: usize> Matrices<D, T> for Family<Matrix<D, T>
 }
 /// Pair only membership axes, once per bulk call. Missing axes repeat the argument.
 fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
-    input: &Tensor<D, T, N>,
+    input: &View<'_, D, T, N>,
     matrices: View<'_, D, T, K>,
     pairing: Pairing,
     same: bool,
 ) -> Result<Tensor<D, T, N>> {
-    let source = &input.axes;
+    let source = &input.plan.axes;
     let rhs = &matrices.plan.axes;
     let matches = crate::family_math::Membership::new(&source[..N - 1], &rhs[..K - 2])?;
     let rows = &rhs[K - 2];
@@ -653,9 +788,7 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
         for i in 0..rows.len {
             let mut sum = Scalar::zero();
             for j in 0..cols {
-                let x = input
-                    .storage
-                    .get(member * cols + aligned.offset(&left, &right, j));
+                let x = input.get(member * cols + aligned.offset(&left, &right, j));
                 let a = matrices.get((matrix * rows.len + i) * cols + j);
                 sum = a
                     .binary(Op::Multiply, x)
@@ -689,8 +822,58 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Family<Vector<D, T>, N>>>
     ) -> Result<Next<Vector<D, T>, N, S>> {
         self.step(|f| {
             f.data.observed("apply_matrix", || {
-                m.apply(&f.data, pairing, S::FIXED).map(Family::wrap)
+                let mut result = m.apply(&f.as_tensor(), pairing, S::FIXED)?;
+                if S::SAME {
+                    result.storage.id = f.data.storage.id.clone();
+                }
+                Ok(Family::wrap(result))
             })
         })
+    }
+}
+macro_rules! apply_vectors {
+    ($view:ident) => {
+        impl<D: Domain, T: DType, const N: usize>
+            Calculation<
+                Family<Vector<D, T>, N, $view<'_, D, T, N>>,
+                &Family<Vector<D, T>, N, $view<'_, D, T, N>>,
+            >
+        {
+            /// Apply shared or per-member matrices to the selected vectors.
+            pub fn apply_matrix(
+                self,
+                m: &impl Matrices<D, T>,
+                pairing: Pairing,
+            ) -> Result<Output<Family<Vector<D, T>, N>>> {
+                let v = self.slot.as_tensor();
+                crate::runtime::run(
+                    "apply_matrix",
+                    Some(v.storage.id.observe()),
+                    T::NAME,
+                    length(&v.plan.axes)?,
+                    || {
+                        m.apply(&v, pairing, false)
+                            .map(Family::wrap)
+                            .map(Output::ready)
+                    },
+                )
+            }
+        }
+    };
+}
+apply_vectors!(View);
+apply_vectors!(ViewMut);
+impl<D: Domain, T: DType, const N: usize>
+    Calculation<
+        Family<Vector<D, T>, N, ViewMut<'_, D, T, N>>,
+        &mut Family<Vector<D, T>, N, ViewMut<'_, D, T, N>>,
+    >
+{
+    /// Update every selected vector only after all products succeed.
+    pub fn apply_matrix(self, m: &impl Matrices<D, T>, pairing: Pairing) -> Result<Self> {
+        crate::objects::update_product(&mut self.slot.data, "apply_matrix", |v| {
+            m.apply(v, pairing, true)
+        })?;
+        Ok(self)
     }
 }

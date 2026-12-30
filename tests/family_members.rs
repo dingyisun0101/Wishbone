@@ -161,6 +161,47 @@ fn sharing_selection_and_observables() -> Result<()> {
         .reduce(Reduction::SUM, [1])?
         .finish();
     assert_eq!(slice_sum.read(Address::flat(2))?, five);
+    let copy = (&first).result_in(NEW_OBJ).copy()?.finish();
+    let inc = (&first)
+        .result_in(NEW_OBJ)
+        .add(&w, Pairing::ALIGNED)?
+        .finish();
+    assert_eq!(inc.read(Address::canonical([1, 1]))?, four);
+    let matrix_view: Family<Matrix<Real, I16>, 3, View<'_, _, _, 3>> =
+        matrices.select(Selection([AxisSelection::ALL]), Access::READ)?;
+    let changed = (&first)
+        .result_in(NEW_OBJ)
+        .apply_matrix(&matrix_view, Pairing::ALIGNED)?
+        .finish();
+    assert_eq!(changed.read(Address::flat(1))?, scalar!(Real, I16, -4)?);
+    let factor = scalar!(Real, I16, 10_000)?;
+    let err = (&mut first).result_in(SAME_OBJ).scale(&factor).unwrap_err();
+    assert_eq!(err.owner_coordinate, [1, 1, 2]);
+    assert_eq!(first.read(Address::flat(1))?, one);
+    (&mut first)
+        .result_in(SAME_OBJ)
+        .add(&w, Pairing::ALIGNED)?
+        .subtract(&w, Pairing::ALIGNED)?
+        .apply_matrix(&matrix_view, Pairing::ALIGNED)?
+        .finish();
+    assert_eq!(first.read(Address::flat(1))?, scalar!(Real, I16, -4)?);
+    assert_eq!(first.read(Address::flat(2))?, one);
+    assert_eq!(copy.read(Address::flat(1))?, one);
+    first.assign(
+        Selection([AxisSelection::ALL, AxisSelection::ALL]),
+        &copy.as_tensor(),
+        Conflict::REJECT,
+    )?;
+    assert_eq!(v.read(Address::canonical([2, 1, 1]))?, one);
+    let mut selected = (&matrices).result_in(NEW_OBJ).copy()?.finish();
+    let mut m: Family<Matrix<Real, I16>, 3, ViewMut<'_, _, _, 3>> =
+        (&mut selected).select(Selection([AxisSelection::members([2, 1])]), Access::WRITE)?;
+    (&mut m)
+        .result_in(SAME_OBJ)
+        .multiply(&matrix_view, Pairing::ALIGNED)?
+        .finish();
+    assert_eq!(selected.read(Address::canonical([1, 1, 1]))?, four);
+    assert_eq!(selected.read(Address::canonical([2, 1, 1]))?, minus);
     let x: Vector<_, _, View<'_, _, _, 1>> = v.select(
         Selection([AxisSelection::fix(1), AxisSelection::fix(a)]),
         Access::READ,

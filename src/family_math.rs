@@ -328,3 +328,30 @@ impl<D: Domain, T: DType, const N: usize>
         Ok(self)
     }
 }
+impl<D: Domain, T: DType, const N: usize>
+    Calculation<
+        Family<Matrix<D, T>, N, crate::ViewMut<'_, D, T, N>>,
+        &mut Family<Matrix<D, T>, N, crate::ViewMut<'_, D, T, N>>,
+    >
+{
+    /// Multiply selected matrices only after checking every member and free axis.
+    pub fn multiply<const K: usize>(
+        self,
+        rhs: &Family<Matrix<D, T>, K, impl TensorSource<D, T, K>>,
+        pairing: Pairing,
+    ) -> Result<Self> {
+        let result: Family<Matrix<D, T>, N> =
+            products(self.slot.as_tensor(), rhs.as_tensor(), pairing, true)?;
+        let v = &mut self.slot.data;
+        crate::view::commit(
+            v.storage,
+            result
+                .data
+                .storage
+                .iter()
+                .enumerate()
+                .map(|(i, x)| (v.plan.resolve(i), x)),
+        )?;
+        Ok(self)
+    }
+}
