@@ -25,6 +25,9 @@ pub enum Case {
     Particles,
     Field,
     Contract,
+    Convert,
+    Gather,
+    AxisSum,
     Graph,
     Checkpoint,
 }
@@ -57,7 +60,7 @@ pub enum Size {
     Stream,
 }
 impl Case {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 23] = [
         Self::Add,
         Self::Dot,
         Self::Dense,
@@ -76,6 +79,9 @@ impl Case {
         Self::Particles,
         Self::Field,
         Self::Contract,
+        Self::Convert,
+        Self::Gather,
+        Self::AxisSum,
         Self::Graph,
         Self::Checkpoint,
     ];
@@ -104,6 +110,9 @@ impl Case {
             | Self::Cross
             | Self::Particles
             | Self::Field
+            | Self::Convert
+            | Self::Gather
+            | Self::AxisSum
             | Self::Contract => &[Rust, Ndarray, Wishbone],
             Self::Sparse | Self::Graph => &[Rust, Wishbone],
             Self::Checkpoint => &[Wishbone],
@@ -224,6 +233,8 @@ impl Trial {
         let median = (durations[(samples - 1) / 2] + durations[samples / 2]) as f64 / 2.0;
         let dtype = if self.case == Case::Add {
             "real f32"
+        } else if self.case == Case::Convert {
+            "real f64 to real f32"
         } else {
             "real f64"
         };

@@ -3,6 +3,8 @@
 mod algebra;
 #[path = "support/models.rs"]
 mod models;
+#[path = "support/movement.rs"]
+mod movement;
 #[path = "support/operators.rs"]
 mod operators;
 #[path = "support/runner.rs"]
@@ -24,6 +26,9 @@ fn execute(trial: &Trial) -> Result<()> {
         Case::Cross => algebra::member_products::<3>(trial),
         Case::Sparse => algebra::sparse(trial),
         Case::Contract => algebra::contract(trial),
+        Case::Convert => movement::convert(trial),
+        Case::Gather => movement::gather(trial),
+        Case::AxisSum => movement::axis_sum(trial),
         Case::Particles => models::particles(trial),
         Case::Field => models::field(trial),
         Case::Graph => models::graph(trial),

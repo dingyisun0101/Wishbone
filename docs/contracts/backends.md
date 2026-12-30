@@ -82,10 +82,13 @@ Run `cargo bench --locked --bench compare -- --check` from the crate root. The d
 | `particles` | Advance positions by half the velocity, align reversed member labels and sum each coordinate | 5 / 16,387 / 262,147 particles | All three |
 | `field` | Replace each interior site by the mean of its two old neighbors, with zero endpoints | 9 / 8,195 / 131,075 sites | All three |
 | `contract` | Contract an $n$ by 3 by 4 tensor with a 4 by 3 matrix over both matched axes | $n$ = 7 / 4,099 / 65,539 | Rust, ndarray, faer, cuBLAS and Wishbone |
+| `convert` | Convert F64 to F32 with ties and signed zero checked bitwise | 19 / 65,539 / 1,048,579 entries | All three |
+| `gather` | Select the first and third of four columns into a new tensor | 5 / 16,387 / 262,147 rows | All three |
+| `axissum` | Sum the first and third axes of a 3 by $n$ by 4 tensor | $n$ = 7 / 4,099 / 131,075 | All three |
 | `graph` | Query weighted incidences in the last group, preserving parallel edges and both ends of a zero-weight loop | 2 / 1,024 / 16,384 groups of three vertices | Rust and Wishbone |
 | `checkpoint` | Serialize a field in memory, verify the supplied parts, restore a working owner and double its values | 13 / 8,195 / 262,147 entries | Wishbone only |
 
-All cases except `add` use real F64 values. For `norm` and `normalize`, the bounded integer fixture has an exact F64 sum of squares. The harness accepts relative error up to $32\sqrt{n}$ times F64 machine epsilon and checks zeros exactly. Rust and ndarray use the square root of a dot product on these bounded values. This shortcut can overflow or underflow on unrestricted scientific inputs. The direct `faer` profile uses the library’s scaled norm and a separate division for normalization. The Rust reference operates on plain arrays or lists. The `ndarray` reference uses the same ndarray dependency pinned in `Cargo.lock`. The harness rejects unsupported combinations. A comparable external checkpoint implementation would have to preserve the same identities and integrity checks.
+All cases except `add` use real F64 inputs. The `convert` case returns F32. For `norm` and `normalize`, the bounded integer fixture has an exact F64 sum of squares. The harness accepts relative error up to $32\sqrt{n}$ times F64 machine epsilon and checks zeros exactly. Rust and ndarray use the square root of a dot product on these bounded values. This shortcut can overflow or underflow on unrestricted scientific inputs. The direct `faer` profile uses the library’s scaled norm and a separate division for normalization. The Rust reference operates on plain arrays or lists. The `ndarray` reference uses the same ndarray dependency pinned in `Cargo.lock`. The harness rejects unsupported combinations. A comparable external checkpoint implementation would have to preserve the same identities and integrity checks.
 
 ### Collecting measurements
 
