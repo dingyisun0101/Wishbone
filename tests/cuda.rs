@@ -449,6 +449,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(next.read(Address::flat(3))?, two);
     check_sparse(rt)?;
     check_mixed_sparse(rt)?;
+    check_zero_operator(rt)?;
     // Automatic placement may change between calculations, and never
     // replays one request. A cold dot pays more to upload than to run locally.
     let axis = Axis::new(1 << 20, None, None)?;
@@ -763,6 +764,34 @@ fn check_short(rt: &Runtime) -> Result<()> {
     check!(subtract);
     check!(componentwise_multiply);
     check!(componentwise_divide);
+    Ok(())
+}
+
+fn check_zero_operator(rt: &Runtime) -> Result<()> {
+    let n = 100_000;
+    let axis = Axis::new(n, None, None)?;
+    let zero = scalar!(Real, F64, 0.0)?;
+    let one = scalar!(Real, F64, 1.0)?;
+    let mut edited = Matrix::new(
+        axis.clone(),
+        axis.clone(),
+        Exceptions(zero, vec![(n * n, one)]),
+        Property::GENERAL,
+    )?;
+    let v = Vector::new(axis.clone(), Fill(one))?;
+    edited.write(Address::flat(n * n), zero)?;
+    let blank = Matrix::new(axis.clone(), axis, Fill(zero), Property::GENERAL)?;
+    for matrix in [&edited, &blank] {
+        let y = matrix.result_in(NEW_OBJ).multiply(&v, ALIGNED)?.finish();
+        let event = rt.statistics().events().last().unwrap().clone();
+        assert!(event.device.is_some());
+        assert_eq!(
+            (event.upload_bytes, event.download_bytes),
+            (0, (n * 8) as u128)
+        );
+        assert_eq!(y.read(Address::flat(n))?, zero);
+        assert_eq!(y.read(Address::flat(1))?, zero);
+    }
     Ok(())
 }
 

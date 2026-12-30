@@ -206,6 +206,16 @@ pub(crate) fn required() -> bool {
     crate::policy::selection().is_some_and(Execution::required)
 }
 
+/// A zero operator with finite inputs has exact positive zero sums in
+/// every supported component encoding. Only the output needs storage.
+pub(crate) fn zero_output<D: Domain, T: DType>(n: usize) -> Result<Vec<Scalar<D, T>>> {
+    let (card, _) = request::<D, T>(Op::Copy, [n, 1, 1, 1])?;
+    let mut output = buffer(n)?;
+    card.lock()?.zero((&mut output, n)).map_err(error)?;
+    crate::runtime::used_gpu(card.info, false, 0, size_of_val(output.as_slice()));
+    Ok(output)
+}
+
 pub(crate) fn dispatch<D: Domain, T: DType, O: Domain>(
     op: Op,
     dimensions: [usize; 4],

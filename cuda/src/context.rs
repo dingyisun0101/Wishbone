@@ -450,6 +450,32 @@ impl Engine {
         self.run_aligned(plan, x, y, output, ids, None)
     }
 
+    /// Initialize the result of a zero operator on the selected device.
+    /// Keep disjoint reusable inputs when the workspace permits.
+    pub fn zero(&mut self, mut output: impl Destination) -> Result<()> {
+        let bytes = output.byte_len()?;
+        if bytes == 0 {
+            return Ok(());
+        }
+        let _bound = self.bind()?;
+        self.reserve(bytes)?;
+        let layout = self
+            .dense
+            .plan([None, None, None], [0, 0, 0, bytes, 0], self.allocated)?;
+        let result = self.workspace + layout.offsets()[3] as u64;
+        self.sparse.operators = [None, None];
+        self.dense.begin(&layout);
+        // SAFETY: the checked layout contains the entire output interval.
+        // The stream finishes the fill before receive publishes any bytes.
+        unsafe {
+            let mut pending = Pending(Some(self.stream));
+            check(dr::cuMemsetD8Async(result, 0, bytes, self.stream))?;
+            check(dr::cuStreamSynchronize(self.stream))?;
+            pending.0 = None;
+            output.receive(result)
+        }
+    }
+
     /// Apply a binary operation to two overlapping windows in one
     /// immutable region. Starts are element offsets from the union's base.
     /// A device copy may populate part of the union when its original

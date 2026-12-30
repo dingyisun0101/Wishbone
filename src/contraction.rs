@@ -115,19 +115,23 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
     if a.storage.len != n.saturating_mul(k) {
         return Ok(None);
     }
-    let crate::storage::Buffer::Sparse(bg, entries) = &a.storage.buffer else {
-        return Ok(None);
+    use crate::storage::Buffer;
+    let entries = match &a.storage.buffer {
+        Buffer::Uniform(bg) if *bg == Scalar::zero() => None,
+        Buffer::Sparse(bg, entries) if *bg == Scalar::zero() => {
+            (!entries.is_empty()).then_some(entries)
+        }
+        _ => return Ok(None),
     };
-    if *bg != Scalar::zero() {
-        return Ok(None);
-    }
     if matches!(T::FORMAT, crate::Format::Binary { .. }) {
         if !T::INFALLIBLE && !matches!(T::NAME, "F16" | "F8E5M2" | "BF16") {
             return Ok(None);
         }
         // An implicit zero still contributes a NaN when multiplied by
         // infinity or NaN. Cache only a complete contiguous owner.
-        let finite = if let crate::storage::Buffer::Dense(values) = &b.storage.buffer
+        let finite = if let Buffer::Uniform(value) = &b.storage.buffer {
+            value.finite()
+        } else if let Buffer::Dense(values) = &b.storage.buffer
             && b.plan.span() == Some(0..values.len())
         {
             values.all_finite()
@@ -140,6 +144,17 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
             return Ok(None);
         }
     }
+    let Some(entries) = entries else {
+        // A zero operator can be uniform or have lost its last exception.
+        // Never expand the matrix or read the same uniform input k times.
+        #[cfg(feature = "cuda")]
+        if n > 0 && k > 0 && crate::accelerator::required() {
+            return crate::accelerator::zero_output(n).map(Some);
+        }
+        let mut out = buffer(n)?;
+        out.resize(n, Scalar::zero());
+        return Ok(Some(out));
+    };
     #[cfg(feature = "cuda")]
     if n > 0 && k > 0 && crate::accelerator::required() {
         let x = crate::accelerator::operand(b, pair.map.direct, k, |i| pair.matched(i))?;

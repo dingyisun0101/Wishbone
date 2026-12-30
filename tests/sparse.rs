@@ -50,7 +50,29 @@ fn sparse_gaps_and_complex_transpose() -> Result<()> {
     assert_eq!(v.read(Address::flat(1))?, scalar!(Complex, F64, 3.0, 1.0)?);
     assert_eq!(v.read(Address::flat(2))?, scalar!(Complex, F64, 2.0, 2.0)?);
     assert_eq!(v.read(Address::flat(3))?, b);
+    check_empty_operator()?;
     check_implicit_zero()
+}
+
+fn check_empty_operator() -> Result<()> {
+    let n = 100_000;
+    let axis = Axis::new(n, None, None)?;
+    let zero = scalar!(Real, I32, 0)?;
+    let one = scalar!(Real, I32, 1)?;
+    let mut matrix = Matrix::new(
+        axis.clone(),
+        axis.clone(),
+        Exceptions(zero, vec![(n * n, one)]),
+        Property::GENERAL,
+    )?;
+    let x = Vector::new(axis.clone(), Fill(one))?;
+    matrix.write(Address::flat(n * n), zero)?;
+    let empty = Matrix::new(axis.clone(), axis, Fill(zero), Property::GENERAL)?;
+    for op in [&matrix, &empty] {
+        let y = op.result_in(NEW_OBJ).multiply(&x, ALIGNED)?.finish();
+        assert_eq!(y.read(Address::flat(n))?, zero);
+    }
+    Ok(())
 }
 
 // A zero which is absent from storage still contributes 0 * infinity.
