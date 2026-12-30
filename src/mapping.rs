@@ -239,6 +239,45 @@ impl<const N: usize, const S: usize> Indexer<N, S> {
             table: Some(Arc::new(table)),
         })
     }
+    /// Encode the finite relation, including collisions in either direction.
+    /// An absent table denotes the direct, position-preserving mapping.
+    pub(crate) fn record(&self) -> Option<Vec<(usize, usize)>> {
+        let t = self.table.as_ref()?;
+        let mut rows: Vec<_> = if t.forward.values().all(Option::is_some) {
+            t.forward.iter().map(|(&a, b)| (a, b.unwrap())).collect()
+        } else {
+            t.reverse
+                .iter()
+                .map(|(&b, a)| (a.expect("broadcast maps each target to one source"), b))
+                .collect()
+        };
+        rows.sort_unstable();
+        Some(rows)
+    }
+    pub(crate) fn history(&self) -> Option<&Lineage> {
+        self.exact.as_deref()
+    }
+    pub(crate) fn recover(
+        source: [Axis; S],
+        target: [Axis; N],
+        exact: Option<Arc<Lineage>>,
+        relation: Option<&[(usize, usize)]>,
+    ) -> Result<Self> {
+        validate(&source)?;
+        let table = relation.map(|pairs| {
+            let mut t = Compiled::default();
+            for &(a, b) in pairs {
+                t.insert(a, b);
+            }
+            Arc::new(t)
+        });
+        Ok(Self {
+            source,
+            target,
+            exact,
+            table,
+        })
+    }
     pub(crate) fn address(&self, indices: [Index; S]) -> Mapped<N> {
         Mapped {
             target: self.target.clone(),

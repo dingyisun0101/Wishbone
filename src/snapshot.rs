@@ -105,6 +105,10 @@ enum Form {
     Scalars,
     Vectors,
     Matrices,
+    Index,
+    Set,
+    Axis,
+    Indexer { sources: usize, direct: bool },
 }
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 enum Layout {
@@ -289,6 +293,82 @@ fn capture_storage<D: Domain, T: DType>(
         },
         region,
     })
+}
+// Identity roots have no numerical domain. Their axes share the same recorded
+// namespace as every numerical and graph root in the snapshot.
+fn capture_metadata(form: Form, axes: &[Axis], payload: Vec<u8>) -> Captured {
+    Captured {
+        spec: Spec {
+            form,
+            history: vec![],
+            properties: 0,
+            axes: axes.iter().map(AxisSpec::record).collect(),
+            dtype: String::new(),
+            width: 0,
+            components: 0,
+            entries: 0,
+            layout: Layout::Dense,
+            bytes: payload.len(),
+            digest: [0; 32],
+        },
+        region: ImmutableRegion::new(payload),
+    }
+}
+impl Capture for Axis {
+    fn capture(&self) -> Result<Captured> {
+        Ok(capture_metadata(
+            Form::Axis,
+            std::slice::from_ref(self),
+            vec![],
+        ))
+    }
+}
+impl Capture for IndexSet {
+    fn capture(&self) -> Result<Captured> {
+        Ok(capture_metadata(Form::Set, &[self.axis()?], vec![]))
+    }
+}
+impl Capture for crate::Index {
+    fn capture(&self) -> Result<Captured> {
+        Ok(capture_metadata(
+            Form::Index,
+            &[IndexSet::existing(vec![self.clone()])?.axis()?],
+            vec![],
+        ))
+    }
+}
+impl<const N: usize, const S: usize> Capture for crate::Indexer<N, S> {
+    fn capture(&self) -> Result<Captured> {
+        let (source, target, _) = self.describe();
+        let mut axes = source.to_vec();
+        axes.extend_from_slice(target);
+        let pairs = self.record();
+        let direct = pairs.is_none();
+        let mut payload = Vec::new();
+        for (a, b) in pairs.unwrap_or_default() {
+            payload.extend_from_slice(&(a as u64).to_le_bytes());
+            payload.extend_from_slice(&(b as u64).to_le_bytes());
+        }
+        let mut root = capture_metadata(Form::Indexer { sources: S, direct }, &axes, payload);
+        root.spec.entries = length(target)?;
+        root.spec.history = SourceAxes::record(self.history());
+        Ok(root)
+    }
+}
+fn read_pairs(bytes: &[u8]) -> Result<Vec<(usize, usize)>> {
+    if !bytes.len().is_multiple_of(16) {
+        return Err(format_error("mapping length"));
+    }
+    let offsets = |chunk: &[u8]| {
+        usize::try_from(u64::from_le_bytes(chunk.try_into().unwrap()))
+            .map_err(|_| format_error("mapping offset"))
+    };
+    bytes
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .map(|p| Ok((offsets(&p[..8])?, offsets(&p[8..])?)))
+        .collect()
 }
 impl<D: Domain, T: DType> Capture for Scalar<D, T> {
     fn capture(&self) -> Result<Captured> {
@@ -489,6 +569,66 @@ impl Spec {
     /// Validate lengths, encodings and sparse coverage before binding any typed object.
     fn validate(&self, bytes: &[u8]) -> Result<()> {
         SourceAxes::recover(&self.history, self.entries, &mut HashMap::new())?;
+        if matches!(
+            self.form,
+            Form::Index | Form::Set | Form::Axis | Form::Indexer { .. }
+        ) {
+            if self.width != 0
+                || self.components != 0
+                || self.properties != 0
+                || !self.dtype.is_empty()
+                || self.layout != Layout::Dense
+            {
+                return Err(format_error("numerical declaration on index root"));
+            }
+            let mut ids = HashMap::new();
+            let axes = self
+                .axes
+                .iter()
+                .map(|a| a.recover(&mut ids))
+                .collect::<Result<Vec<_>>>()?;
+            if let Form::Indexer { sources, direct } = self.form {
+                if sources == 0 || sources >= axes.len() {
+                    return Err(format_error("invalid mapping orders"));
+                }
+                let (src, dst) = axes.split_at(sources);
+                let n = length(src)?;
+                let m = length(dst)?;
+                if self.entries != m || src.iter().any(|a| a.set_id().is_none()) {
+                    return Err(format_error("mapping domain"));
+                }
+                if direct {
+                    if !bytes.is_empty() || src != dst || !self.history.is_empty() {
+                        return Err(format_error("invalid direct mapping"));
+                    }
+                } else {
+                    let pairs = read_pairs(bytes)?;
+                    let mut source = HashSet::new();
+                    let mut target = HashSet::new();
+                    for &(a, b) in &pairs {
+                        if a >= n || b >= m {
+                            return Err(format_error("mapping outside axes"));
+                        }
+                        source.insert(a);
+                        target.insert(b);
+                    }
+                    if pairs.windows(2).any(|p| p[0] >= p[1])
+                        || (source.len() != pairs.len() && target.len() != pairs.len())
+                    {
+                        return Err(format_error("invalid mapping relation"));
+                    }
+                }
+            } else if axes.len() != 1
+                || self.entries != 0
+                || !bytes.is_empty()
+                || !self.history.is_empty()
+                || self.form != Form::Axis && axes[0].set_id().is_none()
+                || self.form == Form::Index && axes[0].len != 1
+            {
+                return Err(format_error("invalid index root"));
+            }
+            return Ok(());
+        }
         let bits = match self.dtype.as_str() {
             "U8" | "I8" | "F8E4M3FN" | "F8E5M2" => 8,
             "U16" | "I16" | "F16" | "BF16" => 16,
@@ -511,6 +651,7 @@ impl Spec {
             Form::Matrix => order == 2,
             Form::Vectors => order >= 2,
             Form::Matrices => order >= 3,
+            _ => false,
         };
         if !valid || self.properties > 31 || self.form != Form::Matrix && self.properties != 0 {
             return Err(format_error("invalid object form or properties"));
@@ -782,6 +923,56 @@ impl Entry {
 pub trait Decode: Any + Send + Sync + Sized {
     #[doc(hidden)]
     fn decode(entry: &Entry) -> Result<Self>;
+}
+impl Decode for Axis {
+    fn decode(entry: &Entry) -> Result<Self> {
+        if entry.spec.form != Form::Axis {
+            return Err(type_error("expected axis"));
+        }
+        Ok(entry.axes[0].clone())
+    }
+}
+impl Decode for IndexSet {
+    fn decode(entry: &Entry) -> Result<Self> {
+        if entry.spec.form != Form::Set {
+            return Err(type_error("expected index set"));
+        }
+        let axis = &entry.axes[0];
+        Self::with_id(
+            axis.set_id().unwrap(),
+            axis.describe()
+                .1
+                .unwrap()
+                .iter()
+                .map(|i| i.describe().1.clone()),
+        )
+    }
+}
+impl Decode for crate::Index {
+    fn decode(entry: &Entry) -> Result<Self> {
+        if entry.spec.form != Form::Index {
+            return Err(type_error("expected index"));
+        }
+        Ok(entry.axes[0].describe().1.unwrap()[0].clone())
+    }
+}
+impl<const N: usize, const S: usize> Decode for crate::Indexer<N, S> {
+    fn decode(entry: &Entry) -> Result<Self> {
+        let Form::Indexer { sources, direct } = entry.spec.form else {
+            return Err(type_error("expected indexer"));
+        };
+        if sources != S || entry.axes.len() - sources != N {
+            return Err(mismatch("indexer order"));
+        }
+        let source = std::array::from_fn(|i| entry.axes[i].clone());
+        let target = std::array::from_fn(|i| entry.axes[S + i].clone());
+        let pairs = if direct {
+            None
+        } else {
+            Some(read_pairs(entry.region.bytes())?)
+        };
+        Self::recover(source, target, entry.lineage.clone(), pairs.as_deref())
+    }
 }
 impl<D: Domain, T: DType> Decode for Scalar<D, T> {
     fn decode(entry: &Entry) -> Result<Self> {

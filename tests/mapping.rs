@@ -74,6 +74,42 @@ fn composed_positions_and_original_identities() -> Result<()> {
         assert_eq!(idx.resolve(restored_ay.clone())?, [3, 1]);
         assert_eq!(data.read(Address::mapped(&idx, restored_ay.clone()))?, one);
     }
+    let objects = Dataset::new(
+        [
+            ("p", &particles as &dyn Capture),
+            ("a", &ay[0]),
+            ("c", &c),
+            ("y", &ay[1]),
+            ("data", &copied),
+            ("indexer", &indexer),
+            ("periodic", &periodic),
+            ("empty", &IndexSet::new(Vec::<i64>::new())?),
+        ],
+        Metadata::new(),
+    )?
+    .serialize(Purpose::ARCHIVE)?;
+    let roots = Snapshot::from_parts(objects.parts())?.deserialize(Roots::ALL, Restore::READ)?;
+    let set = roots.get::<IndexSet>("p")?;
+    let a = roots.get::<Index>("a")?;
+    assert_eq!(*a, set.index("A")?);
+    let y = roots.get::<Index>("y")?;
+    assert_eq!(y, &roots.get::<Axis>("c")?.describe().1.unwrap()[1]);
+    let idx = roots.get::<Indexer<2>>("indexer")?;
+    let data = roots.get::<Tensor<Real, I16, 2>>("data")?;
+    assert_eq!(
+        data.read(Address::mapped(idx, [a.clone(), y.clone()]))?,
+        one
+    );
+    assert!(roots.get::<Indexer<2>>("periodic").is_err());
+    assert_eq!(
+        roots
+            .get::<Indexer<1>>("periodic")?
+            .inverse([1])
+            .unwrap_err()
+            .reason,
+        Reason::Duplicate
+    );
+    assert!(roots.get::<IndexSet>("empty")?.members().is_empty());
     let direct = t.indexer([2, 1])?;
     assert_eq!(direct.resolve([ay[1].clone(), ay[0].clone()])?, [1, 2]);
     Ok(())
