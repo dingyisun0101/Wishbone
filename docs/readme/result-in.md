@@ -62,7 +62,29 @@ let independent = a.result_in(NEW_OBJ).copy()?.finish();
 
 Rust's [`Copy` and `Clone` traits](https://doc.rust-lang.org/std/clone/trait.Clone.html) describe how to duplicate a Rust value. That value can itself be a [shared reference](https://doc.rust-lang.org/std/primitive.reference.html). For example, `Clone::clone(&a)` duplicates the reference in `a`. To use an existing shared reference as the receiver, call `a.result_in(NEW_OBJ)` directly. There is no need to add another `&`.
 
-A [tensor view](../contracts/api/tensors.md#structural-operations) also keeps the original object's identity. It can select or reorder entries. Calling `copy` on the view through `NEW_OBJ` gives you an independent tensor containing just the visible entries in their logical order. Editing that copy leaves the original unchanged, even if Wishbone can share some storage internally.
+A [tensor view](../contracts/api/tensors.md#structural-operations) also keeps the original object's identity. If you already have a view, calling `copy` on it through `NEW_OBJ` gives you an independent tensor containing just the visible entries in their logical order.
+
+## When should I borrow a view?
+
+Suppose `tensor` has rows $(1,2,3)$ and $(4,5,6)$, and `order` exchanges the two axes. You want to work with rows $(1,4)$, $(2,5)$ and $(3,6)$.
+
+To inspect those rows, borrow a view.
+
+```rust
+let view = tensor.permute(order, Access::READ)?;
+```
+
+The entry at $(2,1)$ in the view is the original entry at $(1,2)$. Both read as 2. If you need to edit the original through this arrangement, request `Access::WRITE` with an exclusive borrow.
+
+To keep the rearranged values and edit them independently, ask for the result directly.
+
+```rust
+let mut owned = (&tensor).result_in(NEW_OBJ).permute(order)?.finish();
+```
+
+Changing $(2,1)$ in `owned` to 9 leaves $(1,2)$ in `tensor` equal to 2. You can also keep `owned` after releasing the source. Swapping the axes changes the tensor's defining axes, so `SAME_OBJ` cannot perform this permutation.
+
+The same choice applies to `select`, `reshape`, `flatten` and `broadcast`. A borrowed broadcast is always read-only because several positions can refer to one entry. Choose `NEW_OBJ` to change those positions independently.
 
 ## Do I need to copy before calculating?
 

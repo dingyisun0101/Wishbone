@@ -57,7 +57,7 @@ Custom indexers can use arithmetic, lookup tables or caller-defined functions. T
 
 ## Selection and reshaping
 
-Each structural operation defines a separate view or selects an entry. A view has its own fixed order and shape. It can share data with the source while leaving the source axes intact. Each operation specifies a map $\phi$ from result indices to source indices. For a source $T$ and result $S$, the defining rule is
+Each [structural operation](api/tensors.md#structural-operations) specifies a map $\phi$ from result indices to source indices. The map determines which entries a borrowed view accesses and the initial values of an independent result. Both forms leave the source axes intact. For a source $T$ and result $S$, the defining rule at the time of the operation is
 
 $$
 S(q) = T\bigl(\phi(q)\bigr).

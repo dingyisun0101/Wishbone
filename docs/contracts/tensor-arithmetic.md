@@ -16,7 +16,9 @@
 | Calculate through a mutable borrow with `SAME_OBJ` | Preserve the receiver's identity, scalar type and axes. | Apply each successful step to the receiver. Through a writable view, update only its mapped entries. |
 | Convert an owned tensor with `SAME_OBJ` | Preserve identity, domain and axes. Change the component dtype explicitly. | Return the converted tensor on success. On failure, return the input to the failed step with the error. |
 
-Compose [view mappings](indexing.md#selection-and-reshaping) back to the owner before checking whether writes overlap. A broadcast can repeat a source entry and yields a read view. The conflict rule for a [bulk assignment](api/tensors.md#structural-operations) applies to that single assignment. It cannot grant general writable access to repeated destinations.
+Compose [view mappings](indexing.md#selection-and-reshaping) back to the owner before checking whether writes overlap. A borrowed broadcast can repeat a source entry and always yields a read view. The conflict rule for a [bulk assignment](api/tensors.md#structural-operations) applies to that single assignment. It cannot grant general writable access to repeated destinations.
+
+An owned structural result has no continuing dependency on a source borrow. If the map repeats a source entry, each resulting position can be edited independently. Storage can share immutable data when it preserves this behavior. An edit must leave the source and all other positions unchanged.
 
 ### One calculation step
 
@@ -40,6 +42,19 @@ Check the error on the second call before releasing the view. It must identify `
 Release the view and check the owner's rows. They must be $(2,2,3)$ and $(126,4,5)$. A first entry of 4 reveals a partial write. A first entry of 1 reveals that the first successful step was lost.
 
 Repeat from the original input using `NEW_OBJ` on a read view. The same overflow must leave both original rows intact. Run both checks with row and column storage. The physical stride must have no effect on the outcome.
+
+### Checking structural results
+
+For each [structural operation](api/tensors.md#structural-operations), compare a direct read with the corresponding `NEW_OBJ` result. Check the logical axes, surviving index identities, domain, dtype and component bits. Run the checks from a tensor and from a noncontiguous view. An owned result must remain usable after the source is dropped.
+
+| Request | Expected outcome |
+| --- | --- |
+| Compare fixing one row with selecting that row as a singleton collection | The fixed row has one free index. The collection has two. Fixing both axes gives a scalar. |
+| Exchange the axes of the [two-row example](../readme/result-in.md#when-should-i-borrow-a-view) | Both forms read 2 at $(2,1)$. Editing that entry through a writable view updates the source at $(1,2)$. Editing the independent result leaves the source unchanged. |
+| Reshape the [six particle entries](indexing.md#following-an-identity-through-a-reshape) and flatten the result | Both forms map $(A,y)$ to flat position 5. A reshape with a different entry count fails without modifying the source. |
+| Broadcast a single value of 3 over two positions | Both positions read 3. The borrowed result permits no write. Setting the first owned position to 7 leaves the second and the source equal to 3. |
+
+Also exercise an owned chain that permutes the two-row example and then flattens it. Expect $(1,4,2,5,3,6)$ with one destination selection and no intermediate `copy()`. Reject an axis-changing `SAME_OBJ` request before any mutation.
 
 ## Pairing entries
 

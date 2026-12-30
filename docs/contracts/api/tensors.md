@@ -61,6 +61,24 @@ Initial values use canonical flat order. For exceptions, the position can be any
 
 ### Structural operations
 
+**Agreed for 0.0.1.** Each structural operation has two forms. Call it directly on a tensor or view to borrow a view or [select one entry](#selecting-entries). Call the same method in a [`NEW_OBJ` chain](README.md#where-a-result-goes) for an independent result. Both forms use the same [index mapping](../indexing.md#selection-and-reshaping) and preserve the domain and dtype.
+
+In the table, `access` is `Access::READ` or `Access::WRITE` subject to the source's permissions. The last column shows the step between `(&t).result_in(NEW_OBJ)` and `.finish()`. A calculation needs no access argument or intermediate `copy()`.
+
+| Operation | Direct call | Step in a `NEW_OBJ` chain |
+| --- | --- | --- |
+| Select members or fix indices | `t.select(selection, access)?` | `.select(selection)?` |
+| Reorder axes | `t.permute(order, access)?` | `.permute(order)?` |
+| Reshape in canonical flat order | `t.reshape(axes, access)?` | `.reshape(axes)?` |
+| Flatten to one axis | `t.flatten(access)?` | `.flatten()?` |
+| Repeat entries along additional axes | `t.broadcast(axes, placement)?` | `.broadcast(axes, placement)?` |
+
+A permutation includes each source axis exactly once. A reshape preserves the number of entries and requires explicit labels for any new labelled axes. Flattening is a one-axis reshape. A step that changes order, extents or the ordered axes cannot use `SAME_OBJ`. The source keeps its axes in both forms. See [the two forms of permutation](../../readme/result-in.md#when-should-i-borrow-a-view) for a worked example.
+
+Direct broadcasting always gives a read-only view because several positions can refer to one source entry. It takes no permission argument. An owned broadcast lets the caller edit each repeated position independently.
+
+#### Selecting entries
+
 A `Selection` lists one choice per axis.
 
 | Choice | Effect |
@@ -70,23 +88,15 @@ A `Selection` lists one choice per axis.
 | `AxisSelection::members(indices)` | Retain the specified members in the given order. A singleton collection keeps its axis. |
 | `AxisSelection::range(first, last, step)` | Select positions from the first through the inclusive bound. The step must be nonzero and negative for a descending range. |
 
-For example, fixing $i$ in $T_{ijk}$ gives a view of order two indexed by $j,k$. Restricting $i$ to a singleton gives a view of order three. Flattening gives a view of order one. The source keeps all three axes in every case. Even a writable view permits changes only to the selected entries.
+For example, fixing $i$ in $T_{ijk}$ leaves two free indices $j,k$. Restricting $i$ to a singleton leaves three. With every axis fixed, a direct read returns a wrapped scalar and a direct write gives checked access to that entry. In a `NEW_OBJ` chain, fixing every axis produces an independent `Scalar`.
 
-| Operation | Arguments | Result and effect |
-| --- | --- | --- |
-| `select` | Selection, `Access::READ` or `Access::WRITE` | A read view or an exclusive writable view. With every axis fixed, read returns a scalar and write gives checked access to that entry. |
-| `permute` | Ordered axis permutation, access | View with each original axis present exactly once |
-| `reshape` | New axes, access | View with the same entry count and flat order. New labels must be supplied explicitly. |
-| `flatten` | Access | The one-axis case of reshape in canonical order |
-| `broadcast` | Result axes, placement of each source axis | Read view that repeats values along the specified additional axes |
-
-Selections carry surviving identities. For an unlabelled axis, positions within the selection start at 1. To address the [reshaped particle example](../indexing.md#following-an-identity-through-a-reshape), request `indexer` on the resulting view with the original particle and component roles. Use that indexer with `Address::mapped` to read $(A,y)$ at its new coordinate $(3,1)$. No role is assigned to the new axes by this lookup.
+Selections carry surviving identities. For an unlabelled axis, positions within the selection start at 1. To address the [reshaped particle example](../indexing.md#following-an-identity-through-a-reshape), request `indexer` on the result with the original particle and component roles. Use that indexer with `Address::mapped` to read $(A,y)$ at its new coordinate $(3,1)$. No role is assigned to the new axes by this lookup.
 
 A writable view must map distinct addressed entries to distinct source entries. For a bulk `assign` with duplicate destinations, `Conflict::REJECT` fails before mutation. `Conflict::SUM` combines the incoming values for each repeated destination in selection order and writes the combined result once. A conflicting source borrow must be resolved before mutation.
 
 ## Arithmetic
 
-Use [`result_in` and `finish()`](README.md#where-a-result-goes) around every calculation, including `copy` and `convert` above. A read view requires `NEW_OBJ`. Arithmetic through a mutable borrow with `SAME_OBJ` preserves the receiver's type and axes. A `SAME_OBJ` dtype change requires ownership of the complete tensor. Rounding an entry is a successful conversion. If any component fails conversion, the entire step fails. A consuming call returns its input with the error. A change in [matrix structure](objects.md#editing-a-matrix) can trigger an automatic change of layout.
+Use [`result_in` and `finish()`](README.md#where-a-result-goes) around every calculation, including `copy` and `convert` above. Calculations on a read view require `NEW_OBJ`. Arithmetic through a mutable borrow with `SAME_OBJ` preserves the receiver's type and axes. A `SAME_OBJ` dtype change requires ownership of the complete tensor. Rounding an entry is a successful conversion. If any component fails conversion, the entire step fails. A consuming call returns its input with the error. A change in [matrix structure](objects.md#editing-a-matrix) can trigger an automatic change of layout.
 
 The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-entries). `Pairing::ALIGNED` pairs corresponding axes and matches their members by identity. `Pairing::correspondence` supplies the axis pairs and any explicit member maps. Partial overlaps require selection first. No operation introduces an implicit broadcast or dtype conversion.
 

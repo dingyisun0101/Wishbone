@@ -69,7 +69,7 @@ Infer the result type when the operands and operation determine it locally. If t
 
 ## Where a result goes
 
-**Agreed for 0.0.1.** Choose the mathematical object's identity with `result_in` **once at the start** of every calculation. Call `finish()` **once at the successful end**. This applies to arithmetic, reductions, numerical conversions and copies, even for a single step with only one valid destination. There is no default. Additional operands are read-only. See the [user memo on `result_in`](../../readme/result-in.md) for the rationale and worked examples.
+**Agreed for 0.0.1.** Choose the mathematical object's identity with `result_in` **once at the start** of every calculation. Call `finish()` **once at the successful end**. This applies to arithmetic, reductions, numerical conversions, copies and [structural operations producing owned results](tensors.md#structural-operations), even for a single step with only one valid destination. There is no default. Additional operands are read-only. See the [user memo on `result_in`](../../readme/result-in.md) for the rationale and worked examples.
 
 | Start of chain | Effect | `finish()` |
 | --- | --- | --- |
