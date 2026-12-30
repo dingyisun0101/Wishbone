@@ -59,6 +59,33 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
             check!(componentwise_multiply, multiply, true);
             check!(componentwise_divide, divide, false);
             let fresh = (&x).result_in(NEW_OBJ).scale(&a)?.finish();
+            let serial = rayon::ThreadPoolBuilder::new()
+                .num_threads(1)
+                .build()
+                .unwrap();
+            let policy = rt.statistics().config();
+            rt.configure(policy.bitwise(false))?;
+            let (product, scaled_once) = serial.install(|| -> Result<_> {
+                Ok((
+                    (&x).result_in(NEW_OBJ)
+                        .componentwise_multiply(&y, ALIGNED)?
+                        .finish(),
+                    (&x).result_in(NEW_OBJ).scale(&a)?.finish(),
+                ))
+            })?;
+            let paired = (&x)
+                .result_in(NEW_OBJ)
+                .componentwise_multiply(&y, ALIGNED)?
+                .finish();
+            let scaled_parallel = (&x).result_in(NEW_OBJ).scale(&a)?.finish();
+            rt.configure(policy)?;
+            for (left, right) in [(product, paired), (scaled_once, scaled_parallel)] {
+                let left = left.into_storage().0;
+                let right = right.into_storage().0;
+                for (u, v) in left.iter().zip(right.iter()) {
+                    assert_eq!(u.as_bytes(), v.as_bytes());
+                }
+            }
             let mut scaled = tensor(data)?;
             (&mut scaled).result_in(SAME_OBJ).scale(&a)?.finish();
             let reference = data
@@ -122,5 +149,39 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
     }
     verify!(F32);
     verify!(F64);
+    // Which NaN payload survives arithmetic can depend on the order
+    // of machine operands. An ordered request must keep that choice
+    // when the number of workers changes.
+    let pools = [1, 4].map(|n| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(n)
+            .build()
+            .unwrap()
+    });
+    macro_rules! payloads {
+        ($dtype:ident, $a:literal, $b:literal) => {{
+            let a = scalar!(Complex,$dtype,bits $a,$b)?;
+            let b = scalar!(Complex,$dtype,bits $b,$a)?;
+            let unit = scalar!(Complex,$dtype,1.0,0.0)?;
+            let n = 32_771;
+            let vector = |data: [Scalar<Complex,$dtype>; 3]| {
+                Tensor::new([Axis::new(n, None, None)?], Values(data.into_iter().cycle().take(n).collect::<Vec<_>>()))
+            };
+            let x = vector([a,b,unit])?;
+            let y = vector([b,unit,a])?;
+            let evaluate = |p: &rayon::ThreadPool| p.install(|| -> Result<_> {
+                Ok([(&x).result_in(NEW_OBJ).componentwise_multiply(&y, ALIGNED)?.finish(), (&x).result_in(NEW_OBJ).scale(&b)?.finish()])
+            });
+            for (left,right) in evaluate(&pools[0])?.into_iter().zip(evaluate(&pools[1])?) {
+                let left = left.into_storage().0;
+                let right = right.into_storage().0;
+                for (i,(u,v)) in left.iter().zip(right.iter()).enumerate() {
+                    assert_eq!(u.as_bytes(),v.as_bytes(),"{} entry {i}", stringify!($dtype));
+                }
+            }
+        }}
+    }
+    payloads!(F32, 0x7fc00011, 0xffc0002a);
+    payloads!(F64, 0x7ff8000000000011, 0xfff800000000002a);
     Ok(())
 }

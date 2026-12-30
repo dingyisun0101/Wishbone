@@ -3,7 +3,7 @@ use crate::{Domain, Result, Scalar, dtype::Op};
 use zerocopy::{FromBytes, IntoBytes};
 
 macro_rules! native {
-    ($module:ident,$dtype:ident,$lanes:ty,$entries:literal) => {
+    ($module:ident,$dtype:ident,$lanes:ty,$entries:literal,split_serial = $serial:literal) => {
         pub(crate) mod $module {
             use super::*;
             use crate::$dtype;
@@ -53,6 +53,38 @@ macro_rules! native {
                         .expect("native complex batch")
                 }
             }
+            // With a fresh destination, keep one full vector of each
+            // component. This avoids evaluating both signs of every sum.
+            fn multiply<D: Domain>(
+                x: &[Scalar<D, $dtype>],
+                y: &[Scalar<D, $dtype>],
+            ) -> Result<Option<Vec<Scalar<D, $dtype>>>> {
+                const WIDTH: usize = 2 * $entries;
+                let load = |row: &[Scalar<D, $dtype>; WIDTH]| {
+                    let part =
+                        |k| Lanes::from_array(std::array::from_fn(|i| row[i].parts.as_ref()[k]));
+                    (part(0), part(1))
+                };
+                let product = |(a, b): (Lanes, Lanes), (c, d): (Lanes, Lanes)| {
+                    let re = (a * c - b * d).to_array();
+                    let im = (a * d + b * c).to_array();
+                    std::array::from_fn(|i| Scalar {
+                        parts: D::array(|k| if k == 0 { re[i] } else { im[i] }),
+                    })
+                };
+                let left = x.as_chunks::<WIDTH>().0;
+                if let [scalar] = y {
+                    let parts = scalar.parts.as_ref();
+                    let factor = (Lanes::splat(parts[0]), Lanes::splat(parts[1]));
+                    return crate::cpu::groups::<_, WIDTH>(x.len(), true, |i| {
+                        product(load(&left[i]), factor)
+                    });
+                }
+                let right = y.as_chunks::<WIDTH>().0;
+                crate::cpu::groups::<_, WIDTH>(x.len(), true, |i| {
+                    product(load(&left[i]), load(&right[i]))
+                })
+            }
             pub(crate) fn fresh<D: Domain>(
                 x: &[Scalar<D, $dtype>],
                 y: &[Scalar<D, $dtype>],
@@ -60,6 +92,16 @@ macro_rules! native {
             ) -> Result<Option<Vec<Scalar<D, $dtype>>>> {
                 if matches!(op, Op::Divide) {
                     return Ok(None);
+                }
+                // Keep the SIMD prefix and scalar tail fixed in bitwise
+                // mode. Otherwise a worker change can alter NaN payloads.
+                if matches!(op, Op::Multiply)
+                    && x.len() >= 2 * $entries
+                    && ($serial
+                        || (!crate::Runtime::current()?.bitwise_policy()
+                            && crate::cpu::parallel(x.len(), crate::cpu::GRAIN, 1)))
+                {
+                    return multiply(x, y);
                 }
                 let a = x.as_chunks::<$entries>().0;
                 if let [scalar] = y {
@@ -105,5 +147,5 @@ macro_rules! native {
         }
     };
 }
-native!(single, F32, wide::f32x8, 4);
-native!(double, F64, wide::f64x4, 2);
+native!(single, F32, wide::f32x8, 4, split_serial = true);
+native!(double, F64, wide::f64x4, 2, split_serial = false);
