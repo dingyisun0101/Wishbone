@@ -11,6 +11,12 @@ pub enum Case {
     Dot,
     ComplexDotF32,
     ComplexDotF64,
+    ComplexSumF32,
+    ComplexSumF64,
+    ComplexProductF32,
+    ComplexProductF64,
+    ComplexNormF32,
+    ComplexNormF64,
     Dense,
     DenseF32,
     ComplexF32,
@@ -75,11 +81,17 @@ pub enum Size {
     Matrix(usize, usize),
 }
 impl Case {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 40] = [
         Self::Add,
         Self::Dot,
         Self::ComplexDotF32,
         Self::ComplexDotF64,
+        Self::ComplexSumF32,
+        Self::ComplexSumF64,
+        Self::ComplexProductF32,
+        Self::ComplexProductF64,
+        Self::ComplexNormF32,
+        Self::ComplexNormF64,
         Self::Dense,
         Self::DenseF32,
         Self::ComplexF32,
@@ -124,6 +136,12 @@ impl Case {
             | Self::Dot
             | Self::ComplexDotF32
             | Self::ComplexDotF64
+            | Self::ComplexSumF32
+            | Self::ComplexSumF64
+            | Self::ComplexProductF32
+            | Self::ComplexProductF64
+            | Self::ComplexNormF32
+            | Self::ComplexNormF64
             | Self::Dense
             | Self::DenseF32
             | Self::ComplexF32
@@ -287,10 +305,22 @@ impl Trial {
         let median = (durations[(samples - 1) / 2] + durations[samples / 2]) as f64 / 2.0;
         let dtype = if matches!(
             self.case,
-            Case::ComplexF32 | Case::Adjoint | Case::ComplexDotF32
+            Case::ComplexF32
+                | Case::Adjoint
+                | Case::ComplexDotF32
+                | Case::ComplexSumF32
+                | Case::ComplexProductF32
+                | Case::ComplexNormF32
         ) {
             "complex f32"
-        } else if matches!(self.case, Case::ComplexF64 | Case::ComplexDotF64) {
+        } else if matches!(
+            self.case,
+            Case::ComplexF64
+                | Case::ComplexDotF64
+                | Case::ComplexSumF64
+                | Case::ComplexProductF64
+                | Case::ComplexNormF64
+        ) {
             "complex f64"
         } else if matches!(self.case, Case::Add | Case::DenseF32) {
             "real f32"

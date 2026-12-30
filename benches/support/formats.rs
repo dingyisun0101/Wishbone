@@ -86,7 +86,7 @@ pub fn run(t: &Trial) -> Result<()> {
                 t.profile,
                 Profile::CuBlas | Profile::CuBlasReuse | Profile::CuBlasPinned
             ) {
-                return cuda::<$f, $elem>(
+                return cuda::<$f, $elem, $elem>(
                     t,
                     shape,
                     wishbone_cuda::Precision::$dtype,
@@ -196,12 +196,12 @@ pub fn run(t: &Trial) -> Result<()> {
 }
 
 #[cfg(feature = "cuda")]
-pub(crate) fn cuda<F, V>(
+pub(crate) fn cuda<F, V, O: bytemuck::Pod>(
     t: &Trial,
     shape: [usize; 3],
     component: wishbone_cuda::Precision,
     inputs: impl Fn() -> Result<(Vec<V>, Vec<V>)>,
-    check: impl Fn(&[V]),
+    check: impl Fn(&[O]),
 ) -> Result<()>
 where
     F: bytemuck::Pod + zerocopy::FromBytes + IntoBytes + zerocopy::Immutable,
@@ -215,10 +215,10 @@ where
             component,
             complex: parts == 2,
         },
-        op: if matches!(t.case, Case::ComplexDotF32 | Case::ComplexDotF64) {
-            Op::InnerLeft
-        } else {
-            Op::Product
+        op: match t.case {
+            Case::ComplexDotF32 | Case::ComplexDotF64 => Op::InnerLeft,
+            Case::ComplexNormF32 | Case::ComplexNormF64 => Op::Norm,
+            _ => Op::Product,
         },
         rows: m,
         inner: k,
@@ -240,7 +240,11 @@ where
                     region: [0; 4],
                 })
             });
-            let readback = Readback::<F>::new(t.profile, &mut engine.borrow_mut(), m * n * parts);
+            let readback = Readback::<F>::new(
+                t.profile,
+                &mut engine.borrow_mut(),
+                m * n * (size_of::<O>() / size_of::<F>()),
+            );
             Ok((a, b, keys, readback))
         },
         |(a, b, keys, readback)| {

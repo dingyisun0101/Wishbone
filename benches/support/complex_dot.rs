@@ -65,7 +65,7 @@ pub fn run(t: &Trial) -> Result<()> {
                 t.profile,
                 Profile::CuBlas | Profile::CuBlasReuse | Profile::CuBlasPinned
             ) {
-                return crate::formats::cuda::<$f, Z>(
+                return crate::formats::cuda::<$f, Z, Z>(
                     t,
                     shape,
                     wishbone_cuda::Precision::$dtype,

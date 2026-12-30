@@ -3,6 +3,8 @@
 mod algebra;
 #[path = "support/complex_dot.rs"]
 mod complex_dot;
+#[path = "support/complex_reductions.rs"]
+mod complex_reductions;
 #[path = "support/formats.rs"]
 mod formats;
 #[path = "support/models.rs"]
@@ -27,6 +29,12 @@ fn execute(trial: &Trial) -> Result<()> {
         Case::Sum => algebra::sum(trial),
         Case::Min | Case::Max | Case::Product => algebra::reduce(trial),
         Case::ComplexDotF32 | Case::ComplexDotF64 => complex_dot::run(trial),
+        Case::ComplexSumF32
+        | Case::ComplexSumF64
+        | Case::ComplexProductF32
+        | Case::ComplexProductF64
+        | Case::ComplexNormF32
+        | Case::ComplexNormF64 => complex_reductions::run(trial),
         Case::Dot => algebra::dot(trial),
         Case::DenseF32 | Case::ComplexF32 | Case::ComplexF64 => formats::run(trial),
         Case::Dense | Case::Strided | Case::Family => algebra::multiply(trial),
@@ -83,6 +91,10 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         Case::ComplexF64,
                         Case::ComplexDotF32,
                         Case::ComplexDotF64,
+                        Case::ComplexSumF32,
+                        Case::ComplexSumF64,
+                        Case::ComplexNormF32,
+                        Case::ComplexNormF64,
                     ]
                     .map(|case| Trial {
                         case,
@@ -126,6 +138,10 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                             | Case::ComplexF64
                             | Case::ComplexDotF32
                             | Case::ComplexDotF64
+                            | Case::ComplexSumF32
+                            | Case::ComplexSumF64
+                            | Case::ComplexNormF32
+                            | Case::ComplexNormF64
                             | Case::Strided
                             | Case::Family
                             | Case::Sparse
@@ -167,6 +183,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                                 | Case::ComplexF64
                                 | Case::ComplexDotF32
                                 | Case::ComplexDotF64
+                                | Case::ComplexNormF32
+                                | Case::ComplexNormF64
                                 | Case::Strided
                                 | Case::Family
                                 | Case::Dot
@@ -246,6 +264,12 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     case,
                     Case::ComplexDotF32
                         | Case::ComplexDotF64
+                        | Case::ComplexSumF32
+                        | Case::ComplexSumF64
+                        | Case::ComplexProductF32
+                        | Case::ComplexProductF64
+                        | Case::ComplexNormF32
+                        | Case::ComplexNormF64
                         | Case::Transpose
                         | Case::Adjoint
                         | Case::AxisSum
