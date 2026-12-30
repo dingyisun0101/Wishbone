@@ -11,7 +11,7 @@ Wishbone owns each numerical object. A backend borrows the data needed for an op
 | [Storage](storage.md#storage-module-contract) | Buffers, physical layouts, structural compression, conversions and access lifetimes | Feasible layouts, their resource needs and permitted access to values |
 | [Tensor](tensor-arithmetic.md#tensor-module-contract) | Fixed axes, shape, views and tensor operations | Validated operand alignment, operation and result requirements |
 | [Concepts](objects.md#concepts-module-contract) | Mathematical form, [axis roles](api/objects.md#construction-and-access) and [graph semantics](graphs.md) | Validated properties, permitted operations and affected entries, plus the identities needed for reconstruction |
-| [Kernels](backends.md) | Numerical implementations and their capabilities | Supported combinations of operation, type, layout, precision and workspace, plus execution on compatible data |
+| [Kernels](backends.md#kernels-module-contract) | Numerical implementations and their capabilities | Supported operations, types, layouts, precision and reproducibility, required access and workspace, and execution on compatible data |
 | [Planner](runtime.md#choosing-a-layout-for-one-tensor) | Choice of feasible layouts and kernels for the known workload | A reusable execution choice with its conditions for reuse |
 | [Runtime](runtime.md) | Process policy, scheduling, resource accounting and observation | The active budget, operation history and access to execution and I/O services |
 | [I/O](serialization.md) | Snapshot capture, encoding, [integrity](integrity.md), publication and restoration | Verified revisions and the outcome of each transfer |

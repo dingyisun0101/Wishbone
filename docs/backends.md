@@ -6,6 +6,26 @@ The [public API](api/README.md#where-a-result-goes) gives New and Self the same 
 
 Check the [mathematical properties](objects.md#matrix-properties) and the data access a kernel needs separately. A kernel that uses symmetry can read a full buffer if it supports that arrangement. It cannot assume symmetry from [a packed triangle](storage.md#reconstructing-omitted-entries). When an edit breaks symmetry, [stop using that shortcut](runtime.md#stable-execution) even if the physical layout stays the same.
 
+## Kernels module contract
+
+**Agreed for 0.0.1.** Each kernel reports the operations, domains, dtypes, layouts and numerical policies it supports, the access it needs and the workspace it uses. The planner checks eligibility before comparing costs. Execution receives compatible access to the operands and the selected destination. Preserve the [failure behavior of a tensor step](tensor-arithmetic.md#tensor-module-contract) across worker and backend boundaries.
+
+### Thread-independent bitwise reproducibility
+
+When the caller enables [bitwise reproducibility](api/runtime.md#configuration), keep the hardware, software build (including numerical libraries), numerical settings, operation and logical inputs fixed. The inputs include the component bits, index order and explicit pairings. Every successful execution must produce identical bits for every output component across supported worker counts and scheduling orders. This includes both components of a complex value and any signed zeros or NaN payloads in the output. The contract makes no promise across different hardware or builds.
+
+The planner may vary layout, kernel or work distribution only when the resulting execution preserves those bits. Two kernels can each give repeatable results yet disagree with each other. In that case the planner must keep their arithmetic consistent across worker counts or restrict its choices. These checks apply to cached plans and to parallel work inside a backend as well as work scheduled directly by Wishbone.
+
+For example, a parallel sum can partition entries by logical position into blocks independent of the worker count. Workers may finish blocks in any order. Combine the partial sums in a fixed tree over block indices. The contract permits any strategy meeting the same numerical and bitwise requirements.
+
+Ordinary execution can optimize for sustained performance within the operation's numerical contract. Neither policy permits an implicit change of domain or dtype. If no eligible implementation supports the requested bitwise behavior, return `Unsupported` before mutation.
+
+### Checking worker independence
+
+1. Use `F64` with rounding to nearest. For $a=2^{55}$, $(a+(-a))+1$ gives 1 while $a+((-a)+1)$ gives 0. Include these terms in a longer sum with zeros so they span work partitions. Verify the numerical result independently against the operation's accuracy rules. Agreement between workers alone cannot establish accuracy.
+2. Repeat the same sum, inner product and matrix product with one worker and several supported counts, for example 4 and 16. Use inputs large enough to exercise parallel paths and uneven final partitions. Vary task completion order, compare each component's bits with the one-worker execution and record the paths actually exercised.
+3. Run an operation in ordinary mode to populate the plan cache. Enable bitwise reproducibility and repeat it. Check that an incompatible cached kernel is excluded. With only incompatible kernels available, a `SELF` step must return `Unsupported` directly and preserve the receiver.
+
 ## Candidates
 
 | Candidate | Scope of the comparison |

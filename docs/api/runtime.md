@@ -22,7 +22,9 @@ Wishbone manages planning, reuse and shutdown. Observing a call never executes i
 
 ### Configuration
 
-Automatic selection and `Summary` collection are the defaults. Proposed settings cover collection mode (`Disabled`, `Summary` or bounded `Trace`), memory budget and numerical reproducibility requirements. The application can require bitwise reproducibility for a stated execution configuration. If an operation cannot meet the requirement, return `Unsupported` without weakening it.
+Automatic selection and `Summary` collection are the defaults. Configuration covers collection mode (`Disabled`, `Summary` or bounded `Trace`), memory budget and numerical reproducibility.
+
+**Agreed for 0.0.1.** Bitwise reproducibility is opt-in. By default Wishbone optimizes for sustained performance within the requested numerical contract. With [thread-independent bitwise reproducibility](../backends.md#thread-independent-bitwise-reproducibility) enabled, identical logical inputs and operations under the same numerical settings, hardware and software build must produce identical result bits even when the worker count or schedule changes. If the operation cannot meet that policy, it returns `Unsupported` before modifying the destination.
 
 The application supplies its initial policy in `RuntimeConfig`. Later `configure` calls update policy on the same runtime for all callers. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
 
