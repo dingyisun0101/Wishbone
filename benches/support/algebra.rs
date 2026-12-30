@@ -96,6 +96,46 @@ pub fn add(t: &Trial) -> Result<()> {
     }
 }
 
+/// Isolate the fresh displacement allocation in the particle workload.
+pub fn scale(t: &Trial) -> Result<()> {
+    let n = 3 * t.extent([5, 16_387, 262_147]);
+    let expected: Vec<_> = (0..n).map(|i| 0.5 * value(i)).collect();
+    match t.backend {
+        Backend::Rust => t.run(
+            &[n],
+            || Ok((native(n), 0.5)),
+            |(x, k)| Ok(x.iter().map(|a| *a * *k).collect::<Vec<_>>()),
+            |_, y, _| {
+                assert_eq!(y, expected);
+                Ok(())
+            },
+        ),
+        Backend::Ndarray => t.run(
+            &[n],
+            || Ok((Array1::from(native(n)), 0.5)),
+            |(x, k)| Ok(&*x * *k),
+            |_, y, _| {
+                assert_eq!(y.as_slice().unwrap(), expected);
+                Ok(())
+            },
+        ),
+        Backend::Wishbone => t.run(
+            &[n],
+            || {
+                Ok((
+                    Tensor::new([axis(n)?], Values(numbers(n)?))?,
+                    scalar!(Real, F64, 0.5)?,
+                ))
+            },
+            |(x, k)| Ok((&*x).result_in(NEW_OBJ).scale(k)?.finish()),
+            |_, y, _| {
+                verify(y, &expected);
+                Ok(())
+            },
+        ),
+    }
+}
+
 /// All terms and partial sums are exactly representable in binary64.
 pub fn sum(t: &Trial) -> Result<()> {
     let n = t.extent([19, 65_539, 1_048_579]);
