@@ -715,11 +715,14 @@ fn ordered_product(
         if !matches!(component, Precision::F32 | Precision::F64) || m < 2 || n < 2 {
             return false;
         }
-        return m.max(n).max(k) <= 96
+        // The number of independent accumulators matters more than
+        // the longest side. Long dots with few outputs favor cuBLAS.
+        let outputs = m.saturating_mul(n);
+        return (outputs < 16384 && k <= 160)
             || (component == Precision::F64
                 && fp32_to_fp64 >= 64
-                && m.min(n) >= 32
-                && (k <= 256 || (k <= 1024 && m.saturating_mul(n) >= 32768)));
+                && m.min(n) >= 16
+                && (k <= 384 || (k <= 4096 && outputs > 16384)));
     }
     // A modest real product can finish sooner in a single launch.
     // Larger F64 products benefit on devices with low relative F64

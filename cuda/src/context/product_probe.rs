@@ -127,7 +127,7 @@ fn compare_complex_products() {
     for limit in [units * 2 / 5, units / 5] {
         let mut engine = Engine::new(0, limit, 512 << 20).unwrap();
         println!("units,{}", engine.units());
-        for (rows, inner, cols) in [
+        let shapes = [
             (3, 3, 3),
             (16, 16, 16),
             (31, 33, 63),
@@ -166,7 +166,60 @@ fn compare_complex_products() {
             (192, 256, 384),
             (128, 96, 1024),
             (255, 513, 255),
-        ] {
+            // Validation shapes kept separate from initial calibration.
+            // Include aligned squares, narrow sides and partial tiles.
+            (5, 7, 9),
+            (15, 97, 32),
+            (32, 96, 127),
+            (63, 63, 65),
+            (63, 95, 77),
+            (80, 80, 80),
+            (96, 97, 101),
+            (104, 152, 120),
+            (112, 112, 112),
+            (127, 129, 131),
+            (128, 256, 128),
+            (128, 1024, 128),
+            (129, 257, 129),
+            (144, 144, 144),
+            (160, 160, 160),
+            (180, 360, 180),
+            (192, 288, 192),
+            (224, 224, 224),
+            (241, 319, 241),
+            (272, 288, 304),
+            (320, 320, 320),
+            (352, 512, 128),
+            (383, 383, 383),
+            (400, 400, 400),
+            (511, 257, 513),
+            (640, 640, 640),
+            (32, 192, 512),
+            (512, 192, 32),
+            (31, 256, 256),
+            (256, 256, 31),
+            (128, 64, 640),
+            (97, 768, 384),
+            (384, 768, 97),
+            (2048, 256, 64),
+            (72, 312, 768),
+            (48, 256, 48),
+            (64, 2048, 64),
+            (256, 2048, 96),
+        ];
+        // A further grid for checking the revised selector. Vary the
+        // output count independently from the contraction length.
+        let grid = [24, 56, 100, 136, 208, 288].into_iter().flat_map(|h| {
+            [
+                (h, 3 * h / 2 + 1, 2 * h - 1),
+                (h, 384, h),
+                (h + 3, 512, h - 1),
+                (h, 1025, h),
+                (4 * h, 64, h / 2),
+                (2 * h, 250, h / 2),
+            ]
+        });
+        for (rows, inner, cols) in shapes.into_iter().chain(grid) {
             let mut p = Plan {
                 format: Format {
                     component: Precision::F32,

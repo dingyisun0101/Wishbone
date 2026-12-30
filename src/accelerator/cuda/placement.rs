@@ -426,6 +426,11 @@ mod tests {
             assert!(!ordered_product(format, [31, 33, 1, 1], 64));
             assert!(!ordered_product(format, [64, 512, 64, 1], 64));
         }
+        assert!(ordered_product(COMPLEX32, [32, 96, 127, 1], 64));
+        assert!(!ordered_product(COMPLEX32, [128, 129, 131, 1], 64));
+        assert!(ordered_product(COMPLEX64, [129, 257, 129, 1], 64));
+        assert!(ordered_product(COMPLEX64, [31, 256, 256, 1], 64));
+        assert!(!ordered_product(COMPLEX64, [128, 1024, 128, 1], 64));
         let large = [384, 385, 387, 1];
         assert!(!ordered_product(COMPLEX32, large, 64));
         assert!(!ordered_product(COMPLEX64, large, 2));
