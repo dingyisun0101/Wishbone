@@ -383,7 +383,7 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
                 crate::accelerator::Op::Product,
                 left,
                 right,
-                [length(a)? / k, k, length(b)? / k],
+                [length(a)? / k, k, length(b)? / k, 1],
             ))
     {
         use crate::accelerator::{self as gpu, Op};

@@ -6,7 +6,7 @@ use wishbone_cuda::InputId;
 
 #[derive(PartialEq)]
 enum Work {
-    Product(Op, [InputId; 2], [usize; 3]),
+    Product(Op, [InputId; 2], [usize; 4]),
     Reduction(Op, InputId, [usize; 2]),
 }
 #[derive(Default)]
@@ -37,7 +37,7 @@ impl History {
 /// A conservative starting estimate in nanoseconds. These constants are
 /// tunable backend policy and have no effect on explicit placements.
 fn estimate(
-    [m, k, n]: [usize; 3],
+    [m, k, n, batches]: [usize; 4],
     format: Format,
     ordered: bool,
     workers: usize,
@@ -45,9 +45,9 @@ fn estimate(
     horizon: f64,
     resident: [bool; 2],
 ) -> bool {
-    let width = format.width();
-    let input = ((m + n) * k * width) as f64;
-    let output = (m * n * width) as f64;
+    let plane = format.width() as f64 * batches as f64;
+    let input = (m as f64 + n as f64) * k as f64 * plane;
+    let output = m as f64 * n as f64 * plane;
     let single = format.component == Precision::F32;
     let precision = if single { 2.0 } else { 1.0 };
     let lanes = (units as f64 / 50.).clamp(0.05, 3.);
@@ -70,7 +70,7 @@ fn estimate(
         // multiplications and four additions. Charge each component
         // once for data movement, independently of arithmetic cost.
         let ops = if format.complex { 8. } else { 2. };
-        let work = ops * (m as f64) * (n as f64) * (k as f64);
+        let work = ops * (m as f64) * (n as f64) * (k as f64) * batches as f64;
         // faer partitions both output dimensions. Account for decreasing
         // returns as the runtime admits additional CPU workers.
         let (grain, scaling) = if format.complex {
@@ -87,14 +87,15 @@ fn estimate(
             (true, false, _) => 5800.,
             // Small F64 grids have too few independent accumulators
             // to occupy the full device while processing a long row.
-            (false, true, true) if m * n < 32768 => 400.,
+            (false, true, true) if m * n * batches < 32768 => 400.,
             (false, _, true) => 525.,
             (false, true, false) => 315.,
             (false, false, false) => 236.,
         };
         (
             work / (76. * precision * effective)
-                + output / 48.
+                // Independent members write many shorter rows.
+                + output / if batches > 1 { 26. } else { 48. }
                 + if workers > 1 { 14000. } else { 0. },
             work / (peak * lanes),
         )
@@ -102,7 +103,7 @@ fn estimate(
     // One input can survive a write to its partner or be shared
     // across a series of otherwise unrelated contractions.
     let missing = (if resident[0] { 0 } else { m }) + (if resident[1] { 0 } else { n });
-    let upload = (missing * k * width) as f64 / (11. * horizon);
+    let upload = missing as f64 * k as f64 * plane / (11. * horizon);
     let device = 14000. + compute + output / 13. + upload;
     // Avoid changing plans on small projected differences.
     device * 1.08 < cpu
@@ -114,16 +115,23 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     op: Op,
     x: &View<'_, D, T, L>,
     y: &View<'_, D, T, R>,
-    [m, k, n]: [usize; 3],
+    [m, k, n, batches]: [usize; 4],
 ) -> bool {
     if crate::policy::selection() != Some(AUTOMATIC)
         || !T::INFALLIBLE
+        || batches == 0
         || k == 0
         || m == 0
         || n == 0
         || (m == 1 && n == 1 && k < 131072 * D::COUNT)
-        || ((m != 1 || n != 1)
-            && (m < 32 || n < 32 || k < 32 || m.saturating_mul(k).saturating_mul(n) < 2_000_000))
+        || ((batches > 1 || m != 1 || n != 1)
+            && (m < 32
+                || n < 32
+                || k < 32
+                || m.saturating_mul(k)
+                    .saturating_mul(n)
+                    .saturating_mul(batches)
+                    < 2_000_000))
     {
         return false;
     }
@@ -141,7 +149,8 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
         m.saturating_mul(k),
         k.saturating_mul(n),
         m.saturating_mul(n),
-    ];
+    ]
+    .map(|n| n.saturating_mul(batches));
     if sizes.iter().any(|&n| n > i32::MAX as usize) {
         return false;
     }
@@ -162,7 +171,7 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
         component,
         complex: D::COUNT == 2,
     };
-    let ordered = ordered_product(format, [m, k, n, 1], card.info.fp32_to_fp64);
+    let ordered = ordered_product(format, [m, k, n, batches], card.info.fp32_to_fp64);
     let scratch = if ordered { 8 } else { 4 << 20 };
     let needed = left
         .saturating_add(right)
@@ -179,12 +188,12 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
         card.history
             .lock()
             .unwrap()
-            .horizon(Work::Product(op, [a, b], [m, k, n]))
+            .horizon(Work::Product(op, [a, b], [m, k, n, batches]))
     } else {
         1.
     };
     estimate(
-        [m, k, n],
+        [m, k, n, batches],
         format,
         ordered,
         rt.cpu_threads(),
@@ -379,14 +388,14 @@ mod tests {
             region: [0; 4],
         };
         let keys = [input(), input()];
-        let dot = [1, 1 << 20, 1];
+        let dot = [1, 1 << 20, 1, 1];
         let mut horizon = 0.;
         for _ in 0..17 {
             horizon = history.horizon(Work::Product(Op::Inner, keys.clone(), dot));
         }
         assert!(estimate(dot, REAL64, false, 12, 50, horizon, [false; 2]));
         assert_eq!(
-            history.horizon(Work::Product(Op::Inner, keys.clone(), [1, 1 << 18, 4])),
+            history.horizon(Work::Product(Op::Inner, keys.clone(), [1, 1 << 18, 4, 1])),
             1.
         );
         assert_eq!(
@@ -404,7 +413,7 @@ mod tests {
     }
     #[test]
     fn complex_dot_uses_residency_and_distinguishes_conjugation() {
-        let dims = [1, 1 << 20, 1];
+        let dims = [1, 1 << 20, 1, 1];
         let id = || InputId {
             generation: std::sync::Arc::new(()),
             region: [0; 4],
@@ -579,7 +588,7 @@ mod tests {
     }
     #[test]
     fn fused_products_charge_transfers_and_follow_available_workers() {
-        let dims = [384, 385, 387];
+        let dims = [384, 385, 387, 1];
         assert!(ordered_product(REAL64, [384, 385, 387, 1], 64));
         assert!(!ordered_product(REAL64, [384, 385, 387, 1], 2));
         assert!(!ordered_product(REAL64, [384, 385, 387, 2], 64));
@@ -592,8 +601,8 @@ mod tests {
     }
     #[test]
     fn complex_products_charge_for_both_components() {
-        let large = [384, 385, 387];
-        let medium = [128, 129, 131];
+        let large = [384, 385, 387, 1];
+        let medium = [128, 129, 131, 1];
         assert!(estimate(large, COMPLEX32, false, 12, 50, 16., [false; 2]));
         assert!(estimate(large, COMPLEX64, true, 4, 50, 16., [false; 2]));
         assert!(!estimate(large, COMPLEX64, true, 8, 50, 1024., [true; 2]));
@@ -606,14 +615,65 @@ mod tests {
         assert!(!estimate(medium, COMPLEX64, true, 4, 50, 1024., [true; 2]));
     }
     #[test]
+    fn family_cost_includes_all_transfers_and_product_work() {
+        let dims = [96, 97, 99, 33];
+        assert!(!estimate(dims, COMPLEX32, true, 4, 50, 1., [false; 2]));
+        assert!(estimate(dims, COMPLEX32, true, 4, 50, 16., [false; 2]));
+        assert!(!estimate(dims, REAL64, true, 12, 50, 1024., [true; 2]));
+        assert!(estimate(dims, REAL64, true, 1, 50, 16., [false; 2]));
+        let key = || InputId {
+            generation: std::sync::Arc::new(()),
+            region: [0; 4],
+        };
+        let ids = [key(), key()];
+        let mut history = History::default();
+        let mut work =
+            |b| history.horizon(Work::Product(Op::Product, ids.clone(), [96, 97, 99, b]));
+        assert_eq!(work(2), 1.);
+        assert_eq!(work(2), 16.);
+        assert_eq!(work(3), 1.);
+    }
+    #[test]
     fn transfers_and_capacity_change_the_preference() {
-        let dot = [1, 1 << 20, 1];
+        let dot = [1, 1 << 20, 1, 1];
         assert!(!estimate(dot, REAL64, false, 1, 50, 1., [false; 2]));
         assert!(estimate(dot, REAL64, false, 1, 50, 16., [false; 2]));
         assert!(estimate(dot, REAL64, false, 12, 50, 1., [true; 2]));
-        assert!(estimate([1024; 3], REAL32, false, 8, 50, 1., [false; 2]));
-        assert!(!estimate([384; 3], REAL64, false, 12, 50, 1., [false; 2]));
-        assert!(!estimate([384; 3], REAL64, false, 12, 50, 16., [true; 2]));
-        assert!(estimate([384; 3], REAL64, false, 1, 50, 1., [false; 2]));
+        assert!(estimate(
+            [1024, 1024, 1024, 1],
+            REAL32,
+            false,
+            8,
+            50,
+            1.,
+            [false; 2]
+        ));
+        assert!(!estimate(
+            [384, 384, 384, 1],
+            REAL64,
+            false,
+            12,
+            50,
+            1.,
+            [false; 2]
+        ));
+        assert!(!estimate(
+            [384, 384, 384, 1],
+            REAL64,
+            false,
+            12,
+            50,
+            16.,
+            [true; 2]
+        ));
+        assert!(estimate(
+            [384, 384, 384, 1],
+            REAL64,
+            false,
+            1,
+            50,
+            1.,
+            [false; 2]
+        ));
     }
 }

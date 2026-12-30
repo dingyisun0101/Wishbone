@@ -783,7 +783,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
                             crate::accelerator::inner(convention),
                             &a,
                             &b,
-                            [1, n, 1],
+                            [1, n, 1, 1],
                         ))
                 {
                     use crate::accelerator as gpu;

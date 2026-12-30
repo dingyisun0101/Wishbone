@@ -306,6 +306,7 @@ fn cuda_conformance() -> Result<()> {
     assert!(event.device.is_some() && !event.blas);
     check_complex_matrix(rt)?;
     check_complex_dot_placement(rt)?;
+    check_batched_placement(rt)?;
     let reference = (&b)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
@@ -1882,6 +1883,64 @@ fn check_complex_dot_placement(rt: &Runtime) -> Result<()> {
         scalar!(Complex, F64, 1048589.0, -786438.0)?
     );
     assert!(rt.statistics().events().last().unwrap().device.is_none());
+    Ok(())
+}
+
+fn check_batched_placement(rt: &Runtime) -> Result<()> {
+    let [count, m, k, n] = [17, 96, 97, 99];
+    let members = Axis::new(count, None, None)?;
+    let inner = Axis::new(k, None, None)?;
+    let a = scalar!(Complex, F32, 1.0, 2.0)?;
+    let b = scalar!(Complex, F32, 2.0, 1.0)?;
+    let x: Family<Matrix<Complex, F32>, 3> = Family::new(
+        members.clone(),
+        [Axis::new(m, None, None)?, inner.clone()],
+        Values(vec![a; count * m * k]),
+    )?;
+    let y: Family<Matrix<Complex, F32>, 3> = Family::new(
+        members,
+        [inner, Axis::new(n, None, None)?],
+        Values(vec![b; count * k * n]),
+    )?;
+    let product = || -> Result<_> {
+        let z: Family<Matrix<Complex, F32>, 3> = (&x)
+            .result_in(NEW_OBJ)
+            .execute_on(AUTOMATIC)
+            .multiply(&y, ALIGNED)?
+            .finish();
+        let event = rt.statistics().events().last().unwrap().clone();
+        let expected = scalar!(Complex, F32, 0.0, 485.0)?;
+        assert_eq!(z.read(Address::flat(1))?, expected);
+        assert_eq!(z.read(Address::canonical([count, m, n]))?, expected);
+        Ok(event)
+    };
+    let first = product()?;
+    assert!(first.faer && first.device.is_none());
+    let mut moved = false;
+    for _ in 0..4 {
+        let event = product()?;
+        if event.device.is_some() {
+            assert!(!event.blas);
+            assert_eq!(
+                event.upload_bytes,
+                if moved {
+                    0
+                } else {
+                    (count * (m + n) * k * 8) as u128
+                }
+            );
+            assert_eq!(event.download_bytes, (count * m * n * 8) as u128);
+            moved = true;
+        }
+    }
+    if rt.gpu_usage()?[0].units >= 24 {
+        assert!(moved);
+    }
+    let config = rt.statistics().config();
+    rt.configure(config.bitwise(true))?;
+    let fixed = product()?;
+    assert!(fixed.device.is_none() && !fixed.faer);
+    rt.configure(config)?;
     Ok(())
 }
 

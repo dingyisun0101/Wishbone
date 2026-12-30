@@ -297,7 +297,17 @@ fn products<
             }
             let (rows, n, cols) = (axes[0].len, left[0].len, length(&axes[1..])?);
             #[cfg(feature = "cuda")]
-            if crate::accelerator::required() {
+            if crate::accelerator::required()
+                || (paired.direct
+                    && align.direct(members.len())
+                    && cols > 1
+                    && crate::accelerator::prefer(
+                        crate::accelerator::Op::Product,
+                        &a,
+                        &b,
+                        [rows, n, cols, length(members)?],
+                    ))
+            {
                 use crate::accelerator as gpu;
                 let batch = length(members)?;
                 let width = batch
