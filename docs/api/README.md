@@ -16,7 +16,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Calculate with tensors](tensors.md#arithmetic) | Explicit arithmetic methods, axis pairs, reductions and result destinations |
 | [Interpret data as mathematical objects](objects.md) | `Vector`, `Matrix`, `Family` |
 | [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit` |
-| [Work with graphs and numerical representations](graphs.md) | `Graph`, `GraphRecords`, `Representation`, `Projection` |
+| [Work with graphs and numerical representations](graphs.md) | `Graph<Direction, Arity>`, `GraphRecords`, `Representation`, `Projection` |
 | [Inspect capability, prepare a workload and measure it](runtime.md) | `Runtime`, `Plan`, `Statistics` |
 | [Save, verify and restore objects](datasets.md) | `Store`, `Dataset`, `Snapshot`, `Receipt` |
 | [Follow a complete calculation](workloads.md) | Caller walkthroughs for the seven release workloads |

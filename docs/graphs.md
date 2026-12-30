@@ -4,16 +4,30 @@ Wishbone's scope includes arbitrary graph structures and conversion in both dire
 
 **A reversible conversion must recover the original graph, including its identities.** If a requested representation discards information, Wishbone must identify what would be lost and require an explicit projection. A change in physical storage may never perform such a projection.
 
+## Graph type
+
+The [public graph type](api/graphs.md#graph-types) fixes two independent properties. **Directionality** specifies which edge kinds the graph permits. **Arity** counts endpoint occurrences per edge, including repeated vertices.
+
+| Directionality | Binary | Hyper |
+| --- | --- | --- |
+| Undirected | Two occurrences per edge with no direction | Undirected edges with variable arity |
+| Directed | One tail and one head per edge | Directed edges with tail and head roles on the incidences |
+| Mixed | Each edge declares whether its two occurrences are directed or undirected | Each edge declares its directionality and can have its own arity |
+
+All six combinations are valid. A binary loop has two incidences at one vertex. Parallel edges keep distinct identities in every combination. Hyper permits binary edges alongside other arities. Mixed permits either edge kind even if the current graph contains only one kind. An empty graph retains both declarations.
+
+Validate every construction and edit against the declared type. Removing the last hyperedge with more than two incidences never narrows the declaration. Adding a third endpoint to a binary edge fails without altering the graph. The backend can share kernels and representations across graph types.
+
 ## Vertices, edges and incidences
 
 A vertex (node) has an identity in $V$. An edge has an independent identity in $E$. Keep both sets explicitly, including vertices that occur in no edge. Each occurrence of a vertex on an edge is an **incidence**. An incidence $i\in I$ identifies one vertex $v(i)$ and one edge $e(i)$.
 
 | Graph structure | Information to preserve |
 | --- | --- |
-| Undirected edge | Two endpoint occurrences with no preferred direction |
-| Directed edge | A tail and a head, distinguished by their incidence roles |
+| Undirected edge | All endpoint occurrences with no preferred direction |
+| Directed edge | The tail or head role of each endpoint occurrence |
 | Mixed graph | The kind of each edge and the roles of its endpoints |
-| Loop | Two endpoint occurrences at the same vertex |
+| Binary loop | Two endpoint occurrences at the same vertex |
 | Parallel edges | Distinct edge identities even when endpoints and weights agree |
 | Hypergraph | As many incidences as each edge requires, with roles, repetitions and endpoint order when defined |
 | Weighted, labelled, temporal or multilayer graph | Attributes indexed by the relevant vertices, edges or incidences, with additional index sets such as time or layer when needed |
@@ -30,7 +44,7 @@ $$
 T_{vei}=P_{vi}Q_{ei}.
 $$
 
-There is no sum over $i$. The unique unit entry in each slice identifies the vertex and edge of that occurrence. Carry the declared sets $V,E,I$, edge kinds, endpoint roles, any endpoint ordering and associated attributes with either representation. This also preserves an empty incidence set and isolated vertices.
+There is no sum over $i$. The unique unit entry in each slice identifies the vertex and edge of that occurrence. Carry the declared graph type, sets $V,E,I$, edge kinds, endpoint roles, any endpoint ordering and associated attributes with either representation. This also preserves an empty incidence set and isolated vertices.
 
 To recover the records, read each incidence, group by edge identity and restore the declared roles and order. Validate the incidence columns or slices, index correspondences and edge constraints before accepting the graph. Reject missing endpoints, inconsistent roles or ambiguous assignments under the declared interpretation.
 
@@ -83,3 +97,5 @@ Summing weights instead gives the zero matrix. Reading $M$ as counts recovers tw
 For a reversible check, convert the records to the two incidence matrices, then to the incidence tensor, and back to records. Verify the three vertices, three distinct edges, six incidences, tail and head roles and all three weights by identity. Repeat with the axes reordered consistently.
 
 For a separate hypergraph check, use one directed hyperedge with tails $A,B$ and head $C$. A round trip must retain a single edge with those roles. Two separate edges ending at $C$ would describe a different graph.
+
+Round-trip an empty graph of each of the six types. Then use a mixed hypergraph containing only one directed binary edge. The restored graph must still accept an undirected edge with three endpoints. A directed binary graph with the same initial records must reject both an undirected binary edge and a directed edge with three endpoints. Check that each failure preserves the original records.

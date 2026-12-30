@@ -32,6 +32,8 @@ The receipt contains the snapshot identity, location of the manifest, contract l
 
 For a saved tensor, `describe` reports its [order and shape](tensors.md#tensors). Both `get` and `take` check the requested order and any declared extents against the saved axes. The saved shape supplies any extents established at construction. For example, a saved $2\times3$ tensor matches a request for $N\times3$ with $N$ determined on restore. A request for $3\times2$ or a single axis of length six fails. Restoration preserves the original axes.
 
+For a saved graph, `describe` reports its [declared directionality and arity](graphs.md#graph-types). Both `get` and `take` require a matching type. A saved `Graph<Mixed, Hyper>` retains that type even when every recorded edge has one tail and one head.
+
 `Read` restoration grants read-only access. Compatible regions can be borrowed directly and remain valid for the lifetime of the returned collection. `Working` restoration gives independent editable objects. Affected bytes must be private before mutation. Either form validates the required regions before exposure. Explicit `verify` is useful for an audit and is never a prerequisite the caller must remember.
 
 Opening a manifest authenticates its description. Verifying a subset establishes integrity only for that subset and its dependencies. Failure identifies the affected snapshot and part where known. There is no partial success for a requested group, no unchecked read, no in-place edit of a published file and no manual checksum replacement.

@@ -87,7 +87,9 @@ See [Mathematical objects and indexed families](docs/objects.md) for the operati
 
 ## Graphs
 
-Graphs are a planned tensor-based concept alongside vectors and matrices. The scope includes **bidirectional conversion between vertex and edge records and matrix or tensor representations**. An incidence representation can preserve individual edges, even when several edges join the same vertices. A caller can also request an aggregate such as a weighted adjacency matrix.
+The [graph type](docs/api/graphs.md#graph-types) declares directionality and the permitted number of endpoints independently. For example, `Graph<Directed, Binary>` describes edges with one tail and one head. `Graph<Directed, Hyper>` also permits a single edge with two tails and one head.
+
+The planned API includes **bidirectional conversion between vertex and edge records and matrix or tensor representations**. An incidence representation can preserve individual edges, even when several edges join the same vertices. A caller can also request an aggregate such as a weighted adjacency matrix.
 
 See [Graph representations and conversion](docs/graphs.md) for the distinction between reversible conversions and projections, including how to represent hyperedges, loops and isolated vertices.
 

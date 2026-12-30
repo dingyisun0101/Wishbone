@@ -66,9 +66,11 @@ Create the array with rows $(1,2)$ and $(3,4)$ and labelled axes. Use `select` w
 
 ## Graph computation
 
-Supply the [three-edge example](../graphs.md#round-trip-checks) as `GraphRecords` to `Graph.new`. Query `incidences` with `All` on vertex $B$. Expect four occurrences, including the two ends of the loop. Vertex $C$ has none.
+Supply the [three-edge example](../graphs.md#round-trip-checks) as `GraphRecords` for `Graph<Directed, Binary>`. Query `incidences` with `All` on vertex $B$. Expect four occurrences, including the two ends of the loop. Vertex $C$ has none.
 
-Use `result_in(NEW)` and request `Occurrences` with `Lossless` through `represent`. Pass the representation with its recorded interpretation to `Graph.new`. Check all six incidence identities, the three weights and the isolated vertex. Requesting only a matrix of summed weights requires an explicit `Projection` that permits the lost information.
+Use `result_in(NEW)` and request `Occurrences` with `Lossless` through `represent`. Pass the representation with its recorded interpretation to `Graph.new`. Check both type parameters, all six incidence identities, the three weights and the isolated vertex. Requesting only a matrix of summed weights requires an explicit `Projection` that permits the lost information.
+
+Try inserting a single edge of weight $1$ with tails $A,B$ and head $C$. The binary graph must reject that edit and retain the three original edges. Repeat with the same initial connectivity declared as `Graph<Directed, Hyper>`. The edit now adds one edge with three incidences, giving four edges and nine incidences.
 
 ## Simulation checkpointing
 

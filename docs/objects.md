@@ -8,7 +8,7 @@ The caller declares the mathematical interpretation of the data. Shape alone can
 | Tensor | A numerical value for each tuple of indices on a fixed set of ordered axes | Selection, permutation, contraction, reduction |
 | Vector | One component index | Inner and outer products |
 | Matrix | A row index and a column index | Matrix multiplication, determinant for square matrices |
-| Graph | Vertex, edge and incidence identities, with connectivity rules | Incidence queries and conversion between representations |
+| Graph | Directionality, edge arity, vertex, edge and incidence identities | Incidence queries and conversion between representations |
 | Family | Indices that select members and a common interpretation for each member | Selection by identity and application of a member operation across the family |
 
 Scalars belong to the scalar layer. The tensor layer supplies the indexed data. Vector, matrix, graph and family interpretations add mathematical guarantees. A [graph](graphs.md) can combine several tensors to represent connectivity and attributes.

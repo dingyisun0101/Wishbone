@@ -4,26 +4,38 @@
 
 `Graph` uses the same identities and typed numerical data as the other objects. The [graph contract](../graphs.md) defines connectivity and the information needed for reconstruction.
 
+## Graph types
+
+**Agreed.** `Graph<Direction, Arity>` exposes [two independent structural guarantees](../graphs.md#graph-type) in its public type. The table lists the six combinations.
+
+| Direction | Exactly two endpoint occurrences per edge | Variable number of endpoint occurrences per edge |
+| --- | --- | --- |
+| Undirected | `Graph<Undirected, Binary>` | `Graph<Undirected, Hyper>` |
+| Directed | `Graph<Directed, Binary>` | `Graph<Directed, Hyper>` |
+| Mixed | `Graph<Mixed, Binary>` | `Graph<Mixed, Hyper>` |
+
+`Graph` in the operation tables stands for the caller's chosen type. Use the type supplied by the caller or a complete recorded declaration. Neither the current edges nor a matrix shape determines the graph type. A `Graph<Mixed, Hyper>` containing only directed binary edges still allows an undirected hyperedge in a later edit.
+
 ## Records and queries
 
-`GraphRecords` contains the declared vertex, edge and incidence sets, edge kinds, incidences, attributes and applicable ordering. Each incidence identifies a vertex and an edge. It can also carry an endpoint role and position. Supply isolated vertices independently of edge records. Distinguish repeated occurrences by their incidence identities.
+`GraphRecords` carries the graph type, declared vertex, edge and incidence sets, edge kinds, incidences, attributes and applicable ordering. Each incidence identifies a vertex and an edge. Directed incidences carry their tail or head role. Preserve each endpoint's position when the edge defines an order. Supply isolated vertices independently of edge records. Distinguish repeated occurrences by their incidence identities.
 
 | Operation on Graph | Arguments | Result and effect |
 | --- | --- | --- |
-| `new` | Graph records or a numerical representation, interpretation | Owned graph. Validate the supplied data before accepting it. Use the recorded interpretation when complete. |
-| `describe` | — | Vertex, edge and incidence sets, edge kinds, role conventions and attribute descriptions |
+| `new` | Graph records or a numerical representation, interpretation | Owned graph of the declared type. Validate the records and any recorded type against the requested type. |
+| `describe` | — | Declared directionality and arity, vertex, edge and incidence sets, observed edge kinds, role conventions and attribute descriptions |
 | `records` | — | Read access to the complete logical records |
 | `incidences` | Vertex or edge index, role filter | Matching incidence records, including repeated occurrences. `All` accepts every role. |
 | `neighbors` | Vertex index, traversal direction | Adjacent vertices with the connecting edge and incidence identities. Preserve parallel connections and loops. |
 | `attribute` | Entity set, attribute name | Read view of the indexed values, including any layer or time axes |
-| `edit` | Set of record insertions, replacements and removals | Exclusive checked update. Apply the edits together only if the resulting graph is valid. |
+| `edit` | Set of record insertions, replacements and removals | Exclusive checked update. Apply the edits together only if the resulting graph satisfies both type parameters and all record constraints. |
 | `represent` | Representation description, fidelity | New only. Owned `Representation` with numerical data, interpretation and any information loss report. |
 
 `GraphRecords` and `Representation` are public data descriptions. A caller can supply them directly to `Graph.new` or read their named fields after export. Edits to a graph use `edit`. For attribute changes, supply the entity set, name and replacement values in the same change set as any corresponding topology edits.
 
-For directed binary edges, `Outgoing` follows tail to head and `Incoming` follows head to tail. `Either` includes both directions and undirected edges. For a hyperedge, inspect `incidences` directly or explicitly provide the rule for making pairs. Reject a traversal that would require an unspecified projection.
+For directed binary edges, `Outgoing` follows tail to head and `Incoming` follows head to tail. `Either` includes both directions and undirected edges. For a hyperedge, inspect `incidences` directly or explicitly provide the rule for making pairs as part of the traversal request. Reject a traversal that would require an unspecified projection.
 
-Keep entity identities stable through edits. A vertex removal must account for surviving incidences. Replacing an attribute checks its index set, shape and component encoding. A graph with no edges can still have vertices and attributes.
+Keep entity identities stable through edits. A vertex removal must account for surviving incidences. Replacing an attribute checks its index set, shape and component encoding. A graph with no edges can still have vertices and attributes. Reject an incompatible edit without changing any records or silently widening the graph type.
 
 ## Conversion in either direction
 
@@ -36,7 +48,7 @@ Start a conversion with [`result_in(NEW)`](README.md#where-a-result-goes), call 
 | `Endpoints` | Separate tail and head matrices with edge identities and vertex order |
 | `Occurrences` | One tensor or two matrices indexed by individual incidences, with roles and ordering |
 
-Choose `Lossless` to preserve all identities, metadata, attributes and connectivity. Retain auxiliary records where necessary and reject a representation that cannot carry them. Choose `Projection` with a specified aggregation and an explicit list of permitted losses to request a reduced result. Report actual losses. Reject any unapproved loss before returning data.
+Choose `Lossless` to preserve both graph type parameters, all identities, metadata, attributes and connectivity. Retain auxiliary records where necessary and reject a representation that cannot carry them. Choose `Projection` with a specified aggregation and an explicit list of permitted losses to request a reduced result. Report actual losses. Reject any unapproved loss before returning data.
 
 For an adjacency import, declare how to distinguish an absent edge from a zero weight. Multiplicity entries must be nonnegative integers. Supply an explicit identity assignment rule when the input has no edge identities. Reconstructing a graph from projected counts creates new edges under that rule.
 
