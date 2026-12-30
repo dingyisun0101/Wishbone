@@ -1,6 +1,6 @@
 # Scalar contract
 
-**Internal review draft.** Scalar defines how to interpret one numerical entry and what an operation on it must produce. The [public value API](api/values.md#scalars) defines what the caller writes. The [module boundaries](architecture.md) keep physical layout, backend selection and execution outside these rules.
+**Agreed for 0.0.1.** Scalar defines how to interpret one numerical entry and what an operation on it must produce. The [public value API](api/values.md#scalars) defines what the caller writes. The [module boundaries](architecture.md) keep physical layout, backend selection and execution outside these rules.
 
 ## One entry
 

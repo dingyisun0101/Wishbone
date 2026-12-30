@@ -6,7 +6,7 @@ An **Indexer** maps an index to a logical coordinate on an axis or across severa
 
 ## Index module contract
 
-**Internal review draft.** The [public addressing forms](api/tensors.md#indices-and-axes) share one set of rules. The Index module supplies logical coordinates and correspondences independently of numerical domains, component dtypes and physical layouts.
+**Agreed for 0.0.1.** The [public addressing forms](api/tensors.md#indices-and-axes) share one set of rules. The Index module supplies logical coordinates and correspondences independently of numerical domains, component dtypes and physical layouts.
 
 | Question | Owner | Example |
 | --- | --- | --- |

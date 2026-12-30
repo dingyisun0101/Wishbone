@@ -2,6 +2,35 @@
 
 A tensor retains its mathematical identity while Wishbone manages its representation. The caller can use the same tensor throughout construction, preparation and repeated computation.
 
+## Storage module contract
+
+**Internal review draft.** Storage owns the representation of a sequence of [typed entries](scalar.md). A caller can use [standalone storage](api/values.md#standalone-storage) directly. For tensor operations, the tensor supplies logical extents, resolved coordinates or traversal and any structural guarantees. [Index](indexing.md#index-module-contract) resolves identities. Storage needs no knowledge of particle labels, graph vertices or the backend executing a calculation.
+
+| Participant | Information exchanged for one operation |
+| --- | --- |
+| Requesting object | Supplies the operation, logical region, domain, dtype, permitted changes and any explicit access requirement. |
+| Storage | Describes available arrangements, permitted access, conversion costs and memory needs. For example, a dense region has extents and strides. Uniform storage can supply a background value and extent. |
+| Kernels | Declare which arrangements they accept, how they access inputs and destinations, which numerical guarantees they meet and how much workspace they require. |
+| Planner | Selects a compatible layout and an eligible kernel for each required calculation using the [observed workload](runtime.md#optimization). |
+| Runtime | Accounts for live and temporary memory, coordinates access and records the outcome and cost. |
+
+Storage supplies the selected access for the duration of the operation. A kernel can traverse a compatible region directly without a storage call for every element. An adapter constructs any backend-specific views within that lifetime. [Checkpoint capture](serialization.md#checkpoint-completion) can retain immutable buffer revisions beyond a calculation. Later writes must preserve the captured state.
+
+### What the planner retains
+
+Retain the capabilities the caller requested. A particular kernel's input restrictions apply only when considering that kernel. A layout remains eligible if every required calculation has at least one compatible execution path and every explicit access requirement can be met. Different operations can use different kernels on the same representation.
+
+Consider an $N\times3$ particle array with $N>1$, stored as successive rows of $x,y,z$.
+
+| Request | Consequence |
+| --- | --- |
+| Sum the $x$ coordinates | A compatible reduction can read every third entry. A kernel that accepts only contiguous input is ineligible for this direct traversal. |
+| Update each particle and repeat the sum | Both operations can retain the row layout. Compare their combined recurring cost with other feasible layouts. |
+| Obtain writable access with each column contiguous | The stride of three cannot satisfy this request. If feasible, select a layout that provides this access and still supports the update and reduction. |
+| Require all rows and all columns of this array to be contiguous simultaneously in one ordinary dense buffer | Report the [layout conflict](../README.md#automatic-layout-changes) without changing the object. |
+
+An unsuccessful access request cannot impose a new constraint on future operations. A replacement invalidates affected physical bindings. Recheck them before reuse while keeping valid [logical correspondences](indexing.md#reusing-a-mapping).
+
 ## Initial selection
 
 Choose the first representation from the logical shape, index sets, domain, component dtype, initial values, declared constraints and any known access requirements. Use information already available at creation, including compatible layout hints from a restored checkpoint.
@@ -62,5 +91,11 @@ For [graphs](graphs.md), preserve the distinction between an absent edge and a p
 Suppose a matrix happens to be symmetric and Wishbone stores one triangle. Changing $A_{12}$ on an unrestricted matrix must leave $A_{21}$ unchanged. Adapt the layout if needed. If the caller instead declared a symmetric matrix, its mathematical contract couples the entries, so setting $A_{12}$ also sets $A_{21}$. Storage may exploit a pattern but can never impose a mathematical constraint.
 
 ## Verifying the design
+
+Start with the [initial particle positions](implementation-plan.md#first-working-calculation) stored in row order $(1,2,3,4,5,6)$. Offer two direct reduction kernels. One accepts strided columns and the other requires contiguous input. With the row layout fixed, the planner must select the strided reduction and return $1+4=5$ for the sum of $x$. Reading the first two adjacent entries would give $1+2=3$.
+
+Next, allow layout changes and explicitly request contiguous columns in order $x,y,z$. Expect $(1,4,2,5,3,6)$ in the requested buffer. Release access and repeat the sum. Both kernels can now read $x$ directly. The result must still be 5. Check the [alternating workload](runtime.md#checking-that-alternating-operations-reuse-one-layout) independently from each starting layout.
+
+Test a required conversion with enough space for the final representation but insufficient space for the old buffers and conversion workspace to coexist with it. If no other safe conversion fits, expect a resource error. Confirm that the old values, identity and previously supported operations remain available. Include buffers retained by pending saves in this check.
 
 Use [runtime statistics](runtime.md#investigating-layout-changes) to separate initial allocation, preparation and conversions from recurring costs. Include allocation and movement in the cost of the request that triggers them. Compare the same repeated calculation against a suitable fixed layout using the same numerical contract and memory budget. Check throughput and peak memory alongside the count of conversions. A stable layout can still have expensive access patterns.
