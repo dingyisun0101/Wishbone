@@ -71,6 +71,17 @@ The last 336 samples repeated automatic selection at four and eight CPU workers 
 
 These four columns all include summary collection. With four workers, using the GPU cut the dense step by 30% and the strided step by 31% compared with the fixed CPU path. Eight workers gave the best automatic strided time here. The main comparison keeps the original twelve-worker limit for all automatic runs to avoid choosing a different setting for each case.
 
+### When the GPU recovered its initial cost
+
+With the four-worker limit, fixed CPU execution finished the first 54 calls sooner in both cases. The [cumulative times](startup.csv) show when the automatic run first held a lead at a sample boundary.
+
+| Product | First 54 calls, automatic / CPU | First observed lead | All 1,134 calls, automatic / CPU |
+| --- | ---: | ---: | ---: |
+| Dense | 48.04 / 37.33 ms | 162 calls | 405.98 / 541.46 ms |
+| Strided | 58.28 / 36.35 ms | 270 calls | 434.79 / 559.32 ms |
+
+Each sample starts with fresh operands. The totals add the first call and the following 53 calls for each sample in recorded order. This includes any GPU initialization that happened during those calls, even if it happened after the first operation. Process launch, runtime setup, input construction and result checks are outside these totals. The lead persisted through the remaining samples. These counts describe two process pairs on this host. The precise crossover within each sample is unknown.
+
 ## Verification
 
 The four archives contain 133 configurations and 2,793 samples. Each configuration has 21 samples. The medians and fastest comparisons were recomputed from the recorded nanoseconds before rounding.
