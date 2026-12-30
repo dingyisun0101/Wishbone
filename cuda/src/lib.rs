@@ -29,6 +29,14 @@ pub struct InputId {
     pub generation: std::sync::Arc<()>,
     pub region: [usize; 4],
 }
+impl InputId {
+    pub(crate) fn fresh() -> Self {
+        Self {
+            generation: std::sync::Arc::new(()),
+            region: [0; 4],
+        }
+    }
+}
 /// A contiguous copy within a window union. The caller associates an
 /// immutable identifier with exactly the bytes copied from that source.
 #[derive(Clone, Debug)]

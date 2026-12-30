@@ -590,18 +590,23 @@ pub(crate) fn trace<D: Domain, T: DType, const N: usize, O: FreeIndices<D, T>>(
             offset(a, &c)
         };
         let packed = crate::cpu::generate(n * k, N, |idx| Ok(view.get(diagonal(idx))))?;
-        let data = gpu::dispatch(Op::Sum, [n, k, 1, 1], &packed, &[], n).map_err(|mut e| {
-            if let [index] = e.coordinate[..] {
-                let p = diagonal(index - 1);
-                if !view.plan.contiguous() {
-                    e.owner_coordinate = view.plan.owner_coordinate(view.plan.resolve(p));
+        let data = gpu::retained(Op::Sum, [n, k, 1, 1], &packed, &[], n, [None, None]).map_err(
+            |mut e| {
+                if let [index] = e.coordinate[..] {
+                    let p = diagonal(index - 1);
+                    if !view.plan.contiguous() {
+                        e.owner_coordinate = view.plan.owner_coordinate(view.plan.resolve(p));
+                    }
+                    e.at(coords(a, p).to_vec())
+                } else {
+                    e
                 }
-                e.at(coords(a, p).to_vec())
-            } else {
-                e
-            }
-        })?;
-        return O::assemble(free, data);
+            },
+        )?;
+        return O::from_storage(
+            free,
+            Storage::allocated(crate::runtime::Owner::fresh(), data),
+        );
     }
     let values = crate::cpu::generate(n, a[i].len, |index| {
         let mut rem = index;

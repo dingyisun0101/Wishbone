@@ -7,7 +7,7 @@ pub(crate) use queue::Lease;
 mod sparse;
 use super::*;
 use crate::{Category, Error, Reason, memory::Allocation, policy::invalid};
-pub(crate) use convert::{convert, convert_view, map_storage};
+pub(crate) use convert::{convert, convert_storage, convert_view, map_storage};
 pub(crate) use placement::{prefer, prefer_reduction};
 pub(crate) use sparse::sparse_vector;
 use std::sync::{Mutex, MutexGuard};
@@ -406,12 +406,13 @@ pub(crate) fn reduction_op(reduction: crate::Reduction) -> Op {
 
 /// Reduce the original tensor in canonical order. The regular kernels
 /// handle the common layouts without per-term index arithmetic.
-pub(crate) fn reduce<D: Domain, T: DType, const N: usize>(
+pub(crate) fn reduce<D: Domain, T: DType, const N: usize, R: crate::tensor::FreeIndices<D, T>>(
     view: &View<'_, D, T, N>,
     selected: [bool; N],
     reduction: crate::Reduction,
     groups: usize,
-) -> Result<Vec<Scalar<D, T>>> {
+    free: Vec<crate::Axis>,
+) -> Result<R> {
     use crate::Reduction;
     let input = values(view)?;
     let count = selected.iter().filter(|&&s| s).count();
@@ -424,18 +425,29 @@ pub(crate) fn reduce<D: Domain, T: DType, const N: usize>(
     let dims = [groups, input.len() / groups, 1, 1];
     // With one output every free axis is a singleton. Even interleaved
     // reductions then consume the entire input in canonical flat order.
-    if groups == 1 || columns || selected[N - count..].iter().all(|&s| s) {
-        return cached(op, dims, &input, &[], groups, [key(view), None]);
+    if groups == 1 {
+        return R::assemble(free, cached(op, dims, &input, &[], 1, [key(view), None])?);
+    }
+    if columns || selected[N - count..].iter().all(|&s| s) {
+        let out = retained(op, dims, &input, &[], groups, [key(view), None])?;
+        return R::from_storage(free, Storage::allocated(Owner::fresh(), out));
     }
     let axes: [_; N] = std::array::from_fn(|i| (view.plan.axes[i].len, selected[i]));
     let (card, plan) = request::<D, T>(op, dims)?;
-    let mut out = buffer(groups)?;
-    let upload = card
+    let mut out = card.download(groups)?;
+    let (upload, result) = card
         .lock()?
-        .reduce_axes(plan, input.as_bytes(), (&mut out, groups), key(view), &axes)
+        .reduce_axes(
+            plan,
+            input.as_bytes(),
+            out.destination(groups),
+            key(view),
+            &axes,
+        )
         .map_err(error)?;
-    crate::runtime::used_gpu(card.info, false, upload, size_of_val(out.as_slice()));
-    Ok(out)
+    crate::runtime::used_gpu(card.info, false, upload, size_of_val(&out[..]));
+    out.received(result.generation);
+    R::from_storage(free, Storage::allocated(Owner::fresh(), out))
 }
 
 /// Share contiguous host data during transfer. A noncanonical view is packed

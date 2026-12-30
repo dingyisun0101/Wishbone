@@ -101,10 +101,25 @@ impl Engine {
         from: Encoding,
         to: Encoding,
         input: &[u8],
-        mut output: impl Destination,
+        output: impl Destination,
         parts: usize,
         route: Gather<'_>,
     ) -> Result<()> {
+        self.gather_cached([from, to], input, output, parts, route, None)
+            .map(|_| ())
+    }
+
+    /// Cache the exact dense source interval. An index map belongs to
+    /// this call only. Publish the new output after the conversion check.
+    pub fn gather_cached(
+        &mut self,
+        [from, to]: [Encoding; 2],
+        input: &[u8],
+        mut output: impl Destination,
+        parts: usize,
+        route: Gather<'_>,
+        id: Option<crate::InputId>,
+    ) -> Result<(usize, crate::InputId)> {
         let output_bytes = output.byte_len()?;
         let (src, size) = from.layout()?;
         let (dst, width) = to.layout()?;
@@ -132,22 +147,29 @@ impl Engine {
             .ok_or(Failure::Capacity)?;
         self.reserve(status.checked_add(8).ok_or(Failure::Capacity)?)?;
         let kernel = self.kernel(None)?;
-        let x = self.workspace;
-        let z = x + offset as u64;
-        let flag = x + status as u64;
-        let index = if map.is_empty() { 0 } else { x + table as u64 };
-        self.dense = Default::default();
+        let layout = self.dense.plan(
+            [id.as_ref().map(Key::data), None, None],
+            [input.len(), 0, size_of_val(map), output_bytes, 8],
+            self.allocated,
+        )?;
+        let [x, _, indices, z, flag] = layout.offsets().map(|i| self.workspace + i as u64);
+        let index = if map.is_empty() { 0 } else { indices };
+        let upload = layout.upload();
+        let result = crate::InputId::fresh();
+        self.dense.begin(&layout);
         self.sparse.operators = [None, None];
         // SAFETY: verified layouts and disjoint ranges above. The arguments
         // match convert.cu, the stream is drained before any borrow expires.
         unsafe {
             let mut pending = Pending(Some(self.stream));
-            check(dr::cuMemcpyHtoDAsync_v2(
-                x,
-                input.as_ptr().cast(),
-                input.len(),
-                self.stream,
-            ))?;
+            if layout.send[0] {
+                check(dr::cuMemcpyHtoDAsync_v2(
+                    x,
+                    input.as_ptr().cast(),
+                    input.len(),
+                    self.stream,
+                ))?;
+            }
             if !map.is_empty() {
                 check(dr::cuMemcpyHtoDAsync_v2(
                     index,
@@ -203,6 +225,7 @@ impl Engine {
             // The validated output occupies [z, z + output_bytes).
             output.receive(z)?;
         }
-        Ok(())
+        self.dense.publish(layout, Some(&result));
+        Ok((upload, result))
     }
 }

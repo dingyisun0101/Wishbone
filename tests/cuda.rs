@@ -105,6 +105,8 @@ fn cuda_conformance() -> Result<()> {
     check_shared_matrix(rt)?;
     check_member_products(rt)?;
     check_member_readback(rt)?;
+    check_conversion_cache(rt)?;
+    check_reduction_chain(rt)?;
     check_long_norms(rt)?;
     check_determinants()?;
     check_short(rt)?;
@@ -1426,6 +1428,78 @@ fn check_shared_matrix(rt: &Runtime) -> Result<()> {
         (Reason::Overflow, vec![2, 2])
     );
     assert_eq!(vectors.read(Address::flat(1))?, hi);
+    Ok(())
+}
+
+fn check_reduction_chain(rt: &Runtime) -> Result<()> {
+    let n = 8193;
+    let a = Axis::new(3, None, None)?;
+    let b = Axis::new(n, None, None)?;
+    let c = Axis::new(4, None, None)?;
+    let one = scalar!(Real, F64, 1.0)?;
+    let input = Tensor::new([a, b, c], Values(vec![one; n * 12]))?;
+    for axes in [[1, 3], [1, 2], [2, 3]] {
+        let out: Tensor<Real, F64, 1> = (&input)
+            .result_in(NEW_OBJ)
+            .reduce(Reduction::SUM, axes)?
+            .finish();
+        let sum: Scalar<Real, F64> = (&out)
+            .result_in(NEW_OBJ)
+            .reduce(Reduction::SUM, [1])?
+            .finish();
+        assert_eq!(sum, scalar!(Real, F64, 98316.0)?);
+        assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+    }
+    Ok(())
+}
+
+fn check_conversion_cache(rt: &Runtime) -> Result<()> {
+    use zerocopy::IntoBytes;
+    let inputs = [
+        scalar!(Real, F64, -0.0)?,
+        scalar!(Real, F64, 16777217.0)?,
+        scalar!(Real,F64,bits 0x47efffffe0000000)?,
+        scalar!(Real,F64,bits 0xb690000000000001)?,
+        scalar!(Real,F64,bits 0x7ff0000000000000)?,
+        scalar!(Real,F64,bits 0xfff0000000000001)?,
+        scalar!(Real,F64,bits 0x7ff9000000000001)?,
+        scalar!(Real, F64, 0.1)?,
+    ];
+    let axis = Axis::new(inputs.len(), None, None)?;
+    let mut x = Tensor::new([axis], Values(inputs))?;
+    let reference = (&x)
+        .result_in(NEW_OBJ)
+        .execute_on(CPU)
+        .convert(F32)?
+        .finish();
+    let wide = (&reference)
+        .result_in(NEW_OBJ)
+        .execute_on(CPU)
+        .convert(F64)?
+        .finish();
+    for i in 0..2 {
+        let y = (&x).result_in(NEW_OBJ).convert(F32)?.finish();
+        assert_eq!(
+            rt.statistics().events().last().unwrap().upload_bytes,
+            if i == 0 { 64 } else { 0 }
+        );
+        let z = (&y).result_in(NEW_OBJ).convert(F64)?.finish();
+        assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
+        for p in 1..=8 {
+            let a = Address::flat(p);
+            assert_eq!(
+                y.read(a.clone())?.as_bytes(),
+                reference.read(a.clone())?.as_bytes()
+            );
+            assert_eq!(z.read(a.clone())?.as_bytes(), wide.read(a)?.as_bytes());
+        }
+    }
+    let high = scalar!(Real,F64,bits 0x47efffffe0000001)?;
+    x.write(Address::flat(4), high)?;
+    let failure = x.result_in(SAME_OBJ).convert(F32).unwrap_err();
+    assert_eq!(failure.error.reason, Reason::OutOfRange);
+    assert_eq!(failure.error.coordinate, [4]);
+    assert_eq!(failure.input.read(Address::flat(4))?, high);
     Ok(())
 }
 

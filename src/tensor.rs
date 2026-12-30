@@ -222,16 +222,14 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     pub(crate) fn converted<U: DType>(&self, id: Owner) -> Result<Tensor<D, U, N>> {
         #[cfg(feature = "cuda")]
         if crate::accelerator::required() {
-            let storage =
-                crate::accelerator::map_storage(&self.storage, id, crate::accelerator::convert)
-                    .map_err(|e| {
-                        if let [p] = e.coordinate.as_slice() {
-                            let c = coords(&self.axes, p - 1);
-                            e.at(c.to_vec())
-                        } else {
-                            e
-                        }
-                    })?;
+            let storage = crate::accelerator::convert_storage(&self.storage, id).map_err(|e| {
+                if let [p] = e.coordinate.as_slice() {
+                    let c = coords(&self.axes, p - 1);
+                    e.at(c.to_vec())
+                } else {
+                    e
+                }
+            })?;
             return Ok(self.with_storage(storage));
         }
         if let crate::storage::Buffer::Dense(data) = &self.storage.buffer
@@ -732,14 +730,13 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
                     values.len(),
                 )))
     {
-        let reduced = crate::accelerator::reduce(view, selected, reduction, n).map_err(|e| {
+        return crate::accelerator::reduce(view, selected, reduction, n, free).map_err(|e| {
             if let [index] = e.coordinate[..] {
                 locate(e, index - 1)
             } else {
                 e
             }
-        })?;
-        return R::assemble(free, reduced);
+        });
     }
     if n == 1
         && let Some(result) = crate::cpu::extrema::single(view, values.len(), reduction, locate)?

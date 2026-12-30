@@ -526,10 +526,7 @@ impl Engine {
         source_id: crate::InputId,
         copied: Option<crate::Copied>,
     ) -> Result<(bool, usize, crate::InputId)> {
-        let id = crate::InputId {
-            generation: Arc::new(()),
-            region: [0; 4],
-        };
+        let id = crate::InputId::fresh();
         let (used, upload) = self
             .submit(
                 plan,
@@ -570,10 +567,7 @@ impl Engine {
         ids: [Option<crate::InputId>; 2],
         rows: Option<&Arc<[usize]>>,
     ) -> Result<(bool, usize, crate::InputId)> {
-        let id = crate::InputId {
-            generation: Arc::new(()),
-            region: [0; 4],
-        };
+        let id = crate::InputId::fresh();
         let options = Options {
             rows,
             result: Some(&id),
@@ -611,10 +605,7 @@ impl Engine {
         mut output: impl Destination,
         ids: [Option<crate::InputId>; 2],
     ) -> Result<Option<(bool, crate::InputId)>> {
-        let id = crate::InputId {
-            generation: Arc::new(()),
-            region: [0; 4],
-        };
+        let id = crate::InputId::fresh();
         let options = Options {
             result: Some(&id),
             ..Default::default()
@@ -632,8 +623,9 @@ impl Engine {
         mut output: impl Destination,
         id: Option<crate::InputId>,
         axes: &[(usize, bool)],
-    ) -> Result<usize> {
+    ) -> Result<(usize, crate::InputId)> {
         let axes = Axes::new(plan, axes)?;
+        let result = crate::InputId::fresh();
         self.submit(
             plan,
             Some((x, &[])),
@@ -642,10 +634,11 @@ impl Engine {
             [id, None],
             Options {
                 axes: Some(&axes),
+                result: Some(&result),
                 ..Default::default()
             },
         )?
-        .map(|(_, upload)| upload)
+        .map(|(_, upload)| (upload, result))
         .ok_or(Failure::Invalid)
     }
 

@@ -88,6 +88,30 @@ extern "C" __global__ void calculate(const Byte* src,Byte* dst,unsigned long lon
         }
         source=source*parts+i%parts;
     }
+    // The driver aligns all data intervals. A gather of matching
+    // encodings copies bits, including zero signs and NaN payloads.
+    using U64 = unsigned long long;
+    if (from == to) {
+        if (in == 8) { reinterpret_cast<U64*>(dst)[base] = reinterpret_cast<const U64*>(src)[source]; return; }
+        if (in == 4) { reinterpret_cast<U*>(dst)[base] = reinterpret_cast<const U*>(src)[source]; return; }
+    }
+    // Native instructions cover finite in-range components. The generic
+    // converter below handles nonfinite values and rejects overflow before
+    // rounding, even just above the largest finite binary32 value.
+    if (a.e == 11 && b.e == 8 && b.f == 23) {
+        const double value = reinterpret_cast<const double*>(src)[source];
+        if (fabs(value) <= 0x1.fffffep127) {
+            reinterpret_cast<float*>(dst)[base] = __double2float_rn(value);
+            return;
+        }
+    }
+    if (a.e == 8 && a.f == 23 && b.e == 11) {
+        const float value = reinterpret_cast<const float*>(src)[source];
+        if (!isnan(value)) {
+            reinterpret_cast<double*>(dst)[base] = static_cast<double>(value);
+            return;
+        }
+    }
     Q v=0,z=0;
     for(U j=0;j<in;j++)v|=Q(src[source*in+j])<<(8*j);
     if(from==to)z=v;

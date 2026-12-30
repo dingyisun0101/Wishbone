@@ -22,30 +22,37 @@ fn encoding<T: DType>() -> Encoding {
 pub(crate) fn convert<D: Domain, T: DType, U: DType>(
     x: &[Scalar<D, T>],
 ) -> Result<Vec<Scalar<D, U>>> {
-    gather(x, x.len(), Gather::Linear)
+    let mut out = buffer(x.len())?;
+    if !x.is_empty() {
+        let card = selected()?;
+        transfer::<D, T, U>(card, x, (&mut out, x.len()), x.len(), Gather::Linear, None)?;
+    }
+    Ok(out)
 }
 
-fn gather<D: Domain, T: DType, U: DType>(
+fn selected() -> Result<&'static Card> {
+    Runtime::current()?
+        .fleet()?
+        .select(crate::policy::selection().unwrap_or(AUTOMATIC))
+}
+
+fn transfer<D: Domain, T: DType, U: DType>(
+    card: &Card,
     x: &[Scalar<D, T>],
+    output: impl wishbone_cuda::Destination,
     n: usize,
     route: Gather<'_>,
-) -> Result<Vec<Scalar<D, U>>> {
-    let mut out = buffer(n)?;
-    if n == 0 {
-        return Ok(out);
-    }
-    let rt = Runtime::current()?;
-    let card = rt
-        .fleet()?
-        .select(crate::policy::selection().unwrap_or(AUTOMATIC))?;
-    card.lock()?
-        .gather(
-            encoding::<T>(),
-            encoding::<U>(),
+    key: Option<wishbone_cuda::InputId>,
+) -> Result<std::sync::Arc<()>> {
+    let (upload, result) = card
+        .lock()?
+        .gather_cached(
+            [encoding::<T>(), encoding::<U>()],
             x.as_bytes(),
-            (&mut out, n),
+            output,
             D::COUNT,
             route,
+            key,
         )
         .map_err(|e| match e {
             Failure::Arithmetic { index, code: 6 } => Error::new(
@@ -57,27 +64,51 @@ fn gather<D: Domain, T: DType, U: DType>(
             .at(vec![index / D::COUNT + 1]),
             other => error(other),
         })?;
-    crate::runtime::used_gpu(
-        card.info,
-        false,
-        size_of_val(x)
-            + match route {
-                Gather::Linear => 0,
-                Gather::Strides(s) => size_of_val(s),
-                Gather::Positions(p) => size_of_val(p),
-            },
-        size_of_val(out.as_slice()),
-    );
+    crate::runtime::used_gpu(card.info, false, upload, n * size_of::<Scalar<D, U>>());
+    Ok(result.generation)
+}
+
+fn gather<D: Domain, T: DType, U: DType>(
+    x: &[Scalar<D, T>],
+    n: usize,
+    route: Gather<'_>,
+    key: Option<wishbone_cuda::InputId>,
+) -> Result<Allocation<Scalar<D, U>>> {
+    if n == 0 {
+        return Allocation::from_vec(Vec::new());
+    }
+    let card = selected()?;
+    let mut out = card.download(n)?;
+    let generation = transfer::<D, T, U>(card, x, out.destination(n), n, route, key)?;
+    out.received(generation);
     Ok(out)
+}
+
+fn interval<V>(data: &Allocation<V>, start: usize) -> Option<wishbone_cuda::InputId> {
+    Some(wishbone_cuda::InputId {
+        generation: data.generation(),
+        region: [start, 0, 0, 0],
+    })
+}
+
+pub(crate) fn convert_storage<D: Domain, T: DType, U: DType>(
+    source: &Storage<D, T>,
+    id: Owner,
+) -> Result<Storage<D, U>> {
+    if let Buffer::Dense(data) = &source.buffer {
+        let values = gather(data, source.len, Gather::Linear, interval(data, 0))?;
+        return Ok(Storage::allocated(id, values));
+    }
+    map_storage(source, id, convert)
 }
 
 /// Preserve logical order on the device. A narrow selection of a large
 /// backing store is packed before upload to bound PCIe traffic.
 fn arranged<D: Domain, T: DType, U: DType, const N: usize>(
     v: &View<'_, D, T, N>,
-) -> Result<Vec<Scalar<D, U>>> {
+) -> Result<Allocation<Scalar<D, U>>> {
     if let Some(x) = v.dense() {
-        return convert(x);
+        return gather(x, x.len(), Gather::Linear, key(v));
     }
     let n = length(&v.plan.axes)?;
     if let Buffer::Dense(data) = &v.storage.buffer
@@ -96,14 +127,19 @@ fn arranged<D: Domain, T: DType, U: DType, const N: usize>(
                     step as u32,
                 ];
             }
-            return gather(&data[first..end], n, Gather::Strides(&pairs));
+            return gather(
+                &data[first..end],
+                n,
+                Gather::Strides(&pairs),
+                interval(data, first),
+            );
         }
         let _scratch = crate::memory::Claim::workspace::<u32>(n)?;
         let mut positions = buffer(n)?;
         positions.extend((0..n).map(|i| v.plan.resolve(i) as u32));
-        return gather(data, n, Gather::Positions(&positions));
+        return gather(data, n, Gather::Positions(&positions), interval(data, 0));
     }
-    convert(&values(v)?)
+    gather(&values(v)?, n, Gather::Linear, key(v))
 }
 
 pub(crate) fn convert_view<D: Domain, T: DType, U: DType, const N: usize>(
@@ -118,7 +154,7 @@ pub(crate) fn convert_view<D: Domain, T: DType, U: DType, const N: usize>(
     Ok(Tensor {
         axes: v.plan.axes.clone(),
         lineage: v.plan.lineage(),
-        storage: Storage::dense(Owner::fresh(), data)?,
+        storage: Storage::allocated(Owner::fresh(), data),
     })
 }
 

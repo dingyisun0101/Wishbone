@@ -197,7 +197,7 @@ fn driver() {
         .unwrap();
     assert_eq!(uploaded, 8);
     assert_eq!(scaled, [0., 4., 8., 12., 16., 20.]);
-    // Conversion overwrites the workspace and invalidates a pending output.
+    // A conversion in a disjoint interval preserves a pending output.
     let (_, _, generation) = e
         .run_retained(
             p,
@@ -218,7 +218,7 @@ fn driver() {
             [Some(generation), None],
         )
         .unwrap();
-    assert_eq!(uploaded, 56);
+    assert_eq!(uploaded, 8);
     assert_eq!(scaled, [4., 8., 12., 16., 20., 24.]);
     p.op = Op::Add;
     let left = InputId {
@@ -288,6 +288,7 @@ fn driver() {
     drop(half);
     check_tiny_tree(device.units * 2 / 5);
     check_windows(device.units * 2 / 5);
+    check_gather_eviction(device.units * 2 / 5, binary, format);
     check_host_result(device.units * 2 / 5);
     check_paired_sparse(device.units * 2 / 5, format);
     // Five 256-byte aligned regions plus one status word fit exactly one
@@ -355,6 +356,55 @@ fn driver() {
         Err(Failure::Invalid)
     ));
     assert_eq!(out, [3., 8.]);
+}
+
+fn check_gather_eviction(units: usize, binary: Encoding, format: Format) {
+    // Three aligned slots and one status word. The position map makes
+    // it impossible to keep the earlier multiplication result.
+    let mut engine = Engine::new(0, units, 776).unwrap();
+    let p = Plan {
+        op: Op::Multiply,
+        format,
+        rows: 2,
+        inner: 3,
+        cols: 2,
+        batches: 1,
+        library: false,
+    };
+    let x = [1., 2., 3., 4., 5., 6.];
+    let mut result = [0f64; 6];
+    let mut output = [0f64; 6];
+    let (_, _, generation) = engine
+        .run_retained(
+            p,
+            x.as_bytes(),
+            [2f64].as_bytes(),
+            result.as_mut_bytes(),
+            [None, None],
+        )
+        .unwrap();
+    engine
+        .gather(
+            binary,
+            binary,
+            x.as_bytes(),
+            output.as_mut_bytes(),
+            1,
+            Gather::Positions(&[5, 4, 3, 2, 1, 0]),
+        )
+        .unwrap();
+    assert_eq!(output, [6., 5., 4., 3., 2., 1.]);
+    let (_, uploaded) = engine
+        .run_cached(
+            p,
+            result.as_bytes(),
+            [2f64].as_bytes(),
+            output.as_mut_bytes(),
+            [Some(generation), None],
+        )
+        .unwrap();
+    assert_eq!(uploaded, 56);
+    assert_eq!(output, [4., 8., 12., 16., 20., 24.]);
 }
 
 fn check_host_result(units: usize) {
