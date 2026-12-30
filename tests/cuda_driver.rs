@@ -274,6 +274,7 @@ fn driver() {
     check_norm_range(&mut e);
     let norm = check_norms(&mut e);
     check_fused_products(&mut e);
+    check_signs(&mut e);
     let mapped = check_mapped_trees(&mut e);
     let bits = check_trees(&mut e);
     let extra = check_extrema_and_products(&mut e);
@@ -285,6 +286,7 @@ fn driver() {
         half.units()
     );
     check_fused_products(&mut half);
+    check_signs(&mut half);
     assert_eq!(mapped, check_mapped_trees(&mut half));
     assert_eq!(bits, check_trees(&mut half));
     assert_eq!(extra, check_extrema_and_products(&mut half));
@@ -1242,4 +1244,63 @@ fn check_blas_norm(e: &mut Engine) {
     let mut z = [0f64];
     assert!(e.run(p, v.as_bytes(), &[], z.as_mut_bytes()).unwrap());
     assert_eq!(z, [5.]);
+}
+
+// Include signed zeros, subnormals and both kinds of NaN. A conjugate
+// transpose changes exactly the imaginary sign bit in addition to the
+// permutation, even on the boundary of a shared-memory tile.
+fn check_signs(engine: &mut Engine) {
+    macro_rules! check {
+        ($precision:ident,$word:ty,$snan:expr,$qnan:expr) => {{
+            let sign: $word = 1 << (<$word>::BITS - 1);
+            let cases = [
+                0,
+                sign,
+                1,
+                sign | 1,
+                $snan,
+                $qnan,
+                sign | $snan,
+                sign | $qnan,
+            ];
+            for (rows, inner, batches) in [(3, 5, 2), (257, 259, 2)] {
+                let n = rows * inner * batches;
+                let input = (0..n)
+                    .map(|i| [cases[i % 8], cases[(i + 3) % 8]])
+                    .collect::<Vec<_>>();
+                for op in [Op::Transpose, Op::Adjoint, Op::Conjugate, Op::Negate] {
+                    let plan = Plan {
+                        op,
+                        format: Format {
+                            component: Precision::$precision,
+                            complex: true,
+                        },
+                        rows,
+                        inner,
+                        cols: 1,
+                        batches,
+                        library: false,
+                    };
+                    let mut out = vec![[0 as $word; 2]; n];
+                    engine
+                        .run(plan, input.as_bytes(), &[], out.as_mut_bytes())
+                        .unwrap();
+                    for (i, &v) in out.iter().enumerate() {
+                        let pos = if matches!(op, Op::Adjoint | Op::Transpose) {
+                            let first = i / (rows * inner) * rows * inner;
+                            first + (i % rows) * inner + (i / rows) % inner
+                        } else {
+                            i
+                        };
+                        let [re, im] = input[pos];
+                        let a = if op == Op::Negate { re ^ sign } else { re };
+                        let b = if op == Op::Transpose { im } else { im ^ sign };
+                        assert_eq!(v, [a, b], "{plan:?} at {i}");
+                    }
+                }
+            }
+        }};
+    }
+    check!(F32, u32, 0x7f80_0007, 0x7fc0_00aa);
+    check!(F64, u64, 0x7ff0_0000_0000_0007, 0x7ff8_0000_0000_00aa);
 }

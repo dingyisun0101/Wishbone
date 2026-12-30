@@ -50,14 +50,26 @@ __device__ Value scalar(W real) {
 #if INTEGER
 #include "integer.cu"
 #else
+// Sign-only transforms preserve every payload bit, even for a
+// signaling NaN. A floating negation can canonicalize a NaN.
+#if EXPONENT
+__device__ W flip_sign(W x) { return -x; }
+#else
+__device__ float flip_sign(float x) {
+    return __uint_as_float(__float_as_uint(x) ^ 0x80000000u);
+}
+__device__ double flip_sign(double x) {
+    return __longlong_as_double(__double_as_longlong(x) ^ 0x8000000000000000ull);
+}
+#endif
 __device__ Value conjv(Value a) {
 #if COMPLEX
-    a.im=-a.im;
+    a.im=flip_sign(a.im);
 #endif
     return a;
 }
 __device__ Value neg(Value a) {
-    a.re=-a.re;
+    a.re=flip_sign(a.re);
     return conjv(a);
 }
 __device__ Value add(Value a,Value b) {
@@ -115,6 +127,7 @@ __device__ Value divide(Value a,Value b) {
 #include "extrema.cu"
 #include "reduction.cu"
 #include "product.cu"
+#include "transpose.cu"
 #endif
 extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error* fail,
                                     U n, U ny, U rows, U k, U cols, U op, const Axes axes, const Error* row_map, U width) {

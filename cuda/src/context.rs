@@ -8,6 +8,8 @@ use std::ptr::null_mut;
 mod axis_probe;
 #[cfg(test)]
 mod product_probe;
+#[cfg(test)]
+mod transpose_probe;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Device {
@@ -365,6 +367,7 @@ impl Engine {
             };
             let encoded = u32::from(fmt.component.storage_only());
             let body = include_str!("kernels.cu")
+                .replace("#include \"transpose.cu\"", include_str!("transpose.cu"))
                 .replace("#include \"product.cu\"", include_str!("product.cu"))
                 .replace("#include \"extrema.cu\"", include_str!("extrema.cu"))
                 .replace("#include \"reduction.cu\"", include_str!("reduction.cu"))
@@ -1146,18 +1149,26 @@ impl Engine {
                     && plan.op == Op::Product
                     && plan.cols > 1
                     && matches!(plan.format.component, Precision::F32 | Precision::F64);
+                let transposed = plan.rows.min(plan.inner) >= 32 && shape.n >= 65536;
+                #[cfg(test)]
+                let transposed = self.force_tiles.unwrap_or(transposed);
+                let transposed = transposed
+                    && matches!(plan.op, Op::Transpose | Op::Adjoint)
+                    && matches!(plan.format.component, Precision::F32 | Precision::F64);
                 let mapped = axes.is_some()
                     && matches!(plan.format.component, Precision::F32 | Precision::F64);
-                if tiled || mapped {
+                if tiled || transposed || mapped {
                     let module = self
                         .modules
                         .get(&Some(plan.format))
                         .ok_or(Failure::Invalid)?
                         .0;
-                    // Tile and mapped reduction entry points use the first
-                    // nine and eleven arguments of calculate respectively.
+                    // The product, transpose and mapped reduction entry points
+                    // take the first nine, ten and eleven arguments of calculate.
                     // Plan::check validates all sizes and batch offsets.
-                    let entry = if tiled {
+                    let entry = if transposed {
+                        c"transpose_tiles"
+                    } else if tiled {
                         c"ordered_tiles"
                     } else if tree {
                         c"mapped_tree"
@@ -1216,6 +1227,8 @@ impl Engine {
                         // One block per output tile. The number of tiles
                         // cannot exceed the validated number of entries.
                         shape.rows.div_ceil(32) * shape.cols.div_ceil(64) * plan.batches as u32
+                    } else if transposed {
+                        shape.rows.div_ceil(32) * shape.inner.div_ceil(32) * plan.batches as u32
                     } else if tree || (plan.op == Op::Determinant && shape.inner >= 3) {
                         count * tiles
                     } else {
