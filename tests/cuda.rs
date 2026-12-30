@@ -101,6 +101,7 @@ fn cuda_conformance() -> Result<()> {
     check_contraction_locations()?;
     check_determinants()?;
     check_short(rt)?;
+    check_storage_encodings()?;
     let m = Matrix::new(
         a.clone(),
         a.clone(),
@@ -845,5 +846,105 @@ fn check_contraction_locations() -> Result<()> {
             .unwrap_err();
         assert_eq!((e.reason, e.coordinate), (Reason::Overflow, vec![2, 2, 2]));
     }
+    Ok(())
+}
+
+fn check_storage_encodings() -> Result<()> {
+    use zerocopy::IntoBytes;
+    let axis = Axis::new(2, None, None)?;
+    // Each non-NaN pair, including both zero orders and the largest
+    // finite exponent, in both directions of the comparison.
+    let finite: Vec<_> = (0..=255u128)
+        .filter(|b| b & 127 != 127)
+        .map(|b| Scalar::<Real, F8E4M3FN>::__bits([b]))
+        .collect::<Result<_>>()?;
+    let mut rows = Vec::new();
+    for &x in &finite {
+        for &y in &finite {
+            rows.extend([x, y]);
+        }
+    }
+    let n = rows.len() / 2;
+    let values = Tensor::new([Axis::new(n, None, None)?, axis.clone()], Values(rows))?;
+    for op in [Reduction::MINIMUM, Reduction::MAXIMUM] {
+        let cpu = (&values)
+            .result_in(NEW_OBJ)
+            .execute_on(CPU)
+            .reduce::<Tensor<Real, F8E4M3FN, 1>>(op, [2])?
+            .finish();
+        let gpu = (&values)
+            .result_in(NEW_OBJ)
+            .execute_on(GPU)
+            .reduce::<Tensor<Real, F8E4M3FN, 1>>(op, [2])?
+            .finish();
+        for i in 1..=n {
+            assert_eq!(
+                cpu.read(Address::flat(i))?.as_bytes(),
+                gpu.read(Address::flat(i))?.as_bytes()
+            );
+        }
+    }
+    let z = scalar!(Complex,F8E4M3FN,bits 0x80,0xff)?;
+    assert_eq!(
+        (&z).result_in(NEW_OBJ).negate()?.finish().as_bytes(),
+        &[0x00, 0x7f]
+    );
+    let z = scalar!(Complex,F128,bits 0xffff8000000000000000000000000001,0x80000000000000000000000000000000)?;
+    let b = scalar!(Complex,F128,bits 0x40000000000000000000000000000001,1)?;
+    let matrix = Matrix::new(
+        axis.clone(),
+        axis.clone(),
+        Values([z, z, b, b]),
+        Property::GENERAL,
+    )?;
+    let adjoint = (&matrix)
+        .result_in(NEW_OBJ)
+        .transpose(Transpose::CONJUGATE)?
+        .finish();
+    let diagonal = (&adjoint).result_in(NEW_OBJ).diagonal(ALIGNED)?.finish();
+    let expected = (&z)
+        .result_in(NEW_OBJ)
+        .execute_on(CPU)
+        .conjugate()?
+        .finish();
+    assert_eq!(
+        diagonal.read(Address::flat(1))?.as_bytes(),
+        expected.as_bytes()
+    );
+    assert_eq!(
+        adjoint.read(Address::flat(2))?.as_bytes(),
+        (&b).result_in(NEW_OBJ)
+            .execute_on(CPU)
+            .conjugate()?
+            .finish()
+            .as_bytes()
+    );
+    let x = scalar!(Real,F128,bits 0x3fff0000000000000000000000000001)?;
+    let y = scalar!(Real,F128,bits 0x3fff0000000000000000000000000000)?;
+    let inf = scalar!(Real,F128,bits 0x7fff0000000000000000000000000000)?;
+    let signed = (&x).result_in(NEW_OBJ).negate()?.finish();
+    let t = Tensor::new([axis.clone(), axis.clone()], Values([x, inf, y, signed]))?;
+    let min = (&t)
+        .result_in(NEW_OBJ)
+        .reduce::<Tensor<Real, F128, 1>>(Reduction::MINIMUM, [1])?
+        .finish();
+    assert_eq!(min.read(Address::flat(1))?, y);
+    assert_eq!(min.read(Address::flat(2))?, signed);
+    let nan = scalar!(Real,F128,bits 0x7fff0000000000000000000000000001)?;
+    let t = Tensor::new([axis], Values([x, nan]))?;
+    let failure = (&t)
+        .result_in(NEW_OBJ)
+        .reduce::<Scalar<Real, F128>>(Reduction::MAXIMUM, [1])
+        .unwrap_err();
+    assert_eq!(
+        (failure.reason, failure.coordinate),
+        (Reason::NoKernel, vec![2])
+    );
+    let mut keep = x;
+    assert_eq!(
+        (&mut keep).result_in(SAME_OBJ).add(&y).unwrap_err().reason,
+        Reason::NoKernel
+    );
+    assert_eq!(keep, x);
     Ok(())
 }

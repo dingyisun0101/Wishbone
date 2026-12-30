@@ -3,6 +3,8 @@ use crate::{Failure, Result};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Precision {
+    F8E4M3FN,
+    F128,
     F8E5M2,
     F16,
     BF16,
@@ -11,12 +13,24 @@ pub enum Precision {
     Integer { bits: u32, signed: bool },
 }
 impl Precision {
+    pub fn storage_only(self) -> bool {
+        matches!(self, Self::F8E4M3FN | Self::F128)
+    }
+    pub fn supports(self, op: Op) -> bool {
+        use Op::*;
+        !self.storage_only()
+            || matches!(
+                op,
+                Copy | Negate | Conjugate | Transpose | Adjoint | Diagonal | Min | Max
+            )
+    }
     pub fn short(self) -> bool {
         matches!(self, Self::F8E5M2 | Self::F16 | Self::BF16)
     }
     pub fn bytes(self) -> usize {
         match self {
-            Self::F8E5M2 => 1,
+            Self::F8E4M3FN | Self::F8E5M2 => 1,
+            Self::F128 => 16,
             Self::BF16 | Self::F16 => 2,
             Self::F32 => 4,
             Self::F64 => 8,
@@ -25,7 +39,8 @@ impl Precision {
     }
     pub(crate) fn cuda(self) -> &'static str {
         match self {
-            Self::F8E5M2 => "unsigned char",
+            Self::F8E4M3FN | Self::F8E5M2 => "unsigned char",
+            Self::F128 => "unsigned __int128",
             Self::BF16 | Self::F16 => "unsigned short",
             Self::F32 => "float",
             Self::F64 => "double",
@@ -153,7 +168,9 @@ impl Plan {
         {
             return Err(Failure::Invalid);
         }
-        if self.format.component.short() && matches!(self.op, Norm | Normalize) {
+        if !self.format.component.supports(self.op)
+            || (self.format.component.short() && matches!(self.op, Norm | Normalize))
+        {
             return Err(Failure::Invalid);
         }
         let width = self.format.width();

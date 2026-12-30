@@ -122,6 +122,9 @@ impl Engine {
             return Err(Failure::Invalid);
         }
         let fmt = matrix.format;
+        if fmt.component.storage_only() {
+            return Err(Failure::Invalid);
+        }
         if let Precision::Integer { bits, .. } = fmt.component
             && !matches!(bits, 8 | 16 | 32 | 64 | 128)
         {

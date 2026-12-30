@@ -519,6 +519,8 @@ fn precision<T: DType>() -> Result<Precision> {
             bits,
             signed: false,
         },
+        _ if T::NAME == "F8E4M3FN" => Precision::F8E4M3FN,
+        _ if T::NAME == "F128" => Precision::F128,
         _ if T::NAME == "F8E5M2" => Precision::F8E5M2,
         _ if T::NAME == "F16" => Precision::F16,
         _ if T::NAME == "BF16" => Precision::BF16,
@@ -533,6 +535,9 @@ fn precision<T: DType>() -> Result<Precision> {
 }
 fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'static Card, Plan)> {
     let component = precision::<T>()?;
+    if !component.supports(op) {
+        return Err(unsupported("no arithmetic kernel for this encoding"));
+    }
     if component.short()
         && !matches!(
             op,

@@ -293,6 +293,7 @@ impl Engine {
                     .cuda(),
                     bits == 128,
                 ),
+                Precision::F128 => (0, 0, "unsigned int", true),
                 _ => (0, 0, "unsigned int", false),
             };
             let (exp, frac) = match fmt.component {
@@ -301,7 +302,9 @@ impl Engine {
                 Precision::BF16 => (8, 7),
                 _ => (0, 0),
             };
+            let encoded = u32::from(fmt.component.storage_only());
             let body = include_str!("kernels.cu")
+                .replace("#include \"encoded.cu\"", include_str!("encoded.cu"))
                 .replace("#include \"short.cu\"", include_str!("short.cu"))
                 .replace(
                     "#include \"determinant.cu\"",
@@ -309,7 +312,7 @@ impl Engine {
                 )
                 .replace("#include \"integer.cu\"", include_str!("integer.cu"));
             let source = format!(
-                "using Raw={};\n#define EXPONENT {exp}\n#define FRACTION {frac}\nusing UW={unsigned};\n#define INTEGER {integer}\n#define SIGNED {signed}\n#define COMPLEX {}\n{body}",
+                "using Raw={};\n#define ENCODED {encoded}\n#define EXPONENT {exp}\n#define FRACTION {frac}\nusing UW={unsigned};\n#define INTEGER {integer}\n#define SIGNED {signed}\n#define COMPLEX {}\n{body}",
                 fmt.component.cuda(),
                 u32::from(fmt.complex)
             );
@@ -601,7 +604,9 @@ impl Engine {
                     }
                     let code = match (plan.format.component, plan.format.complex, plan.op) {
                         (
-                            Precision::F16
+                            Precision::F8E4M3FN
+                            | Precision::F128
+                            | Precision::F16
                             | Precision::BF16
                             | Precision::F8E5M2
                             | Precision::Integer { .. },
@@ -668,7 +673,9 @@ impl Engine {
                     }
                     match (plan.format.component, plan.format.complex) {
                         (
-                            Precision::F16
+                            Precision::F8E4M3FN
+                            | Precision::F128
+                            | Precision::F16
                             | Precision::BF16
                             | Precision::F8E5M2
                             | Precision::Integer { .. },

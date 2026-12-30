@@ -13,6 +13,23 @@ struct Value {
     W im;
 #endif
 };
+// In a mixed-axis reduction, interleave the group and term digits to
+// address the original logical tensor. The host validates both products.
+struct Axes { U dim[32]; };
+__device__ U position(const Axes& axes,U group,U term){
+    U offset=0,stride=1;
+    for(int a=0;axes.dim[a];a++){
+        U d=axes.dim[a], n=d>>1;
+        U& i=(d&1)?term:group;
+        offset+=(i%n)*stride;
+        stride*=n;
+        i/=n;
+    }
+    return offset;
+}
+#if ENCODED
+#include "encoded.cu"
+#else
 __device__ Value scalar(W real) {
     Value v={}; v.re=real; return v;
 }
@@ -79,20 +96,6 @@ __device__ Value divide(Value a,Value b) {
 }
 #endif
 #include "determinant.cu"
-// In a mixed-axis reduction, interleave the group and term digits to
-// address the original logical tensor. The host validates both products.
-struct Axes { U dim[32]; };
-__device__ U position(const Axes& axes,U group,U term){
-    U offset=0,stride=1;
-    for(int a=0;axes.dim[a];a++){
-        U d=axes.dim[a], n=d>>1;
-        U& i=(d&1)?term:group;
-        offset+=(i%n)*stride;
-        stride*=n;
-        i/=n;
-    }
-    return offset;
-}
 extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error* fail,
                                     U n, U ny, U rows, U k, U cols, U op, const Axes axes) {
 #if INTEGER
@@ -252,3 +255,4 @@ extern "C" __global__ void ordered_csr(const U* offsets,const U* indices,
     }
     out[i]=sum;
 }
+#endif
