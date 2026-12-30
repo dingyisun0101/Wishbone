@@ -15,7 +15,7 @@ use crate::{
 use std::{collections::HashSet, marker::PhantomData};
 
 /// Static interpretation of the trailing axes of a family.
-pub trait MemberType {
+pub trait MemberType: Send + Sync {
     /// Common domain of every entry.
     type D: Domain;
     /// Common component encoding.
@@ -781,23 +781,21 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
     if same && axes != *source {
         return Err(mismatch("matrix changes member component axis"));
     }
-    let mut values = buffer(length(&axes)?)?;
     let cols = left[0].len;
-    for member in 0..length(&source[..N - 1])? {
+    let values = crate::cpu::generate(length(&axes)?, cols, |index| {
+        let (member, i) = (index / rows.len, index % rows.len);
         let matrix = matches.offset(member);
-        for i in 0..rows.len {
-            let mut sum = Scalar::zero();
-            for j in 0..cols {
-                let x = input.get(member * cols + aligned.offset(&left, &right, j));
-                let a = matrices.get((matrix * rows.len + i) * cols + j);
-                sum = a
-                    .binary(Op::Multiply, x)
-                    .and_then(|term| sum.binary(Op::Add, term))
-                    .map_err(|e| e.at(coords(&axes, member * rows.len + i).to_vec()))?;
-            }
-            values.push(sum)
+        let mut sum = Scalar::zero();
+        for j in 0..cols {
+            let x = input.get(member * cols + aligned.offset(&left, &right, j));
+            let a = matrices.get((matrix * rows.len + i) * cols + j);
+            sum = a
+                .binary(Op::Multiply, x)
+                .and_then(|term| sum.binary(Op::Add, term))
+                .map_err(|e| e.at(coords(&axes, member * rows.len + i).to_vec()))?;
         }
-    }
+        Ok(sum)
+    })?;
     Ok(Tensor {
         lineage: None,
         axes,

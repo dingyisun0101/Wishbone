@@ -71,7 +71,7 @@ impl Domain for Complex {
 #[repr(transparent)]
 #[derive(Debug, Clone, Copy, zerocopy::IntoBytes, zerocopy::Immutable)]
 pub struct Scalar<D: Domain, T: DType> {
-    parts: D::Parts<T::Word>,
+    pub(crate) parts: D::Parts<T::Word>,
 }
 impl<D: Domain, T: DType> PartialEq for Scalar<D, T> {
     fn eq(&self, other: &Self) -> bool {

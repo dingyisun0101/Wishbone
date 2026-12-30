@@ -27,6 +27,12 @@ Bitwise reproducibility is opt-in. By default Wishbone optimizes for sustained p
 
 The application supplies its initial policy in `RuntimeConfig`. Later `configure` calls update policy on the same runtime for all callers. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
 
+### CPU execution
+
+Wishbone uses the current Rayon pool for sufficiently large independent blocks. It reuses the global pool when called outside a pool. Smaller requests stay on the calling thread. Dense real `F32` and `F64` arithmetic uses SIMD for complete groups and evaluates remaining entries individually. Matrix products vectorize across output columns. A dot product retains its original summation order. The same rule applies with bitwise reproducibility enabled.
+
+In the operation totals, `parallel` counts Rayon dispatches by request and `simd` counts requests that processed at least one full vector. A trace event reports these paths as flags. Its `workers` field gives the largest number of distinct participating workers in any one dispatch of the request. A parallel request can finish on one worker. The SIMD flag records the vector kernel path. The target CPU and compiler determine its machine instructions.
+
 ### Waiting for memory
 
 If no compatible plan fits now, the request waits automatically when work already in progress can independently release enough memory. If no compatible plan can fit after those releases or the runtime cannot establish that progress is possible, the call returns `Resources` immediately, before mutation. The caller need not retry temporary shortages. See the [shared memory rules](../runtime.md#temporary-memory-pressure).

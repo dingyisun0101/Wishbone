@@ -1,5 +1,6 @@
 //! Statically selected component kernels. Raw representations stay inside this module.
 use crate::{Category, Error, Format, Reason, Result};
+use crate::{Domain, Scalar};
 use std::fmt::Debug;
 
 #[derive(Debug, Clone, Copy)]
@@ -37,6 +38,19 @@ pub trait Kernel {
     fn bits(v: Self::Word) -> u128;
     fn decode(v: u128) -> Self::Word;
     fn apply(op: Op, x: Self::Word, y: Self::Word) -> Result<Self::Word>;
+    /// Return the length of the prefix computed by full SIMD lanes. With a
+    /// multiplier, add the scaled right row using two distinct operations.
+    fn vector<D: Domain>(
+        _: &mut [Scalar<D, Self>],
+        _: &[Scalar<D, Self>],
+        _: Op,
+        _: Option<Scalar<D, Self>>,
+    ) -> usize
+    where
+        Self: DType,
+    {
+        0
+    }
 }
 /// A concrete component dtype. Only the crate's encoding markers implement this trait.
 pub trait DType: Kernel + Copy + Debug + PartialEq + Send + Sync + 'static {
@@ -86,7 +100,7 @@ integers!(U8:u8,u8,Unsigned;U16:u16,u16,Unsigned;U32:u32,u32,Unsigned;U64:u64,u6
 I8:i8,u8,Signed;I16:i16,u16,Signed;I32:i32,u32,Signed;I64:i64,u64,Signed;I128:i128,u128,Signed;Isize:isize,usize,Signed);
 
 macro_rules! floating {
-    ($name:ident,$word:ty,$raw:ty,$e:literal,$f:literal) => {
+    ($name:ident,$word:ty,$raw:ty,$e:literal,$f:literal,$lane:ty,$width:literal) => {
         marker!(
             $name,
             Format::Binary {
@@ -99,6 +113,26 @@ macro_rules! floating {
             type Word = $word;
             const ONE: $word = 1.0;
             const INFALLIBLE: bool = true;
+            fn vector<D:Domain>(x:&mut [Scalar<D,Self>],y:&[Scalar<D,Self>],op:Op,scale:Option<Scalar<D,Self>>) -> usize {
+                if D::COUNT!=1 || x.len()<$width {return 0;}
+                let end=x.len()/$width*$width;
+                for start in (0..end).step_by($width) {
+                    let read=|src:&[Scalar<D,Self>]| <$lane>::from_array(std::array::from_fn(|j|src[start+j].parts.as_ref()[0]));
+                    let a=read(x);
+                    let b=if y.len()==1 {<$lane>::splat(y[0].parts.as_ref()[0])} else {read(y)};
+                    let c=if let Some(k)=scale {
+                        a + <$lane>::splat(k.parts.as_ref()[0])*b
+                    } else {
+                        match op {
+                            Op::Add=>a+b, Op::Subtract=>a-b, Op::Multiply=>a*b,Op::Divide=>a/b
+                        }
+                    };
+                    for (dst,value) in x[start..start+$width].iter_mut().zip(c.to_array()){
+                        dst.parts.as_mut()[0]=value;
+                    }
+                }
+                end
+            }
             fn bits(v: $word) -> u128 {
                 v.to_bits() as u128
             }
@@ -116,8 +150,8 @@ macro_rules! floating {
         }
     };
 }
-floating!(F32, f32, u32, 8, 23);
-floating!(F64, f64, u64, 11, 52);
+floating!(F32, f32, u32, 8, 23, wide::f32x8, 8);
+floating!(F64, f64, u64, 11, 52, wide::f64x4, 4);
 
 /// Emulate one elementary operation on the short IEEE formats. Their largest significand
 /// has 11 bits and their exponent range fits binary64 even for products of subnormals.

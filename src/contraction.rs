@@ -60,6 +60,111 @@ fn offset(axes: &[Axis], indices: &[usize]) -> usize {
         .fold(0, |n, (axis, &i)| n * axis.len + i)
 }
 
+/// Accumulate across independent columns. A lane never combines adjacent
+/// summands, so changing the number of workers cannot regroup a dot product.
+fn dense_rows<D: Domain, T: DType, const L: usize>(
+    a: &View<'_, D, T, L>,
+    b: &[Scalar<D, T>],
+    pair: &Pair,
+    cols: usize,
+    n: usize,
+) -> Result<Vec<Scalar<D, T>>> {
+    let inner = a.plan.axes[1].len;
+    let mut values = buffer(n)?;
+    values.resize(n, Scalar::zero());
+    if n == 0 || inner == 0 {
+        return Ok(values);
+    }
+    let grain = cols * (crate::cpu::GRAIN / cols / inner).max(1);
+    crate::cpu::blocks(&mut values, grain, inner, |start, chunk| {
+        let mut vectorized = false;
+        for (r, row) in chunk.chunks_exact_mut(cols).enumerate() {
+            let base = (start / cols + r) * inner;
+            for k in 0..inner {
+                let factor = a.get(base + k);
+                let p = pair.matched(k) * cols;
+                let right = &b[p..p + cols];
+                let done = T::vector(row, right, Op::Add, Some(factor));
+                vectorized |= done != 0;
+                for j in done..cols {
+                    row[j] = row[j].binary(Op::Add, factor.binary(Op::Multiply, right[j])?)?;
+                }
+            }
+        }
+        if vectorized {
+            crate::runtime::used_simd();
+        }
+        Ok(())
+    })?;
+    Ok(values)
+}
+
+/// Skip implicit zeros only when they cannot produce an exceptional value.
+/// Stored entries are sorted so both orientations visit every row's summands
+/// in order. No CSR/CSC copy is needed to apply the transpose.
+fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
+    a: &View<'_, D, T, L>,
+    b: &View<'_, D, T, R>,
+    pair: &Pair,
+) -> Result<Option<Vec<Scalar<D, T>>>> {
+    let Some(transposed) = a.plan.matrix_transposed() else {
+        return Ok(None);
+    };
+    let n = a.plan.axes[0].len;
+    let k = a.plan.axes[1].len;
+    if a.storage.len != n.saturating_mul(k) || D::COUNT != 1 {
+        return Ok(None);
+    }
+    let crate::storage::Buffer::Sparse(bg, entries) = &a.storage.buffer else {
+        return Ok(None);
+    };
+    if *bg != Scalar::zero() {
+        return Ok(None);
+    }
+    if let crate::Format::Binary {
+        exponent, fraction, ..
+    } = T::FORMAT
+    {
+        if !T::INFALLIBLE {
+            return Ok(None);
+        }
+        let mask = (1u128 << exponent) - 1;
+        if (0..k).any(|i| b.get(i).bits().any(|x| (x >> fraction) & mask == mask)) {
+            return Ok(None);
+        }
+    }
+    let mut values = buffer(n)?;
+    values.resize(n, Scalar::zero());
+    if n == 0 || k == 0 {
+        return Ok(Some(values));
+    }
+    // A transposed traversal interleaves rows. Keep the first error in logical
+    // row order even when a later row encounters an overflow sooner.
+    let mut failure = None;
+    let mut first = n;
+    for &(i, value) in entries.iter() {
+        let (r, c) = if transposed {
+            (i % n, i / n)
+        } else {
+            (i / k, i % k)
+        };
+        if r >= first {
+            continue;
+        }
+        match value
+            .binary(Op::Multiply, b.get(pair.matched(c)))
+            .and_then(|term| values[r].binary(Op::Add, term))
+        {
+            Ok(next) => values[r] = next,
+            Err(e) => {
+                failure = Some(e.at(vec![r + 1, c + 1]));
+                first = r;
+            }
+        }
+    }
+    failure.map_or(Ok(Some(values)), Err)
+}
+
 /// Evaluate only matching products. Free indices keep their original left-to-right order.
 pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: FreeIndices<D, T>>(
     left: &View<'_, D, T, L>,
@@ -102,8 +207,26 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
     }
     let n = length(&free)?;
     let k = length(&sum_axes)?;
-    let mut values = buffer(n)?;
-    for index in 0..n {
+    if L == 2
+        && let [pair] = contracted.as_slice()
+        && pair.i == 1
+        && pair.j == 0
+    {
+        if R == 2
+            && T::INFALLIBLE
+            && D::COUNT == 1
+            && right.plan.contiguous()
+            && let crate::storage::Buffer::Dense(data) = &right.storage.buffer
+        {
+            return O::assemble(free, dense_rows(left, data, pair, b[1].len, n)?);
+        }
+        if R == 1
+            && let Some(values) = sparse_vector(left, right, pair)?
+        {
+            return O::assemble(free, values);
+        }
+    }
+    let values = crate::cpu::generate(n, k, |index| {
         let mut ca = [0; L];
         let mut cb = [0; R];
         let mut rem = index;
@@ -141,8 +264,8 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
                     .map_err(|e| e.at(coords(a, i).to_vec()))?
             };
         }
-        values.push(sum);
-    }
+        Ok(sum)
+    })?;
     O::assemble(free, values)
 }
 pub(crate) fn trace<D: Domain, T: DType, const N: usize, O: FreeIndices<D, T>>(
@@ -166,8 +289,7 @@ pub(crate) fn trace<D: Domain, T: DType, const N: usize, O: FreeIndices<D, T>>(
         return Err(mismatch("trace result order"));
     }
     let n = length(&free)?;
-    let mut values = buffer(n)?;
-    for index in 0..n {
+    let values = crate::cpu::generate(n, a[i].len, |index| {
         let mut rem = index;
         let mut c = [0; N];
         for k in (0..N).rev() {
@@ -185,8 +307,8 @@ pub(crate) fn trace<D: Domain, T: DType, const N: usize, O: FreeIndices<D, T>>(
                 .binary(Op::Add, view.get(flat))
                 .map_err(|e| e.at(coords(a, flat).to_vec()))?;
         }
-        values.push(sum);
-    }
+        Ok(sum)
+    })?;
     O::assemble(free, values)
 }
 

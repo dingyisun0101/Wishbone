@@ -363,7 +363,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
     pub(crate) fn transform<U: DType>(
         &self,
         id: Owner,
-        mut f: impl FnMut(usize, Scalar<D, T>) -> Result<Scalar<D, U>>,
+        f: impl Fn(usize, Scalar<D, T>) -> Result<Scalar<D, U>> + Sync,
     ) -> Result<Storage<D, U>> {
         let len = self.len;
         let data = match &self.buffer {
@@ -393,10 +393,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
                 }
             }
             Buffer::Dense(entries) => {
-                let mut result = buffer(len)?;
-                for (i, &x) in entries.iter().enumerate() {
-                    result.push(f(i, x)?)
-                }
+                let result = crate::cpu::generate(len, 1, |i| f(i, entries[i]))?;
                 Buffer::Dense(Arc::new(Allocation::from_vec(result)?))
             }
         };

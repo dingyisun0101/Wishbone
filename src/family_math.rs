@@ -8,7 +8,6 @@ use crate::{
     family::MemberType,
     index::{coords, length, mismatch, problem},
     runtime::run,
-    storage::buffer,
     tensor::{Alignment, FreeIndices},
 };
 
@@ -68,7 +67,7 @@ impl Membership {
 fn collect<M: MemberType, const L: usize>(
     members: &[Axis],
     components: &[Axis],
-    mut entry: impl FnMut(usize, usize) -> Result<Scalar<M::D, M::T>>,
+    entry: impl Fn(usize, usize) -> Result<Scalar<M::D, M::T>> + Sync,
 ) -> Result<Family<M, L>> {
     if members.is_empty()
         || members.len() + components.len() != L
@@ -81,10 +80,9 @@ fn collect<M: MemberType, const L: usize>(
     let shape: [Axis; L] = axes.try_into().expect("checked order");
     let n = length(&shape)?;
     let width = length(components)?;
-    let mut values = buffer(n)?;
-    for i in 0..n {
-        values.push(entry(i / width, i % width).map_err(|e| e.at(coords(&shape, i).to_vec()))?);
-    }
+    let values = crate::cpu::generate(n, 1, |i| {
+        entry(i / width, i % width).map_err(|e| e.at(coords(&shape, i).to_vec()))
+    })?;
     Ok(Family::wrap(Tensor::assemble(shape.into(), values)?))
 }
 impl<

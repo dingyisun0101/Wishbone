@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod cpu;
 mod destination;
 mod error;
 mod memory;

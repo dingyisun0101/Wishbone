@@ -131,6 +131,10 @@ pub struct Record {
     pub calls: u64,
     /// Requests using a software arithmetic kernel for the requested encoding.
     pub emulated: u64,
+    /// Requests that dispatched independent blocks to Rayon.
+    pub parallel: u64,
+    /// Requests that executed at least one complete SIMD vector.
+    pub simd: u64,
     /// Requests that returned errors.
     pub failures: u64,
     /// Logical elements presented to the operation.
@@ -154,6 +158,8 @@ impl Record {
     fn accumulate(&mut self, other: &Self) {
         self.calls += other.calls;
         self.emulated += other.emulated;
+        self.parallel += other.parallel;
+        self.simd += other.simd;
         self.failures += other.failures;
         self.entries += other.entries;
         self.elapsed += other.elapsed;
@@ -167,6 +173,8 @@ impl Record {
     fn subtract(&mut self, other: &Self) {
         self.calls -= other.calls;
         self.emulated -= other.emulated;
+        self.parallel -= other.parallel;
+        self.simd -= other.simd;
         self.failures -= other.failures;
         self.entries -= other.entries;
         self.elapsed -= other.elapsed;
@@ -197,6 +205,12 @@ pub struct Event {
     pub memory_wait: Duration,
     /// A software arithmetic kernel served this operation.
     pub emulated: bool,
+    /// Independent blocks were submitted to Rayon.
+    pub parallel: bool,
+    /// The largest number of distinct workers observed in one dispatch.
+    pub workers: usize,
+    /// At least one full SIMD vector was evaluated.
+    pub simd: bool,
     /// Changes committed by this operation, if any.
     pub layouts: Option<LayoutChanges>,
     /// Checked failure when applicable.
@@ -414,9 +428,43 @@ impl Runtime {
 
 // Record actual kernel use rather than predicting it from a request name. No locks or
 // timing calls occur inside the component loop. Nested observations restore the outer flag.
-thread_local! {static EMULATED:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+#[derive(Default, Clone, Copy)]
+pub(crate) struct Execution {
+    pub(crate) emulated: bool,
+    pub(crate) simd: bool,
+    pub(crate) workers: usize,
+}
+thread_local! {
+    static PATH: std::cell::Cell<Execution> = const {std::cell::Cell::new(Execution {emulated:false,simd:false,workers:0})};
+}
 pub(crate) fn used_emulation() {
-    EMULATED.set(true)
+    PATH.set(Execution {
+        emulated: true,
+        ..PATH.get()
+    })
+}
+pub(crate) fn used_simd() {
+    PATH.set(Execution {
+        simd: true,
+        ..PATH.get()
+    })
+}
+/// Isolate this block from any request suspended on the worker.
+pub(crate) fn observe_block<R>(f: impl FnOnce() -> R) -> (R, Execution) {
+    let previous = PATH.take();
+    let value = f();
+    (value, PATH.replace(previous))
+}
+pub(crate) fn parallel_path(workers: usize, emulated: bool, simd: bool) {
+    let path = PATH.get();
+    PATH.set(Execution {
+        workers: workers.max(path.workers),
+        emulated: emulated || path.emulated,
+        simd: simd || path.simd,
+    });
+}
+pub(crate) fn observing() -> bool {
+    OBSERVING.get()
 }
 // A request collects layout changes locally. No timer or lock is needed for an
 // ordinary component write. Only committed requests contribute to the profile.
@@ -461,7 +509,7 @@ pub(crate) fn run<T>(
         return work().map_err(|e| e.during(operation));
     }
     let (wait_before, reserved_before) = crate::memory::counters();
-    let previous = EMULATED.replace(false);
+    let previous = PATH.take();
     let outer = LAYOUTS.take();
     let observing = OBSERVING.replace(true);
     let started = Instant::now();
@@ -474,7 +522,14 @@ pub(crate) fn run<T>(
     let mut s = rt.state();
     s.sequence += 1;
     let totals = s.totals.entry((object, operation, dtype)).or_default();
-    let emulated = EMULATED.replace(previous);
+    let Execution {
+        emulated,
+        workers,
+        simd,
+    } = PATH.replace(previous);
+    let parallel = workers != 0;
+    totals.parallel += u64::from(parallel);
+    totals.simd += u64::from(simd);
     totals.emulated += u64::from(emulated);
     totals.calls += 1;
     totals.failures += u64::from(result.is_err());
@@ -499,6 +554,9 @@ pub(crate) fn run<T>(
             elapsed,
             memory_wait,
             emulated,
+            parallel,
+            workers: workers.max(1),
+            simd,
             layouts,
             failure: result.as_ref().err().map(|e| e.reason),
             sequence,

@@ -1,0 +1,112 @@
+//! CPU schedule for independent outputs. Only pointwise work is split. Each
+//! dot product and each checked reduction retains its logical evaluation order.
+use crate::{DType, Domain, Result, Scalar, dtype::Op, runtime, storage::buffer};
+use rayon::prelude::*;
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+
+/// Provisional scheduling cutoffs, independent of the calculation's semantics.
+pub(crate) const GRAIN: usize = 4096;
+const MIN_WORK: usize = 8 * GRAIN;
+fn parallel(n: usize, grain: usize, cost: usize) -> bool {
+    n > grain && n.saturating_mul(cost) >= MIN_WORK && rayon::current_num_threads() > 1
+}
+
+/// Rayon partitions the destination exclusively. When failure is possible the
+/// caller supplies unpublished storage. Return the earliest failing logical block.
+pub(crate) fn blocks<T: Send>(
+    data: &mut [T],
+    grain: usize,
+    cost: usize,
+    compute: impl Fn(usize, &mut [T]) -> Result<()> + Sync,
+) -> Result<()> {
+    if !parallel(data.len(), grain, cost) {
+        return compute(0, data);
+    }
+    let observed = runtime::observing();
+    let workers: Vec<_> = if observed {
+        (0..rayon::current_num_threads())
+            .map(|_| AtomicU8::new(0))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let failure = data
+        .par_chunks_mut(grain)
+        .enumerate()
+        .find_map_first(|(i, chunk)| {
+            if !observed {
+                return compute(i * grain, chunk).err();
+            }
+            let (result, path) = runtime::observe_block(|| compute(i * grain, chunk));
+            let index = rayon::current_thread_index().expect("Rayon worker");
+            workers[index].fetch_or(
+                1 | (u8::from(path.emulated) << 1) | (u8::from(path.simd) << 2),
+                Relaxed,
+            );
+            result.err()
+        });
+    if observed {
+        let mut active = 0;
+        let mut flags = 0;
+        for slot in workers {
+            let bits = slot.into_inner();
+            active += usize::from(bits != 0);
+            flags |= bits;
+        }
+        runtime::parallel_path(active, flags & 2 != 0, flags & 4 != 0);
+    }
+    failure.map_or(Ok(()), Err)
+}
+
+/// Fill an independent numerical result without a per-component runtime call.
+/// Keep the serial path allocation-only until the first successful entry.
+pub(crate) fn generate<D: Domain, T: DType>(
+    n: usize,
+    cost: usize,
+    entry: impl Fn(usize) -> Result<Scalar<D, T>> + Sync,
+) -> Result<Vec<Scalar<D, T>>> {
+    let grain = (GRAIN / cost.max(1)).max(1);
+    let mut output = buffer(n)?;
+    if !parallel(n, grain, cost) {
+        for i in 0..n {
+            output.push(entry(i)?);
+        }
+    } else {
+        output.resize(n, Scalar::zero());
+        blocks(&mut output, grain, cost, |start, chunk| {
+            for (j, x) in chunk.iter_mut().enumerate() {
+                *x = entry(start + j)?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(output)
+}
+
+/// The right input is a scalar or a dense slice in matching logical order.
+/// Fallible operations identify the exact entry before returning the error.
+pub(crate) fn dense<D: Domain, T: DType>(
+    dst: &mut [Scalar<D, T>],
+    rhs: &[Scalar<D, T>],
+    op: Op,
+    locate: impl Fn(usize, crate::Error) -> crate::Error + Sync,
+) -> Result<()> {
+    debug_assert!(rhs.len() == 1 || dst.len() == rhs.len());
+    blocks(dst, GRAIN, 1, |start, x| {
+        let y = if rhs.len() == 1 {
+            rhs
+        } else {
+            &rhs[start..start + x.len()]
+        };
+        let done = T::vector(x, y, op, None);
+        if done != 0 {
+            runtime::used_simd();
+        }
+        for (i, a) in x.iter_mut().enumerate().skip(done) {
+            *a = a
+                .binary(op, if y.len() == 1 { y[0] } else { y[i] })
+                .map_err(|e| locate(start + i, e))?;
+        }
+        Ok(())
+    })
+}

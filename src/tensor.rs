@@ -193,22 +193,21 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     pub(crate) fn map<U: DType>(
         &self,
         id: Owner,
-        mut f: impl FnMut(usize, Scalar<D, T>) -> Result<Scalar<D, U>>,
+        f: impl Fn(usize, Scalar<D, T>) -> Result<Scalar<D, U>> + Sync,
     ) -> Result<Tensor<D, U, N>> {
-        let mut data = buffer(self.storage.len)?;
-        for (i, x) in self.storage.iter().enumerate() {
-            data.push(f(i, x).map_err(|e| e.at(coords(&self.axes, i).to_vec()))?);
-        }
+        let data = crate::cpu::generate(self.storage.len, 1, |i| {
+            f(i, self.storage.get(i)).map_err(|e| e.at(coords(&self.axes, i).to_vec()))
+        })?;
         Ok(Tensor {
             axes: self.axes.clone(),
             lineage: self.lineage.clone(),
             storage: Storage::dense(id, data)?,
         })
     }
-    fn transform<U: DType>(
+    pub(crate) fn transform<U: DType>(
         &self,
         id: Owner,
-        f: impl Fn(Scalar<D, T>) -> Result<Scalar<D, U>>,
+        f: impl Fn(Scalar<D, T>) -> Result<Scalar<D, U>> + Sync,
     ) -> Result<Tensor<D, U, N>> {
         let storage = self.storage.transform(id, |i, x| {
             f(x).map_err(|e| e.at(coords(&self.axes, i).to_vec()))
@@ -260,7 +259,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             .map_err(|_| mismatch("operand order"))?;
         let align = Alignment::new(&self.axes, right, pairing)?;
         if let crate::storage::Buffer::Uniform(y) = rhs.storage.buffer {
-            return self.transform(self.identity(same), |x| x.binary(op, y));
+            return self.by_scalar(y, op, same);
         }
         let id = self.identity(same);
         let result = self.paired(&rhs.storage, right, align, op, id)?;
@@ -282,6 +281,11 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         id: Owner,
     ) -> Result<Self> {
         if align.direct {
+            if let (crate::storage::Buffer::Dense(x), crate::storage::Buffer::Dense(y)) =
+                (&self.storage.buffer, &rhs.buffer)
+            {
+                return self.dense_result(x, y, op, id);
+            }
             if let crate::storage::Buffer::Uniform(x) = self.storage.buffer {
                 let storage = rhs.transform(id, |i, y| {
                     x.binary(op, y)
@@ -309,7 +313,31 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         })
     }
     pub(crate) fn scaled(&self, factor: Scalar<D, T>, same: bool) -> Result<Self> {
-        self.transform(self.identity(same), |x| x.binary(Op::Multiply, factor))
+        self.by_scalar(factor, Op::Multiply, same)
+    }
+    fn dense_result(
+        &self,
+        left: &[Scalar<D, T>],
+        right: &[Scalar<D, T>],
+        op: Op,
+        id: Owner,
+    ) -> Result<Self> {
+        let mut out = buffer(left.len())?;
+        out.extend_from_slice(left);
+        crate::cpu::dense(&mut out, right, op, |i, e| {
+            e.at(coords(&self.axes, i).to_vec())
+        })?;
+        Ok(Self {
+            axes: self.axes.clone(),
+            lineage: self.lineage.clone(),
+            storage: Storage::dense(id, out)?,
+        })
+    }
+    pub(crate) fn by_scalar(&self, factor: Scalar<D, T>, op: Op, same: bool) -> Result<Self> {
+        if let crate::storage::Buffer::Dense(x) = &self.storage.buffer {
+            return self.dense_result(x, std::slice::from_ref(&factor), op, self.identity(same));
+        }
+        self.transform(self.identity(same), |x| x.binary(op, factor))
     }
     pub(crate) fn update_binary<const K: usize>(
         &mut self,
@@ -338,9 +366,9 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                     if align.direct
                         && let crate::storage::Buffer::Dense(right) = &rhs.storage.buffer
                     {
-                        for (x, y) in values.iter_mut().zip(right.iter()) {
-                            *x = x.binary(op, *y).expect("infallible floating-point kernel");
-                        }
+                        crate::cpu::dense(values, right, op, |i, e| {
+                            e.at(coords(&self.axes, i).to_vec())
+                        })?;
                     } else {
                         for (i, x) in values.iter_mut().enumerate() {
                             let y = rhs.storage.get(align.offset(&self.axes, axes, i));
@@ -365,11 +393,12 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                     && let crate::storage::Buffer::Dense(data) = &mut self.storage.buffer
                     && let Some(values) = std::sync::Arc::get_mut(data)
                 {
-                    for x in values.iter_mut() {
-                        *x = x
-                            .binary(Op::Multiply, factor)
-                            .expect("infallible floating-point kernel");
-                    }
+                    crate::cpu::dense(
+                        values,
+                        std::slice::from_ref(&factor),
+                        Op::Multiply,
+                        |i, e| e.at(coords(&self.axes, i).to_vec()),
+                    )?;
                 } else {
                     *self = self.scaled(factor, true)?;
                 }

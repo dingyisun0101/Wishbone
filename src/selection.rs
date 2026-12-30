@@ -210,6 +210,38 @@ impl<const N: usize> Plan<N> {
             route: None,
         }
     }
+    /// An identity mapping, including a reshape that retained canonical order.
+    pub(crate) fn contiguous(&self) -> bool {
+        self.route.is_none()
+    }
+    /// For a full matrix, distinguish canonical order and one direct transpose.
+    /// Arbitrary selections must still follow their checked logical mapping.
+    pub(crate) fn matrix_transposed(&self) -> Option<bool> {
+        if N != 2 {
+            return None;
+        }
+        let Some(route) = &self.route else {
+            return Some(false);
+        };
+        if route.parent.is_some()
+            || route.origin != 0
+            || route.terms.len() != 2
+            || route.terms.iter().any(|t| t.positions.is_some())
+        {
+            return None;
+        }
+        let (row, col) = (&route.terms[0], &route.terms[1]);
+        if row.extent != self.axes[0].len || col.extent != self.axes[1].len {
+            return None;
+        }
+        if row.stride == col.extent && col.stride == 1 {
+            Some(false)
+        } else if row.stride == 1 && col.stride == row.extent {
+            Some(true)
+        } else {
+            None
+        }
+    }
     pub(crate) fn owner_coordinate(&self, mut offset: usize) -> Vec<usize> {
         let mut v = vec![0; self.owner_axes.len()];
         for i in (0..v.len()).rev() {

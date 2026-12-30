@@ -8,7 +8,6 @@ use crate::{
     runtime::Owner,
     runtime::run,
     selection::Plan,
-    storage::buffer,
     tensor::Alignment,
 };
 use std::collections::BTreeMap;
@@ -277,22 +276,20 @@ impl<D: Domain, T: DType, const N: usize> View<'_, D, T, N> {
     }
     fn values<U: DType>(
         &self,
-        mut f: impl FnMut(usize, Scalar<D, T>) -> Result<Scalar<D, U>>,
+        f: impl Fn(usize, Scalar<D, T>) -> Result<Scalar<D, U>> + Sync,
     ) -> Result<Vec<Scalar<D, U>>> {
         let n = length(&self.plan.axes)?;
-        let mut v = buffer(n)?;
-        for i in 0..n {
-            v.push(f(i, self.get(i)).map_err(|mut e| {
+        crate::cpu::generate(n, 1, |i| {
+            f(i, self.get(i)).map_err(|mut e| {
                 e.owner_coordinate = self.plan.owner_coordinate(self.plan.resolve(i));
                 e.at(coords(&self.plan.axes, i).to_vec())
-            })?);
-        }
-        Ok(v)
+            })
+        })
     }
     fn materialize<U: DType>(
         &self,
         op: &'static str,
-        f: impl FnMut(usize, Scalar<D, T>) -> Result<Scalar<D, U>>,
+        f: impl Fn(usize, Scalar<D, T>) -> Result<Scalar<D, U>> + Sync,
     ) -> Result<Output<Tensor<D, U, N>>> {
         run(
             op,
@@ -503,7 +500,7 @@ impl<D: Domain, T: DType, const N: usize>
     fn update(
         self,
         name: &'static str,
-        f: impl FnMut(usize, Scalar<D, T>) -> Result<Scalar<D, T>>,
+        f: impl Fn(usize, Scalar<D, T>) -> Result<Scalar<D, T>> + Sync,
     ) -> Result<Self> {
         let v = &mut *self.slot;
         run(
