@@ -5,6 +5,8 @@ use crate::{Failure, Format, Op, Plan, Precision, Result, plan::Axes};
 use cudarc::{cublas::sys as blas, driver::sys as dr};
 use std::ptr::null_mut;
 #[cfg(test)]
+mod axis_probe;
+#[cfg(test)]
 mod product_probe;
 
 #[derive(Clone, Copy, Debug)]
