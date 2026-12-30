@@ -23,6 +23,7 @@ Run `cargo bench --locked --bench compare -- --check` to check all small compari
 
 | Study | What it measures |
 | --- | --- |
+| [Real and complex products](docs/measurements/f4f7533/README.md) | Automatic CPU or GPU selection, ordered kernels, cuBLAS, faer and NumPy with OpenBLAS |
 | [Reducing selected axes](docs/measurements/5520e8e/README.md) | CPU grouping, GPU kernel choice, automatic placement and comparison to parallel Rust |
 | [Sparse operators and mixed reductions](docs/measurements/9f23b78/README.md) | CPU reuse of verified sparse patterns and CUDA reductions over selected axes |
 | [GPU transfers and narrow products](docs/measurements/0484b66/README.md) | GPU readback costs, direct cuBLAS and cuSPARSE comparisons and kernel selection by shape |

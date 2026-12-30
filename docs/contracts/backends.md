@@ -63,7 +63,7 @@ Apply the same [working block rules](storage.md#working-blocks) to every backend
 
 ## Running the comparison harness
 
-Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 56 supported combinations runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
+Run `cargo bench --locked --bench compare -- --check` from the crate root. The default command without `--check` also selects the small correctness checks. Each of the 92 small checks runs three untimed steps. The harness checks every output value after each step and stops on a mismatch. The fixtures use deterministic finite values. For separate checks of component bits across Rayon pools, run `cargo test --locked --test cpu`.
 
 | Case | One step | Small / medium / large | Backends |
 | --- | --- | --- | --- |
@@ -126,6 +126,16 @@ Each sample starts with fresh data. The harness records input preparation, first
 The JSON record includes raw per-sample nanoseconds, the minimum, median and maximum recurring duration, steps per second based on the median, shape, dtype, build features and worker count. With `summary`, each sample includes counts of calls, parallel dispatches, SIMD use, layout changes and cumulative bytes reserved during recurring work. The field `elapsed_by_operation_ns` sums the inclusive time for each recorded operation name over all owners. Times can overlap for nested calls, and work outside an instrumented operation contributes only to the elapsed time for the full step. The Wishbone peak includes tracked numerical allocations during setup and validation across the process. Measure whole-process memory separately for comparisons.
 
 These are application-level comparisons. For example, the direct particle reference knows the reversal in advance and can combine the update and summation. Wishbone resolves the member correspondence through its public API. Isolating dispatch overhead will require running the same kernel with a fixed plan. These checks alone cannot choose an adaptive layout or establish a release speed target.
+
+### Comparing with NumPy and OpenBLAS
+
+For a separate CPU comparison, use a Python environment with NumPy linked to OpenBLAS and with `threadpoolctl` installed. Run one configuration per process. For instance, compare a complex F32 matrix product with eight workers, 31 recurring steps and 11 samples.
+
+```sh
+python3 benches/compare_openblas.py complexf32 large 8 31 11
+```
+
+The script accepts `dense`, `densef32`, `complexf32` and `complexf64` and the standard three sizes. It checks the configured OpenBLAS worker limit and the complete first and last results for every sample. It times NumPy matrix multiplication with a new output at every step. Input construction, the first product and verification stay outside the recurring measurement. This measures the complete NumPy call including allocation and Python dispatch. The library can use fewer workers than its limit.
 
 ### Repeating a workload comparison
 
