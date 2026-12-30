@@ -14,6 +14,7 @@ fn execute(trial: &Trial) -> Result<()> {
         Case::Add => algebra::add(trial),
         Case::Scale => algebra::scale(trial),
         Case::Sum => algebra::sum(trial),
+        Case::Min | Case::Max | Case::Product => algebra::reduce(trial),
         Case::Dot => algebra::dot(trial),
         Case::Dense | Case::Strided | Case::Family => algebra::multiply(trial),
         Case::Norm | Case::Normalize => algebra::norm(trial),

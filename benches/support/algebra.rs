@@ -171,6 +171,101 @@ pub fn sum(t: &Trial) -> Result<()> {
     }
 }
 
+/// Extrema include ties. Two reciprocal powers of two and signed units
+/// keep the product exact and finite under any reduction tree.
+pub fn reduce(t: &Trial) -> Result<()> {
+    let n = t.extent([19, 65_539, 1_048_579]);
+    let values = if t.case == Case::Product {
+        (0..n)
+            .map(|i| {
+                if i == 1 {
+                    2.0
+                } else if i == n - 1 {
+                    0.5
+                } else if key(i) < 2 {
+                    -1.0
+                } else {
+                    1.0
+                }
+            })
+            .collect::<Vec<_>>()
+    } else {
+        native(n)
+    };
+    let (op, exact) = match t.case {
+        Case::Min => (
+            Reduction::MINIMUM,
+            *values.iter().min_by(|x, y| x.total_cmp(y)).unwrap(),
+        ),
+        Case::Max => (
+            Reduction::MAXIMUM,
+            *values.iter().max_by(|x, y| x.total_cmp(y)).unwrap(),
+        ),
+        Case::Product => (
+            Reduction::PRODUCT,
+            if values.iter().filter(|x| **x < 0.0).count() % 2 == 1 {
+                -1.
+            } else {
+                1.
+            },
+        ),
+        _ => unreachable!(),
+    };
+    let check = |x: f64| {
+        assert_eq!(x.to_bits(), exact.to_bits());
+        Ok(())
+    };
+    match t.backend {
+        Backend::Rust => t.run(
+            &[n],
+            || Ok(values.clone()),
+            |x| {
+                Ok(match op {
+                    Reduction::MINIMUM => x.iter().copied().reduce(f64::min).unwrap(),
+                    Reduction::MAXIMUM => x.iter().copied().reduce(f64::max).unwrap(),
+                    _ => x.iter().product(),
+                })
+            },
+            |_, x, _| check(x),
+        ),
+        Backend::Ndarray => t.run(
+            &[n],
+            || Ok(Array1::from(values.clone())),
+            |x| {
+                Ok(match op {
+                    Reduction::MINIMUM => x.fold(f64::INFINITY, |x, &y| x.min(y)),
+                    Reduction::MAXIMUM => x.fold(f64::NEG_INFINITY, |x, &y| x.max(y)),
+                    _ => x.product(),
+                })
+            },
+            |_, x, _| check(x),
+        ),
+        Backend::Wishbone => {
+            let mut entries = numbers(n)?;
+            if t.case == Case::Product {
+                let unit = scalar!(Real, F64, 1.0)?;
+                let negative = scalar!(Real, F64, -1.0)?;
+                for (out, value) in entries.iter_mut().zip(&values) {
+                    *out = if *value < 0. { negative } else { unit };
+                }
+                entries[1] = scalar!(Real, F64, 2.0)?;
+                entries[n - 1] = scalar!(Real, F64, 0.5)?;
+            }
+            t.run(
+                &[n],
+                || Tensor::new([axis(n)?], Values(entries.clone())),
+                |x| {
+                    Ok((&*x)
+                        .result_in(NEW_OBJ)
+                        .reduce::<Scalar<Real, F64>>(op, [1])?
+                        .finish())
+                },
+                |_, x, _| check(real(x)),
+            )
+        }
+    }
+}
+
 /// Bounded integer inputs give an exact sum of squares for the oracle.
 /// sqrt(dot) is a useful speed reference only for this bounded workload.
 pub fn norm(t: &Trial) -> Result<()> {
