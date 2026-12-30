@@ -41,10 +41,12 @@ pub enum Profile {
     Faer,
     RustCsr,
     CuSparse,
+    CuSparsePinned,
     Gpu,
     GpuOrdered,
     CuBlas,
     CuBlasReuse,
+    CuBlasPinned,
     Automatic,
 }
 #[derive(Clone, Copy, Debug)]
@@ -227,9 +229,9 @@ impl Trial {
         };
         let reference = match self.profile {
             Profile::Faer => Some("faer"),
-            Profile::CuBlas | Profile::CuBlasReuse => Some("cuBLAS"),
+            Profile::CuBlas | Profile::CuBlasReuse | Profile::CuBlasPinned => Some("cuBLAS"),
             Profile::RustCsr => Some("Rust CSR"),
-            Profile::CuSparse => Some("cuSPARSE"),
+            Profile::CuSparse | Profile::CuSparsePinned => Some("cuSPARSE"),
             _ => None,
         };
         let wishbone = self.backend == Backend::Wishbone && reference.is_none();
@@ -290,5 +292,40 @@ pub fn verify<const N: usize>(x: Tensor<Real, F64, N>, expected: &[f64]) {
     assert_eq!(storage.describe().length, expected.len());
     for (actual, &target) in storage.iter().zip(expected) {
         assert_eq!(real(actual), target);
+    }
+}
+
+/// Direct references either return a fresh Vec on every step or reuse a
+/// page-locked allocation. Initialization belongs to sample setup.
+#[cfg(feature = "cuda")]
+pub struct Readback {
+    locked: Option<wishbone_cuda::Pinned<f64>>,
+    len: usize,
+}
+#[cfg(feature = "cuda")]
+impl Readback {
+    pub fn new(profile: Profile, engine: &mut wishbone_cuda::Engine, len: usize) -> Self {
+        Self {
+            locked: matches!(profile, Profile::CuBlasPinned | Profile::CuSparsePinned).then(|| {
+                engine
+                    .pinned(len * size_of::<f64>())
+                    .unwrap()
+                    .typed()
+                    .unwrap()
+            }),
+            len,
+        }
+    }
+    pub fn target<'a>(&'a mut self, out: &'a mut Vec<f64>) -> wishbone_cuda::Target<'a, f64> {
+        if let Some(block) = self.locked.take() {
+            let fresh = block.recycle().typed().unwrap();
+            wishbone_cuda::Target::Locked(self.locked.insert(fresh))
+        } else {
+            out.reserve_exact(self.len);
+            wishbone_cuda::Target::Regular(out, self.len)
+        }
+    }
+    pub fn result<'a>(&'a self, out: &'a [f64]) -> &'a [f64] {
+        self.locked.as_deref().unwrap_or(out)
     }
 }

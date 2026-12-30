@@ -127,7 +127,10 @@ pub fn cuda(t: &Trial, shape: &[usize], expected: &[f64], dual: &[f64]) -> Resul
     use wishbone_cuda::{Csr, Engine, Format, InputId, Operator, Precision, SparseMode, devices};
     use zerocopy::IntoBytes;
     let n = shape[0];
-    let mut engine = Engine::new(0, devices().unwrap()[0].units * 2 / 5, 8 << 30).unwrap();
+    use crate::runner::Readback;
+    let engine = std::cell::RefCell::new(
+        Engine::new(0, devices().unwrap()[0].units * 2 / 5, 8 << 30).unwrap(),
+    );
     let id = || InputId {
         generation: std::sync::Arc::new(()),
         region: [0; 4],
@@ -149,33 +152,38 @@ pub fn cuda(t: &Trial, shape: &[usize], expected: &[f64], dual: &[f64]) -> Resul
                     nnz: 2 * n,
                 },
                 id(),
+                std::array::from_fn(|_| Readback::new(t.profile, &mut engine.borrow_mut(), n)),
             ))
         },
-        |(a, x, op, key)| {
-            let mut apply = |mode| {
+        |(a, x, op, key, [left, right])| {
+            let mut engine = engine.borrow_mut();
+            let mut apply = |mode, buffer: &mut Readback| {
                 let csr = (!engine.has_operator(op, mode)).then_some(Csr {
                     offsets: &a.offsets,
                     indices: &a.columns,
                     values: a.values.as_bytes(),
                 });
-                let mut out = Vec::<f64>::with_capacity(n);
+                let mut out = Vec::new();
                 engine
                     .spmv(
                         op.clone(),
                         csr,
                         mode,
                         x.as_bytes(),
-                        (&mut out, n),
+                        buffer.target(&mut out),
                         Some(key.clone()),
                     )
                     .unwrap();
                 out
             };
-            Ok((apply(SparseMode::Direct), apply(SparseMode::Transpose)))
+            Ok((
+                apply(SparseMode::Direct, left),
+                apply(SparseMode::Transpose, right),
+            ))
         },
-        |_, (y, z), _| {
-            assert_eq!(y, expected);
-            assert_eq!(z, dual);
+        |(_, _, _, _, [left, right]), (y, z), _| {
+            assert_eq!(left.result(&y), expected);
+            assert_eq!(right.result(&z), dual);
             Ok(())
         },
     )

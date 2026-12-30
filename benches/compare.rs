@@ -89,24 +89,40 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     (Backend::Wishbone, Profile::Faer)
                 }
                 "rust-csr" if case == Case::Sparse => (Backend::Wishbone, Profile::RustCsr),
-                "cusparse" if cfg!(feature = "cuda") && case == Case::Sparse => {
-                    (Backend::Wishbone, Profile::CuSparse)
+                "cusparse" | "cusparse-pinned"
+                    if cfg!(feature = "cuda") && case == Case::Sparse =>
+                {
+                    (
+                        Backend::Wishbone,
+                        if *backend == "cusparse-pinned" {
+                            Profile::CuSparsePinned
+                        } else {
+                            Profile::CuSparse
+                        },
+                    )
                 }
                 "cpu" => (Backend::Wishbone, Profile::Cpu),
                 "gpu" => (Backend::Wishbone, Profile::Gpu),
                 "automatic" => (Backend::Wishbone, Profile::Automatic),
                 "gpu-ordered" => (Backend::Wishbone, Profile::GpuOrdered),
-                "cublas" | "cublas-reuse"
+                "cublas" | "cublas-reuse" | "cublas-pinned"
                     if cfg!(feature = "cuda")
                         && matches!(
                             case,
-                            Case::Dense | Case::Strided | Case::Family | Case::Dot | Case::Norm
+                            Case::Dense
+                                | Case::Strided
+                                | Case::Family
+                                | Case::Dot
+                                | Case::Norm
+                                | Case::Contract
                         ) =>
                 {
                     (
                         Backend::Wishbone,
                         if *backend == "cublas" {
                             Profile::CuBlas
+                        } else if *backend == "cublas-pinned" {
+                            Profile::CuBlasPinned
                         } else {
                             Profile::CuBlasReuse
                         },
@@ -144,7 +160,11 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             }
             if matches!(
                 profile,
-                Profile::CuBlas | Profile::CuBlasReuse | Profile::CuSparse
+                Profile::CuBlas
+                    | Profile::CuBlasReuse
+                    | Profile::CuBlasPinned
+                    | Profile::CuSparse
+                    | Profile::CuSparsePinned
             ) && (workers != 1 || *stats != "disabled")
             {
                 return Err(

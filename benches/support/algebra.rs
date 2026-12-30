@@ -272,7 +272,10 @@ pub fn norm(t: &Trial) -> Result<()> {
     let n = t.extent([19, 65_539, 1_048_579]);
     let length = (0..n).map(|i| value(i).powi(2)).sum::<f64>().sqrt();
     #[cfg(feature = "cuda")]
-    if matches!(t.profile, Profile::CuBlas | Profile::CuBlasReuse) {
+    if matches!(
+        t.profile,
+        Profile::CuBlas | Profile::CuBlasReuse | Profile::CuBlasPinned
+    ) {
         return library(t, &[n], [1, n, 1], 1, || (native(n), Vec::new()), &[length]);
     }
     let normalize = t.case == Case::Normalize;
@@ -492,7 +495,10 @@ pub fn dot(t: &Trial) -> Result<()> {
     let n = t.extent([19, 65_539, 1_048_579]);
     let expected = (0..n).map(|i| value(i) * value(n - 1 - i)).sum::<f64>();
     #[cfg(feature = "cuda")]
-    if matches!(t.profile, Profile::CuBlas | Profile::CuBlasReuse) {
+    if matches!(
+        t.profile,
+        Profile::CuBlas | Profile::CuBlasReuse | Profile::CuBlasPinned
+    ) {
         return library(
             t,
             &[n],
@@ -605,7 +611,10 @@ pub fn multiply(t: &Trial) -> Result<()> {
         );
     }
     #[cfg(feature = "cuda")]
-    if matches!(t.profile, Profile::CuBlas | Profile::CuBlasReuse) {
+    if matches!(
+        t.profile,
+        Profile::CuBlas | Profile::CuBlasReuse | Profile::CuBlasPinned
+    ) {
         return library(
             t,
             &shape,
@@ -746,7 +755,9 @@ pub fn sparse(t: &Trial) -> Result<()> {
         Profile::RustCsr => return crate::operators::csr(t, &shape, &expected, &dual),
         Profile::Faer => return crate::operators::library(t, &shape, &expected, &dual),
         #[cfg(feature = "cuda")]
-        Profile::CuSparse => return crate::operators::cuda(t, &shape, &expected, &dual),
+        Profile::CuSparse | Profile::CuSparsePinned => {
+            return crate::operators::cuda(t, &shape, &expected, &dual);
+        }
         _ => {}
     }
     let positions = |i| (i * n + i, i * n + (i + 1) % n);
@@ -833,6 +844,20 @@ pub fn contract(t: &Trial) -> Result<()> {
                 .sum()
         })
         .collect();
+    #[cfg(feature = "cuda")]
+    if matches!(
+        t.profile,
+        Profile::CuBlas | Profile::CuBlasReuse | Profile::CuBlasPinned
+    ) {
+        return library(
+            t,
+            &shape,
+            [n, 12, 1],
+            1,
+            || (native(n * 12), native(12)),
+            &expected,
+        );
+    }
     match t.backend {
         Backend::Rust => t.run(
             &shape,
@@ -905,7 +930,7 @@ fn library(
     use wishbone_cuda::{Engine, Format, InputId, Op, Plan, Precision, devices};
     use zerocopy::IntoBytes;
     let units = devices().unwrap()[0].units;
-    let mut engine = Engine::new(0, units * 2 / 5, 8 << 30).unwrap();
+    let engine = std::cell::RefCell::new(Engine::new(0, units * 2 / 5, 8 << 30).unwrap());
     let plan = Plan {
         op: if t.case == Case::Norm {
             Op::Norm
@@ -925,14 +950,24 @@ fn library(
         library: true,
     };
     let pack = |v: &[f64]| v.iter().step_by(stride).copied().collect::<Vec<_>>();
-    let reuse = matches!(t.profile, Profile::CuBlasReuse);
+    let pack_rhs = |v: &[f64]| {
+        if t.case == Case::Contract {
+            (0..12).map(|j| v[j % 4 * 3 + j / 4]).collect()
+        } else {
+            pack(v)
+        }
+    };
+    let pack_y = stride > 1 || t.case == Case::Contract;
+    let reuse = matches!(t.profile, Profile::CuBlasReuse | Profile::CuBlasPinned);
     t.run(
         shape,
         || {
             let (mut x, mut y) = inputs();
             if reuse && stride > 1 {
                 x = pack(&x);
-                y = pack(&y);
+            }
+            if reuse && pack_y {
+                y = pack_rhs(&y);
             }
             let keys = std::array::from_fn(|_| {
                 reuse.then(|| InputId {
@@ -940,25 +975,32 @@ fn library(
                     region: [0; 4],
                 })
             });
-            Ok((x, y, keys))
+            Ok((
+                x,
+                y,
+                keys,
+                Readback::new(t.profile, &mut engine.borrow_mut(), m * n),
+            ))
         },
-        |(x, y, keys)| {
+        |(x, y, keys, out)| {
             let a = (!reuse && stride > 1).then(|| pack(x));
-            let b = (!reuse && stride > 1).then(|| pack(y));
-            let mut z = Vec::<f64>::with_capacity(m * n);
+            let b = (!reuse && pack_y).then(|| pack_rhs(y));
+            let mut z = Vec::new();
             let (used, _) = engine
+                .borrow_mut()
                 .run_cached(
                     plan,
                     a.as_deref().unwrap_or(x).as_bytes(),
                     b.as_deref().unwrap_or(y).as_bytes(),
-                    (&mut z, m * n),
+                    out.target(&mut z),
                     keys.clone(),
                 )
                 .unwrap();
             assert!(used);
             Ok(z)
         },
-        |_, out, _| {
+        |(_, _, _, buffer), out, _| {
+            let out = buffer.result(&out);
             if t.case == Case::Norm {
                 assert_eq!(out.len(), 1);
                 assert!(
