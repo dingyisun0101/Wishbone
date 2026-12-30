@@ -3,7 +3,7 @@ use crate::{Category, Error, Reason, Result, Runtime};
 use std::{
     cell::Cell,
     ops::{Deref, DerefMut},
-    sync::{Condvar, Mutex},
+    sync::{Arc, Condvar, Mutex, Weak},
     time::{Duration, Instant},
 };
 
@@ -13,6 +13,7 @@ struct State {
     live: usize,
     workspace: usize,
     peak: usize,
+    reclaimable: Vec<Weak<dyn Reclaim>>,
 }
 #[derive(Debug)]
 pub(crate) struct Budget {
@@ -35,6 +36,7 @@ impl Budget {
                 live: 0,
                 workspace: 0,
                 peak: 0,
+                reclaimable: Vec::new(),
             }),
             changed: Condvar::new(),
         }
@@ -49,6 +51,13 @@ impl Budget {
     }
     pub(crate) fn configure(&self, limit: usize) -> Result<()> {
         let mut s = self.state.lock().unwrap();
+        if s.live <= limit && s.live + s.workspace > limit && !s.reclaimable.is_empty() {
+            let potential = limit - s.live;
+            let pending = std::mem::take(&mut s.reclaimable);
+            drop(s);
+            reclaim(pending, potential);
+            s = self.state.lock().unwrap();
+        }
         if s.live + s.workspace > limit {
             return Err(Error::new(
                 "configure",
@@ -70,6 +79,14 @@ impl Budget {
             if bytes <= s.limit - s.live - s.workspace {
                 break;
             }
+            if !s.reclaimable.is_empty() {
+                let potential = s.limit - s.live;
+                let pending = std::mem::take(&mut s.reclaimable);
+                drop(s);
+                reclaim(pending, potential);
+                s = self.state.lock().unwrap();
+                continue;
+            }
             // Temporary owners run only local kernels with no new reservations or external callbacks.
             let start = Instant::now();
             s = self.changed.wait(s).unwrap();
@@ -87,6 +104,95 @@ impl Budget {
             bytes,
             temporary,
         })
+    }
+}
+
+/// Weak registrations allow memory pressure to discard idle plans without
+/// keeping a numerical owner alive. Dropping a reservation takes the budget
+/// lock, so reclaim must run outside that lock.
+trait Reclaim: Send + Sync {
+    fn evict(&self, potential: usize);
+}
+fn reclaim(pending: Vec<Weak<dyn Reclaim>>, potential: usize) {
+    for entry in pending {
+        if let Some(slot) = entry.upgrade() {
+            slot.evict(potential);
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Cached<T> {
+    pub(crate) data: T,
+    _claim: Claim,
+}
+
+#[derive(Debug)]
+pub(crate) struct PlanSlot<T>(Mutex<SlotState<T>>);
+#[derive(Debug)]
+struct SlotState<T> {
+    plan: Option<Arc<Cached<T>>>,
+    // Avoid rebuilding an evicted plan every step under unchanged pressure.
+    resume_above: usize,
+}
+
+impl<T: Send + Sync> Reclaim for PlanSlot<T> {
+    fn evict(&self, potential: usize) {
+        let mut slot = self.0.lock().unwrap();
+        slot.plan.take();
+        slot.resume_above = potential;
+    }
+}
+impl<T: Send + Sync + 'static> PlanSlot<T> {
+    pub(crate) fn empty() -> Arc<Self> {
+        Arc::new(Self(Mutex::new(SlotState {
+            plan: None,
+            resume_above: 0,
+        })))
+    }
+    #[cfg(feature = "cuda")]
+    pub(crate) fn current(&self) -> Option<Arc<Cached<T>>> {
+        self.0.lock().unwrap().plan.clone()
+    }
+    /// Build and use a plan without requesting any other reservations,
+    /// invoking application code or taking the runtime configuration lock.
+    /// The last active kernel releases its claim after eviction.
+    pub(crate) fn prepare(
+        self: &Arc<Self>,
+        budget: &'static Budget,
+        bytes: usize,
+        headroom: usize,
+        build: impl FnOnce() -> Option<T>,
+    ) -> Option<Arc<Cached<T>>> {
+        let mut slot = self.0.lock().unwrap();
+        if let Some(plan) = &slot.plan {
+            return Some(plan.clone());
+        }
+        let mut s = budget.state.lock().unwrap();
+        if s.limit - s.live <= slot.resume_above
+            || bytes.checked_add(headroom)? > s.limit - s.live - s.workspace
+        {
+            return None;
+        }
+        let entry = Arc::downgrade(self) as Weak<dyn Reclaim>;
+        s.reclaimable
+            .retain(|other| other.strong_count() != 0 && !entry.ptr_eq(other));
+        s.reclaimable.push(entry);
+        s.workspace += bytes;
+        s.peak = s.peak.max(s.live + s.workspace);
+        RESERVED.set(RESERVED.get() + bytes as u128);
+        drop(s);
+        let claim = Claim {
+            budget,
+            bytes,
+            temporary: true,
+        };
+        let plan = Arc::new(Cached {
+            data: build()?,
+            _claim: claim,
+        });
+        slot.plan = Some(plan.clone());
+        Some(plan)
     }
 }
 
@@ -249,6 +355,38 @@ impl<T> DerefMut for Allocation<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reclaim_idle_indices_and_wait_only_for_active_readers() {
+        let budget: &'static Budget = Box::leak(Box::new(Budget::new(24)));
+        let slot = PlanSlot::empty();
+        assert!(slot.prepare(budget, 20, 8, || Some(1)).is_none());
+        let active = slot.prepare(budget, 16, 8, || Some(2)).unwrap();
+        assert_eq!(budget.usage(), (16, 16));
+        let hit = slot
+            .prepare(budget, 16, 8, || panic!("must reuse"))
+            .unwrap();
+        assert!(Arc::ptr_eq(&hit, &active));
+        drop(hit);
+        let pending = std::thread::spawn(move || budget.claim(24, false));
+        let started = Instant::now();
+        while slot.0.lock().unwrap().plan.is_some() {
+            assert!(started.elapsed() < Duration::from_secs(10));
+            std::thread::yield_now();
+        }
+        assert_eq!(active.data, 2);
+        assert_eq!(budget.usage().0, 16);
+        drop(active);
+        let full = pending.join().unwrap().unwrap();
+        assert_eq!(budget.usage(), (24, 24));
+        drop(full);
+        assert!(slot.prepare(budget, 16, 0, || Some(3)).is_none());
+        budget.configure(25).unwrap();
+        drop(slot.prepare(budget, 16, 0, || Some(3)).unwrap());
+        let reservation = budget.claim(18, false).unwrap();
+        assert_eq!(budget.usage().0, 18);
+        drop(reservation);
+        assert_eq!(budget.usage().0, 0);
+    }
     #[test]
     fn live_allocations_fail_and_independent_work_releases_capacity() {
         let pool = Box::leak(Box::new(Budget::new(16)));

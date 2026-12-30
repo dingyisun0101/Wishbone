@@ -1,11 +1,11 @@
 //! Zero-background operators in CSR form. Library products use the original
 //! orientation. Ordered products use the logical orientation for summation.
 use super::*;
-use crate::memory::{Allocation, Claim};
+use crate::{memory::Claim, storage::Entries};
 use wishbone_cuda::{Csr, Operator, SparseMode};
 
 pub(crate) fn sparse_vector<D: Domain, T: DType>(
-    entries: &Allocation<(usize, Scalar<D, T>)>,
+    entries: &Entries<Scalar<D, T>>,
     x: &[Scalar<D, T>],
     n: usize,
     transpose: bool,
@@ -59,44 +59,25 @@ pub(crate) fn sparse_vector<D: Domain, T: DType>(
         engine.spmv(matrix, None, mode, x.as_bytes(), (&mut y, n), vector)
     } else {
         drop(engine);
-        let total = (rows + 1 + nnz) * size_of::<i32>() + nnz * size_of::<Scalar<D, T>>();
-        let _workspace = Claim::workspace::<u8>(total)?;
-        let mut offsets = buffer(rows + 1)?;
-        offsets.resize(rows + 1, 0i32);
-        let mut indices = buffer(nnz)?;
-        let mut values = buffer(nnz)?;
-        if reorder {
-            for &(p, _) in entries.iter() {
-                offsets[p % rows + 1] += 1;
-            }
+        let cached = entries.prepared(rows, reorder);
+        let _workspace;
+        let packed;
+        let data = if let Some(plan) = &cached {
+            &plan.data
         } else {
-            for &(p, v) in entries.iter() {
-                offsets[p / columns + 1] += 1;
-                indices.push((p % columns) as i32);
-                values.push(v);
-            }
-        }
-        for i in 0..rows {
-            offsets[i + 1] += offsets[i];
-        }
-        if reorder {
-            // Stable counting scatter keeps the original row order within
-            // each new row. Restore the offsets without another allocation.
-            indices.resize(nnz, 0);
-            values.resize(nnz, Scalar::zero());
-            for &(p, v) in entries.iter() {
-                let cursor = &mut offsets[p % rows];
-                indices[*cursor as usize] = (p / rows) as i32;
-                values[*cursor as usize] = v;
-                *cursor += 1;
-            }
-            offsets.rotate_right(1);
-            offsets[0] = 0;
-        }
+            let total = entries
+                .row_bytes(rows)
+                .ok_or_else(|| Error::capacity("spmv"))?;
+            _workspace = Claim::workspace::<u8>(total)?;
+            packed = entries
+                .pack(rows, columns, reorder)
+                .ok_or_else(|| Error::capacity("spmv"))?;
+            &packed
+        };
         let source = Csr {
-            offsets: &offsets,
-            indices: &indices,
-            values: values.as_slice().as_bytes(),
+            offsets: &data.offsets,
+            indices: &data.columns,
+            values: data.values.as_slice().as_bytes(),
         };
         card.lock()?.spmv(
             matrix,

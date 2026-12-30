@@ -108,7 +108,17 @@ pub(crate) fn groups<V: Send, const W: usize>(
     simd: bool,
     make: impl Fn(usize) -> [V; W] + Sync,
 ) -> Result<Option<Vec<V>>> {
+    groups_with_cost(n, simd, 1, make)
+}
+
+pub(crate) fn groups_with_cost<V: Send, const W: usize>(
+    n: usize,
+    simd: bool,
+    cost: usize,
+    make: impl Fn(usize) -> [V; W] + Sync,
+) -> Result<Option<Vec<V>>> {
     let rt = crate::Runtime::current()?;
+    let grain = (GRAIN / cost).max(W);
     let count = n / W;
     let capacity = n.div_ceil(W);
     if count == 0
@@ -119,7 +129,7 @@ pub(crate) fn groups<V: Send, const W: usize>(
     }
     let mut out = buffer::<[V; W]>(capacity)?;
     let make = &make;
-    if parallel(n, GRAIN, 1) {
+    if parallel(n, grain, cost) {
         let observed = runtime::observing();
         let workers: Vec<_> = if observed {
             (0..rt.cpu_threads()).map(|_| AtomicU8::new(0)).collect()
@@ -129,7 +139,7 @@ pub(crate) fn groups<V: Send, const W: usize>(
         let mut submit = || {
             (0..count)
                 .into_par_iter()
-                .with_min_len(GRAIN / W)
+                .with_min_len(grain / W)
                 .map_init(
                     || {
                         if observed {

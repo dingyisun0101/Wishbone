@@ -1,6 +1,6 @@
 //! Typed conversion and pointwise work on compressed owners.
 use super::*;
-use crate::memory::Allocation;
+use crate::storage::Entries;
 use wishbone_cuda::{Encoding, Gather};
 
 fn encoding<T: DType>() -> Encoding {
@@ -175,7 +175,7 @@ pub(crate) fn map_storage<D: Domain, T: DType, U: DType>(
             if exceptions.is_empty() {
                 Buffer::Uniform(background)
             } else {
-                Buffer::Sparse(background, Box::new(Allocation::from_vec(exceptions)?))
+                Buffer::Sparse(background, Box::new(Entries::new(exceptions)?))
             }
         }
     };

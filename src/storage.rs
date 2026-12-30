@@ -1,11 +1,13 @@
 //! Logical storage with bit-preserving uniform, exception and contiguous layouts.
 use crate::memory::Allocation;
+mod sparse;
 use crate::{
     Calculation, Category, DType, Domain, Error, ObjectId, Reason, Result, Runtime, Scalar,
     destination::{Independent, Output},
     index::{mismatch, position},
     runtime::{Owner, run},
 };
+pub(crate) use sparse::Entries;
 use std::sync::Arc;
 
 /// Fill every logical entry with this value.
@@ -79,7 +81,7 @@ pub struct StorageInfo {
 #[derive(Debug)]
 pub(crate) enum Buffer<V> {
     Uniform(V),
-    Sparse(V, Box<Allocation<(usize, V)>>),
+    Sparse(V, Box<Entries<V>>),
     Dense(Arc<Allocation<V>>),
 }
 /// Fixed-length logical collection. No access to backend buffers is exposed.
@@ -141,7 +143,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
                 if entries.is_empty() {
                     Buffer::Uniform(background)
                 } else {
-                    Buffer::Sparse(background, Box::new(Allocation::from_vec(entries)?))
+                    Buffer::Sparse(background, Box::new(Entries::new(entries)?))
                 }
             }
         };
@@ -280,12 +282,13 @@ impl<D: Domain, T: DType> Storage<D, T> {
             self.buffer = Buffer::Dense(Arc::new(Allocation::from_vec(v)?));
             crate::runtime::layout_changed(from, self.describe(), start);
         } else if let Buffer::Sparse(_, v) = &mut self.buffer {
-            v.insert(v.partition_point(|e| e.0 < i), (i, value))?;
+            let slot = v.partition_point(|e| e.0 < i);
+            v.insert(slot, (i, value))?;
         } else {
             let start = crate::runtime::layout_start();
             let mut v = buffer(1)?;
             v.push((i, value));
-            self.buffer = Buffer::Sparse(base, Box::new(Allocation::from_vec(v)?));
+            self.buffer = Buffer::Sparse(base, Box::new(Entries::new(v)?));
             crate::runtime::layout_changed(Layout::Uniform, self.describe(), start);
         }
         Ok(())
@@ -350,7 +353,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
         let data = if out.is_empty() {
             Buffer::Uniform(bg)
         } else {
-            Buffer::Sparse(bg, Box::new(Allocation::from_vec(out)?))
+            Buffer::Sparse(bg, Box::new(Entries::new(out)?))
         };
         Ok(Some(Self {
             id,
@@ -389,7 +392,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
                 if transformed.is_empty() {
                     Buffer::Uniform(bg)
                 } else {
-                    Buffer::Sparse(bg, Box::new(Allocation::from_vec(transformed)?))
+                    Buffer::Sparse(bg, Box::new(Entries::new(transformed)?))
                 }
             }
             Buffer::Dense(entries) => {
@@ -417,7 +420,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
             Buffer::Sparse(x, entries) => {
                 let mut v = buffer(entries.len())?;
                 v.extend_from_slice(entries);
-                Buffer::Sparse(*x, Box::new(Allocation::from_vec(v)?))
+                Buffer::Sparse(*x, Box::new(Entries::new(v)?))
             }
             Buffer::Dense(entries) => {
                 let mut v = buffer(entries.len())?;

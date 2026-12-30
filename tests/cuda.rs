@@ -448,6 +448,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
     assert_eq!(next.read(Address::flat(3))?, two);
     check_sparse(rt)?;
+    check_mixed_sparse(rt)?;
     // Automatic placement may change between calculations, and never
     // replays one request. A cold dot pays more to upload than to run locally.
     let axis = Axis::new(1 << 20, None, None)?;
@@ -762,6 +763,57 @@ fn check_short(rt: &Runtime) -> Result<()> {
     check!(subtract);
     check!(componentwise_multiply);
     check!(componentwise_divide);
+    Ok(())
+}
+
+fn check_mixed_sparse(rt: &Runtime) -> Result<()> {
+    let n = 8193;
+    let z = scalar!(Real, F64, 0.0)?;
+    let one = scalar!(Real, F64, 1.0)?;
+    let two = scalar!(Real, F64, 2.0)?;
+    let axis = Axis::new(n, None, None)?;
+    let terms: Vec<_> = (0..n).map(|i| (i * n + (i + 1) % n + 1, two)).collect();
+    let m = Matrix::new(
+        axis.clone(),
+        axis.clone(),
+        Exceptions(z, terms),
+        Property::GENERAL,
+    )?;
+    let t = Matrix::borrow(m.as_tensor(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
+    let mut values = vec![z; n];
+    values[0] = one;
+    let v = Vector::new(axis, Values(values))?;
+    let config = rt.statistics().config();
+    let run = |target: Execution| -> Result<()> {
+        let direct = (&m)
+            .result_in(NEW_OBJ)
+            .execute_on(target)
+            .multiply(&v, ALIGNED)?
+            .finish();
+        assert_eq!(direct.read(Address::flat(n))?, two);
+        assert_eq!(direct.read(Address::flat(2))?, z);
+        drop(direct);
+        let reverse = (&t)
+            .result_in(NEW_OBJ)
+            .execute_on(target)
+            .multiply(&v, ALIGNED)?
+            .finish();
+        assert_eq!(reverse.read(Address::flat(n))?, z);
+        assert_eq!(reverse.read(Address::flat(2))?, two);
+        Ok(())
+    };
+    let base = rt.memory_usage().0;
+    run(CPU.into())?;
+    let cached = rt.memory_usage().0;
+    assert!(cached > base);
+    // Only enough additional RAM for one output vector. Both the library
+    // path and the two ordered uploads must reuse the CPU's packed rows.
+    for policy in [false, true] {
+        rt.configure(config.bitwise(policy).limit(RAM, bytes(cached + n * 8)))?;
+        run(GPU.into())?;
+        assert_eq!(rt.memory_usage().0, cached);
+    }
+    rt.configure(config)?;
     Ok(())
 }
 

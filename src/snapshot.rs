@@ -1378,7 +1378,7 @@ impl Entry {
                 }
                 Buffer::Sparse(
                     scalar(&bytes[..width])?,
-                    Box::new(Allocation::from_vec(entries)?),
+                    Box::new(crate::storage::Entries::new(entries)?),
                 )
             }
         };
