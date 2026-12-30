@@ -41,6 +41,40 @@ fn middle_axes_and_affine_steps() -> Result<()> {
         }
     }
 
+    // Small and large outputs cross the serial cutoff. Exercise the
+    // specialized slab counts and the arbitrary-length fallback.
+    for slabs in 1..=5 {
+        for width in [11, 9001] {
+            let src = Tensor::new(
+                [axis(slabs)?, axis(width)?, axis(4)?],
+                Values(
+                    (0..slabs * width * 4)
+                        .map(|i| {
+                            if i % 4 == 0 && (i / 4) % width % 2 == 0 {
+                                small
+                            } else {
+                                zero
+                            }
+                        })
+                        .collect::<Vec<_>>(),
+                ),
+            )?;
+            let out: Tensor<_, _, 1> = (&src)
+                .result_in(NEW_OBJ)
+                .reduce(Reduction::SUM, [1, 3])?
+                .finish();
+            let mut expected = zero;
+            for _ in 0..slabs {
+                expected = (&expected).result_in(NEW_OBJ).add(&small)?.finish();
+            }
+            for i in [1, 2, width - 1, width] {
+                assert_eq!(
+                    out.read(Address::flat(i))?,
+                    if i % 2 == 0 { zero } else { expected }
+                );
+            }
+        }
+    }
     let table = [high, neg, small, zero, small, high, neg];
     let source = Tensor::new(
         [axis(13)?, axis(6)?],
@@ -62,6 +96,27 @@ fn middle_axes_and_affine_steps() -> Result<()> {
                     table[(6 * i + 1 + 2 * j) % table.len()]
                 );
             }
+        }
+    }
+    // Nonzero origin, one untouched end element, and a partial final group.
+    let n = 65_555;
+    let src = Tensor::new(
+        [axis(n)?],
+        Values(table.iter().copied().cycle().take(n).collect::<Vec<_>>()),
+    )?;
+    for step in [1, 2, 3, 7] {
+        let result: Tensor<_, _, 1> = (&src)
+            .result_in(NEW_OBJ)
+            .select(Selection([AxisSelection::range(2, n - 1, step)]))?
+            .finish();
+        for (i, position) in (1..n - 1)
+            .step_by(usize::try_from(step).unwrap())
+            .enumerate()
+        {
+            assert_eq!(
+                result.read(Address::flat(i + 1))?,
+                table[position % table.len()]
+            );
         }
     }
     Ok(())

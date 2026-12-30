@@ -255,17 +255,43 @@ pub(crate) fn span_sum<D: Domain, T: DType, const N: usize>(
     // building a temporary tensor or changing the addition order.
     if width == 4 {
         let rows = input.as_chunks::<4>().0;
-        return super::groups_with_cost(outputs, false, terms, |i| {
-            let mut sum = Scalar::<D, T>::zero();
-            for slab in rows.chunks_exact(outputs) {
-                for &x in &slab[i] {
-                    sum = sum
-                        .binary(crate::dtype::Op::Add, x)
-                        .expect("infallible native sum");
-                }
+        let add = |mut sum: Scalar<D, T>, row: &[Scalar<D, T>; 4]| {
+            for &x in row {
+                sum = sum
+                    .binary(crate::dtype::Op::Add, x)
+                    .expect("infallible native sum");
             }
-            [sum]
-        });
+            sum
+        };
+        let zero = Scalar::<D, T>::zero();
+        // Inline short sequences of slabs in both schedules. This also avoids
+        // reading and writing the output once per slab on the serial path.
+        let parallel = super::parallel(outputs, (super::GRAIN / terms).max(1), terms);
+        macro_rules! slabs {
+            ($count:literal) => {{
+                let slices: [_; $count] = std::array::from_fn(|s| &rows[s * outputs..][..outputs]);
+                let entry = |i: usize| slices.iter().fold(zero, |sum, s| add(sum, &s[i]));
+                if !parallel {
+                    let mut out = super::buffer(outputs)?;
+                    out.extend((0..outputs).map(entry));
+                    return Ok(Some(out));
+                }
+                return super::groups_with_cost(outputs, false, terms, |i| [entry(i)]);
+            }};
+        }
+        match rows.len() / outputs {
+            1 => slabs!(1),
+            2 => slabs!(2),
+            3 => slabs!(3),
+            4 => slabs!(4),
+            _ => {
+                return super::groups_with_cost(outputs, false, terms, |i| {
+                    [rows
+                        .chunks_exact(outputs)
+                        .fold(zero, |s, slab| add(s, &slab[i]))]
+                });
+            }
+        }
     }
     let entry = |i: usize| {
         let mut sum = Scalar::<D, T>::zero();

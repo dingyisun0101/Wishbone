@@ -308,9 +308,25 @@ impl<'a, D: Domain, T: DType, const N: usize> View<'a, D, T, N> {
                 && let Some((start, step)) = self.plan.linear_step()
             {
                 let n = length(&self.plan.axes)?;
+                if !crate::cpu::parallel(n, crate::cpu::GRAIN, 1) {
+                    let mut out = crate::storage::buffer(n)?;
+                    let src = &data[start..=start + (n - 1) * step];
+                    match step {
+                        0 => out.resize(n, src[0]),
+                        1 => out.extend_from_slice(src),
+                        2 => out.extend(src.iter().step_by(2).copied()),
+                        _ => out.extend(src.iter().step_by(step).copied()),
+                    }
+                    return Ok(out);
+                }
                 let at = |i: usize| data[start + i * step];
                 if let Some(mut result) = crate::cpu::groups::<_, 4>(n, false, |g| {
-                    std::array::from_fn(|i| at(4 * g + i))
+                    if step == 2 {
+                        let span = &data[start + 8 * g..][..7];
+                        [span[0], span[2], span[4], span[6]]
+                    } else {
+                        std::array::from_fn(|i| at(4 * g + i))
+                    }
                 })? {
                     result.extend((result.len()..n).map(at));
                     return Ok(result);

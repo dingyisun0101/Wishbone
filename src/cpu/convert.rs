@@ -31,10 +31,13 @@ pub(crate) fn native<D: Domain, T: DType, U: DType>(
             let data = <[$source]>::ref_from_bytes(input.as_bytes()).expect("native inputs");
             let groups = data.as_chunks::<8>().0;
             let make = |i: usize| {
-                if $valid(groups[i]) {
-                    let out = groups[i].map($convert);
-                    return <[Scalar<D, U>; $width]>::read_from_bytes(out.as_bytes())
-                        .expect("native outputs");
+                let x = &groups[i];
+                if $valid(*x) {
+                    return std::array::from_fn(|i| {
+                        let out: [_; 8 / $width] =
+                            std::array::from_fn(|j| ($convert)(x[i * (8 / $width) + j]));
+                        Scalar::<D, U>::read_from_bytes(out.as_bytes()).expect("native output")
+                    });
                 }
                 exceptional(input, i, &failure)
             };

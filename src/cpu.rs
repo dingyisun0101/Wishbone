@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 /// Provisional scheduling cutoffs, independent of the calculation's semantics.
 pub(crate) const GRAIN: usize = 4096;
 const MIN_WORK: usize = 8 * GRAIN;
-fn parallel(n: usize, grain: usize, cost: usize) -> bool {
+pub(crate) fn parallel(n: usize, grain: usize, cost: usize) -> bool {
     n > grain
         && n.saturating_mul(cost) >= MIN_WORK
         && crate::Runtime::current().map_or(1, |rt| rt.cpu_threads()) > 1
