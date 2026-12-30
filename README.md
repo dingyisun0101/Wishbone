@@ -8,6 +8,8 @@ Wishbone is a Rust project for storing and operating on typed numerical data, in
 
 Start with the [caller walkthroughs](docs/api/workloads.md) to see how the proposed operations fit together. The separate [implementation plan](docs/implementation-plan.md) describes future work.
 
+**No silent failures.** The failing operation [returns its error directly](docs/api/README.md#failure-information), even when statistics are disabled. A failed update preserves the last successful state. [Background saves](docs/api/datasets.md#checkpoint-completion) report failures as soon as they are known.
+
 > [!IMPORTANT]
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check [operation statistics](docs/api/runtime.md#statistics) after the first representative steps of a long run.
 

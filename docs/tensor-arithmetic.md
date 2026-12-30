@@ -21,7 +21,7 @@ Compose [view mappings](indexing.md#selection-and-reshaping) back to the owner b
 
 1. Check the [scalar rules](scalar.md#operation-boundary), pair the requested axes through [Index](indexing.md#index-module-contract) and determine the result's free indices. Check the expected result type and the [destination](api/README.md#where-a-result-goes) before writing. A contraction with no free indices returns a scalar.
 2. Give the planner the operation, aligned traversals, input and result types, permitted destination and required guarantees. The planner and [Storage](storage.md#storage-module-contract) arrange access for an eligible kernel. Tensor code can use the same request with different layouts and backends.
-3. Make the whole step succeed or leave its destination unchanged. A kernel that can fail after writing some entries needs a way to prevent partial changes from reaching the caller. For example, it can validate the inputs before a write pass that cannot fail. Include any extra pass or temporary space in the operation's cost and memory budget.
+3. On failure, [return the error from this step](api/README.md#failure-information) and leave the destination unchanged. Propagate a worker's error through the invoking tensor operation. A kernel that can fail after writing some entries needs a way to prevent partial changes from reaching the caller. For example, it can validate the inputs before a write pass that cannot fail. Include any extra pass or temporary space in the operation's cost and memory budget.
 
 The unit of success is one step across all participating entries. Earlier successful `SELF` steps remain visible if a later step fails. A failed `NEW` chain returns no partial result. `finish()` performs no additional computation or write.
 
@@ -29,13 +29,14 @@ The unit of success is one step across all participating entries. Earlier succes
 
 Use a signed 8-bit tensor with rows $(1,2,3)$ and $(63,4,5)$. Select the first column by fixing the second index. The resulting writable view has order one. In one `SELF` chain, scale by two twice.
 
-| Stage | Selected column | Other columns |
+| Call | Result returned by this call | Selected column after the call |
 | --- | --- | --- |
-| Before the calculation | $(1,63)$ | $(2,4)$ and $(3,5)$ |
-| First scale succeeds | $(2,126)$ | Unchanged |
-| Second scale fails because $126\times2=252$ exceeds 127 | $(2,126)$ | Unchanged |
+| First `scale` | `Ok` with the continuing chain | $(2,126)$ |
+| Second `scale` | `Err` with category `Arithmetic` and reason `Overflow` because $126\times2=252$ exceeds 127 | $(2,126)$ |
 
-After the error ends the chain, release the view and check the owner's rows. They must be $(2,2,3)$ and $(126,4,5)$. A first entry of 4 reveals a partial write. A first entry of 1 reveals that the first successful step was lost.
+Check the error on the second call before releasing the view. It must identify `scale`, signed 8-bit arithmetic and entry 2 in the view, corresponding to $(2,1)$ in the owner. The caller can propagate it with `?` or handle it directly. There is no `finish()` on this path.
+
+Release the view and check the owner's rows. They must be $(2,2,3)$ and $(126,4,5)$. A first entry of 4 reveals a partial write. A first entry of 1 reveals that the first successful step was lost.
 
 Repeat from the original input using `NEW` on a read view. The same overflow must leave both original rows intact. Run both checks with row and column storage. The physical stride must have no effect on the outcome.
 

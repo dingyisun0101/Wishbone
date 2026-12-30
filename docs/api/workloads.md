@@ -100,7 +100,9 @@ On the same runtime, call `runtime.configure(CheckpointMode::Background)?`. Make
 
 For each restored dataset, take the position family with `take` and borrow the other two roots with `get`. Obtain $B$ from the restored position axis. The same index must resolve to position row 2 and velocity row 1. Repeat the update once and check that both recoveries match the live state at step two.
 
-Repeat with a background write that fails verification after capture. Expect `wait` to report an error. The first receipt must still open the synchronous checkpoint. A copied snapshot containing an altered particle chunk must fail verification before any requested object is returned.
+Repeat with a background write that fails verification after capture. A waiting caller must receive `Err` with category `Integrity`. Repeat with no waiter and then with a handle dropped before failure. Check that the [runtime reports](runtime.md#background-errors) each failure without a waiter immediately with the correct submission and cause. A later `wait` on a retained handle must return the same failure. Repeat with statistics disabled.
+
+In every case the first receipt must still open the synchronous checkpoint. A copied snapshot containing an altered particle chunk must fail verification before any requested object is returned.
 
 ## Observing any workload
 

@@ -68,7 +68,9 @@ Select the storage representation at runtime and dispatch to a routine compatibl
 
 ### Safe replacement
 
-Collecting observations and replacing storage are separate actions. Reads can contribute to the profile while the representation is borrowed. An optional replacement waits until the owner has exclusive access and can confirm the plan still applies. A live view must remain valid. If an optional optimization fails, keep the compatible representation. A required conversion follows the [storage failure rules](storage.md#adapting-to-requests).
+Collecting observations and replacing storage are separate actions. Reads can contribute to the profile while the representation is borrowed. An optional replacement waits until the owner has exclusive access and can confirm the plan still applies. A live view must remain valid.
+
+The planner can decline an optional change before execution if its cost, feasibility or benefit is uncertain. If an attempted replacement fails, preserve the original representation and [return the error](api/README.md#failure-information) from the triggering operation before applying its update. This holds for optional and required replacements. Recording the failure in statistics is supplementary. See the [storage failure rules](storage.md#adapting-to-requests).
 
 ## Investigating layout changes
 

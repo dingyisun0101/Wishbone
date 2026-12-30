@@ -40,7 +40,7 @@ The same rule applies to a single step. `x.add(&y)` omits the destination. `(&x)
 
 The proposed conversion rules are `Exact` and `Round`. Exact conversion fails on a loss of precision or range. Round requires a named direction, chosen from nearest with ties to even, toward zero, toward positive infinity or toward negative infinity. Reject an out-of-range result. Changing the number or meaning of components requires a separate interpretation.
 
-For integer arithmetic, report overflow, division by zero and a nonintegral quotient. For floating-point operations, follow the declared format's numerical rules. Arithmetic on an unsupported format or interpretation returns `Unsupported`. Compatible software emulation is automatic and preserves the requested computation type. Inspect the computation dtype and any emulation in the [`Operations` report](runtime.md#statistics).
+For integer arithmetic, the affected method [returns an arithmetic error](README.md#failure-information) directly on overflow, division by zero or a nonintegral quotient. Never wrap, saturate or truncate a failed result. For floating-point operations, follow the declared format's numerical rules. Arithmetic on an unsupported format or interpretation returns `Unsupported`. Compatible software emulation is automatic and preserves the requested computation type. Inspect the computation dtype and any emulation in the [`Operations` report](runtime.md#statistics).
 
 ## Standalone storage
 

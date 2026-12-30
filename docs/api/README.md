@@ -45,7 +45,7 @@ Tensor views and numerical families retain the domain and dtype of their entries
 - Use methods for mathematical operations. Name the product, reduction, conversion or contraction. No arithmetic operator chooses an interpretation for the caller.
 - Every scalar input and result is a [`Scalar`](values.md#scalars), including factors, tolerances, weights, individual entries and reductions. Raw Rust numeric types cannot substitute for Wishbone types, even when their bit patterns match. Values of different types require an explicit conversion. A shape never selects a mathematical interpretation.
 - Observations and mathematical inputs borrow their arguments unless an entry explicitly transfers ownership. An owned result is independent of the input. A view retains the identity of its source, and a writable view requires exclusive access to the affected data.
-- A fallible operation returns its stated result or a structured `Error`. A command with no output reports success alone. A failed consuming interpretation returns the original input with the error. A failed update leaves the receiver at the last successful step.
+- Every fallible call returns a [checked result](#failure-information), including commands whose success carries no value. A failed consuming interpretation returns the original input with the error. A failed update leaves the receiver at the last successful step.
 - Numerical calls execute immediately. The runtime handles execution planning, backend selection and physical layout. [Checkpoint saves](datasets.md#checkpoint-completion) are synchronous by default and can explicitly use background publication.
 
 Infer the result type when the operands and operation determine it locally. If the number of free indices depends on a choice made at run time, the caller specifies the expected result type and Wishbone checks it. Reject a mismatch. No operation returns a tensor whose order can vary.
@@ -71,7 +71,11 @@ Constructing an object from inputs, reading an entry, borrowing a view, editing 
 
 ## Failure information
 
-An `Error` reports the operation, category and relevant input details. Callers can branch on the category without parsing text.
+**No silent failures.** Every fallible call returns `Result<T, Error>`, including `Result<(), Error>` for a command with no output. Return `Err` from the call that fails, even when the receiver is unchanged. Never substitute a default value, report success, defer a known error to `finish()` or require the caller to inspect logs or statistics. This rule applies with collection disabled.
+
+An `Error` identifies the operation, category, specific reason and relevant input details. Preserve the underlying cause across module and worker boundaries. Callers can branch on the category and reason without parsing text. For a failed tensor entry, include the logical coordinate when known. A storage offset alone cannot identify an entry across layouts.
+
+For example, if a second `scale` overflows, that `scale` returns `Err` with category `Arithmetic` and reason `Overflow`. The chain ends there. The first `scale` still took effect under `SELF`. See the [writable view check](../tensor-arithmetic.md#checking-a-writable-view).
 
 | Category | Information for the caller |
 | --- | --- |
@@ -85,4 +89,6 @@ An `Error` reports the operation, category and relevant input details. Callers c
 
 One [grouped membership edit](objects.md#independent-and-grouped-edits) is a single operation. On failure, every participant retains its state from before the call. The error identifies the affected family and index when known. Separate calls have separate outcomes.
 
-An automatic layout change or compatible emulation is a normal outcome. Callers can inspect these through the [runtime](runtime.md). A failed required layout change preserves the original object. A failed publication leaves previously published snapshots intact.
+Choosing a compatible layout or emulation during planning is normal. Once execution begins, propagate a failed kernel or [layout change](../runtime.md#safe-replacement) to the invoking call. Never mask the failure by returning success from a different execution path.
+
+For a [background save](datasets.md#checkpoint-completion), acceptance confirms capture only. Report a later failure against that same submission as soon as it occurs, even if the caller drops the handle. A failed publication leaves previously published snapshots intact.

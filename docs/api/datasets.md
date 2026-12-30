@@ -35,9 +35,9 @@ Set `CheckpointMode` in the initial runtime configuration. All checkpoint submis
 | `Synchronous` (default) | The checkpoint has been verified and published. | Return the available receipt immediately. |
 | `Background` | Wishbone has secured a consistent state and accepted the write. The caller can resume editing the live objects. | Wait for the outcome and return the receipt or error. |
 
-The handle holds no borrow of the caller's working objects. A failure before `save` accepts the work returns directly from `save`, as does a synchronous publication failure. A later background failure reaches the caller through `wait`. No failure supplies a receipt. `open_snapshot` and the previous-snapshot option accept only completed publications.
+The handle holds no borrow of the caller's working objects. A failure before acceptance returns `Err` directly from `save`, as does a synchronous publication failure. No failure supplies a receipt. `open_snapshot` and the previous-snapshot option accept only completed publications.
 
-The handle observes a single save. Dropping it leaves the write running and gives up the caller's direct result. Wait before exiting if the application depends on that checkpoint. The [particle example](workloads.md#simulation-checkpointing) shows how to verify which state was captured.
+A background failure completes the corresponding handle with `Err` immediately. Wake a waiting caller. A later `wait` returns that same error without retrying the save. If nobody is waiting when the failure occurs, the [runtime reports it immediately](runtime.md#background-errors). Dropping a handle leaves the write running and cannot suppress a failure. Wait before exiting if the application depends on that checkpoint. See the [particle example](workloads.md#simulation-checkpointing).
 
 ## Reading and verification
 

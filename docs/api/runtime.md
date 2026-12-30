@@ -34,6 +34,12 @@ In background mode, learn separately for each destination and recurring workload
 
 Keep pending work within the memory budget. When earlier writes temporarily fill the available capacity, the proposed default is to wait for capacity and report that delay. A checkpoint that cannot fit even on its own fails with `Resources`. Never skip a requested checkpoint, combine different steps, relax integrity checks or change the selected mode. Honor explicit encoding choices. With collection disabled, use conservative settings without collecting new performance measurements.
 
+### Background errors
+
+The runtime must report a failed [background save](datasets.md#checkpoint-completion) as soon as it knows the outcome, including when the handle has been dropped. Identify the submission, failed operation and cause. Keep this independent of the statistics mode and unrelated numerical calls.
+
+**Proposed delivery mechanism.** If a caller is already waiting, deliver the error directly through `wait`. Otherwise notify the application's error handler once, using the configuration captured at submission. Use standard error by default if no handler is configured. Retain the error for any later `wait` on a live handle. A race between completion, waiting and dropping the handle must never lose the error or count the failure twice.
+
 ## Statistics
 
 | Operation on Statistics | Arguments | Result |

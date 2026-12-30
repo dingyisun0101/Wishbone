@@ -32,7 +32,7 @@ On failure, identify the snapshot and affected part or chunk where known. Do not
 | --- | --- |
 | Attempt to edit a published data file or manifest | Storage denies the edit. Corrections require a new revision. |
 | Destination cannot enforce immutability | Publication fails without changing previous snapshots. |
-| A background write fails verification after the simulation resumes | Waiting reports the failure. No receipt is issued. The incomplete revision cannot be opened and the previous checkpoint remains usable. |
+| A background write fails verification after the simulation resumes | Report the [background error](api/runtime.md#background-errors) immediately, including when no caller is waiting. No receipt is issued. The incomplete revision cannot be opened and the previous checkpoint remains usable. |
 | A copied chunk changes, is reordered or is truncated | Reject the affected object before access. |
 | Metadata and local checksums change together | Reject the manifest against the independent trust record. |
 | A different valid snapshot appears under the requested name | Reject the snapshot identity mismatch. |

@@ -15,6 +15,7 @@ For each case, specify the reference result, numerical precision, error bounds a
 - Preserve component bits through storage changes and [native serialization](serialization.md), including signed zeros and NaN payloads.
 - Preserve index identities, object relationships and declared mathematical constraints.
 - Reject unsupported operations and implicit changes of domain or dtype. Never silently discard numerical information.
+- Check [direct error reporting](api/README.md#failure-information) with statistics enabled and disabled. Verify both the error and the preserved state for a [failed tensor step](tensor-arithmetic.md#checking-a-writable-view), an attempted layout replacement that fails and a [failed background save](api/workloads.md#simulation-checkpointing) with and without a waiting caller.
 - Verify the [export integrity cases](integrity.md#verification-cases), including rejection of unauthorized changes.
 - Demonstrate reproducibility under the conditions defined by each numerical contract, including bitwise agreement where required.
 

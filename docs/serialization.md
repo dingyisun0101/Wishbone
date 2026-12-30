@@ -29,7 +29,7 @@ Both modes capture one consistent state across all selected roots, shared indice
 
 The writer may retain compatible immutable regions directly. Account for any retained buffers, private copies and temporary space across all outstanding saves under the memory budget. If Wishbone cannot secure the requested state within the budget, report a resource error. Never fall back silently to a synchronous save or weaken snapshot isolation.
 
-Both modes apply the same [publication rules](integrity.md#publishing-a-snapshot). Only a fully published revision can yield a receipt, serve as a restart point or supply shared parts to a later save. A failed or interrupted write leaves earlier published revisions available. Waiting for a background save reports its outcome and never initiates another capture.
+Both modes apply the same [publication rules](integrity.md#publishing-a-snapshot). Only a fully published revision can yield a receipt, serve as a restart point or supply shared parts to a later save. A failed or interrupted write leaves earlier published revisions available. Report [background errors](api/runtime.md#background-errors) immediately, including after handle release. Waiting retrieves the outcome and never initiates another capture.
 
 ## Reconstructing a dataset
 
