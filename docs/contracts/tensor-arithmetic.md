@@ -113,6 +113,19 @@ Check the following cases with different storage layouts and worker counts. Each
 
 Also sum over both axes of a `Tensor<Real, I8, 2>` with rows $(120,20)$ and $(-20,0)$. Canonical order reaches 140 at $(1,2)$ even in column storage. A view exchanging the axes visits $-20$ before $20$ and gives 120.
 
+### Floating-point reductions
+
+**Agreed for 0.0.1.** For `Reduction::SUM` and `Reduction::PRODUCT` with floating-point components, Wishbone may regroup the terms contributing to each output entry. Each group uses the declared component dtype. The selected axes, participating entries and applicable accuracy requirements stay the same.
+
+| Runtime setting | Grouping and result |
+| --- | --- |
+| Ordinary execution (default) | The planner can choose a grouping for sustained performance. Different groupings can give different rounded results. |
+| [Bitwise reproducibility](backends.md#thread-independent-bitwise-reproducibility) | Use a deterministic grouping independent of worker count and scheduling. With the same logical inputs, numerical settings, hardware and build, every output component must have identical bits across runs. |
+
+For example, reduce the three `F32` entries $(a,1,-a)$ with $a=2^{24}$. Round each addition to nearest with ties to even. Grouping the first two entries rounds $a+1$ to $a$, giving a final sum of 0. Grouping the last two first gives the exactly representable $1-a$, then a final sum of 1.
+
+Both groupings use `F32`. A reproducible parallel sum can differ from a sequential sum. Check [numerical accuracy](release.md#correctness-comes-first) separately from [agreement across worker counts](backends.md#checking-worker-independence).
+
 ## Particle momentum
 
 For a particle label $a$ and spatial component $i$, let $p^i(a)=m(a)v^i(a)$. Align the particle indices and explicitly broadcast mass over $i$. Both $a$ and $i$ remain free. For one component, take masses in the order $A,B$ with values $2,3$ and velocities in the order $B,A$ with values $10,20$. The result is $p^i(A)=40$ and $p^i(B)=30$.

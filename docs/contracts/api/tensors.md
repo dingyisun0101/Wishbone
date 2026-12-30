@@ -111,10 +111,12 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 
 Each contracted axis participates in one pair at most. Contraction never introduces complex conjugation. Sum and product use their additive and multiplicative identities for empty ranges where defined. Extrema require an ordered scalar type and a nonempty range.
 
+For `Reduction::SUM` and `Reduction::PRODUCT`, [integer reductions](../tensor-arithmetic.md#integer-reductions) check overflow in canonical order. [Floating-point reductions](../tensor-arithmetic.md#floating-point-reductions) can group terms for parallel execution. To obtain identical result bits across worker counts and schedules for the same inputs, numerical settings, hardware and build, enable [bitwise reproducibility](runtime.md#configuration) in the runtime configuration. The `reduce` call stays the same.
+
 ### Result order and dtype
 
 **Agreed for 0.0.1.** The [free indices](../tensor-arithmetic.md#operations) determine the result order. With none left, the caller receives a `Scalar`. An owned result of a different order requires `NEW_OBJ`, even when the entry count stays the same. A `SAME_OBJ` chain must preserve the original axes at every step. A [borrowed view](#structural-operations) can have fewer axes while its owner keeps all of them.
 
 Tensor arithmetic preserves the current component dtype. There is no target dtype argument on a reduction, trace, contraction or tensor product. For example, summing over one axis of a `Tensor<Real, I8, 2>` produces a `Tensor<Real, I8, 1>`. Summing over both produces a `Scalar<Real, I8>`. An expected result type with a different dtype is a mismatch.
 
-To calculate in another dtype, [convert](values.md#conversion-and-arithmetic) first. For a binary operation, both operands must already match when the method is called. Converting afterward changes only a successful result. See [integer reduction checks](../tensor-arithmetic.md#integer-reductions) and [the two orders of conversion and summation](../../readme/result-in.md#when-should-i-convert-for-a-sum).
+To calculate in another dtype, [convert](values.md#conversion-and-arithmetic) first. For a binary operation, both operands must already match when the method is called. Converting afterward changes only a successful result. See [the two orders of conversion and summation](../../readme/result-in.md#when-should-i-convert-for-a-sum).

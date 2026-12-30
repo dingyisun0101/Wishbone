@@ -16,14 +16,14 @@ When the caller enables [bitwise reproducibility](api/runtime.md#configuration),
 
 The planner may vary layout, kernel or work distribution only when the resulting execution preserves those bits. Two kernels can each give repeatable results yet disagree with each other. In that case the planner must keep their arithmetic consistent across worker counts or restrict its choices. These checks apply to cached plans and to parallel work inside a backend as well as work scheduled directly by Wishbone.
 
-For example, when a floating-point sum permits regrouping, a kernel can partition entries by logical position into blocks independent of the worker count. Workers may finish blocks in any order. Combine the partial sums in a fixed tree over block indices. For [integer reductions](tensor-arithmetic.md#integer-reductions), any such plan must also preserve the overflow behavior of the canonical sequence.
+For example, a reproducible [floating-point reduction](tensor-arithmetic.md#floating-point-reductions) can partition entries by logical position into blocks independent of the worker count. Workers may finish blocks in any order. Combine partial results in a fixed tree over block indices, even with one worker. For [integer reductions](tensor-arithmetic.md#integer-reductions), any such plan must also preserve the overflow behavior of the canonical sequence.
 
 Ordinary execution can optimize for sustained performance within the operation's numerical contract. Neither policy permits an implicit change of domain or dtype. If no eligible implementation supports the requested bitwise behavior, return `Unsupported` before mutation.
 
 ### Checking worker independence
 
 1. Use `F64` with rounding to nearest. For $a=2^{55}$, $(a+(-a))+1$ gives 1 while $a+((-a)+1)$ gives 0. Include these terms in a longer sum with zeros so they span work partitions. Verify the numerical result independently against the operation's accuracy rules. Agreement between workers alone cannot establish accuracy.
-2. Repeat the same sum, inner product and matrix product with one worker and several supported counts, for example 4 and 16. Use inputs large enough to exercise parallel paths and uneven final partitions. Vary task completion order, compare each component's bits with the one-worker execution and record the paths actually exercised.
+2. With bitwise reproducibility enabled, repeat the same sum, a product reduction, an inner product and a matrix product with one worker and several supported counts, for example 4 and 16. Use inputs large enough to exercise parallel paths and uneven final partitions. Vary task completion order, compare each component's bits with the one-worker execution and record the paths actually exercised.
 3. Run an operation in ordinary mode to populate the plan cache. Enable bitwise reproducibility and repeat it. Check that an incompatible cached kernel is excluded. With only incompatible kernels available, a `SAME_OBJ` step must return `Unsupported` directly and preserve the receiver.
 
 ## Candidates
