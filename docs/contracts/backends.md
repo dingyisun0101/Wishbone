@@ -10,6 +10,14 @@ Check the [mathematical properties](objects.md#matrix-properties) and the data a
 
 **Agreed for 0.0.1.** Each kernel reports the operations, domains, dtypes, layouts and numerical policies it supports, the access it needs and the workspace it uses. The planner checks eligibility before comparing costs. Execution receives compatible access to the operands and the selected destination. Preserve the [failure behavior of a tensor step](tensor-arithmetic.md#tensor-module-contract) across worker and backend boundaries.
 
+### Applying matrices across a family
+
+Keep the [choice of one shared matrix or a family of matrices](api/objects.md#applying-a-matrix-to-a-family-of-vectors) visible to the planner. For one matrix $A$ and vectors stored logically as rows of $V$ in aligned component order, all results can be computed as $V A^{\mathsf T}$. The transpose here describes the indexing. A kernel can reuse $A$ directly without copying it for every member or materializing a transpose.
+
+The runtime can traverse contiguous entries linearly, vectorize across independent members with SIMD, partition members among workers, or combine these strategies. For a family of matrices, use the [prepared correspondence](indexing.md#reusing-a-mapping) to find the right matrix for each member. Check the operand type and correspondence before reusing a plan. Select an eligible strategy by layout, workload size, resource limits and measured cost. The caller uses the same method for serial and parallel execution.
+
+Keep the receiver's logical member order and read each vector's original components throughout the step. A worker failure must reach the caller without exposing partial updates. Count the [bulk operation once](runtime.md#collection-modes) and enforce the active [reproducibility policy](#thread-independent-bitwise-reproducibility).
+
 ### Thread-independent bitwise reproducibility
 
 When the caller enables [bitwise reproducibility](api/runtime.md#configuration), keep the hardware, software build (including numerical libraries), numerical settings, operation and logical inputs fixed. The inputs include the component bits, index order and explicit pairings. Every successful execution must produce identical bits for every output component across supported worker counts and scheduling orders. This includes both components of a complex value and any signed zeros or NaN payloads in the output. The contract makes no promise across different hardware or builds.
@@ -56,7 +64,7 @@ Exercise all seven families at small, medium and large sizes. Designate the repr
 | --- | --- |
 | Dense linear algebra | Matrix multiplication on contiguous and strided inputs, throughput, workspace scaling and packing traffic |
 | Sparse linear algebra | Repeated products in both orientations without dense expansion or recurring transposes of the entire operator |
-| Particle dynamics | Position updates alternating with coordinate reductions, stable storage from different initial layouts and correct particle identities |
+| Particle dynamics | Position updates alternating with coordinate reductions, stable storage from different initial layouts and [shared and per-particle rotations](api/workloads.md#rotating-particle-velocities) across worker counts and uneven partitions |
 | Field evolution | Stencil updates, boundary handling, repeated neighbor access and temporary storage |
 | Graph computation | Traversal and incidence operations preserving isolated vertices, parallel edges and zero-weight edges |
 | Tensor contraction | Contractions over multiple indices, index alignment across different orders and execution cost |

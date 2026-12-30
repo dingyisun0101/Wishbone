@@ -99,6 +99,37 @@ Reject duplicate insertions, unknown removal targets, incompatible values and co
 
 ### Member arithmetic
 
-Use a member's mathematical methods on the family to apply them to all members. Pair family indices by identity before pairing component indices. Scalar multiplication through `scale` already specifies a common factor. Sharing another operand across the family requires an explicit broadcast. Family arithmetic retains all family axes unless the caller reduces them.
+Use a member's mathematical methods on the family to apply them to all members. Family arithmetic retains all family axes unless the caller reduces them. The caller selects the destination once for the whole family. A member method that supports `SAME_OBJ` can update a family only when it preserves the member type and axes. Individual matrices can gain or lose symmetry independently.
 
-For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `multiply` on corresponding families of matrices and vectors returns a family of vectors. The caller selects the destination once for the whole family. A member method that supports `SAME_OBJ` can update a family only when it preserves the member type and axes. Individual members can gain or lose symmetry independently.
+Pair corresponding families by member identity before pairing component indices. For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `multiply` on corresponding families of matrices and vectors returns a family of vectors. A single scalar supplied to `scale` gives every member the same factor.
+
+#### Applying a matrix to a family of vectors
+
+**Agreed for 0.0.1.** The type of the argument to [`apply_matrix`](#applying-a-matrix-to-a-vector) determines which matrix acts on each vector. The `pairing` argument matches matrix columns to vector components in both cases.
+
+| Argument | Meaning for member $p$ |
+| --- | --- |
+| A single `Matrix` | Use the same matrix for every member, $w(p)=A v(p)$. |
+| A family of matrices | Use the matrix with the matching member identity, $w(p)=A(p)v(p)$. |
+
+Pass one matrix to rotate every velocity in the same way.
+
+```rust
+(&mut velocities)
+    .result_in(SAME_OBJ)
+    .apply_matrix(&rotation, pairing)?
+    .finish();
+```
+
+Pass a family of matrices to use each particle's own rotation.
+
+```rust
+(&mut velocities)
+    .result_in(SAME_OBJ)
+    .apply_matrix(&rotations, pairing)?
+    .finish();
+```
+
+Both forms also support `NEW_OBJ`. The result follows the vector family's membership and order. A family containing just one matrix still pairs by identity. To share that matrix across all particles, pass the matrix obtained with `member`. General [tensor broadcasting](tensors.md#structural-operations) remains explicit.
+
+Each call is [one bulk operation](../backends.md#applying-matrices-across-a-family). An error in any member fails the entire step. See the [particle rotation walkthrough](workloads.md#rotating-particle-velocities).

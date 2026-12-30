@@ -32,7 +32,7 @@ The concept supplies validated facts and permitted access to the numerical layer
 | --- | --- | --- |
 | Vector | Which axis holds components, which operand to conjugate for an inner product and how matrix rows become output components | The paired axes and the requested product or contraction |
 | Matrix | Which axes are rows and columns, which inner axes to pair and whether the operation applies | The requested contraction or other operation with the validated axis correspondence |
-| Family | Which axes select members and which belong to each member | One bulk request that pairs members by identity and keeps their axes free unless explicitly reduced |
+| Family | Which axes select members, which belong to each member and whether a matrix is shared | One bulk request with the shared operand or the pairing of members by identity. Keep family axes free unless explicitly reduced. |
 | Graph | Which vertices, edges and incidences exist, their roles and the permitted losses of a projection | The relevant indexed numerical data and explicit aggregation rules when aggregation is requested |
 
 For example, [the same two velocity vectors](#one-shape-two-calculations) can supply a matrix product or two separate inner products. For the family, pair particles by identity and sum over components alone. For the matrix product, keep the two particle axes independent. This distinction lets the planner choose a specialized routine without constructing a pairwise matrix just to extract its diagonal.
@@ -87,6 +87,8 @@ A vector list is a family of vectors indexed by position. A family can also use 
 Fixing $a$ returns the member. [Restricting its range](indexing.md#fixing-an-index-and-restricting-its-range) preserves the family, even when only one member remains. Operations between families match members by [index identity](tensor-arithmetic.md#pairing-entries). A member operation leaves the family indices free unless the caller explicitly combines members.
 
 Store a family of equally shaped numerical members with the same representation in one tensor. A million velocity vectors share one [operation profile and layout plan](runtime.md#choosing-a-layout-for-one-tensor). A bulk operation counts once. Selecting a borrowed member preserves its connection to the underlying tensor across the lifetime of the view.
+
+For [matrix application](api/objects.md#applying-a-matrix-to-a-family-of-vectors), pass a single matrix to the planner as one read-only operand shared across every membership axis. For a family of matrices, validate all membership axes and active members, then supply the correspondence to the vector family. An axis of length one keeps its identity. Reject missing or extra members before mutation. A change of physical layout cannot change which matrix applies to a member.
 
 ### Changing membership
 

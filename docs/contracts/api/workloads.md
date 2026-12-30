@@ -37,6 +37,20 @@ After the first update, select positions in order $B,A$ through a read view. Kee
 
 Use `NEW_OBJ` to add the existing displacements in order $B,A$ to the view with `Pairing::ALIGNED` pairing. Expect $B=(4,3,10)$ followed by $A=(3,2,1)$. Reusing the source's reversed correspondence here would swap the displacements. The original positions must remain at step one.
 
+### Rotating particle velocities
+
+Start each trial with the original velocities in order $B,A$. Let $R$ turn a vector through a quarter turn about the positive $z$ axis, taking $(x,y,z)$ to $(-y,x,z)$. Its inverse takes $(x,y,z)$ to $(y,-x,z)$. Both use the original component indices.
+
+Use [`apply_matrix` on the velocity family](objects.md#applying-a-matrix-to-a-family-of-vectors) with `Pairing::ALIGNED`. Check the following results in the receiver's order.
+
+| Argument | Expected result |
+| --- | --- |
+| One matrix $R$ | $B=(2,0,4)$ and $A=(0,2,-2)$ |
+| A matrix family in order $A,B$ with $R$ for $A$ and $R^{-1}$ for $B$ | $B=(-2,0,4)$ and $A=(0,2,-2)$ |
+| A family containing only the matrix for $A$ | Pairing fails. Both original velocities remain unchanged. |
+
+Repeat with each destination. A successful `NEW_OBJ` result leaves the initial velocities intact. A successful `SAME_OBJ` call updates both particles together. With statistics enabled, check that each call counts as one operation regardless of the worker count.
+
 ### Changing particle membership
 
 On a separate copy of the particle example after the first update, retain the original indices for $A$ and $B$. Use [`edit`](objects.md#indexed-families) to remove $A$ from positions alone. The same index for $B$ now finds $(4,4,8)$ at position 1. Looking up $A$ in positions fails. Its velocity remains $(2,0,-2)$.
