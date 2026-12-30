@@ -25,6 +25,8 @@ For a homogeneous collection, resolve the value type once for the collection. A 
 
 Ordinary arithmetic requires matching domains and dtypes. Enforce equality through the public static types. When a backend receives runtime type information, check compatibility before dispatch. Every arithmetic step preserves the declared dtype. Copying, changing layout and lossless serialization preserve both parameters and all component bits, including signed zeros and NaN payloads.
 
+Each mathematical method completes its own rounding and error checks. In the chain `(&x).result_in(NEW_OBJ).multiply(&y)?.add(&z)?.finish()`, the addition receives the product rounded to the declared dtype. The same rule applies to bulk calls. Within one method, the backend may use any arithmetic strategy that meets that operation's numerical contract, including [fused multiply-add in contractions](tensor-arithmetic.md#rounding-in-contractions).
+
 ## Explicit dtype conversion
 
 The caller [supplies only the target dtype](api/values.md#conversion-and-arithmetic). Preserve the domain and component roles. The [destination](api/README.md#where-a-result-goes) determines whether the object retains its identity. Apply the following rule to each current component value.

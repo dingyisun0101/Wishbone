@@ -16,6 +16,8 @@ When the caller enables [bitwise reproducibility](api/runtime.md#configuration),
 
 The planner may vary layout, kernel or work distribution only when the resulting execution preserves those bits. Two kernels can each give repeatable results yet disagree with each other. In that case the planner must keep their arithmetic consistent across worker counts or restrict its choices. These checks apply to cached plans and to parallel work inside a backend as well as work scheduled directly by Wishbone.
 
+Apply the same check to [fused multiply-add](tensor-arithmetic.md#rounding-in-contractions). In the two-entry `F32` example, a planner that switches from 0 to $-2^{-26}$ when the worker count changes violates bitwise reproducibility. A backend can use fusion in reproducible mode when it preserves the same result bits across the supported executions.
+
 For example, a reproducible [floating-point reduction](tensor-arithmetic.md#floating-point-reductions) can partition entries by logical position into blocks independent of the worker count. Workers may finish blocks in any order. Combine partial results in a fixed tree over block indices, even with one worker. For [integer reductions](tensor-arithmetic.md#integer-reductions), any such plan must also preserve the overflow behavior of the canonical sequence.
 
 Ordinary execution can optimize for sustained performance within the operation's numerical contract. Neither policy permits an implicit change of domain or dtype. If no eligible implementation supports the requested bitwise behavior, return `Unsupported` before mutation.

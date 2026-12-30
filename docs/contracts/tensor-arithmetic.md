@@ -95,6 +95,22 @@ $$
 
 Only $j$ is summed. Matrix multiplication uses one such pair. Double contraction uses two pairs. The occurrence of a label in both operands alone never requests a sum.
 
+### Rounding in contractions
+
+**Agreed for 0.0.1.** Within one floating-point contraction, a kernel may use fused multiply-add to evaluate $a b + c$ with a single rounding, where $c$ is the accumulator. This also applies to [vector inner products and matrix multiplication](objects.md#operations-by-form). Preserve the declared component dtype, accuracy requirements and [reproducibility policy](backends.md#thread-independent-bitwise-reproducibility).
+
+With separate calls to `componentwise_multiply` and `reduce`, each product has already been rounded when the reduction begins. Preserve that [intermediate result](scalar.md#operation-boundary) and report any failure from the method where it occurs.
+
+For a check, use two `Tensor<Real, F32, 1>` inputs $x=(-1,1+2^{-13})$ and $y=(1,1-2^{-13})$ with matching axes. Round to nearest with ties to even. The exact second product is $1-2^{-26}$.
+
+| Calculation | Expected result |
+| --- | --- |
+| Multiply componentwise, then sum | The products round to $(-1,1)$. Their sum is 0. |
+| Contract with separately rounded products | The same rounded products give 0. |
+| Contract by accumulating the first product, then fusing the second multiplication and addition | The accumulator starts the fused operation at $-1$. Rounding once gives $-2^{-26}$. |
+
+The two contraction cases describe possible kernel choices for the same request. Check each available path against its expected rounding behavior.
+
 ### Integer reductions
 
 **Agreed for 0.0.1.** For `Reduction::SUM` and `Reduction::PRODUCT` with integer components, use the [dtype at the start of the reduction](api/tensors.md#result-order-and-dtype) for every addition or multiplication and for the result. For each output entry, hold the free indices fixed. Start with the additive or multiplicative identity and visit the reduced axes in [canonical order](indexing.md#mathematical-conventions), with the last reduced axis in the input varying fastest. For a view, use its logical axes and member order.
