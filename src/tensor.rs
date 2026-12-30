@@ -732,6 +732,13 @@ pub(crate) fn reduce_values<D: Domain, T: DType, R: FreeIndices<D, T>, const N: 
         })?;
         return R::assemble(free, reduced);
     }
+    if n == 1
+        && let Some(result) = crate::cpu::extrema::single(view, values.len(), reduction, locate)?
+    {
+        let mut scalar = buffer(1)?;
+        scalar.push(result);
+        return R::assemble(free, scalar);
+    }
     if n > 0
         && reduction == Reduction::SUM
         && selected[..axes.len()].iter().all(|&s| s)
