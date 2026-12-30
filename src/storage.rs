@@ -427,6 +427,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
 impl<D: Domain, T: DType, S: Independent<Storage<D, T>>> Calculation<Storage<D, T>, S> {
     /// Duplicate the logical values with a fresh identity and independent writes.
     pub fn copy(self) -> Result<Output<Storage<D, T>>> {
+        let _placement = self.enter("copy")?;
         let src = self.slot.get();
         run("copy", Some(src.id.observe()), T::NAME, src.len, || {
             src.duplicate().map(Output::ready)

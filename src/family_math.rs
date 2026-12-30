@@ -100,6 +100,7 @@ impl<
         pairing: Pairing,
         convention: InnerProduct,
     ) -> Result<Output<Family<Scalar<D, T>, L>>> {
+        let _placement = self.enter("inner_product")?;
         let a = self.slot.get().as_tensor();
         let b = rhs.as_tensor();
         run(
@@ -148,6 +149,7 @@ impl<
         rhs: &Family<Vector<D, T>, K, impl TensorSource<D, T, K>>,
         conjugation: Conjugation,
     ) -> Result<Output<Family<Matrix<D, T>, L>>> {
+        let _placement = self.enter("outer_product")?;
         let a = self.slot.get().as_tensor();
         let b = rhs.as_tensor();
         run(
@@ -239,6 +241,7 @@ impl<
         rhs: &Family<F, K, impl TensorSource<D, T, K>>,
         pairing: Pairing,
     ) -> Result<Output<Family<F, L>>> {
+        let _placement = self.enter("multiply")?;
         products(self.slot.get().as_tensor(), rhs.as_tensor(), pairing, false).map(Output::ready)
     }
     /// Take each trace in the requested row-to-column correspondence.
@@ -246,6 +249,7 @@ impl<
         self,
         pairing: Pairing,
     ) -> Result<Output<Family<Scalar<D, T>, L>>> {
+        let _placement = self.enter("trace")?;
         let v = self.slot.get().as_tensor();
         run(
             "trace",
@@ -263,6 +267,7 @@ impl<
     }
     /// Exchange the two member axes, optionally conjugating every value.
     pub fn transpose(self, mode: Transpose) -> Result<Output<Family<Matrix<D, T>, N>>> {
+        let _placement = self.enter("transpose")?;
         let v = self.slot.get().as_tensor();
         let rows = v.plan.axes[N - 2].clone();
         let cols = v.plan.axes[N - 1].clone();
@@ -290,6 +295,7 @@ impl<
     }
     /// Evaluate determinants independently in the declared component dtype.
     pub fn determinant<const L: usize>(self) -> Result<Output<Family<Scalar<D, T>, L>>> {
+        let _placement = self.enter("determinant")?;
         let v = self.slot.get().as_tensor();
         run(
             "determinant",
@@ -318,6 +324,7 @@ impl<D: Domain, T: DType, const N: usize>
         rhs: &Family<Matrix<D, T>, K, impl TensorSource<D, T, K>>,
         pairing: Pairing,
     ) -> Result<Self> {
+        let _placement = self.enter("multiply")?;
         let f = &mut *self.slot;
         let mut result: Family<Matrix<D, T>, N> =
             products(f.as_tensor(), rhs.as_tensor(), pairing, true)?;
@@ -338,6 +345,7 @@ impl<D: Domain, T: DType, const N: usize>
         rhs: &Family<Matrix<D, T>, K, impl TensorSource<D, T, K>>,
         pairing: Pairing,
     ) -> Result<Self> {
+        let _placement = self.enter("multiply")?;
         let result: Family<Matrix<D, T>, N> =
             products(self.slot.as_tensor(), rhs.as_tensor(), pairing, true)?;
         let v = &mut self.slot.data;

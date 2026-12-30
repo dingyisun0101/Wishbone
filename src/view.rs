@@ -510,6 +510,7 @@ impl<D: Domain, T: DType, const N: usize>
         name: &'static str,
         f: impl Fn(usize, Scalar<D, T>) -> Result<Scalar<D, T>> + Sync,
     ) -> Result<Self> {
+        let _placement = self.enter("update")?;
         let v = &mut *self.slot;
         run(
             name,
@@ -548,6 +549,7 @@ impl<D: Domain, T: DType, const N: usize>
         op: Op,
         name: &'static str,
     ) -> Result<Self> {
+        let _placement = self.enter("paired")?;
         let axes = self.slot.plan.axes.clone();
         let b = rhs.as_view();
         let align = Alignment::new(&axes, &b.plan.axes, pairing)?;
@@ -591,12 +593,14 @@ macro_rules! independent_structure {
             self,
             order: [impl Into<crate::AxisRef>; N],
         ) -> Result<Output<Tensor<D, T, N>>> {
+            let _placement = self.enter("permute")?;
             crate::destination::Slot::get(&self.slot)
                 .permute(order, Access::READ)?
                 .materialize("permute", |_, x| Ok(x))
         }
         /// Own the selected entries, or a scalar when every axis is fixed.
         pub fn select<R: SelectedValue<D, T>>(self, selection: Selection<N>) -> Result<Output<R>> {
+            let _placement = self.enter("select")?;
             R::own(
                 crate::destination::Slot::get(&self.slot).as_view(),
                 selection,
@@ -604,12 +608,14 @@ macro_rules! independent_structure {
         }
         /// Reshape into an independent tensor.
         pub fn reshape<const M: usize>(self, axes: [Axis; M]) -> Result<Output<Tensor<D, T, M>>> {
+            let _placement = self.enter("reshape")?;
             crate::destination::Slot::get(&self.slot)
                 .reshape(axes, Access::READ)?
                 .materialize("reshape", |_, x| Ok(x))
         }
         /// Own a flat copy in logical order.
         pub fn flatten(self) -> Result<Output<Tensor<D, T, 1>>> {
+            let _placement = self.enter("flatten")?;
             crate::destination::Slot::get(&self.slot)
                 .flatten(Access::READ)?
                 .materialize("flatten", |_, x| Ok(x))
@@ -620,6 +626,7 @@ macro_rules! independent_structure {
             axes: [Axis; M],
             placement: [impl Into<crate::AxisRef>; N],
         ) -> Result<Output<Tensor<D, T, M>>> {
+            let _placement = self.enter("broadcast")?;
             crate::destination::Slot::get(&self.slot)
                 .broadcast(axes, placement)?
                 .materialize("broadcast", |_, x| Ok(x))
@@ -637,6 +644,7 @@ macro_rules! view_math {
                 op: Op,
                 name: &'static str,
             ) -> Result<Output<Tensor<D, T, N>>> {
+                let _placement=self.enter("paired")?;
                 let a = self.slot.as_view();
                 let b = rhs.as_view();
                 let map = Alignment::new(&a.plan.axes, &b.plan.axes, pairing)?;
@@ -650,6 +658,7 @@ macro_rules! view_math {
                 reduction: crate::Reduction,
                 axes: impl IntoIterator<Item = impl Into<crate::AxisRef>>,
             ) -> Result<Output<R>> {
+                let _placement=self.enter("reduce")?;
                 let v = self.slot.as_view();
                 let n = length(&v.plan.axes)?;
                 run("reduce", Some(v.storage.id.observe()), T::NAME, n, || {
@@ -665,16 +674,19 @@ macro_rules! view_math {
             independent_structure!();
             crate::unary::methods!(Scalar<D,T>,Result<Output<Tensor<D, T, N>>>);
             pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Output<Tensor<D, T, N>>> {
+                let _placement=self.enter("unary")?;
                 self.slot
                     .as_view()
                     .materialize(op.name(), |_, x| op.apply(x))
             }
             /// Copy visible entries into an independent owner.
             pub fn copy(self) -> Result<Output<Tensor<D, T, N>>> {
+                let _placement=self.enter("copy")?;
                 self.slot.as_view().materialize("copy", |_, x| Ok(x))
             }
             /// Explicitly convert visible entries into an independent owner.
             pub fn convert<U: DType>(self, _: U) -> Result<Output<Tensor<D, U, N>>> {
+                let _placement=self.enter("convert")?;
                 self.slot.as_view().materialize("convert", |_, x| x.cast())
             }
         }

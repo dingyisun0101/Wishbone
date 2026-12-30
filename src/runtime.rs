@@ -71,6 +71,10 @@ pub enum Collection {
 /// Process-wide settings. Changes apply to subsequent requests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RuntimeConfig {
+    /// Default numerical placement.
+    pub execution: crate::Execution,
+    /// Hard resource ceilings set at process initialization.
+    pub limits: crate::Limits,
     /// Level of observation.
     pub collection: Collection,
     /// Maximum number of retained trace events.
@@ -82,12 +86,7 @@ pub struct RuntimeConfig {
 }
 impl Default for RuntimeConfig {
     fn default() -> Self {
-        Self {
-            collection: Collection::SUMMARY,
-            trace_capacity: 1024,
-            memory_budget: usize::MAX,
-            bitwise: false,
-        }
+        Runtime::DEFAULT
     }
 }
 impl RuntimeConfig {
@@ -339,6 +338,7 @@ impl Statistics {
 /// Process singleton. Handles borrow the same state for the life of the process.
 #[derive(Debug)]
 pub struct Runtime {
+    pub(crate) workers: Option<crate::workers::Workers>,
     origin: Instant,
     pub(crate) budget: crate::memory::Budget,
     observations: Mutex<Statistics>,
@@ -359,9 +359,17 @@ impl Runtime {
         if PROCESS.get().is_some() {
             return Err(duplicate());
         }
+        let config = config.resolved()?;
         config.validate("setup")?;
+        crate::accelerator::validate(config.limits, config.execution)?;
+        let workers = config
+            .limits
+            .cpu
+            .map(crate::workers::Workers::new)
+            .transpose()?;
         PROCESS
             .set(Self {
+                workers,
                 origin: Instant::now(),
                 budget: crate::memory::Budget::new(config.memory_budget),
                 observations: Mutex::new(Statistics {
@@ -397,8 +405,16 @@ impl Runtime {
     }
     /// Replace policy as one operation without discarding accumulated totals.
     pub fn configure(&self, config: RuntimeConfig) -> Result<()> {
+        let config = config.resolved()?;
         config.validate("configure")?;
+        crate::accelerator::validate(config.limits, config.execution)?;
         let mut s = self.state();
+        if config.limits != s.config.limits {
+            return Err(
+                crate::policy::invalid("processor and VRAM ceilings are fixed at startup")
+                    .during("configure"),
+            );
+        }
         self.budget.configure(config.memory_budget)?;
         s.sequence += 1;
         s.gaps += u64::from(config.collection == Collection::DISABLED);
@@ -504,7 +520,9 @@ pub(crate) fn run<T>(
     work: impl FnOnce() -> Result<T>,
 ) -> Result<T> {
     let rt = Runtime::current().map_err(|e| e.during(operation))?;
-    let collection = rt.state().config.collection;
+    let _admission = rt.workers.as_ref().and_then(crate::workers::Workers::enter);
+    let config = rt.state().config;
+    let collection = config.collection;
     if collection == Collection::DISABLED {
         return work().map_err(|e| e.during(operation));
     }

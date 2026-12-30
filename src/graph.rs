@@ -640,6 +640,7 @@ impl<D: Direction, A: Arity, S: Independent<Graph<D, A>>> Calculation<Graph<D, A
         form: F,
         policy: P,
     ) -> Result<Output<F::Value>> {
+        let _placement = self.enter("represent")?;
         form.encode(self.slot.get(), policy)
     }
 }

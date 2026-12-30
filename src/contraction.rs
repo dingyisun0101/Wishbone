@@ -321,6 +321,7 @@ macro_rules! independent {
                 rhs: &impl TensorSource<D, T, M>,
                 pairs: impl IntoIterator<Item = impl Into<ContractPair>>,
             ) -> Result<Output<O>> {
+                let _placement = self.enter("contract")?;
                 let v = Slot::get(&self.slot).as_view();
                 run(
                     "contract",
@@ -335,6 +336,7 @@ macro_rules! independent {
                 self,
                 rhs: &impl TensorSource<D, T, M>,
             ) -> Result<Output<O>> {
+                let _placement = self.enter("tensor_product")?;
                 let v = Slot::get(&self.slot).as_view();
                 run(
                     "tensor_product",
@@ -359,6 +361,7 @@ macro_rules! independent {
                 axes: (impl Into<crate::AxisRef>, impl Into<crate::AxisRef>),
                 pairing: Pairing,
             ) -> Result<Output<O>> {
+                let _placement = self.enter("trace")?;
                 let v = Slot::get(&self.slot).as_view();
                 run(
                     "trace",
@@ -412,6 +415,7 @@ impl<D: Domain, T: DType, const N: usize>
         rhs: &impl TensorSource<D, T, M>,
         pairs: impl IntoIterator<Item = impl Into<ContractPair>>,
     ) -> Result<Self> {
+        let _placement = self.enter("contract")?;
         let v = &mut *self.slot;
         run(
             "contract",

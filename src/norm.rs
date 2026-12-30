@@ -136,10 +136,12 @@ macro_rules! tensor_norm {
         impl<$($l,)? D: Domain, T: DType, const N: usize, S: Independent<$source>> Calculation<$source, S> {
             /// Euclidean norm of all visible components, in the same real component dtype.
             pub fn norm(self) -> Result<Output<Scalar<Real, T>>> {
+                let _placement=self.enter("norm")?;
                 single(self.slot.get().as_view())
             }
             /// Divide every entry by the norm of this tensor.
             pub fn normalize(self) -> Result<Output<Tensor<D, T, N>>> {
+                let _placement=self.enter("normalize")?;
                 independent(self.slot.get().as_view(), 0, S::SAME).map(Output::ready)
             }
         }
@@ -151,6 +153,7 @@ tensor_norm!(ViewMut<'a, D, T, N>, 'a);
 impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, &mut Tensor<D, T, N>> {
     /// Normalize this tensor atomically.
     pub fn normalize(self) -> Result<Self> {
+        let _placement = self.enter("normalize")?;
         update(self.slot.writable(), 0)?;
         Ok(self)
     }
@@ -160,6 +163,7 @@ impl<D: Domain, T: DType, const N: usize>
 {
     /// Normalize just the selected entries.
     pub fn normalize(self) -> Result<Self> {
+        let _placement = self.enter("normalize")?;
         update(self.slot.writable(), 0)?;
         Ok(self)
     }
@@ -172,10 +176,12 @@ macro_rules! object_norm {
         {
             /// Euclidean vector norm or Frobenius matrix norm.
             pub fn norm(self) -> Result<Output<Scalar<Real, T>>> {
+                let _placement = self.enter("norm")?;
                 single(self.slot.get().as_tensor())
             }
             /// Produce a unit-norm object with the original axes and dtype.
             pub fn normalize(self) -> Result<Output<$obj<D, T>>> {
+                let _placement = self.enter("normalize")?;
                 let x = self.slot.get();
                 Ok(Output::ready(x.replacing(independent(
                     x.as_tensor(),
@@ -193,6 +199,7 @@ macro_rules! object_norm {
         {
             /// Normalize the receiver atomically and recheck active declarations.
             pub fn normalize(self) -> Result<Self> {
+                let _placement = self.enter("normalize")?;
                 update(self.slot.data.writable(), 0)?;
                 self.slot.refresh();
                 Ok(self)
@@ -208,6 +215,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
 {
     /// Compute one real norm per member, keeping membership axes in order.
     pub fn norm<const L: usize>(self) -> Result<MemberNorms<M::T, L>> {
+        let _placement = self.enter("norm")?;
         let v = self.slot.get().as_tensor();
         let members = N - M::ROLES.len();
         if L != members {
@@ -231,6 +239,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
     }
     /// Normalize each member independently.
     pub fn normalize(self) -> Result<Output<Family<M, N>>> {
+        let _placement = self.enter("normalize")?;
         independent(self.slot.get().as_tensor(), N - M::ROLES.len(), S::SAME)
             .map(Family::wrap)
             .map(Output::ready)
@@ -245,6 +254,7 @@ impl<M: MemberType, const N: usize, B: Writable<M::D, M::T, N>>
 {
     /// Validate all member norms before committing the first update.
     pub fn normalize(self) -> Result<Self> {
+        let _placement = self.enter("normalize")?;
         update(self.slot.data.writable(), N - M::ROLES.len())?;
         Ok(self)
     }

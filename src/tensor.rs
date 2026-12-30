@@ -625,6 +625,7 @@ impl<D: Domain, T: DType, const N: usize, S: Independent<Tensor<D, T, N>>>
         reduction: Reduction,
         axes: impl IntoIterator<Item = impl Into<crate::AxisRef>>,
     ) -> Result<Output<R>> {
+        let _placement = self.enter("reduce")?;
         let t = self.slot.get();
         t.observed("reduce", || {
             t.reduced(reduction, &crate::mapping::positions(&t.axes, axes)?)
@@ -633,11 +634,13 @@ impl<D: Domain, T: DType, const N: usize, S: Independent<Tensor<D, T, N>>>
     }
     /// Produce an independent duplicate including all index identities.
     pub fn copy(self) -> Result<Output<Tensor<D, T, N>>> {
+        let _placement = self.enter("copy")?;
         let t = self.slot.get();
         t.observed("copy", || t.duplicate().map(Output::ready))
     }
     /// Convert each component in an independent result.
     pub fn convert<U: DType>(self, _: U) -> Result<Output<Tensor<D, U, N>>> {
+        let _placement = self.enter("convert")?;
         let t = self.slot.get();
         t.observed("convert", || {
             t.transform(t.identity(S::SAME), |x| x.cast())

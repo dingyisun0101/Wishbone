@@ -26,12 +26,23 @@ pub trait ResultIn<D>: Sized {
 #[derive(Debug)]
 pub struct Calculation<T, S> {
     pub(crate) slot: S,
+    placement: Option<crate::Execution>,
     marker: PhantomData<T>,
 }
 impl<T, S> Calculation<T, S> {
+    /// Require this placement for subsequent steps in this calculation only.
+    /// The selection never changes the process default or the result's identity.
+    pub fn execute_on(mut self, target: impl Into<crate::Execution>) -> Self {
+        self.placement = Some(target.into());
+        self
+    }
+    pub(crate) fn enter(&self, operation: &'static str) -> Result<crate::policy::Scope> {
+        crate::accelerator::enter(self.placement, operation)
+    }
     pub(crate) fn new(slot: S) -> Self {
         Self {
             slot,
+            placement: crate::policy::selection(),
             marker: PhantomData,
         }
     }
@@ -43,6 +54,15 @@ pub struct Transfer<T>(pub(crate) T);
 pub type Recovery<T, U> = std::result::Result<Calculation<U, Transfer<U>>, Failed<T>>;
 impl<T> Calculation<T, Transfer<T>> {
     pub(crate) fn transfer<U>(self, work: impl FnOnce(&T) -> Result<U>) -> Recovery<T, U> {
+        let _scope = match self.enter("transfer") {
+            Ok(scope) => scope,
+            Err(error) => {
+                return Err(Failed {
+                    input: self.slot.0,
+                    error: Box::new(error),
+                });
+            }
+        };
         let input = self.slot.0;
         match work(&input) {
             Ok(value) => Ok(Calculation::new(Transfer(value))),
@@ -57,7 +77,10 @@ impl<T> Calculation<T, Transfer<T>> {
         mut self,
         work: impl FnOnce(&mut T) -> Result<()>,
     ) -> Recovery<T, T> {
-        match work(&mut self.slot.0) {
+        match self
+            .enter("update")
+            .and_then(|_scope| work(&mut self.slot.0))
+        {
             Ok(()) => Ok(self),
             Err(error) => Err(Failed {
                 input: self.slot.0,
@@ -190,6 +213,7 @@ impl<T, S: Slot<T>> Calculation<T, S> {
         create: impl FnOnce(&T, A) -> Result<T>,
         update: impl FnOnce(&mut T, A) -> Result<()>,
     ) -> Result<Calculation<T, S::Next>> {
+        let _scope = self.enter("entrywise")?;
         self.slot
             .dispatch(arg, create, update)
             .map(Calculation::new)
@@ -198,6 +222,7 @@ impl<T, S: Slot<T>> Calculation<T, S> {
         self,
         work: impl FnOnce(&T) -> Result<T>,
     ) -> Result<Calculation<T, S::Next>> {
+        let _scope = self.enter("step")?;
         let value = work(self.slot.get())?;
         Ok(Calculation::new(self.slot.commit(value)))
     }

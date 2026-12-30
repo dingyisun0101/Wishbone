@@ -290,12 +290,14 @@ impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
 impl<D: Domain, T: DType, S: Independent<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
     /// Convert to another encoding, rounding in-range values to nearest with ties to even.
     pub fn convert<U: DType>(self, _: U) -> Result<Output<Scalar<D, U>>> {
+        let _placement = self.enter("convert")?;
         run("convert", None, T::NAME, 1, || {
             self.slot.get().cast().map(Output::ready)
         })
     }
     /// Create an independent value with identical component bits.
     pub fn copy(self) -> Result<Output<Scalar<D, T>>> {
+        let _placement = self.enter("copy")?;
         Ok(Output::ready(*self.slot.get()))
     }
 }

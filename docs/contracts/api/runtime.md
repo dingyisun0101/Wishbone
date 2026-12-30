@@ -13,7 +13,7 @@ The application explicitly sets up [one runtime per process](../runtime.md#lifet
 | `configure` | Policy settings to change | Apply the requested process-wide settings together or report an error and preserve the previous policy. |
 | `statistics` | — | Return a read-only snapshot of cumulative measurements, effective policy and observation point. |
 
-To use the defaults, call `let runtime = Runtime::setup(RuntimeConfig::default())?;`. A library that needs a handle uses `Runtime::current()?`. The application may discard its handle after setup.
+To use the defaults, call `let runtime = Runtime::DEFAULT.start()?;`. `Runtime::DEFAULT` is an uninstalled policy value. A library that needs a handle uses `Runtime::current()?`. The application may discard its handle after setup.
 
 Missing setup and duplicate setup are `Configuration` errors with distinct reasons, `NotInitialized` and `AlreadyInitialized`. Invalid initial settings leave the application free to retry. Once setup succeeds, repeating it cannot change policy, clear measurements or disturb ongoing operations.
 
@@ -26,6 +26,26 @@ The defaults are automatic selection and `Collection::SUMMARY`. Choose `Collecti
 Bitwise reproducibility is opt-in. By default Wishbone optimizes for sustained performance within the requested numerical contract. With [thread-independent bitwise reproducibility](../backends.md#thread-independent-bitwise-reproducibility) enabled, identical logical inputs and operations under the same numerical settings, hardware and software build must produce identical result bits even when the worker count or schedule changes. If the operation cannot meet that policy, it returns `Unsupported` before modifying the destination.
 
 The application supplies its initial policy in `RuntimeConfig`. Later `configure` calls update policy on the same runtime for all callers. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
+
+### Placement and limits
+
+```rust
+use wishbone::prelude::*;
+
+let runtime = Runtime::DEFAULT
+    .execute_on(AUTOMATIC)
+    .limit(CPU, threads(4))
+    .limit(RAM, gib(2))
+    .collect(SUMMARY)
+    .bitwise(true)
+    .start()?;
+```
+
+Set a CPU limit using `threads(n)` or `percent(n)` of the available logical processors. Rounding a percentage down to zero is an error. The shared worker allocation admits serial numerical requests and reserves additional permits before a parallel dispatch. Without an explicit limit the current Rayon pool determines the available workers. Use `bytes`, `mib`, `gib` or `percent` of physical system memory for the RAM budget. The budget covers [tracked numerical allocations](../runtime.md#temporary-memory-pressure). Enforce a whole-process resident memory limit separately when needed.
+
+Use `GPU` for required accelerator execution and `Execution::device(handle)` for a particular device from `Runtime::devices()?`. The selection `(&x).result_in(NEW_OBJ).execute_on(CPU)` is local to the subsequent steps of that chain. It leaves the global policy, object identity and resource ceilings unchanged. A required unavailable backend returns an error. Use `AUTOMATIC` to permit eligible alternatives.
+
+`limit(GPU, devices(n))` caps device count. `limit(GPU, units(n))` or `limit(GPU, percent(n))` bounds streaming multiprocessors per device. `limit(VRAM, per_device(gib(n)))` or `limit(VRAM, percent(n))` caps numerical memory on each device. Accelerator limits require a compatible backend. Processor and VRAM ceilings are fixed at startup. To adjust observation or host memory during a calculation, start from the effective configuration returned by `runtime.statistics().config()`.
 
 ### CPU execution
 

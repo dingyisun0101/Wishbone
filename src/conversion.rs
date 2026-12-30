@@ -66,6 +66,7 @@ macro_rules! object {
         Calculation<$object<D,T,B>,S>{
             /// Convert visible entries into an independent object of the requested dtype.
             pub fn convert<U:DType>(self,u:U)->Result<Output<$object<D,U>>>{
+                let _placement=self.enter("convert")?;
                 self.slot.get().converted(u,S::SAME).map(Output::ready)
             }
         }
@@ -91,6 +92,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
 {
     /// Convert every visible member while preserving all family and member axes.
     pub fn convert<U: DType>(self, u: U) -> Result<Output<Converted<M, U, N>>> {
+        let _placement = self.enter("convert")?;
         convert(&self.slot.get().data, u, S::SAME)
             .map(Family::wrap)
             .map(Output::ready)

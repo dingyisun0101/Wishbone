@@ -554,6 +554,7 @@ macro_rules! view_ops {
                 op: Op,
                 name: &'static str,
             ) -> Result<Output<Family<M, N>>> {
+                let _placement = self.enter("entrywise")?;
                 let a = &self.slot.data;
                 let (b, p) = visible_operand(&a.plan.axes, rhs, pairing)?;
                 let result = a.result_in(NEW_OBJ).paired(&b, p, op, name)?.finish();
@@ -564,6 +565,7 @@ macro_rules! view_ops {
                 self,
                 op: crate::unary::Unary<M::D, M::T>,
             ) -> Result<Output<Family<M, N>>> {
+                let _placement = self.enter("unary")?;
                 let data = (&self.slot.data).result_in(NEW_OBJ).unary(op)?.finish();
                 Ok(Output::ready(Family::wrap(data)))
             }
@@ -587,6 +589,7 @@ impl<M: MemberType, const N: usize>
         op: Op,
         name: &'static str,
     ) -> Result<Self> {
+        let _placement = self.enter("entrywise")?;
         let a = &mut self.slot.data;
         let (b, p) = visible_operand(&a.plan.axes, rhs, pairing)?;
         a.result_in(SAME_OBJ).paired(&b, p, op, name)?.finish();
@@ -594,6 +597,7 @@ impl<M: MemberType, const N: usize>
     }
     crate::unary::methods!(Value<M>, Result<Self>);
     pub(crate) fn unary(self, op: crate::unary::Unary<M::D, M::T>) -> Result<Self> {
+        let _placement = self.enter("unary")?;
         (&mut self.slot.data)
             .result_in(SAME_OBJ)
             .unary(op)?
@@ -622,6 +626,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
         op: Op,
         name: &'static str,
     ) -> Result<Next<M, N, S>> {
+        let _placement = self.enter("entrywise")?;
         let axes = &self.slot.get().data.axes;
         let source = rhs.as_tensor();
         let member = N - M::ROLES.len();
@@ -702,6 +707,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
 {
     /// Copy the visible members and preserve their mathematical interpretation.
     pub fn copy(self) -> Result<Output<Family<M, N>>> {
+        let _placement = self.enter("copy")?;
         let f = self.slot.get();
         let data = if let Some(t) = f.data.owner() {
             t.result_in(NEW_OBJ).copy()?.finish()
@@ -716,6 +722,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
         reduction: Reduction,
         axes: impl IntoIterator<Item = impl Into<crate::AxisRef>>,
     ) -> Result<Output<R>> {
+        let _placement = self.enter("reduce")?;
         let v = self.slot.get().as_tensor();
         let n = length(&v.plan.axes)?;
         crate::runtime::run(
@@ -857,6 +864,7 @@ macro_rules! apply_vectors {
                 m: &impl Matrices<D, T>,
                 pairing: Pairing,
             ) -> Result<Output<Family<Vector<D, T>, N>>> {
+                let _placement = self.enter("apply_matrix")?;
                 let v = self.slot.as_tensor();
                 crate::runtime::run(
                     "apply_matrix",
@@ -883,6 +891,7 @@ impl<D: Domain, T: DType, const N: usize>
 {
     /// Update every selected vector only after all products succeed.
     pub fn apply_matrix(self, m: &impl Matrices<D, T>, pairing: Pairing) -> Result<Self> {
+        let _placement = self.enter("apply_matrix")?;
         crate::objects::update_product(&mut self.slot.data, "apply_matrix", |v| {
             m.apply(v, pairing, true)
         })?;

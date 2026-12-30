@@ -3,6 +3,14 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod accelerator;
+mod policy;
+mod workers;
+pub use policy::*;
+/// Mathematical objects, typed policy constants and operation traits.
+pub mod prelude {
+    pub use crate::*;
+}
 mod cpu;
 mod destination;
 mod error;

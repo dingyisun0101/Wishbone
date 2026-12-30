@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 pub(crate) const GRAIN: usize = 4096;
 const MIN_WORK: usize = 8 * GRAIN;
 fn parallel(n: usize, grain: usize, cost: usize) -> bool {
-    n > grain && n.saturating_mul(cost) >= MIN_WORK && rayon::current_num_threads() > 1
+    n > grain
+        && n.saturating_mul(cost) >= MIN_WORK
+        && crate::Runtime::current().map_or(1, |rt| rt.cpu_threads()) > 1
 }
 
 /// Rayon partitions the destination exclusively. When failure is possible the
@@ -23,28 +25,39 @@ pub(crate) fn blocks<T: Send>(
         return compute(0, data);
     }
     let observed = runtime::observing();
+    let compute = &compute;
+    let rt = crate::Runtime::current()?;
     let workers: Vec<_> = if observed {
-        (0..rayon::current_num_threads())
-            .map(|_| AtomicU8::new(0))
-            .collect()
+        (0..rt.cpu_threads()).map(|_| AtomicU8::new(0)).collect()
     } else {
         Vec::new()
     };
-    let failure = data
-        .par_chunks_mut(grain)
-        .enumerate()
-        .find_map_first(|(i, chunk)| {
-            if !observed {
-                return compute(i * grain, chunk).err();
-            }
-            let (result, path) = runtime::observe_block(|| compute(i * grain, chunk));
-            let index = rayon::current_thread_index().expect("Rayon worker");
-            workers[index].fetch_or(
-                1 | (u8::from(path.emulated) << 1) | (u8::from(path.simd) << 2),
-                Relaxed,
-            );
-            result.err()
-        });
+    let mut submit = || {
+        let failure = data
+            .par_chunks_mut(grain)
+            .enumerate()
+            .find_map_first(|(i, chunk)| {
+                if !observed {
+                    return compute(i * grain, chunk).err();
+                }
+                let (result, path) = runtime::observe_block(|| compute(i * grain, chunk));
+                let index = rayon::current_thread_index().expect("Rayon worker");
+                workers[index].fetch_or(
+                    1 | (u8::from(path.emulated) << 1) | (u8::from(path.simd) << 2),
+                    Relaxed,
+                );
+                result.err()
+            });
+        failure.map_or(Ok(()), Err)
+    };
+    let result = if let Some(pool) = &rt.workers {
+        let Some(result) = pool.parallel(submit) else {
+            return compute(0, data);
+        };
+        result
+    } else {
+        submit()
+    };
     if observed {
         let mut active = 0;
         let mut flags = 0;
@@ -55,7 +68,7 @@ pub(crate) fn blocks<T: Send>(
         }
         runtime::parallel_path(active, flags & 2 != 0, flags & 4 != 0);
     }
-    failure.map_or(Ok(()), Err)
+    result
 }
 
 /// Fill an independent numerical result without a per-component runtime call.
