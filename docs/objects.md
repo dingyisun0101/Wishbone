@@ -15,7 +15,17 @@ Scalars belong to the scalar layer. The tensor layer supplies the indexed data. 
 
 ## Concepts module contract
 
-**Internal review draft.** Each concept gives the underlying data mathematical roles and enforces the guarantees that follow from those roles. The [tensor module](tensor-arithmetic.md#tensor-module-contract) handles alignment, views and numerical operations. Storage and kernel selection remain independent of the public object type.
+**Agreed for 0.0.1.** Each concept assigns mathematical roles to the underlying data and enforces its defining rules and [explicit guarantee](api/objects.md#explicit-guarantees). The [tensor module](tensor-arithmetic.md#tensor-module-contract) handles alignment, views and numerical operations. A change of storage preserves the object's mathematical form, guarantee and identity.
+
+| Decision | Owner | Example |
+| --- | --- | --- |
+| Mathematical form and axis roles | Caller constructing or borrowing the object | A matrix with row and column indices |
+| Additional invariant | Caller declares `Guarantee`, the concept validates and enforces it | Symmetry under exchanging the two indices |
+| Physical representation | Planner and Storage | A full buffer or one stored triangle |
+
+The concept supplies validated facts and permitted access to the numerical layers. A backend may exploit those facts. An observed pattern, chosen kernel or successful compression can never create a guarantee or authorize a different edit.
+
+### Operations by form
 
 | Object | What the concept decides | What the numerical operation receives |
 | --- | --- | --- |
@@ -38,11 +48,13 @@ Start each trial with the same rows $(1,2)$ and $(2,3)$. Use the same row and co
 
 | Declaration and request | Immediate result | Final entries $(A_{12},A_{21})$ |
 | --- | --- | --- |
-| Unrestricted matrix, write $A_{12}=7$ | Success | $(7,2)$ |
-| Declared symmetric matrix, write $A_{12}=7$ | Success | $(7,7)$ |
-| Declared symmetric matrix, assign $A_{12}=7$ and $A_{21}=8$ together | `Err` with category `Constraint` | $(2,2)$ |
+| `Guarantee::Unrestricted`, write $A_{12}=7$ | Success | $(7,2)$ |
+| `Guarantee::Symmetric`, write $A_{12}=7$ | Success | $(7,7)$ |
+| `Guarantee::Symmetric`, assign $A_{12}=7$ and $A_{21}=8$ together | `Err` with category `Constraint` | $(2,2)$ |
 
 An unrestricted matrix stored in one triangle may need a [layout change](storage.md#observed-structure-and-declared-constraints) for the first trial. With sufficient resources, every compatible starting layout must produce the same logical outcome for each trial.
+
+Repeat with the same mathematical entries, rows ordered $a,b$ and columns ordered $b,a$ over the same index set. The displayed rows are now $(2,1)$ and $(3,2)$. The [index correspondence](tensor-arithmetic.md#pairing-entries) places $A_{ab}$ at position $(1,1)$ and $A_{ba}$ at $(2,2)$. A symmetric write to $A_{ab}$ must update those two positions. The values $A_{aa}=1$ and $A_{bb}=3$ stay unchanged. Changing the physical layout must have no effect on this correspondence.
 
 ## Indexed families
 
@@ -97,7 +109,7 @@ An interpretation preserves domain, dtype and shape and never assigns missing in
 
 ## Structural constraints
 
-Matrix constraints include square, diagonal, triangular, symmetric, skew-symmetric, Hermitian, unitary, orthogonal and positive definite. Validate a declared constraint when establishing the interpretation. An operation can rely on the guarantee and choose a specialized algorithm. [Structure observed by storage](storage.md#observed-structure-and-declared-constraints) alone grants no mathematical guarantee.
+Validate [the requested properties](api/objects.md#explicit-guarantees) when establishing the interpretation. For a property that pairs row and column indices, establish the [axis correspondence](tensor-arithmetic.md#pairing-entries) first. If ambiguous, require an explicit correspondence in the axis roles. Reject incompatible mappings. Reuse the established guarantee while all updates preserve it. [Structure observed by storage](storage.md#observed-structure-and-declared-constraints) alone grants no mathematical guarantee.
 
 Every mutation, including through a borrowed view, must preserve the declared constraints. Reject an incompatible edit before changing the object. Unrestricted mutable access to the underlying tensor cannot coexist with a guarantee it could invalidate.
 

@@ -18,7 +18,7 @@ Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same pa
 | Declare axes | Use `IndexSet.new` once for particles $A,B$ and once for components $x,y,z$. Use `Axis.new` to request particle orders $A,B$ and $B,A$ over the same set. | Two valid particle orders with one shared component axis |
 | Create positions | Use `Tensor.new` with the position axes and `Values` in order $(1,2,3,4,5,6)$. | Positions $A=(1,2,3)$ and $B=(4,5,6)$ |
 | Create velocities | Use `Tensor.new` with the reversed particle axis and `Values` in order $(0,-2,4,2,0,-2)$. | Velocities $B=(0,-2,4)$ and $A=(2,0,-2)$ |
-| Interpret | Use `Family.new` on each tensor, selecting the particle axis for membership and the component axis for each vector. | Two owned families of vectors |
+| Interpret | Use `Family.new` on each tensor with the particle axis for membership, the component axis for each vector and `Guarantee::Unrestricted`. | Two owned families of vectors |
 | Compute displacement | `(&velocities).result_in(NEW).scale(&step)?.finish()` | A new displacement family. Velocities are unchanged. |
 | Advance positions | `(&mut positions).result_in(SELF).add(&displacements, Aligned)?.finish()` | Positions become $A=(2,2,2)$ and $B=(4,4,8)$. The caller keeps the original object. |
 | Inspect | Read each `member` by identity. Use `result_in(NEW)`, `reduce` with `Sum` on the particle axis and `finish()`. | Sum $(6,6,10)$. The separate member checks catch a positional pairing error that the sum alone would miss. |
@@ -60,13 +60,17 @@ Removing $C$ from those same three families in one call restores their original 
 
 ## Dense linear algebra
 
-Use `Matrix.new` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). On the original matrix use `result_in(NEW)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix.borrow` over a strided selection containing the same values.
+Use `Matrix.new` on a tensor with rows $(3,4,0)$ and $(0,1,0)$. Borrow the [transposed view](objects.md#products-and-reductions). Pass `Guarantee::Unrestricted` to both constructions. On the original matrix use `result_in(NEW)` and `multiply` by that view. Pair the component axes. The result has entries $25,4,4,1$ in canonical order. Repeat with `Matrix.borrow` over a strided selection containing the same values and the same guarantee.
 
-Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family.borrow` with particles selecting members and spatial components forming vectors. Choose `result_in(NEW)` and take the `Euclidean` inner product of each vector with itself. The result contains only the two values $25,1$. Both interpretations share the original entries.
+Use `as_tensor` on the original matrix to obtain a read view. Pass it to `Family.borrow` with particles selecting members, spatial components forming vectors and `Guarantee::Unrestricted`. Choose `result_in(NEW)` and take the `Euclidean` inner product of each vector with itself. The result contains only the two values $25,1$. Both interpretations share the original entries.
+
+### Checking a declared guarantee
+
+Construct a matrix from rows $(1,2)$ and $(7,3)$ with positional axes and `Guarantee::Symmetric`. Expect a `Constraint` error with the conflicting entries and the unchanged input. Repeat with `Guarantee::Unrestricted` and expect success. For valid symmetric inputs, compare the [edit outcomes](../objects.md#checking-a-matrix-edit) under both declarations and across layouts.
 
 ## Sparse linear algebra
 
-Use `Tensor.new` for a $3\times3$ array with `Exceptions` over a background of zero. Set $(1,2)$ to 2 and $(3,1)$ to 3. Use `Matrix.new` and `Vector.new` to declare $M$ and $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW)`. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. Applying `multiply` to a borrowed transposed view gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
+Use `Tensor.new` for a $3\times3$ array with `Exceptions` over a background of zero. Set $(1,2)$ to 2 and $(3,1)$ to 3. Use `Matrix.new` with `Guarantee::Square` for $M$ and `Vector.new` with `Guarantee::Unrestricted` for $x=(1,2,3)^{\mathsf T}$. Start each product with `result_in(NEW)`. With positional pairing, `multiply` gives $(4,0,3)^{\mathsf T}$. Applying `multiply` to a borrowed transposed view with `Guarantee::Square` gives $(9,2,0)^{\mathsf T}$. The caller supplies the same matrix to each step.
 
 ## Field evolution
 

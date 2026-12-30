@@ -54,6 +54,8 @@ Check the requested [domain and dtype](README.md#domain-and-dtype) independently
 
 For a saved tensor, `describe` reports its [order and shape](tensors.md#tensors). Both `get` and `take` check the requested order and any declared extents against the saved axes. The saved shape supplies any extents established at construction. For example, a saved $2\times3$ tensor matches a request for $N\times3$ with $N$ determined on restore. A request for $3\times2$ or a single axis of length six fails. Restoration preserves the original axes.
 
+For a saved vector, matrix or family, `describe` reports its mathematical form, roles and [guarantee](objects.md#explicit-guarantees). Restoration validates that declaration before exposing the object. A missing or invalid declaration returns an error. Neither `get` nor `take` replaces the saved guarantee with a default or derives one from the stored layout.
+
 For a saved graph, `describe` reports its [declared directionality and arity](graphs.md#graph-types). Both `get` and `take` require a matching type. A saved `Graph<Mixed, Hyper>` retains that type even when every recorded edge has one tail and one head.
 
 `Read` restoration grants read-only access. Compatible regions can be borrowed directly and remain valid for the lifetime of the returned collection. `Working` restoration gives independent editable objects. Affected bytes must be private before mutation. Either form validates the required regions before exposure. Explicit `verify` is useful for an audit and is never a prerequisite the caller must remember.

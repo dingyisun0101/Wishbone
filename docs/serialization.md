@@ -46,7 +46,7 @@ For example, a simulation stores a mesh, particle identities and masses once. Ea
 
 - Preserve logical shape and component grouping. Record the [mathematical domain and component dtype](api/README.md#domain-and-dtype) independently, even for an empty object. Preserve the [exact encoding](../README.md#component-dtypes), including the original width of pointer-sized integers. Record byte order. Preserve component bits, including signed zeros and NaN payloads.
 - Preserve [index sets, identities and mappings](indexing.md). For a custom indexer, store a reconstructible rule or an equivalent complete mapping. If neither is available, report that a lossless save is unavailable.
-- Preserve [object interpretations and structural constraints](objects.md). For each family, preserve its membership axes, active indices in logical order and member type, including when empty. Families sharing an index set can have different active members.
+- Preserve the mathematical form, axis roles, required index correspondences and [explicit guarantee](api/objects.md#explicit-guarantees) independently of layout and compression. Record `Unrestricted` explicitly. For each family, preserve its membership axes, active indices in logical order and member type with its guarantee, including when empty. Families sharing an index set can have different active members.
 - Preserve [declared graph directionality and arity](graphs.md#graph-type) even when there are no edges. Retain identities, incidences, roles, attributes, isolated vertices and zero-weight edges. Preserve all declared metadata and relationships between objects.
 - Record shared identities once and refer to them from related objects. Never merge independent sets merely because their labels match. Memory addresses, live borrows and executable callbacks have no persistent meaning.
 
@@ -85,6 +85,7 @@ Use [runtime statistics](runtime.md#serialization-costs) to compare compatible d
 | --- | --- |
 | One million three-component vectors with 64-bit components in three compatible buffers | Write the 24,000,000 value bytes directly from the three buffers. Reuse all three on a compatible read-only restore. Expect zero payload bytes copied by Wishbone in either direction. |
 | A compatible sparse tensor | Preserve the background, indices and exceptional values without expanding to dense storage. |
+| Two matrices with identical symmetric values, one unrestricted and one declared symmetric | Restore both with a different compatible layout. Repeat the [matrix edits](objects.md#checking-a-matrix-edit). Only the symmetric declaration couples the reflected entries. |
 | One buffer requires conversion | Convert that buffer alone. Verify the remaining buffers stay on the direct path. |
 | Repeated checkpoints during a stable simulation | Check both completion modes. Preserve the working layout. Measure simulation pause, time to verified publication, copied bytes and peak live memory including outstanding saves. |
 | Background write still pending when the next step changes membership and values in several families | Restore the captured step with the original identities and values across all roots. Verify that the live simulation kept its edits. |

@@ -15,7 +15,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 | [Create indices and address data](tensors.md#indices-and-axes) | `IndexSet`, `Index`, `Indexer`, `Axis`, `Address` |
 | [Construct, inspect and transform tensors](tensors.md#tensors) | `Tensor`, `View`, `ViewMut`, `Selection` |
 | [Calculate with tensors](tensors.md#arithmetic) | Explicit arithmetic methods, axis pairs, reductions and result destinations |
-| [Interpret data as mathematical objects](objects.md) | `Vector`, `Matrix`, `Family` |
+| [Interpret data as mathematical objects](objects.md#explicit-guarantees) | `Vector`, `Matrix`, `Family`, `Guarantee` |
 | [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit` |
 | [Work with graphs and numerical representations](graphs.md) | `Graph<Direction, Arity>`, `GraphRecords`, `Representation`, `Projection` |
 | [Save, verify and restore objects](datasets.md) | `runtime.io()`, `Store`, `Dataset`, `SaveHandle`, `Snapshot`, `Receipt` |
@@ -37,7 +37,7 @@ The proposed import path is the crate root, `wishbone`. Each section names the t
 
 Infer either parameter only when typed inputs or the expected result determine it unambiguously. Require the caller to specify any unresolved parameter. `F64` alone leaves the domain open. `Real` alone leaves the component precision open. Conflicting declarations fail without converting the inputs.
 
-Tensor views and numerical families retain the domain and dtype of their entries. A [graph](graphs.md#graph-types) declares its structure separately. Its numerical attributes can have different domains and dtypes. Callers can inspect a saved object's type before requesting it. The public API exposes no kernel handles or backend-specific array types.
+Tensor views and numerical families retain the domain and dtype of their entries. Pass the [mathematical guarantee](objects.md#explicit-guarantees) when constructing or borrowing a vector, matrix or family. For example, `Matrix<Real, F64>` can carry either `Guarantee::Unrestricted` or `Guarantee::Symmetric`. A [graph](graphs.md#graph-types) declares its structure separately. Its numerical attributes can have different domains and dtypes. Callers can inspect a saved object's type before requesting it. The public API exposes no kernel handles or backend-specific array types.
 
 ## Rules shared by the API
 

@@ -10,23 +10,36 @@ Use a mathematical interpretation when the axes have specific roles. An $N\times
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
-| `new` | Owned tensor, roles, constraints | Validate and transfer the tensor into the requested object. Return the input with the error on failure. |
-| `borrow` | Read or writable tensor view, roles, constraints | A validated interpretation with the lifetime and access of the view |
-| `describe` | — | Underlying tensor identity, scalar type, roles, shape and established constraints |
+| `new` | Owned tensor, roles, `guarantee: Guarantee` | Validate the roles and guarantee before transferring ownership. Return the original input with the error on failure. |
+| `borrow` | Read or writable tensor view, roles, `guarantee: Guarantee` | Validate the same declaration for the lifetime and access of the view. |
+| `describe` | — | Underlying tensor identity, scalar type, roles, shape and active mathematical guarantee |
 | `as_tensor` | — | A read view of the same data |
 | `into_tensor` | — | Consume the owned wrapper and return its tensor. The caller explicitly gives up the wrapper's guarantees. |
 | `read`, `write`, `assign` | Same arguments as the [tensor methods](tensors.md#tensors) | Read entries or apply checked edits in the object's logical coordinates |
-| `copy` | — | New only. An independent owned object preserving the declared interpretation. |
+| `copy` | — | New only. An independent owned object preserving the declared interpretation and guarantee. |
 
 A vector has one component axis. A matrix designates a row and a column axis. A family lists its member-selecting axes and gives the interpretation of the remaining axes. Every axis must have exactly one role. A family of scalars has no internal component axis.
 
-The constraint description can be empty. Matrix declarations can require square, diagonal, upper or lower triangular, symmetric, skew-symmetric, Hermitian, unitary, orthogonal or positive definite structure. An approximate check requires an explicit tolerance and must be identified as approximate. It cannot establish an exact guarantee. Reject incompatible declarations.
+### Explicit guarantees
 
-An edit on a symmetric matrix maintains the reflected entry. A Hermitian edit maintains its complex conjugate and requires a real diagonal. If supplied edits disagree or an edit would violate a guarantee, reject the edit. Releasing an owned interpretation is the explicit way to resume unrestricted tensor editing.
+Pass `Guarantee` once as the final argument of `new` or `borrow`. The object type and axis roles define its mathematical form. The guarantee states which additional properties every valid edit must preserve. Choose `Guarantee::Unrestricted` explicitly when there are no additional properties. The object's defining rules still apply. For example, a vector keeps its dimension even when the family it belongs to grows.
+
+| Example declaration | Required behavior |
+| --- | --- |
+| `Matrix::new(data, roles, Guarantee::Unrestricted)` | Each entry can change independently, even if the initial values happen to be symmetric. |
+| `Matrix::new(data, roles, Guarantee::Symmetric)` | Validate symmetry and maintain reflected entries together. |
+| `Matrix::borrow(view, roles, Guarantee::Hermitian)` | Validate conjugate symmetry and a real diagonal. Enforce both on every permitted edit. |
+| `Family::new(data, matrix_roles, Guarantee::Symmetric)` | Apply symmetry to each member matrix. Check every insertion, including the first insertion into an empty family. |
+
+The supported matrix properties are square, diagonal, upper or lower triangular, symmetric, skew-symmetric, Hermitian, unitary, orthogonal and positive definite. A single guarantee can require several compatible properties. A family declares the guarantee for its member form. A family of vectors can use `Guarantee::Unrestricted`. Graphs retain their own explicit [direction and arity parameters](graphs.md#graph-types).
+
+Validate the declaration against the domain, axes and values. Check reflected entries using the [row and column correspondence](../objects.md#structural-constraints). A violation returns [`Err` with category `Constraint`](README.md#failure-information) directly. Never repair values to make the declaration true. An approximate check requires an explicit tolerance and cannot establish an exact guarantee.
+
+An edit on a symmetric matrix maintains the reflected entry. A Hermitian edit maintains its complex conjugate and requires a real diagonal. If supplied edits disagree or an edit would violate a guarantee, reject the entire edit. A borrow cannot weaken its owner's rules. To release an owned interpretation, consume it with `into_tensor`. The [storage layout](../storage.md#observed-structure-and-declared-constraints) can change independently throughout.
 
 ## Products and reductions
 
-Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors and matrices, `add`, `subtract`, `componentwise_multiply` and `scale` use the [tensor arguments](tensors.md#arithmetic) and require either destination. A new result retains only the constraints established by the operation. An update with `SELF` must preserve every existing guarantee.
+Use [`result_in` and `finish()`](README.md#where-a-result-goes) around each calculation. For vectors and matrices, `add`, `subtract`, `componentwise_multiply` and `scale` use the [tensor arguments](tensors.md#arithmetic) and require either destination. `SELF` must preserve the entire guarantee or return an error without applying the failing step. `NEW` carries only properties established by the operation and its operands, as in the [matrix product example](../objects.md#structural-constraints). Callers do not repeat the declaration on each operation.
 
 The operations in this table require `NEW`. A scalar result is always a wrapped `Scalar`.
 
@@ -39,7 +52,7 @@ The operations in this table require `NEW`. A scalar result is always a wrapped 
 | Matrix | `trace` | Row-to-column correspondence | Scalar obtained by summing paired diagonal entries |
 | Matrix | `determinant` | — | Scalar in the specified row and column orders. Require a square matrix and supported arithmetic. |
 
-To borrow a plain transpose without computing a new matrix, take a read view with `as_tensor`, exchange the axes with [`permute`](tensors.md#structural-operations) and use `Matrix.borrow` with the exchanged roles.
+To borrow a plain transpose without computing a new matrix, take a read view with `as_tensor`, exchange the axes with [`permute`](tensors.md#structural-operations) and use `Matrix.borrow` with the exchanged roles and an explicit guarantee.
 
 Conjugation choices for an outer product are `Neither`, `Left` and `Right`. A metric or a change of basis supplied by a scientific application must appear explicitly in the calculation.
 

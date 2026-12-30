@@ -4,7 +4,7 @@ A tensor retains its mathematical identity while Wishbone manages its representa
 
 ## Storage module contract
 
-**Agreed for 0.0.1.** Storage owns the representation of a sequence of [typed entries](scalar.md). A caller can use [standalone storage](api/values.md#standalone-storage) directly. For tensor operations, the tensor supplies logical extents, resolved coordinates or traversal and any structural guarantees. [Index](indexing.md#index-module-contract) resolves identities. Storage needs no knowledge of particle labels, graph vertices or the backend executing a calculation.
+**Agreed for 0.0.1.** Storage owns the representation of a sequence of [typed entries](scalar.md). A caller can use [standalone storage](api/values.md#standalone-storage) directly. For tensor operations, the tensor supplies logical extents, resolved coordinates or traversal, access permissions and any validated structural facts useful for layout selection. [Index](indexing.md#index-module-contract) resolves identities. Storage needs no knowledge of particle labels, graph vertices or the backend executing a calculation.
 
 | Participant | Information exchanged for one operation |
 | --- | --- |
@@ -33,7 +33,7 @@ An unsuccessful access request cannot impose a new constraint on future operatio
 
 ## Initial selection
 
-Choose the first representation from the logical shape, index sets, domain, component dtype, initial values, declared constraints and any known access requirements. Use information already available at creation, including compatible layout hints from a restored checkpoint.
+Choose the first representation from the logical shape, index sets, domain, component dtype, initial values, validated structural facts and known access requirements. Use information already available at creation, including compatible layout hints from a restored checkpoint.
 
 | Initial state | Possible storage |
 | --- | --- |
@@ -88,7 +88,9 @@ For [graphs](graphs.md), preserve the distinction between an absent edge and a p
 
 ### Observed structure and declared constraints
 
-Suppose a matrix happens to be symmetric and Wishbone stores one triangle. Changing $A_{12}$ on an unrestricted matrix must leave $A_{21}$ unchanged. Adapt the layout if needed. If the caller instead declared a symmetric matrix, its mathematical contract couples the entries, so setting $A_{12}$ also sets $A_{21}$. Storage may exploit a pattern but can never impose a mathematical constraint.
+The [`Guarantee` parameter](api/objects.md#explicit-guarantees) belongs to the mathematical object. Storage accepts no such parameter. The concept determines which logical entries a write affects before storage chooses how to represent the resulting values.
+
+Suppose Wishbone stores one triangle of a matrix whose entries happen to be symmetric. Under `Guarantee::Unrestricted`, changing $A_{12}$ must leave $A_{21}$ unchanged. Adapt the layout if needed. Under `Guarantee::Symmetric`, the concept couples the entries even in a full dense buffer. A storage change can neither impose nor remove that coupling. See the [cross-layout checks](objects.md#checking-a-matrix-edit).
 
 ## Verifying the design
 
