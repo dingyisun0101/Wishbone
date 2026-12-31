@@ -1,0 +1,11 @@
+3134279680
+usage_usec 22278721
+user_usec 19588020
+system_usec 2690700
+nice_usec 0
+core_sched.force_idle_usec 0
+nr_periods 128
+nr_throttled 0
+throttled_usec 0
+nr_bursts 0
+burst_usec 0

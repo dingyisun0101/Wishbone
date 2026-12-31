@@ -31,6 +31,7 @@ Run `cargo bench --locked --bench compare -- --check` for the untimed small comp
 
 | Study | What it measures |
 | --- | --- |
+| [Downstream coverage and memory](docs/measurements/63c87f8/README.md) | Outcomes for all 24 entries, graph plan reuse, joint draws, coordinate changes and checkpoint phases |
 | [Release recheck and stability](docs/measurements/52894fd/README.md) | All 2,424 processes validated. Of 63 overall performance comparisons, 13 passed, 39 failed and 11 were inconclusive. |
 | [Downstream replay](docs/measurements/52894fd/replacement/README.md) | Exact F64 agreement at every step for a ring update, indexed stochastic evolution and restart on three CPU configurations |
 | [Four-block release comparison](docs/measurements/7cfe8d4/README.md) | All 2,424 checks passed. The overall performance criterion failed in 40 of 63 comparisons. |

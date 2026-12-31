@@ -2,7 +2,7 @@
 
 [Specification](README.md) · [Public API](api/README.md) · [Current coverage](#implementation-status) · [Benchmark phases](benchmark-plan.md) · [Release criteria](release.md)
 
-**Current work.** Keep the [two-particle calculation](#first-working-calculation), [domain checks](../../tests/domains.rs) and [public import checks](../../tests/imports.rs) as regression tests. See [implementation status](#implementation-status) for remaining work.
+**Round outcome.** Evidence covers I1 through I8 and [B1 through B6](benchmark-plan.md#current-evidence). Keep the [two-particle calculation](#first-working-calculation), [domain checks](../../tests/domains.rs) and [public import checks](../../tests/imports.rs) as regressions. [Release qualification failed](../measurements/52894fd/README.md). The [inventory results](../measurements/63c87f8/README.md#downstream-coverage) distinguish tested cases from remaining limits.
 
 | Phase | Deliverable | Depends on |
 | --- | --- | --- |
@@ -15,7 +15,7 @@
 | [I7](#i7-sampling-and-counted-assignments) | Reproducible draws, joint laws and counted families | I6 expressions and I3 checkpoints |
 | [I8](#i8-neighborhoods-and-replacement) | Spatial operations, edge operations and downstream replacement | I6 and I7 for stochastic cases |
 
-Each phase below describes work still to verify or complete. A failed case stays open in its owning phase. Independent work can proceed while a missing backend or comparison awaits verification. Keep passing implementations. For each change, record the revision, feature set, focused checks, expected and actual results, unsupported cases and remaining gaps. Update the [status](#implementation-status) when the corresponding evidence exists. Keep public behavior independent of kernel choice and the [four layers](README.md#public-layers) usable without NSwan. Apply the [breaking-change policy](../../README.md#pre-10-policy) throughout.
+Each phase has a separate exit check. A failed case stays open in its owning phase. Keep the revision, feature set, checks, expected and actual results and remaining gaps with the [implementation status](#implementation-status).
 
 ## Development order
 
@@ -118,6 +118,17 @@ Check each particle by identity and then check the component sums $(6,6,10)$. Pa
 Keep this example as a regression check. Repeat it with indexed vector families, different physical layouts and an in-memory checkpoint between steps. After deserializing the first step, the second step must yield $(3,2,1)$ for A and $(4,3,10)$ for B, matching uninterrupted execution.
 
 ## Implementation status
+
+| Phase | Evidence for this round |
+| --- | --- |
+| I1 | [Arithmetic regressions](../../tests/domains.rs), [sparse execution](../../tests/sparse.rs) and [device errors](../../tests/cuda.rs) check failure position and rollback. |
+| I2 | [External callers](../../tests/imports.rs) and [compile-fail examples](../../src/lib.rs) check the three import levels, explicit dtype and required destination. |
+| I3 | [Ownership](../../tests/aliases.rs), [recovery](../../tests/checkpoints.rs), [matrix members](../../tests/member_properties.rs), [byte format](../../tests/codec.rs) and [graph reconstruction](../../tests/graph_checkpoint.rs) run on this host. Native execution on an opposite-endian host is unverified. |
+| I4 | [Alternating operations](../../tests/alternating.rs), [competing memory claims](../../tests/budget.rs), [plan eviction](../../tests/visit_plans.rs), [mixed placement](../measurements/52894fd/mixed.txt) and the [memory audit](../measurements/63c87f8/README.md#memory-audit) cover this single-device configuration. |
+| I5 | [Versioned harness and profiles](../measurements/52894fd/README.md) completed with performance failures. No release was published. |
+| I6 | [Scalar qualification](scalar-accuracy.md), [formulas](../../tests/initialization.rs) and [matrix declarations](../../tests/structured.rs). The reference checks do not establish universal error bounds. |
+| I7 | [Statistical panels](../measurements/63c87f8/README.md#random-sampling), [conditional kernels](../../tests/conditional.rs), [counts](../../tests/histograms.rs) and [cross-worker restart](../../tests/downstream.rs). |
+| I8 | [Ordered contributions](../../tests/contributions.rs), [moving-point verification](../measurements/63c87f8/moving-summary.csv) and [all inventory outcomes](../measurements/63c87f8/README.md#downstream-coverage). Full downstream parity remains unverified. |
 
 The crate uses [three import levels](api/imports.md) for implemented operations. External [consumer tests](../../tests/imports.rs) and compile-fail examples check scope and type errors. The [CPU review](pip-coverage.md#cpu-checks-after-the-api-review) records the prior arithmetic failures at `91f3b27`. Run `cargo test --locked --test particles` for the indexed particle calculation. Publication remains disabled during development.
 

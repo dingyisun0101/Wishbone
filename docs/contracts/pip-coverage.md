@@ -8,6 +8,8 @@ The original review compared [Wishbone at 85707f7](https://github.com/dingyisun0
 
 **Present** identifies an existing operation. **Compose** gives a construction from existing operations. **Partial** identifies behavior that falls short of the contract. **Designed** points to an agreed contract awaiting implementation. **Caller** assigns responsibility outside Wishbone. These judgements concern mathematical behavior. They do not certify equal rounding, performance or backend coverage. Proposed checks and work order below introduce no new public methods.
 
+See the [outcome for each capability](../measurements/63c87f8/README.md#downstream-coverage) and the [separate reference executable](../../benches/reference/pip.rs) for comparison with the working revision.
+
 ## Scalars, arrays and linear algebra
 
 | PiP capability | Wishbone coverage | Check before replacement |

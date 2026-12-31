@@ -11,7 +11,7 @@
 | B1–B2 | [Candidate and support by case](../measurements/52894fd/README.md) with 173 small checks, 2,424 validated processes and a recorded manifest | No independent implementation of the entire checkpoint protocol. Graph queries and checkpoints run on the host. |
 | B3–B4 | [Per-profile costs](../measurements/52894fd/profiles.csv) and [all three ratios](../measurements/52894fd/matched.csv) for 63 matched cases after the scheduling change | 39 overall performance failures and 11 inconclusive overall comparisons |
 | B5 | [Fixed working sets and worker sweeps](../measurements/52894fd/README.md#stability-and-worker-counts) cover all 21 cases | Hold 0.0.1. Repeat the matrix for a future candidate. |
-| B6 | [Independent trajectories](../measurements/52894fd/replacement/README.md) and [sampling checks](../measurements/52894fd/qualification/tests.csv) at one, six and twelve workers | Preserve the distinction between exact replay, distribution tests and performance |
+| B6 | [All 24 inventory outcomes](../measurements/63c87f8/README.md#downstream-coverage), [independent trajectories](../measurements/52894fd/replacement/README.md) and [two prospective panels](../measurements/63c87f8/README.md#random-sampling) | Coverage and speed limits are listed by workload. No complete replacement claim. |
 
 ## B1 Freeze the comparison
 

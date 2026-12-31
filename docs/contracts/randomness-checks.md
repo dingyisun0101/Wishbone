@@ -96,6 +96,8 @@ Use 131,072 independent indexed groups per draw with seed 731 and branch `joint-
 
 Use the same two-sided binomial analysis as the scalar panel in a separate family of ten. Control the familywise error rate at 0.01 by Holm correction and report simultaneous exact intervals. Require minimum power 0.90 for shifts of 0.01 in either direction at the strictest threshold. Report empirical covariance as a diagnostic. All seeds and failures stay in the record.
 
+The [joint panel report](../measurements/63c87f8/README.md#random-sampling) records the initial axis-binding failure, the corrected execution and the comparison results.
+
 ## Evidence required from Wishbone
 
 Use these checks for [I7](implementation-plan.md#i7-sampling-and-counted-assignments) and the [downstream comparison](benchmark-plan.md#b6-verify-downstream-replacement).
