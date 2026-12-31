@@ -394,6 +394,7 @@ pub struct Runtime {
     pub(crate) workers: Option<crate::workers::Workers>,
     origin: Instant,
     pub(crate) budget: crate::memory::Budget,
+    revision: AtomicU64,
     observations: Mutex<Statistics>,
 }
 static PROCESS: OnceLock<Runtime> = OnceLock::new();
@@ -443,6 +444,7 @@ impl Runtime {
                 ceilings: config.limits,
                 origin: Instant::now(),
                 budget: crate::memory::Budget::new(config.memory_budget),
+                revision: AtomicU64::new(1),
                 observations: Mutex::new(Statistics {
                     sequence: 1,
                     start: 0,
@@ -469,12 +471,29 @@ impl Runtime {
             )
         })
     }
+    // The process has one runtime. Refill the thread's policy only after
+    // configuration changes. Never retain a reference across a callback.
+    #[inline]
+    fn policy(&self) -> RuntimeConfig {
+        thread_local! {
+            static POLICY: std::cell::Cell<(u64, RuntimeConfig)> =
+                const {std::cell::Cell::new((0, Runtime::DEFAULT))};
+        }
+        let revision = self.revision.load(Ordering::Acquire);
+        let (cached, config) = POLICY.get();
+        if cached == revision {
+            return config;
+        }
+        let state = self.state();
+        POLICY.set((self.revision.load(Ordering::Relaxed), state.config));
+        state.config
+    }
     pub(crate) fn bitwise_policy(&self) -> bool {
-        self.state().config.bitwise
+        self.policy().bitwise
     }
     #[cfg(feature = "cuda")]
     pub(crate) fn execution(&self) -> crate::Execution {
-        self.state().config.execution
+        self.policy().execution
     }
     fn state(&self) -> MutexGuard<'_, Statistics> {
         self.observations
@@ -501,6 +520,7 @@ impl Runtime {
         s.gaps += u64::from(config.collection == Collection::DISABLED);
         s.config = config;
         s.trim();
+        self.revision.fetch_add(1, Ordering::Release);
         Ok(())
     }
     /// Currently reserved and peak numerical payload bytes, counting shared allocations once.
@@ -515,7 +535,7 @@ impl Runtime {
         let size = len
             .checked_mul(size_of::<T>())
             .ok_or_else(|| Error::capacity(operation))?;
-        if size > self.state().config.memory_budget || size > isize::MAX as usize {
+        if size > self.policy().memory_budget || size > isize::MAX as usize {
             Err(Error::capacity(operation))
         } else {
             Ok(())
@@ -629,38 +649,39 @@ pub(crate) fn run<T>(
     entries: usize,
     work: impl FnOnce() -> Result<T>,
 ) -> Result<T> {
+    // Audit inside the real branch, preserving admission, observation
+    // and placement. Only the path accumulator is isolated for the log.
     #[cfg(wishbone_measure)]
-    {
-        if crate::measurement::active() {
-            crate::measurement::record(|| format!("{operation}/{dtype}/{entries}"));
-            let previous = PATH.take();
-            let observing = OBSERVING.replace(true);
-            let result = work().map_err(|e| e.during(operation));
-            OBSERVING.set(observing);
-            let path = PATH.replace(previous);
-            crate::measurement::workers(path.workers.max(1));
-            crate::measurement::kernel(|| {
-                format!(
-                    "{operation}/simd={}/emulated={}/faer={}/blas={}/device={:?}/tx={}/rx={}",
-                    path.simd,
-                    path.emulated,
-                    path.faer,
-                    path.blas,
-                    path.device,
-                    path.upload_bytes,
-                    path.download_bytes
-                )
-            });
-            return result;
+    let work = || {
+        if !crate::measurement::active() {
+            return work();
         }
-        if crate::measurement::bypass() {
-            return work().map_err(|e| e.during(operation));
-        }
+        crate::measurement::record(|| format!("{operation}/{dtype}/{entries}"));
+        let previous = PATH.take();
+        let result = work();
+        let path = PATH.replace(previous);
+        crate::measurement::workers(path.workers.max(1));
+        crate::measurement::kernel(|| {
+            format!(
+                "{operation}/simd={}/emulated={}/faer={}/blas={}/device={:?}/tx={}/rx={}",
+                path.simd,
+                path.emulated,
+                path.faer,
+                path.blas,
+                path.device,
+                path.upload_bytes,
+                path.download_bytes
+            )
+        });
+        result
+    };
+    #[cfg(wishbone_measure)]
+    if crate::measurement::bypass() {
+        return work().map_err(|e| e.during(operation));
     }
     let rt = Runtime::current().map_err(|e| e.during(operation))?;
     let _admission = rt.workers.as_ref().and_then(crate::workers::Workers::enter);
-    let config = rt.state().config;
-    let collection = config.collection;
+    let collection = rt.policy().collection;
     if collection == Collection::DISABLED {
         return work().map_err(|e| e.during(operation));
     }

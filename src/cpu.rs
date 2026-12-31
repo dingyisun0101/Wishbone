@@ -23,6 +23,30 @@ pub(crate) fn parallel(n: usize, grain: usize, cost: usize) -> bool {
         && crate::Runtime::current().map_or(1, |rt| rt.cpu_threads()) > 1
 }
 
+// One marker per worker, with no allocation for ordinary pool sizes.
+// An untimed plan audit needs the actual worker flags even for direct
+// execution. It must never enable the adaptive scheduling policy.
+fn track_workers() -> bool {
+    #[cfg(wishbone_measure)]
+    if crate::measurement::active() {
+        return true;
+    }
+    runtime::observing()
+}
+
+fn markers<'a>(
+    inline: &'a [AtomicU8; 32],
+    large: &'a mut Vec<AtomicU8>,
+    n: usize,
+) -> &'a [AtomicU8] {
+    if n > inline.len() {
+        large.resize_with(n, AtomicU8::default);
+        large
+    } else {
+        &inline[..n]
+    }
+}
+
 /// Rayon partitions the destination exclusively. When failure is possible the
 /// caller supplies unpublished storage. Return the earliest failing logical block.
 pub(crate) fn blocks<T: Send>(
@@ -43,14 +67,13 @@ pub(crate) fn blocks<T: Send>(
     if !parallel(data.len(), grain, cost) {
         return compute(0, data);
     }
-    let observed = runtime::observing();
+    let observed = track_workers();
     let compute = &compute;
     let rt = crate::Runtime::current()?;
-    let workers: Vec<_> = if observed {
-        (0..rt.cpu_threads()).map(|_| AtomicU8::new(0)).collect()
-    } else {
-        Vec::new()
-    };
+    let inline = [const { AtomicU8::new(0) }; 32];
+    let mut large = Vec::new();
+    let n = if observed { rt.cpu_threads() } else { 0 };
+    let workers = markers(&inline, &mut large, n);
     let mut submit = || {
         let failure = data
             .par_chunks_mut(grain)
@@ -81,7 +104,7 @@ pub(crate) fn blocks<T: Send>(
         let mut active = 0;
         let mut flags = 0;
         for slot in workers {
-            let bits = slot.into_inner();
+            let bits = slot.load(Relaxed);
             active += usize::from(bits != 0);
             flags |= bits;
         }
@@ -145,12 +168,11 @@ pub(crate) fn groups_with_cost<V: Send, const W: usize>(
     let mut out = buffer::<[V; W]>(capacity)?;
     let make = &make;
     if parallel(n, grain, cost) {
-        let observed = runtime::observing();
-        let workers: Vec<_> = if observed {
-            (0..rt.cpu_threads()).map(|_| AtomicU8::new(0)).collect()
-        } else {
-            vec![]
-        };
+        let observed = track_workers();
+        let inline = [const { AtomicU8::new(0) }; 32];
+        let mut large = Vec::new();
+        let n = if observed { rt.cpu_threads() } else { 0 };
+        let workers = markers(&inline, &mut large, n);
         let mut submit = || {
             (0..count)
                 .into_par_iter()
@@ -176,7 +198,7 @@ pub(crate) fn groups_with_cost<V: Send, const W: usize>(
             r?;
             if observed {
                 runtime::parallel_path(
-                    workers.into_iter().filter(|w| w.load(Relaxed) != 0).count(),
+                    workers.iter().filter(|w| w.load(Relaxed) != 0).count(),
                     false,
                     simd,
                 );

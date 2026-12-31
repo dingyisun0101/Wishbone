@@ -105,5 +105,28 @@ fn setup_once_and_measure_only_actual_calls() -> Result<()> {
     let gap = rt.statistics().since(&now)?;
     assert!(gap.incomplete());
     assert_eq!(gap.operations().count(), 0);
+    // Keep the caller alive while a different thread changes policy.
+    // Neither a cached disabled mode nor a cached trace may survive.
+    for collection in [Collection::TRACE, Collection::DISABLED, Collection::SUMMARY] {
+        std::thread::spawn(move || {
+            rt.configure(RuntimeConfig {
+                collection,
+                ..winner
+            })
+        })
+        .join()
+        .unwrap()?;
+        let start = rt.statistics();
+        let _ = (&x).result_in(NEW_OBJ).scalar_subtraction(&x)?;
+        let delta = rt.statistics().since(&start)?;
+        assert_eq!(
+            delta.events().count(),
+            usize::from(collection == Collection::TRACE)
+        );
+        assert_eq!(
+            delta.operations().count(),
+            usize::from(collection != Collection::DISABLED)
+        );
+    }
     Ok(())
 }

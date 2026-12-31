@@ -327,10 +327,12 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             }
             let collection = match *stats {
                 "summary" if backend == Backend::Wishbone => Collection::SUMMARY,
+                "trace" if backend == Backend::Wishbone => Collection::TRACE,
                 "disabled" => Collection::DISABLED,
                 _ => {
                     return Err(
-                        "use summary or disabled for Wishbone and disabled for references".into(),
+                        "use summary, trace or disabled for Wishbone and disabled for references"
+                            .into(),
                     );
                 }
             };

@@ -6,6 +6,7 @@ use std::{
 };
 thread_local! {
  static DIRECT:Cell<bool>=const{Cell::new(false)};
+ static OVERRUN:Cell<u128>=const{Cell::new(0)};
  static AUDIT:RefCell<Option<Log>>=const{RefCell::new(None)};
 }
 #[derive(Default, serde::Serialize)]
@@ -25,6 +26,13 @@ pub fn direct(active: bool) {
 }
 pub(crate) fn bypass() -> bool {
     DIRECT.get()
+}
+pub(crate) fn overrun(extra: std::time::Duration) {
+    OVERRUN.set(OVERRUN.get() + extra.as_nanos());
+}
+/// Excess beyond optional schedule trial budgets on this dispatch thread.
+pub fn take_overrun_ns() -> u128 {
+    OVERRUN.take()
 }
 /// Start a separate untimed fingerprint pass.
 pub fn begin() {

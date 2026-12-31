@@ -317,6 +317,7 @@ impl Trial {
         let mut results = Vec::new();
         let mut durations = Vec::new();
         for _ in 0..samples {
+            let previous_trials = total_trials(&rt.statistics());
             let start = Instant::now();
             let mut state = setup()?;
             let setup_ns = start.elapsed().as_nanos();
@@ -325,6 +326,11 @@ impl Trial {
             let first_ns = start.elapsed().as_nanos();
             check(&state, first, 1)?;
             let before = rt.statistics();
+            let (initial_count, initial_cost) = total_trials(&before);
+            #[cfg(wishbone_measure)]
+            let initial_overrun_ns = wishbone::measurement::take_overrun_ns();
+            #[cfg(not(wishbone_measure))]
+            let initial_overrun_ns = None::<u128>;
             #[cfg(wishbone_measure)]
             wishbone::measurement::direct(direct);
             let start = Instant::now();
@@ -344,7 +350,7 @@ impl Trial {
                 // Read the existing runtime counters after the timed interval.
                 // Durations are inclusive and can overlap for nested calls.
                 let mut elapsed_by_operation = std::collections::BTreeMap::new();
-                let mut counts = [0u128; 12];
+                let mut counts = [0u128; 14];
                 for (_, operation, _, r) in stats.operations() {
                     *elapsed_by_operation.entry(operation).or_insert(0u128) += r.elapsed.as_nanos();
                     counts[0] += u128::from(r.calls);
@@ -359,8 +365,18 @@ impl Trial {
                     counts[9] += u128::from(r.faer);
                     counts[10] += r.memory_wait.as_nanos();
                     counts[11] += r.layout_output_bytes;
+                    counts[12] += u128::from(r.trials);
+                    counts[13] += r.trial_cost.as_nanos();
                 }
+                #[cfg(wishbone_measure)]
+                let overrun_ns = wishbone::measurement::take_overrun_ns();
+                #[cfg(not(wishbone_measure))]
+                let overrun_ns = None::<u128>;
                 Some(json!({
+                    "trials":counts[12], "trial_cost_ns":counts[13], "overrun_ns":overrun_ns,
+                    "initial_overrun_ns":initial_overrun_ns,
+                    "initial_trials":initial_count - previous_trials.0,
+                    "initial_trial_cost_ns":initial_cost - previous_trials.1,
                     "calls":counts[0], "parallel":counts[1], "simd":counts[2],
                     "layout_changes":counts[3], "reserved_bytes":counts[4],
                     "elapsed_by_operation_ns":elapsed_by_operation,
@@ -446,7 +462,13 @@ impl Trial {
         let wishbone = self.backend == Backend::Wishbone && reference.is_none();
         // Query only after the last sample. The CUDA numerical workspace only
         // grows on a successful run. It excludes driver and library metadata.
-        let devices = if audit_memory && wishbone {
+        // A device query on a CPU-only run would initialize a new fleet.
+        let devices = if audit_memory
+            && wishbone
+            && matches!(
+                self.profile,
+                Profile::Automatic | Profile::Gpu | Profile::GpuOrdered
+            ) {
             Some(
                 rt.gpu_usage()?
                     .into_iter()
@@ -486,6 +508,12 @@ impl Trial {
         );
         Ok(())
     }
+}
+
+fn total_trials(stats: &wishbone::runtime::Statistics) -> (u64, u128) {
+    stats.operations().fold((0, 0), |(n, t), (_, _, _, r)| {
+        (n + r.trials, t + r.trial_cost.as_nanos())
+    })
 }
 
 /// Fixtures use exact small integers. Native inputs and wrapped inputs are

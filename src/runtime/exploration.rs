@@ -73,6 +73,8 @@ impl Profile {
         self.outstanding = Duration::ZERO;
         let extra = elapsed.saturating_sub(self.best);
         self.spent = self.spent.saturating_add(extra);
+        #[cfg(wishbone_measure)]
+        crate::measurement::overrun(self.spent.saturating_sub(self.budget));
         // Two clear wins against the fastest baseline. A failure or
         // an inconclusive measurement cannot replace a stable kernel.
         if ok && elapsed.as_nanos() * 100 < self.best.as_nanos() * 85 {

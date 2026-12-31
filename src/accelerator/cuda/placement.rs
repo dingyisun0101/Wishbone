@@ -9,20 +9,48 @@ enum Work {
     Product(Op, [InputId; 2], [usize; 4]),
     Reduction(Op, InputId, [usize; 2]),
 }
+impl Work {
+    // A projection can carry over only to a new set of inputs with the
+    // same mathematical operation, extents and affine selection. This
+    // never implies that an input is resident.
+    fn similar(&self, other: &Self) -> bool {
+        let fresh = |a: &InputId, b: &InputId| a.region == b.region && a != b;
+        match (self, other) {
+            (Self::Reduction(op, a, dims), Self::Reduction(next, b, shape)) => {
+                op == next && dims == shape && fresh(a, b)
+            }
+            (Self::Product(op, [a, b], dims), Self::Product(next, [x, y], shape)) => {
+                op == next && dims == shape && fresh(a, x) && fresh(b, y) && a != y && b != x
+            }
+            _ => false,
+        }
+    }
+}
 #[derive(Default)]
 pub(super) struct History {
-    recent: std::collections::VecDeque<(Work, u32)>,
+    recent: std::collections::VecDeque<(Work, u32, Format)>,
     repetitions: u32,
 }
 impl History {
+    #[cfg(test)]
     fn horizon(&mut self, work: Work) -> f64 {
+        self.project(
+            work,
+            Format {
+                component: Precision::F64,
+                complex: false,
+            },
+        )
+        .0
+    }
+    fn project(&mut self, work: Work, format: Format) -> (f64, u32) {
         // Keep independent inputs hot when a workload alternates operations.
         // InputId retains only a generation token. A write issues a new token.
         // A changed product shape on the same regions restarts its horizon.
         let prior = self
             .recent
             .iter()
-            .position(|(key, _)| match (key, &work) {
+            .position(|(key, _, _)| match (key, &work) {
                 (Work::Product(op, ids, _), Work::Product(next, new_ids, _)) => {
                     op == next && ids == new_ids
                 }
@@ -30,14 +58,30 @@ impl History {
             })
             .and_then(|i| self.recent.remove(i));
         self.repetitions = match prior {
-            Some((key, n)) if key == work => n.saturating_add(1),
+            Some((key, n, f)) if key == work && f == format => n.saturating_add(1),
             _ => 1,
         };
+        // Estimate the length of the next series from three consecutive
+        // matching series. Use the shortest observed run, capped at 256.
+        // A one-shot series or an intervening change cancels the prior.
+        let mut predicted = 1;
+        if self.recent.len() >= 3 {
+            let series = &self.recent;
+            if (0..3).all(|i| {
+                let (old, n, f) = &series[i];
+                *n >= 32
+                    && *f == format
+                    && work.similar(old)
+                    && (0..i).all(|j| old.similar(&series[j].0))
+            }) {
+                predicted = series[0].1.min(series[1].1).min(series[2].1).min(256);
+            }
+        }
         if self.recent.len() == 32 {
             self.recent.pop_back();
         }
-        self.recent.push_front((work, self.repetitions));
-        match self.repetitions {
+        self.recent.push_front((work, self.repetitions, format));
+        let horizon: f64 = match self.repetitions {
             1 => 1.,
             2..=4 => 16.,
             5..=16 => 64.,
@@ -45,7 +89,11 @@ impl History {
             // PCIe transfers even against a full CPU worker pool.
             17..=64 => 256.,
             _ => 1024.,
-        }
+        };
+        (
+            horizon.max(f64::from(predicted)),
+            self.repetitions.max(predicted),
+        )
     }
 }
 
@@ -84,7 +132,9 @@ fn estimate(
         // A matrix paired with a single vector streams each coefficient
         // just once. Charge the two inputs and allow for the CPU working
         // set to saturate before all workers have been used.
-        let cpu_rate = if format.complex { 42. } else { 58. };
+        // Short rows in matrix-vector batches saturate host bandwidth
+        // before a dot product over two long consecutive vectors.
+        let cpu_rate = if format.complex { 42. } else { 40. };
         let streams = workers.min(7) as f64;
         (
             input / (cpu_rate * streams) + if workers > 1 { 12000. } else { 0. },
@@ -105,9 +155,9 @@ fn estimate(
         };
         let active = (workers as f64).min((work / grain).max(1.));
         let effective = 1. + (active - 1.) * scaling;
-        // In the matched large complex-f64 profile, two output planes
-        // saturated host throughput at roughly six effective workers.
-        let effective = if format.complex && !single && batches == 1 {
+        // Matched host measurements of both single matrices and pairs
+        // of component planes flatten near six effective F64 workers.
+        let effective = if !single && batches == 1 {
             effective.min(6.)
         } else {
             effective
@@ -224,11 +274,12 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     ];
     let horizon = if crate::runtime::observing() {
         let mut history = card.history.lock().unwrap();
-        let projected = history.horizon(Work::Product(op, [a, b], [m, k, n, batches]));
+        let (projected, repetitions) =
+            history.project(Work::Product(op, [a, b], [m, k, n, batches]), format);
         // A matrix family uploads two full stacks. For a modest
         // projected saving, wait for proportional evidence of reuse.
         if batches > 1 {
-            projected.min(2. * f64::from(history.repetitions))
+            projected.min(2. * f64::from(repetitions))
         } else {
             projected
         }
@@ -266,7 +317,8 @@ fn scalar_estimate(
     // and scaled norms are arithmetic-limited on the reference device.
     let single = format.component == Precision::F32;
     let (cpu_rate, saturation, gpu_rate) = match (op, format.complex) {
-        (Op::Sum | Op::ReduceProduct, false) => (70., 8, 1100.),
+        (Op::Sum, false) => (70., 8, 760.),
+        (Op::ReduceProduct, false) => (70., 8, 1100.),
         (Op::Norm, false) => (50., 5, 340.),
         (Op::Min | Op::Max, false) => (42., 10, 310.),
         (Op::Sum, true) if single => (80., 7, 2100.),
@@ -281,7 +333,14 @@ fn scalar_estimate(
     let lanes = (units as f64 / 50.).clamp(0.05, 3.);
     let cpu =
         bytes / (cpu_rate * workers.min(saturation) as f64) + if workers > 1 { 11000. } else { 0. };
-    let gpu = 14000. + bytes / (gpu_rate * lanes);
+    // The single real sum has a shorter fixed tail than scaled norms.
+    // Treat bandwidth as the limiting term on smaller partitions.
+    let launch = if op == Op::Sum && !format.complex {
+        10000.
+    } else {
+        14000.
+    };
+    let gpu = launch + bytes / (gpu_rate * lanes);
     let upload = if hit { 0. } else { bytes / 11. };
     // When the saving is marginal, wait until the observed run is
     // itself long enough to repay one transfer before projecting ahead.
@@ -367,12 +426,16 @@ pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
         return false;
     }
     let hit = engine.has_inputs([&id], [bytes]);
+    let Ok(component) = precision::<T>() else {
+        return false;
+    };
+    let format = Format {
+        component,
+        complex: D::COUNT == 2,
+    };
     let (horizon, repetitions) = if crate::runtime::observing() {
         let mut history = card.history.lock().unwrap();
-        (
-            history.horizon(Work::Reduction(op, id, [len, outputs])),
-            history.repetitions,
-        )
+        history.project(Work::Reduction(op, id, [len, outputs]), format)
     } else {
         (1., 1)
     };
@@ -387,15 +450,9 @@ pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
             hit,
         );
     }
-    let Ok(component) = precision::<T>() else {
-        return false;
-    };
     scalar_estimate(
         op,
-        Format {
-            component,
-            complex: D::COUNT == 2,
-        },
+        format,
         bytes,
         rt.cpu_threads(),
         engine.units(),
@@ -453,6 +510,57 @@ mod tests {
             history.horizon(Work::Product(Op::Inner, [keys[0].clone(), input()], dot)),
             1.
         );
+    }
+    #[test]
+    fn projected_series_is_bounded_and_does_not_imply_residency() {
+        let mut history = History::default();
+        let dims = [1 << 20, 1];
+        let input = || InputId {
+            generation: std::sync::Arc::new(()),
+            region: [0; 4],
+        };
+        for count in [95, 80, 128] {
+            let key = input();
+            for i in 0..count {
+                let (horizon, _) =
+                    history.project(Work::Reduction(Op::Sum, key.clone(), dims), REAL64);
+                if i == 0 {
+                    assert_eq!(horizon, 1.);
+                }
+            }
+        }
+        let next = || Work::Reduction(Op::Sum, input(), dims);
+        assert_eq!(history.project(next(), REAL64), (80., 80));
+        assert_eq!(history.repetitions, 1);
+        assert_eq!(history.project(next(), REAL64), (1., 1));
+        for _ in 0..3 {
+            let key = input();
+            for _ in 0..512 {
+                history.project(Work::Reduction(Op::Sum, key.clone(), dims), REAL64);
+            }
+        }
+        let series = history.project(next(), REAL64);
+        assert_eq!(series, (256., 256));
+        assert!(scalar_estimate(
+            Op::Sum,
+            REAL64,
+            8 << 20,
+            12,
+            88,
+            series,
+            false
+        ));
+        assert!(!scalar_estimate(
+            Op::Sum,
+            REAL64,
+            8 << 20,
+            12,
+            88,
+            (1., 1),
+            false
+        ));
+        assert_eq!(history.project(next(), REAL32), (1., 1));
+        assert_eq!(history.project(next(), REAL64), (1., 1));
     }
     #[test]
     fn complex_dot_uses_residency_and_distinguishes_conjugation() {
@@ -642,6 +750,8 @@ mod tests {
         assert!(estimate(dims, REAL64, true, 4, 50, 16., [false; 2]));
         assert!(!estimate(dims, REAL64, true, 4, 24, 16., [false; 2]));
         assert!(estimate(dims, REAL64, true, 6, 50, 16., [false; 2]));
+        assert!(!estimate(dims, REAL64, true, 12, 88, 1., [false; 2]));
+        assert!(estimate(dims, REAL64, true, 12, 88, 16., [false; 2]));
         assert!(!estimate(dims, REAL64, true, 7, 50, 1024., [true; 2]));
         assert!(!estimate(dims, REAL64, true, 12, 50, 1024., [true; 2]));
     }
@@ -664,6 +774,9 @@ mod tests {
     }
     #[test]
     fn matrix_vector_pairs_consider_bandwidth_and_input_reuse() {
+        let short = [48, 49, 1, 513];
+        assert!(!estimate(short, REAL64, false, 12, 88, 1., [false; 2]));
+        assert!(estimate(short, REAL64, false, 12, 88, 100., [false; 2]));
         let dims = [128, 128, 1, 65];
         assert!(!estimate(dims, COMPLEX32, false, 4, 50, 1., [false; 2]));
         assert!(estimate(dims, COMPLEX32, false, 4, 50, 64., [false; 2]));
