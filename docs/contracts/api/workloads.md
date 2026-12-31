@@ -2,9 +2,11 @@
 
 [Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
+[Target imports](imports.md) · Start with the [prelude](imports.md). Add `discrete::*` for boundary rules, `graph::*` for graph computation, `serialization::*` for checkpoints and `runtime::*` for policy controls. Each path starts at `wishbone`.
+
 These examples give the calls and expected results for the [seven release workloads](../backends.md#representative-workloads). See [implementation status](../implementation-plan.md#implementation-status) for the cases already covered by focused tests.
 
-At application startup, call [`let runtime = Runtime::setup(RuntimeConfig::default())?;`](runtime.md#runtime-access) once. Supply a custom configuration here if needed. All examples in the same process share this setup, including those called through libraries. No workload or worker repeats it.
+At application startup, call [`let runtime = Runtime::DEFAULT.start()?;`](runtime.md#runtime-access) once. Supply a custom configuration here if needed. All examples in the same process share this setup, including those called through libraries. No workload or worker repeats it.
 
 Numerals and tuples below describe mathematical values. Every numerical input and output uses [wrapped scalars](values.md#scalars), including the elements of `Values` and `Exceptions`. Every calculation selects its [destination](README.md#where-a-result-goes) once and ends with `finish()` on success. The particle example spells out both calls. Later descriptions use the same convention.
 
@@ -14,7 +16,7 @@ Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same pa
 
 | Step | Caller request | Expected effect |
 | --- | --- | --- |
-| Declare values | Use `Tensor<Real, F64, 2>` for positions and velocities. Declare the step size with `scalar!(Real, F64, 0.5)`. | A `Scalar<Real, F64>` equal to 0.5, matching the entries of both tensors |
+| Declare values | Use `Tensor<Real, F64, 2>` for positions and velocities. Declare the step size with `scalar!(Real, F64, 0.5)?`. | A `Scalar<Real, F64>` equal to 0.5, matching the entries of both tensors |
 | Declare axes | Use `IndexSet.new` once for particles $A,B$ and once for components $x,y,z$. Use `Axis.new` to request particle orders $A,B$ and $B,A$ over the same set. | Two valid particle orders with one shared component axis |
 | Create positions | Use `Tensor.new` with the position axes and `Values` in order $(1,2,3,4,5,6)$. | Positions $A=(1,2,3)$ and $B=(4,5,6)$ |
 | Create velocities | Use `Tensor.new` with the reversed particle axis and `Values` in order $(0,-2,4,2,0,-2)$. | Velocities $B=(0,-2,4)$ and $A=(2,0,-2)$ |
@@ -237,4 +239,4 @@ In a separate fixture, supply a copy with a changed particle chunk and the origi
 
 Use the handle from setup or retrieve the [shared runtime](runtime.md) with `Runtime::current()?`. To measure an interval, take `runtime.statistics()` snapshots before and after the calculation. Apply `since` to the later snapshot with the earlier one. Filter by tensor identity if other simulations run in the same process.
 
-For the particle example, inspect `Report::OPERATIONS` after the first update to identify the computation dtype and any emulation. The first update must put $A$ at $(2,2,2)$. Observation must leave it there until the application requests the next step. Once the workload stabilizes, measure the next interval separately. Request a `Report::LAYOUTS` report ordered by total time, `Report::WORKSPACE` for packing costs and `Report::SERIALIZATION` for encoding and decoding costs.
+For the particle example, use [`operations()`](runtime.md#statistics) after the first update to identify the computation dtype and any emulation. The first update must put $A$ at $(2,2,2)$. Observation must leave it there until the application requests the next step. Once the workload stabilizes, measure the next interval separately. When the filtered reports are implemented, request `Report::LAYOUTS` ordered by total time, `Report::WORKSPACE` for packing costs and `Report::SERIALIZATION` for encoding and decoding costs.

@@ -2,6 +2,8 @@
 
 [Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
+[Target imports](imports.md) · Default startup needs only `Runtime` from the prelude. Add `wishbone::runtime::*` for configuration and [explicit diagnostics](imports.md#explicit-specialist-imports) when naming individual event types. Each setup example below starts a separate process.
+
 The application explicitly sets up [one runtime per process](../runtime.md#lifetime-and-scope) before any Wishbone work. Libraries and workers then share it automatically. Concurrent startup attempts take turns validating and acquiring resources, so only the winning configuration creates a lasting worker pool and device allocation. A failed attempt releases its resources and permits a retry. Ordinary calculations execute immediately without a runtime argument.
 
 ## Runtime access
@@ -10,7 +12,7 @@ The application explicitly sets up [one runtime per process](../runtime.md#lifet
 | --- | --- | --- |
 | `Runtime::setup` | Initial `RuntimeConfig` | Install the complete process policy once and return a handle to the shared runtime. |
 | `Runtime::current()` | — | Return a handle to the existing runtime or report `NotInitialized`. |
-| `configure` | Policy settings to change | Apply the requested process-wide settings together or report an error and preserve the previous policy. |
+| `configure` | Complete `RuntimeConfig` | Apply the requested process-wide settings together or report an error and preserve the previous policy. |
 | `statistics` | — | Return a read-only snapshot of cumulative measurements, effective policy and observation point. |
 
 To use the defaults, call `let runtime = Runtime::DEFAULT.start()?;`. `Runtime::DEFAULT` is an uninstalled policy value. A library that needs a handle uses `Runtime::current()?`. The application may discard its handle after setup.
@@ -25,12 +27,12 @@ The defaults are automatic selection and `Collection::SUMMARY`. Choose `Collecti
 
 Bitwise reproducibility is opt-in. By default Wishbone optimizes for sustained performance within the requested numerical contract. With [thread-independent bitwise reproducibility](../backends.md#thread-independent-bitwise-reproducibility) enabled, identical logical inputs and operations under the same numerical settings, hardware and software build must produce identical result bits even when the worker count or schedule changes. If the operation cannot meet that policy, it returns `Unsupported` before modifying the destination.
 
-The application supplies its initial policy in `RuntimeConfig`. Later `configure` calls update policy on the same runtime for all callers. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
+The application supplies its initial policy in `RuntimeConfig`. For a later change, start from `runtime.statistics().config()` and pass the updated configuration to `runtime.configure(...)`. The [current implementation](../../../src/runtime.rs) fixes the CPU and GPU allocations and the per-device VRAM ceiling at startup. Changing those limits fails. The numerical RAM budget can change subject to outstanding reservations. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
 
 ### Placement and limits
 
 ```rust
-use wishbone::prelude::*;
+use wishbone::{prelude::*, runtime::*};
 
 let runtime = Runtime::DEFAULT
     .execute_on(AUTOMATIC)
@@ -66,7 +68,7 @@ let rt = Runtime::DEFAULT
 let devices = rt.gpu_usage()?;
 let product = (&a)
     .result_in(NEW_OBJ)
-    .matrix_multiplication(&b, ALIGNED)?
+    .matrix_multiplication(&b, Pairing::ALIGNED)?
     .finish();
 ```
 
@@ -88,7 +90,7 @@ The [runnable example](../../../examples/mixed.rs) rotates each vector on an exp
 let rotated = (&vectors)
     .result_in(NEW_OBJ)
     .execute_on(GPU)
-    .matrix_vector_product(&rotation, ALIGNED)?
+    .matrix_vector_product(&rotation, Pairing::ALIGNED)?
     .execute_on(CPU)
     .scalar_multiplication(&half)?
     .finish();
@@ -102,7 +104,17 @@ Without a CPU limit, parallel operations use the current Rayon pool, or the glob
 
 `Runtime::cpu_threads()` reports the available pool width. The trace reports participation in an individual request. The CPU limit covers Wishbone numerical work. Other threads in the process can still run.
 
-Dense native `F32` and `F64` arithmetic uses SIMD for complete groups and evaluates remaining entries individually. Complex sums, differences, products and scaling preserve the ordering of the scalar component operations. A fresh product can separate real and imaginary components in SIMD registers. Bitwise mode keeps the group width and the boundary between SIMD and scalar entries independent of worker count. This matters even for NaNs, where different arithmetic paths can retain different payload bits. Complex division uses a scaled scalar algorithm. Independent results can fill their final allocation in parallel, with an exact-size path when a partial vector would exceed the memory budget. Assignments to a private contiguous interval can split across workers after validation. In ordinary mode, native real and complex matrix products use faer with borrowed ndarray views, including positive-stride views. The runtime passes the admitted Rayon team to the library. A caller that cannot reserve a full team can use its existing worker. Internal library allocations are outside the numerical payload counters. Applying a common matrix to a family of vectors can use one borrowed transposed matrix view. For real transforms in two, three or four dimensions, Wishbone evaluates short fixed-size loops directly, including when each member has its own matrix. Directly paired real vectors of those lengths use the same short loops for one inner product per member. Cross products compute the three output components together. For long real and complex norms, faer evaluates fixed blocks of 4,096 real components. Wishbone combines partial norms in order and rescales extreme members when necessary. Each worker can gather a noncontiguous block in logical order. Long native vector inner products use blocks of 4,096 pairs. Each block uses ndarray for real vectors and faer for complex vectors with the requested left or right conjugation. The CPU combines partial results in block order, including when it computes them sequentially under a tight memory budget. A strided operand or explicit pairing can be gathered one block at a time. For sums along the leading axes, blocks end on complete rows. For one native result, real sums and real or complex products use ndarray within each block. Long complex sums use faer. Both components of each complex product stay together. Native extrema scan SIMD groups and resolve zero ties from the original entries. Block results are combined in logical order. Integer reductions preserve canonical order. A grouped sum or dot product can round differently from a sequential sum. For a different matrix per vector, the CPU can use fixed-size transforms, direct row dot products or faer depending on the row width and bitwise policy. For families of matrix pairs, small square transforms of size two through four use fixed loops. Larger native pairs can share the worker pool across independent members or use faer within a product. Shared membership axes and reordered members retain their mathematical correspondence. With bitwise reproducibility enabled, matrix products vectorize across independent output columns.
+Dense native `F32` and `F64` arithmetic uses SIMD for complete groups and evaluates remaining entries individually. Complex sums, differences, products and scaling preserve the ordering of the scalar component operations. A fresh product can separate real and imaginary components in SIMD registers. Bitwise mode keeps the group width and the boundary between SIMD and scalar entries independent of worker count. This matters even for NaNs, where different arithmetic paths can retain different payload bits. Complex division uses a scaled scalar algorithm. Independent results can fill their final allocation in parallel, with an exact-size path when a partial vector would exceed the memory budget. Assignments to a private contiguous interval can split across workers after validation.
+
+In ordinary mode, native real and complex matrix products use faer with borrowed ndarray views, including positive-stride views. The runtime passes the admitted Rayon team to the library. A caller that cannot reserve a full team can use its existing worker. Internal library allocations are outside the numerical payload counters.
+
+Applying a common matrix to a family of vectors can use one borrowed transposed matrix view. For real transforms in two, three or four dimensions, Wishbone evaluates short fixed-size loops directly, including when each member has its own matrix. Directly paired real vectors of those lengths use the same short loops for one inner product per member. Cross products compute the three output components together.
+
+For long real and complex norms, faer evaluates fixed blocks of 4,096 real components. Wishbone combines partial norms in order and rescales extreme members when necessary. Each worker can gather a noncontiguous block in logical order. Long native vector inner products use blocks of 4,096 pairs. Each block uses ndarray for real vectors and faer for complex vectors with the requested left or right conjugation. The CPU combines partial results in block order, including when it computes them sequentially under a tight memory budget. A strided operand or explicit pairing can be gathered one block at a time.
+
+For sums along the leading axes, blocks end on complete rows. For one native result, real sums and real or complex products use ndarray within each block. Long complex sums use faer. Both components of each complex product stay together. Native extrema scan SIMD groups and resolve zero ties from the original entries. Block results are combined in logical order. Integer reductions preserve canonical order. A grouped sum or dot product can round differently from a sequential sum. For a different matrix per vector, the CPU can use fixed-size transforms, direct row dot products or faer depending on the row width and bitwise policy.
+
+For families of matrix pairs, small square transforms of size two through four use fixed loops. Larger native pairs can share the worker pool across independent members or use faer within a product. Shared membership axes and reordered members retain their mathematical correspondence. With bitwise reproducibility enabled, matrix products vectorize across independent output columns.
 
 In the operation totals, `parallel` counts Rayon dispatches by request and `simd` counts requests that processed at least one full vector. A trace event reports these paths as flags. Its `workers` field gives the largest number of distinct participating workers in any one dispatch of the request. A parallel request can finish on one worker. The `faer` flag identifies library matrix products, complex sums, complex vector inner products and norms. For a parallel faer call, Wishbone observes the dispatching worker and reports one as a lower bound. The library schedules its internal tasks within the selected pool. The SIMD flag records Wishbone's vector kernel path. The target CPU and compiler determine its machine instructions.
 
@@ -115,6 +127,8 @@ If no compatible plan fits now, the request waits automatically when work alread
 The runtime budgets memory and measures [conversion between Rust objects and serialized data](datasets.md). A call reports its own errors directly. A returned snapshot can keep shared buffers alive. The runtime cannot assume that an external component will release them. It has no role in choosing a source or destination, scheduling transfers or reporting their outcomes.
 
 ## Statistics
+
+**Available today.** Inspect `operations()` on a statistics snapshot or an interval returned by `since`. Use `events()` for the bounded trace and check `dropped()`, `folded()` and `incomplete()` before attributing totals to individual objects. The filtered `report` method and `Report` subjects below are release targets. The [implementation status](../implementation-plan.md#implementation-status) also identifies limits on layout learning and memory accounting.
 
 | Operation on Statistics | Arguments | Result |
 | --- | --- | --- |

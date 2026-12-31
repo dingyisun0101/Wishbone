@@ -2,6 +2,8 @@
 
 [Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
+[Target imports](imports.md) · Add `wishbone::serialization::*`. Name [integrity and region types](imports.md#explicit-specialist-imports) explicitly when exchanging parts. Check [current encoding limits](../serialization.md#current-implementation) before relying on the target options below.
+
 A `Dataset` names related objects. Serializing it produces an immutable `Snapshot`, the [native representation](../serialization.md) of one consistent state. Deserialization reconstructs objects from supplied data. Both operations work entirely in memory.
 
 ## Serialization
@@ -16,7 +18,7 @@ Named roots may include standalone scalars, storage, index sets, reconstructible
 
 Binding the same object as both `"x"` and `"position"` records it once. Each name has the same `region` in `snapshot.describe().roots`. When both names are requested, `get` borrows the same object through either name. A successful `take` transfers it once and makes both names unavailable. A failed type check consumes neither name. Independent objects with equal values remain independent.
 
-Encoding options select [`Purpose::ARCHIVE` or `Purpose::CHECKPOINT`](../serialization.md#purposes), an optional earlier snapshot for sharing unchanged revisions and `Compression::AUTOMATIC` or `Compression::UNCOMPRESSED` byte encoding. The defaults are `Purpose::ARCHIVE` and `Compression::AUTOMATIC`. Both encodings preserve component bits and mathematical relationships. Disabling byte compression leaves structural compression available.
+The target encoding options select [`Purpose::ARCHIVE` or `Purpose::CHECKPOINT`](../serialization.md#purposes), an optional earlier snapshot for sharing unchanged revisions and `Compression::AUTOMATIC` or `Compression::UNCOMPRESSED` byte encoding. The defaults are `Purpose::ARCHIVE` and `Compression::AUTOMATIC`. Both encodings preserve component bits and mathematical relationships. Disabling byte compression leaves structural compression available.
 
 On success, the caller may edit or release the source objects. The snapshot keeps its [immutable regions](../serialization.md#direct-buffer-access) alive independently. `serialize` never opens a destination. The caller can use the snapshot directly or pass its parts to another component for storage or transmission. Success means that the serialized data are ready.
 

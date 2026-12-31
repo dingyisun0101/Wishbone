@@ -2,6 +2,8 @@
 
 [Indexed families](objects.md#indexed-families) · [Graph records](graphs.md#records-and-queries) · [Coverage inventory](../pip-coverage.md#coordinates-neighborhoods-and-graphs)
 
+[Target imports](imports.md) · Add `wishbone::geometry::*` for distances and pair sets. Add `wishbone::graph::*` only when constructing a graph.
+
 **Next-stage design.** Distance selection returns an owned [`UnorderedPairs`](#result-type) using the [exact comparison rule](#comparison-at-a-bound). The current crate does not yet implement this operation, its result type or the graph import below.
 
 ## Selecting a neighborhood

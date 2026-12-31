@@ -2,15 +2,15 @@
 
 [Project overview](../../README.md) · [User memos](../readme/README.md)
 
-The public API review is complete for all four layers. This specification defines the target behavior for the first working release. The [current implementation](implementation-plan.md#implementation-status) covers part of the specification. Backend selection awaits performance measurements.
+The public API review is complete for all four layers. This specification defines the target behavior for the first working release. The [current implementation](implementation-plan.md#implementation-status) covers part of the specification. Existing [measurements](../../README.md#performance-measurements) cover specific builds and workloads. Full release qualification remains open.
 
 ## Public layers
 
-Each layer works without the layers above it. The [public API reference](api/README.md) defines how callers express operations. The linked contracts define the results and errors that every implementation must produce.
+Each layer works without the layers above it. The [public API reference](api/README.md) defines how callers express operations. The [import contract](api/imports.md) defines what comes from the prelude, optional subjects and explicit imports. The linked contracts define the results and errors that every implementation must produce.
 
 | Layer | Caller reference | Required behavior |
 | --- | --- | --- |
-| 0 · Scalar | [Values and conversions](api/values.md#scalars) | Keep mathematical domain and component dtype [independent](scalar.md). Arithmetic preserves both. Only explicit conversion changes dtype. |
+| 0 · Scalar | [Values and conversions](api/values.md#scalars) | Keep mathematical domain and component dtype [independent](scalar.md). Ordinary arithmetic preserves both. Only explicit conversion changes dtype. |
 | 1 · Storage | [Standalone storage](api/values.md#standalone-storage) | Provide logical access to wrapped values. Preserve their bits through [automatic layout changes and compression](storage.md). |
 | 2 · Tensor | [Indices and tensors](api/tensors.md) | Keep order and extents fixed. Use [index identity](indexing.md) to align labelled entries and [free indices](tensor-arithmetic.md) to determine result axes. |
 | 3 · Tensor-based concepts | [Vectors, matrices and families](api/objects.md) and [graphs](api/graphs.md) | Respect [axis roles, matrix declarations and family membership](objects.md). Preserve [graph identities and connectivity](graphs.md) unless the caller explicitly permits a lossy projection. |

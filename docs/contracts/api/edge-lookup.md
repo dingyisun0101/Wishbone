@@ -2,6 +2,8 @@
 
 [Graph records and edits](graphs.md#records-and-queries) · [Incidences](../graphs.md#vertices-edges-and-incidences) · [Coverage inventory](../pip-coverage.md#coordinates-neighborhoods-and-graphs)
 
+[Target imports](imports.md) · Use `wishbone::graph::*` for endpoint queries and maps.
+
 **Next-stage design.** Use `Graph::edges_with_endpoints` to find every matching edge. When a workload requires at most one edge per endpoint list, give the graph to an [`EndpointMap`](#unique-matches). The current crate exposes incidences and neighbors. It does not yet implement either lookup or the map.
 
 ## Which endpoints match

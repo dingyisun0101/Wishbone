@@ -4,7 +4,7 @@
 
 Suppose you are advancing a particle simulation. You might want to **try** a step while keeping the current positions for comparison, or **take** the step and update those positions. The arithmetic is identical. With `result_in`, you choose whether the result belongs to a new mathematical object or the same one.
 
-The examples below illustrate the [Wishbone 0.0.1 API](../contracts/api/README.md). Assume the application has [set up the runtime](../contracts/api/runtime.md#runtime-access) and the two tensors have matching domains, dtypes and particle indices.
+The examples below illustrate the [Wishbone 0.0.1 API](../contracts/api/README.md). Use `wishbone::prelude::*` as described in the [import guide](README.md#choosing-imports). Assume the application has [set up the runtime](../contracts/api/runtime.md#runtime-access) and the two tensors have matching domains, dtypes and particle indices.
 
 **Try the step.** Keep the current positions and calculate a separate candidate.
 
@@ -96,7 +96,7 @@ For a [vector, matrix or family slice](../contracts/api/objects.md#slicing-vecto
 
 ## Do I need to copy before calculating?
 
-No. Use the shared reference `a` from the previous example to calculate a candidate directly. Both inputs stay unchanged.
+No. Use the shared reference `a` from [borrowing and copying](#borrowing-and-copying) to calculate a candidate directly. Both inputs stay unchanged.
 
 ```rust
 let next = a
@@ -139,7 +139,7 @@ Suppose `increments` is a `Tensor<Real, I8, 1>` containing $(120,20,-20)$ and `a
 To add in `I64`, convert the entries first.
 
 ```rust
-let total = (&increments)
+let total: Scalar<Real, I64> = (&increments)
     .result_in(NEW_OBJ)
     .convert(I64)?
     .reduce(Reduction::SUM, axes)?
@@ -148,12 +148,12 @@ let total = (&increments)
 
 The partial sums are 120, 140 and 120. The result is a `Scalar<Real, I64>` equal to 120. The original tensor still holds its three `I8` entries.
 
-Now reverse the two steps.
+Now reverse the two steps. The intermediate type tells Rust that the selected axes leave a scalar. It cannot change the dtype of the sum.
 
 ```rust
 let total = (&increments)
     .result_in(NEW_OBJ)
-    .reduce(Reduction::SUM, axes)?
+    .reduce::<Scalar<Real, I8>>(Reduction::SUM, axes)?
     .convert(I64)?
     .finish();
 ```
@@ -189,16 +189,24 @@ Start with a signed 8-bit scalar equal to 120. Add 5, then add 3. The first addi
 
 The second `scalar_addition` reports the error directly. Skip `finish()` on that path. For tensors, [one step covers every affected entry](../contracts/tensor-arithmetic.md#one-calculation-step). One failing entry prevents the entire step from taking effect.
 
-If a `SAME_OBJ` conversion takes ownership and fails, the error carries the object as it was immediately before that step. To recover it locally, handle the error where you call `convert`. The `?` in the examples propagates the error to your caller.
+If a `SAME_OBJ` conversion takes ownership and fails, the error carries the object as it was immediately before that step. To recover it locally, handle the error where you call `convert`. In a function returning `wishbone::Result<_>`, `?` converts `wishbone::Failed<_>` to `wishbone::Error` and drops the returned input. Match the result first if you need to retry. For example, if `x` is an `I32` scalar equal to 256, this attempt returns the original value.
+
+```rust
+let original = match x.result_in(SAME_OBJ).convert(U8) {
+    Ok(_) => unreachable!("256 does not fit in U8"),
+    Err(failure) => failure.input,
+};
+assert_eq!(original, scalar!(Real, I32, 256)?);
+```
 
 ## Can a contraction update the same tensor?
 
-Yes, when it preserves [all the defining axes](../contracts/api/tensors.md#contraction-destinations). Suppose `positions` holds the rows $(1,2)$ and $(3,4)$ for particles $A,B$. Each row gives the components $x,y$. To rotate each position by a quarter turn counterclockwise, use a tensor `rotation` with rows $(0,1)$ and $(-1,0)$.
+Yes, when it preserves [all the defining axes](../contracts/api/tensors.md#contraction-destinations). Suppose `positions` is a `Tensor<Real, F64, 2>` holding the rows $(1,2)$ and $(3,4)$ for particles $A,B$. Each row gives the components $x,y$. To rotate each position by a quarter turn counterclockwise, use a tensor `rotation` with rows $(0,1)$ and $(-1,0)$.
 
 Let `pairs` pair the second axis of `positions` with the first axis of `rotation`. The second axis of `rotation` supplies the output components. It has the same role, index set and order $x,y$ as the original component axis.
 
 ```rust
-let rotated = (&positions)
+let rotated: Tensor<Real, F64, 2> = (&positions)
     .result_in(NEW_OBJ)
     .tensor_contraction(&rotation, pairs)?
     .finish();

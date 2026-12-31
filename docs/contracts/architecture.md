@@ -2,6 +2,8 @@
 
 Wishbone owns each numerical object. A backend borrows the data needed for an operation. The nine modules below divide responsibility within one crate. The [four public layers](../../README.md#planned-layers) describe what a caller can use independently.
 
+The [public import scopes](api/imports.md) organize names by caller task. They do not expose this internal dependency structure or require one Rust module per import scope.
+
 ## General mathematical operations
 
 For every proposed operation, specify the input sets, axes, domains and dtypes, the map or probability law, its preconditions and the result. State any independence assumptions, numerical guarantees and failure cases. A caller must be able to understand and test the operation using that description alone. Follow the [explicit type and domain rules](scalar.md#explicit-types-and-mathematical-domains) at every layer. The planner can select a layout and kernel. It cannot silently cast an operand, discard components, change boundary conditions or choose how to repair invalid input.

@@ -14,7 +14,8 @@ The next-stage designs cover [scalar functions and their accuracy limits](scalar
 
 | Caller task | Entry points |
 | --- | --- |
-| [Set up Wishbone and inspect measurements](runtime.md) | `Runtime::setup`, `RuntimeConfig`, `Runtime::current`, `Statistics` |
+| [Choose imports](imports.md) | Prelude, optional subjects and explicit specialist names |
+| [Set up Wishbone and inspect measurements](runtime.md) | `Runtime::DEFAULT.start()`, `Runtime::setup`, `RuntimeConfig`, `Runtime::current`, `Statistics` |
 | [Declare values and access storage](values.md) | `Scalar<Domain, DType>`, `Storage<Domain, DType>` |
 | [Create indices and address data](tensors.md#indices-and-axes) | `IndexSet`, `Index`, `Indexer`, `Axis`, `Address` |
 | [Read or replace a component](tensors.md#component-addresses) | `read_component`, `write_component` |
@@ -33,11 +34,11 @@ The next-stage designs cover [scalar functions and their accuracy limits](scalar
 | [Serialize, verify and deserialize objects](datasets.md) | `Dataset`, `Snapshot` |
 | [Follow a complete calculation](workloads.md) | Caller walkthroughs for the seven release workloads |
 
-Examples assume imports from the crate root, `wishbone`. In a table, `Tensor.new` identifies the owner and operation. A Rust call uses `Tensor::new(axes, values)?` for construction and method syntax such as `tensor.read_component(Flat(1))?` on an existing object. Argument columns list inputs after any required destination selection. A dash means the operation takes no additional input.
+Examples assume the [prelude and relevant subject imports](imports.md). Sections marked next-stage describe approved work still to be implemented. In a table, `Tensor.new` identifies the owner and operation. A Rust call uses `Tensor::new(axes, values)?` for construction and method syntax such as `tensor.read_component(Flat(1))?` on an existing object. Argument columns list inputs after any required destination selection. A dash means the operation takes no additional input.
 
 ## Argument names
 
-Express a fixed choice as an associated constant on the type that describes the choice. Use `Type::NAME` even when the method accepts several different kinds of arguments. For example, in `tensor.borrow_slice(selection, Access::READ)`, the first argument selects the entries and the second specifies the permission.
+Express a fixed choice as an associated constant on the type that describes the choice. Use `Type::NAME` for typed choices even when a method accepts several different kinds of arguments. For example, in `tensor.borrow_slice(selection, Access::READ)`, the first argument selects the entries and the second specifies the permission.
 
 | Intent | Argument | Meaning |
 | --- | --- | --- |
@@ -49,7 +50,7 @@ Express a fixed choice as an associated constant on the type that describes the 
 
 When the caller supplies data, use a constructor such as `Flat(position)` or `AxisSelection::members(indices)`. Types keep their ordinary spelling in `Scalar<Real, F64>` and `Graph<Directed, Binary>`. A [dtype conversion](values.md#conversion-and-arithmetic) takes only the target dtype, as in `.convert(F32)`.
 
-The two [result destinations](#where-a-result-goes) are the exception. Write `result_in(SAME_OBJ)` or `result_in(NEW_OBJ)`. The method already identifies the choice and appears in every calculation.
+Two contexts use short names. [Runtime configuration](runtime.md#placement-and-limits) scopes resource and policy names such as `CPU` and `AUTOMATIC` to the runtime subject. The [result destinations](#where-a-result-goes) belong to the prelude. Write `result_in(SAME_OBJ)` or `result_in(NEW_OBJ)`. The method already identifies the choice and appears in every calculation.
 
 ## Domain and dtype
 
@@ -69,7 +70,7 @@ Tensor views and numerical families retain the domain and dtype of their entries
 
 ## Rules shared by the API
 
-- The application must call [`Runtime::setup(config)?`](runtime.md#runtime-access) once before the first workload. Libraries and workers share the runtime automatically. Each layer can be used independently of the layers above it.
+- The application [starts the runtime](runtime.md#runtime-access) once before the first workload. Use `Runtime::DEFAULT.start()?` or supply a configuration to `Runtime::setup(config)?`. Libraries and workers share the runtime automatically. Each layer can be used independently of the layers above it.
 - Use [mathematical operation names](#mathematical-operation-names) that identify the arithmetic, product, reduction, conversion or contraction. No arithmetic operator chooses an interpretation for the caller.
 - [Never cast implicitly or silently repair an invalid input](../scalar.md#explicit-types-and-mathematical-domains). Make the effect on the data apparent from the method and its arguments. When a choice changes the mathematical result, require an explicit choice or a uniquely defined mathematical operation. Only infer information already fixed by the local types and arguments.
 - Every scalar input and result is a [`Scalar`](values.md#scalars), including factors, tolerances, weights, individual entries and reductions. Raw Rust numeric types cannot substitute for Wishbone types, even when their bit patterns match. Values of different types require an explicit conversion. A shape never selects a mathematical interpretation.
@@ -129,7 +130,7 @@ Arithmetic never requires a preliminary `copy()` to preserve its source. `NEW_OB
 
 ## Failure information
 
-**No silent failures.** Every fallible call returns `Result<T, Error>`, including `Result<(), Error>` for a command with no output. For a failed consuming interpretation or `SAME_OBJ` conversion, the failure includes the input in its last successful state.
+**No silent failures.** Ordinary fallible calls return `wishbone::Result<T>`, including `wishbone::Result<()>` for a command with no output. A consuming call that must return its input on failure uses `std::result::Result<T, wishbone::Failed<Input>>`. Match the error to recover the input in its last successful state. Propagating it with `?` into `wishbone::Result<T>` keeps the error but gives up that recovery opportunity.
 
 Return `Err` from the call that fails, even when the receiver is unchanged. Never substitute a default value, report success, defer a known error to `finish()` or require the caller to inspect logs or statistics. This rule applies with collection disabled.
 
@@ -144,8 +145,11 @@ For example, if the second `scalar_multiplication` overflows, it returns `Err` w
 | `Constraint`, `InformationLoss` | False matrix declaration, unmet operation requirement, invalid graph relation or information a requested representation would discard |
 | `Unsupported`, `Access`, `Resources` | Unsupported operation and dtype, conflicting borrows or insufficient permissions, or unavailable resources |
 | `Configuration` | Missing setup (`NotInitialized`), repeated setup (`AlreadyInitialized`) or an invalid policy setting |
+| `Device` | Accelerator driver, stream or execution failure |
 | `Statistics` | Incompatible snapshots or unavailable measurement |
 | `Format`, `Integrity` | Snapshot, object and part when known, and the failed encoding or validation step |
+
+The table specifies the target diagnostics. For an unapproved loss, the [adjacency implementation](../../../src/adjacency.rs) currently returns `Constraint` with reason `Mismatch`. The distinct `InformationLoss` category remains pending.
 
 One [grouped membership edit](objects.md#independent-and-grouped-edits) is a single operation. On failure, every participant retains its state from before the call. The error identifies the affected family and index when known. Separate calls have separate outcomes.
 

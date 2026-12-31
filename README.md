@@ -2,7 +2,7 @@
 
 Wishbone is a Rust project for storing and operating on typed numerical data, including tensors and graphs. It is designed for independent use and as the numerical backend for NSwan.
 
-**Status** — The [Wishbone 0.0.1 specification](docs/contracts/README.md) covers all four reviewed API layers. Use [local formulas](docs/contracts/api/tensors.md#local-arithmetic) to map entries, evaluate a nonlinear stencil or apply a centered convolution. The CPU implementation uses Rayon for independent blocks, SIMD for dense arithmetic and faer for eligible real and complex matrix products. The optional [CUDA backend](docs/contracts/api/runtime.md#cuda-execution) runs real and complex floating-point and checked integer operations on NVIDIA hardware. Wishbone runs and resumes the [two-particle calculation](docs/contracts/implementation-plan.md#first-working-calculation). Small tests cover all [seven scientific workloads](docs/contracts/implementation-plan.md#small-correctness-cases), including strided products, graph reconstruction and checkpoint integrity. See [implementation status](docs/contracts/implementation-plan.md#implementation-status) for coverage and limitations.
+**Under development.** The [Wishbone 0.0.1 specification](docs/contracts/README.md) covers all four reviewed API layers. Use [local formulas](docs/contracts/api/tensors.md#local-arithmetic) to map entries, evaluate a nonlinear stencil or apply a centered convolution. The CPU implementation uses Rayon for independent blocks, SIMD for dense arithmetic and faer for eligible real and complex matrix products. The optional [CUDA backend](docs/contracts/api/runtime.md#cuda-execution) runs real and complex floating-point and checked integer operations on NVIDIA hardware. Wishbone runs and resumes the [two-particle calculation](docs/contracts/implementation-plan.md#first-working-calculation). Small tests cover all [seven scientific workloads](docs/contracts/implementation-plan.md#small-correctness-cases), including strided products, graph reconstruction and checkpoint integrity. See [implementation status](docs/contracts/implementation-plan.md#implementation-status) for coverage and limitations.
 
 From a checkout, run `cargo run --example particles`. The example supplies positions in the order A, B and velocities in the order B, A. It checks each particle's updated position by identity and reports the payload reservations and layout changes for the two operations. Run `cargo test` for the other checks, including resuming the calculation from a verified snapshot.
 
@@ -10,11 +10,13 @@ On a CUDA host, run `cargo run --release --features cuda --example mixed`. The [
 
 [`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
 
-**Immediately after this implementation round**, the goal is to [fully replace Physics-in-Parallel](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). That stage covers object construction with [explicit axes](docs/contracts/api/tensors.md#indices-and-axes), [reproducible random generation](docs/contracts/api/randomness.md) and the [remaining capabilities needed by downstream applications](docs/contracts/pip-coverage.md).
+The [implementation plan](docs/contracts/implementation-plan.md) separates the remaining 0.0.1 work from the [Physics-in-Parallel replacement](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). That next stage adds [formula initialization](docs/contracts/api/initialization.md), [reproducible random generation](docs/contracts/api/randomness.md) and the other [reviewed capabilities](docs/contracts/pip-coverage.md).
 
-Start with the [user memos](docs/readme/README.md) for the reasoning behind the API. The first memo explains [how to choose a destination with `result_in`](docs/readme/result-in.md). Use the [public API reference](docs/contracts/api/README.md) to [choose the mathematical operation](docs/contracts/api/README.md#mathematical-operation-names) or follow the [caller walkthroughs](docs/contracts/api/workloads.md) for seven scientific workloads.
+Start with [choosing imports](docs/readme/README.md#choosing-imports) and [choosing a destination](docs/readme/result-in.md). The [public reference](docs/contracts/api/README.md) defines the target. The [walkthroughs](docs/contracts/api/workloads.md) apply it to seven workloads. Today `use wishbone::prelude::*;` exposes the entire crate root. The [approved split](docs/contracts/api/imports.md) keeps ordinary calculations in the prelude and separates subject and specialist imports.
 
-**No implicit casts.** The [mathematical contract](docs/contracts/scalar.md#explicit-types-and-mathematical-domains) requires explicit conversions and direct errors for invalid arguments. Some [floating-point paths still need domain checks](docs/contracts/implementation-plan.md#implementation-status).
+**No implicit casts.** The [mathematical contract](docs/contracts/scalar.md#explicit-types-and-mathematical-domains) requires explicit conversions and direct errors for invalid arguments.
+
+**Known issue.** [Floating-point division by zero](docs/contracts/pip-coverage.md#cpu-checks-after-the-api-review) can still return infinity and overwrite an in-place result on the CPU.
 
 **No silent failures.** Each operation must [return its own error directly](docs/contracts/api/README.md#failure-information), even when statistics are disabled. A failed update must preserve the last successful state.
 
@@ -22,6 +24,8 @@ Start with the [user memos](docs/readme/README.md) for the reasoning behind the 
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check [operation statistics](docs/contracts/api/runtime.md#statistics) after the first representative steps of a long run.
 
 ## Performance measurements
+
+These reports describe the revisions and machines named in each study. The recorded timings, method spellings and commands apply to those builds. Check the [release criteria](docs/contracts/release.md) before drawing conclusions about a different revision.
 
 Run `cargo bench --locked --bench compare -- --check` to check all small comparisons. The [benchmark instructions](docs/contracts/backends.md#running-the-comparison-harness) explain how to reproduce each measurement and repeat all seven workload families.
 
@@ -67,18 +71,18 @@ Fixed [argument choices](docs/contracts/api/README.md#argument-names) name their
 
 ## Component dtypes
 
-Wishbone's planned scalar layer covers unsigned integers (`u`), signed integers (`i`) and floating-point components (`f`). The numeric suffix gives the bit width of **one component**.
+Use these Wishbone dtype names for unsigned integers, signed integers and floating-point components. The numeric suffix gives the bit width of **one component**.
 
 | Bits per component | Unsigned | Signed | Floating point |
 | --- | --- | --- | --- |
-| 8 | `u8` | `i8` | `f8` with an explicit format, such as E4M3FN or E5M2 |
-| 16 | `u16` | `i16` | `f16` (binary16), `bf16` (bfloat16) |
-| 32 | `u32` | `i32` | `f32` (binary32) |
-| 64 | `u64` | `i64` | `f64` (binary64) |
-| 128 | `u128` | `i128` | `f128` (binary128) |
-| Pointer width | `usize` | `isize` | — |
+| 8 | `U8` | `I8` | `F8E4M3FN`, `F8E5M2` |
+| 16 | `U16` | `I16` | `F16` (binary16), `BF16` (bfloat16) |
+| 32 | `U32` | `I32` | `F32` (binary32) |
+| 64 | `U64` | `I64` | `F64` (binary64) |
+| 128 | `U128` | `I128` | `F128` (binary128) |
+| Pointer width | `Usize` | `Isize` | — |
 
-The table defines the design scope. [Rust's native numeric types](https://doc.rust-lang.org/reference/types/numeric.html) cover only part of it. Each backend must report which operations it supports for each dtype.
+All listed dtypes support exact bit construction and storage. The [current arithmetic coverage](docs/contracts/implementation-plan.md#implementation-status) depends on the operation and encoding. In particular, `F8E4M3FN` and `F128` support explicit conversion but still lack arithmetic kernels.
 
 Arithmetic never casts operands implicitly. To change dtype, call [`convert` with the target dtype](docs/contracts/api/values.md#conversion-and-arithmetic). For example, `.convert(F32)` preserves each value exactly when possible and otherwise rounds in-range values to nearest, breaking ties to even. An out-of-range value causes a conversion error.
 
@@ -94,7 +98,7 @@ Wishbone selects an implementation for each operation at the requested computati
 | Only software emulation meets the contract | Use software emulation automatically. |
 | Neither meets the contract | Report the unsupported operation and dtype. Never silently change precision. |
 
-For example, a machine may store `f128` values but lack native `f128` multiplication. Wishbone uses a compatible software multiplier if available. Substituting `f64` multiplication and widening the result would violate this contract.
+For example, a machine may store `F128` values but lack native `F128` multiplication. Wishbone uses a compatible software multiplier if available. Substituting `F64` multiplication and widening the result would violate this contract.
 
 The runtime checks support as each operation arrives. `Collection::SUMMARY` and `Collection::TRACE` identify emulated operations and their computation dtypes. When comparing backends, measure one-time setup separately from sustained throughput with emulation active.
 
@@ -104,10 +108,10 @@ Declare a scalar directly. Wishbone derives the component count and meaning from
 
 | Example | Component dtype | Components per value |
 | --- | --- | --- |
-| Population count | `u64` | One |
-| Signed displacement in lattice sites | `i32` | One |
-| Real amplitude | `f32` | One |
-| Complex amplitude in Cartesian form | `f32` | Two |
+| Population count | `U64` | One |
+| Signed displacement in lattice sites | `I32` | One |
+| Real amplitude | `F32` | One |
+| Complex amplitude in Cartesian form | `F32` | Two |
 
 An array of 100 complex values still has 100 logical elements. Storage can interleave the components or group them by component. A layout change must preserve the logical shape, domain, component dtype and values.
 
@@ -121,9 +125,9 @@ Canonical coordinates, flat positions and custom indices can coexist on one tens
 
 ## Tensor arithmetic
 
-A [Wishbone tensor](docs/contracts/api/tensors.md#tensors) has a fixed number of axes, called its **order**. The public type carries that order. The index sets determine the shape. A calculation with a different number of free indices produces a separate result. The original tensor keeps its axes even when its storage layout changes.
+A [Wishbone tensor](docs/contracts/api/tensors.md#tensors) has a fixed number of axes, called its **order**. The public type carries that order. Ordered axis extents determine the shape. A labelled axis can use a subset of an index set. A calculation with a different number of free indices produces a separate result. The original tensor keeps its axes even when its storage layout changes.
 
-[Tensor operations](docs/contracts/tensor-arithmetic.md) align entries by index identity. The caller specifies which indices to contract or broadcast. This lets a mass tensor and a velocity tensor refer to the same particles in different orders without changing the physical meaning of the calculation.
+[Tensor operations](docs/contracts/tensor-arithmetic.md) align labelled entries by index identity and positional entries by position under `Pairing::ALIGNED`. The caller specifies which indices to contract or broadcast. This lets a mass tensor and a velocity tensor refer to the same particles in different orders without changing the physical meaning of the calculation.
 
 ## Mathematical objects
 
@@ -156,9 +160,9 @@ See [Graph representations and conversion](docs/contracts/graphs.md) for the dis
 
 ## Automatic layout changes
 
-**Wishbone chooses storage from a tensor's initial state and adapts it as the workload becomes known.** The goal is one layout that supports all the operations on that tensor. Once Wishbone has selected a layout for the recurring combination of A and B, alternating them must cause zero further layout changes, regardless of the initial layout.
+**Layout selection is automatic.** Uniform, sparse and dense storage are available. The general adaptive policy below is a [design target](docs/contracts/implementation-plan.md#implementation-status). The goal is one layout that supports all the operations on that tensor. Once Wishbone has selected a layout for the recurring combination of A and B, alternating them must cause zero further layout changes, regardless of the initial layout.
 
-An empty tensor can start with its shape, index sets, domain and dtype alone. A tensor filled with a constant can store one value. Sparse edits can introduce exceptions to that value. If a new request requires different storage, Wishbone makes the change as part of the request while preserving support for previous operations. The caller continues with the same tensor.
+Construct a tensor with one explicit axis per dimension and typed initial contents. A zero extent gives an empty tensor. A nonempty tensor must define every entry. A tensor filled with a constant can store one value. Sparse edits can introduce exceptions to that value. If a new request requires different storage, Wishbone makes the change as part of the request while preserving support for previous operations. The caller continues with the same tensor.
 
 The [runtime estimates the cost of each layout for each tensor](docs/contracts/runtime.md#choosing-a-layout-for-one-tensor). Among layouts that meet all access requirements, the numerical contract and the memory budget, choose the one with the lowest projected total time for the recurring workload. Weight each operation's cost by how often it runs. An optional change must also save enough time to cover the cost of moving the data and preparing the new layout.
 
@@ -170,7 +174,7 @@ See [Storage over a tensor's lifetime](docs/contracts/storage.md) for the select
 
 ## Native serialization
 
-**Wishbone converts Rust objects to a serialized representation and back.** The [serialization API](docs/contracts/api/datasets.md) has no source or destination settings. An application may keep the result in memory, pass it to another component or save it independently.
+**Wishbone converts Rust objects to a serialized representation and back.** The [serialization API](docs/contracts/api/datasets.md) works in memory. Check [current encoding limits](docs/contracts/serialization.md#current-implementation) for platform and compression support. An application may keep the result in memory, pass it to another component or save it independently.
 
 A [snapshot](docs/contracts/serialization.md) contains a manifest and immutable payload regions. It preserves component bits, index identities and relationships across objects. Compatible regions can be shared without an intermediate copy. A checkpoint can carry hints for restarting a computation without tying its data to a particular store.
 
@@ -178,11 +182,11 @@ A [snapshot](docs/contracts/serialization.md) contains a manifest and immutable 
 
 ## Runtime setup and statistics
 
-**Set up Wishbone once at application startup.** Call `Runtime::setup(config)?` before creating numerical objects, computing or serializing data. Use `RuntimeConfig::default()` to accept the defaults. Libraries and workers automatically share that process-wide runtime across all four layers. Ordinary calculations require no runtime argument.
+**Set up Wishbone once at application startup.** Call `Runtime::DEFAULT.start()?` for the defaults or `Runtime::setup(config)?` for an explicit policy before creating numerical objects, computing or serializing data. Libraries and workers automatically share that process-wide runtime across all four layers. Ordinary calculations require no runtime argument.
 
-Use the returned handle or retrieve it with [`Runtime::current()?`](docs/contracts/api/runtime.md#runtime-access). Wishbone observes actual calls and optimizes each tensor independently. During [bounded exploration](docs/contracts/runtime.md#bounded-active-exploration) it may try a different eligible kernel on a recurring request. It never replays a simulation step. The default `Collection::SUMMARY` mode shows which operations triggered layout changes, how often they occurred and how much time they took. Applications can compare snapshots over an interval and filter by object identity.
+Use the returned handle or retrieve it with [`Runtime::current()?`](docs/contracts/api/runtime.md#runtime-access). The default `Collection::SUMMARY` mode records operation totals. Compare [snapshots](docs/contracts/api/runtime.md#statistics) with `since` and inspect `operations()` for the interval. The target [exploration policy](docs/contracts/runtime.md#bounded-active-exploration) permits trials only on actual requests. The runtime must never replay an update to measure it.
 
-Calculations and serialization share a memory budget. Wishbone [waits for memory](docs/contracts/api/runtime.md#waiting-for-memory) when outstanding work can independently free enough space. If the request cannot fit and no such release is assured, Wishbone returns `Resources` immediately. `Collection::SUMMARY` reports total wait time by operation. `Collection::TRACE` also shows individual waits.
+Calculations and serialization share a [numerical memory budget](docs/contracts/runtime.md#temporary-memory-pressure). Some temporary allocations and external regions remain outside the accounting. Limit the whole process separately when needed. Wishbone [waits for memory](docs/contracts/api/runtime.md#waiting-for-memory) when outstanding work can independently free enough space. If the request cannot fit and no such release is assured, Wishbone returns `Resources` immediately. `Collection::SUMMARY` reports total wait time by operation. `Collection::TRACE` also shows individual waits.
 
 Enable [bitwise reproducibility](docs/contracts/api/runtime.md#configuration) to repeat a calculation with a different number of worker threads and obtain identical result bits on the same hardware and software build. Keep the logical inputs and numerical settings fixed. By default, Wishbone optimizes for sustained performance within the numerical contract.
 

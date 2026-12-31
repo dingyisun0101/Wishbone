@@ -12,12 +12,12 @@ Declare the scalar directly with [domain and dtype](README.md#domain-and-dtype) 
 
 | Literal | Result type | Meaning |
 | --- | --- | --- |
-| `scalar!(Real, F64, 3.0)` | `Scalar<Real, F64>` | The real number $3$ in binary64 |
-| `scalar!(Complex, F64, 3.0, 4.0)` | `Scalar<Complex, F64>` | The complex number $3+4i$ with binary64 components |
+| `scalar!(Real, F64, 3.0)?` | `Scalar<Real, F64>` | The real number $3$ in binary64 |
+| `scalar!(Complex, F64, 3.0, 4.0)?` | `Scalar<Complex, F64>` | The complex number $3+4i$ with binary64 components |
 
 Two real scalars remain separate until the caller constructs a complex value. A complex scalar whose imaginary part is zero keeps its domain. Numerals belong to the literal syntax. Arithmetic methods require wrapped values.
 
-Interpret a floating-point literal directly in its declared component dtype at compile time. When an in-range numeral falls between representable values, round to nearest with ties to even. For example, `scalar!(Real, F32, 16777217.0)` represents 16,777,216. An exact bit-pattern literal must identify its encoding and fit its width, as in `scalar!(Real, F16, bits 0x3c00)?`.
+The [literal implementation](../../../src/scalar.rs) accepts ordinary numerals for integer dtypes, `F32` and `F64`. Use explicit bits for the other encodings. Interpret a supported floating-point numeral directly in its declared component dtype at compile time. Constructing the wrapped value is fallible and requires runtime setup. When an in-range numeral falls between representable values, round to nearest with ties to even. For example, `scalar!(Real, F32, 16777217.0)?` represents 16,777,216. An exact bit-pattern literal must identify its encoding and fit its width, as in `scalar!(Real, F16, bits 0x3c00)?`.
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |
@@ -50,11 +50,13 @@ For a `Scalar<Real, F32>` named `x`, the following alternatives both return a `S
 | `let y = (&x).result_in(NEW_OBJ).convert(F64)?.finish();` | Keep `x` unchanged. Give `y` independent identity. |
 | `let x = x.result_in(SAME_OBJ).convert(F64)?.finish();` | Take ownership and bind the converted object again. On failure, return the input with the error. |
 
-See [when conversion rounds](../../readme/result-in.md#when-does-conversion-round) for examples. Changing the number or meaning of components requires a separate interpretation.
+The consuming example uses `?` to propagate a failure. To keep the input, match the [failure](README.md#failure-information) before propagation. See [when conversion rounds](../../readme/result-in.md#when-does-conversion-round) for examples. Changing the number or meaning of components requires a separate interpretation.
 
-For integer arithmetic, the affected method [returns an arithmetic error](README.md#failure-information) directly on overflow, division by zero or a nonintegral quotient. Never wrap, saturate or truncate a failed result. For floating-point operations, first enforce the [mathematical domain](../scalar.md#explicit-types-and-mathematical-domains), then apply the declared format's numerical rules to valid calculations. This includes checking for a zero divisor. See the [current implementation gaps](../implementation-plan.md#implementation-status). Arithmetic on an unsupported format or interpretation returns `Unsupported`. Compatible software emulation is automatic and preserves the requested computation type. Inspect the computation dtype and any emulation in the [`Report::OPERATIONS` report](runtime.md#statistics).
+For integer arithmetic, the affected method [returns an arithmetic error](README.md#failure-information) directly on overflow, division by zero or a nonintegral quotient. Never wrap, saturate or truncate a failed result. For floating-point operations, first enforce the [mathematical domain](../scalar.md#explicit-types-and-mathematical-domains), then apply the declared format's numerical rules to valid calculations. This includes checking for a zero divisor. See the [current implementation gaps](../implementation-plan.md#implementation-status). Arithmetic on an unsupported format or interpretation returns `Unsupported`. Compatible software emulation is automatic and preserves the requested computation type. Inspect the computation dtype and any emulation with [`operations()`](runtime.md#statistics). The target filtered report is `Report::OPERATIONS`.
 
 ## Standalone storage
+
+Import `wishbone::storage::Storage` explicitly for the independent storage layer. [Ordinary calculation](imports.md#ordinary-calculations) needs no storage import.
 
 `Storage` holds a known number of logical entries. Its public positions run from 1 through the length. A zero-length store has no valid position. It can be used directly without constructing a tensor.
 

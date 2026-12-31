@@ -4,6 +4,8 @@
 
 ## Indices and axes
 
+The [prelude](imports.md) covers ordinary indexing. For custom mappings, import the needed items explicitly, for example `use wishbone::indexing::mapping::{Indexer, Mapping};`.
+
 An `IndexSet` gives keys a shared mathematical identity. A key can be an integer, a label or an ordered tuple. A set may be described by a finite ordered list of distinct keys or an integer range with explicit bounds and step. A standalone `Index` can outlive every tensor that uses it.
 
 | Owner | Operation | Arguments | Result |
@@ -76,7 +78,7 @@ When an operation names an axis, identify it by its one-based logical position o
 
 The entries or the expected tensor type determine the [domain and dtype](README.md#domain-and-dtype). For example, `Tensor<Complex, F64, 2>` has two axes and complex entries, even when an axis is empty. The two parts of each complex number do not add an axis. Construction requires no separate description of the entries.
 
-Each extent can be specified at compile time or established at construction. A single tensor can use both. For example, a stress tensor can specify both extents of $3\times3$ at compile time. Particle positions can specify three components at compile time and obtain the particle count $N$ at construction. Validate the supplied axes against all declared extents. Every extent stays fixed for the lifetime of that tensor.
+The contract allows extents fixed at compile time or established at construction. The [current tensor type](../../../src/tensor.rs) carries the order at compile time and takes extents from the supplied axes. A single tensor can use both. For example, a stress tensor can specify both extents of $3\times3$ at compile time. Particle positions can specify three components at compile time and obtain the particle count $N$ at construction. Validate the supplied axes against all declared extents. Every extent stays fixed for the lifetime of that tensor.
 
 An object whose number of axes can change would need a separate mathematical definition and type. Wishbone offers no variable-order form of `Tensor`. The storage layer can still adapt its representation freely within the logical contract.
 
@@ -186,6 +188,8 @@ Each contracted axis participates in one pair at most. Contraction never introdu
 For `Reduction::SUM` and `Reduction::PRODUCT`, [integer reductions](../tensor-arithmetic.md#integer-reductions) check overflow in canonical order. [Floating-point reductions](../tensor-arithmetic.md#floating-point-reductions) can group terms for parallel execution. To obtain identical result bits across worker counts and schedules for the same inputs, numerical settings, hardware and build, enable [bitwise reproducibility](runtime.md#configuration) in the runtime configuration. The `reduce` call stays the same.
 
 ### Local arithmetic
+
+Add `wishbone::discrete::*` when specifying a boundary rule. A pointwise `map` needs only the prelude.
 
 Use these operations on a tensor, vector, matrix, family or view. All keep the visible axes, domain and dtype. Choose `NEW_OBJ` to produce an independent result or `SAME_OBJ` to replace the visible entries. A mutable view writes only its selected positions. Offsets follow the visible order of positions, even on a reversed, labelled or permuted axis. A family includes its membership axes. An offset of zero on those axes keeps each member independent.
 

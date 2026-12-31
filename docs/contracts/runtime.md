@@ -1,10 +1,10 @@
 # Runtime statistics and layout selection
 
-The runtime uses operation frequencies to guide [Wishbone's automatic layout changes](../../README.md#automatic-layout-changes). Standalone callers and NSwan can inspect those decisions and their costs through the same statistics interface.
+This contract specifies how operation frequencies must guide [Wishbone's automatic layout changes](../../README.md#automatic-layout-changes). Standalone callers and NSwan share the [statistics interface](api/runtime.md#statistics). General adaptive layout planning remains [incomplete](implementation-plan.md#implementation-status).
 
 ## Lifetime and scope
 
-The application must call [`Runtime::setup(config)`](api/runtime.md#runtime-access) once at startup, before any Wishbone workload. Even an application using all defaults must do this explicitly. This gives the application control of memory, measurement and numerical policy before a library or worker can begin work.
+The application must [start Wishbone](api/runtime.md#runtime-access) once before any workload. `Runtime::DEFAULT.start()?` calls `Runtime::setup` with the default policy. Even an application using all defaults must do this explicitly. This gives the application control of memory, measurement and numerical policy before a library or worker can begin work.
 
 The process permits one successful setup. Validate the initial configuration and make the complete runtime available atomically. A failed attempt leaves no partial runtime and permits a corrected retry. Concurrent setup attempts must serialize. Once one succeeds, reject every other attempt, even with identical settings. No caller can replace or reset the runtime.
 

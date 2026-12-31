@@ -11,6 +11,8 @@ These acceptance criteria apply to [Wishbone 0.0.1](README.md). The [first CPU c
 
 ## Correctness comes first
 
+Check the [public imports](api/imports.md#adding-or-moving-a-public-name) from outside the crate. Verify default startup and a complete ordinary calculation with the prelude alone. Check subject combinations, specialist paths and error recovery separately.
+
 For each case, specify the reference result, numerical precision, error bounds and required reproducibility before comparing speed. A candidate is ineligible if it fails any applicable requirement.
 
 - Preserve component bits through storage changes and [native serialization](serialization.md), including signed zeros and NaN payloads.
