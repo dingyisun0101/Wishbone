@@ -14,7 +14,9 @@ On a CUDA host, run `cargo run --release --features cuda --example mixed`. The [
 
 Start with the [user memos](docs/readme/README.md) for the reasoning behind the API. The first memo explains [how to choose a destination with `result_in`](docs/readme/result-in.md). Use the [public API reference](docs/contracts/api/README.md) to [choose the mathematical operation](docs/contracts/api/README.md#mathematical-operation-names) or follow the [caller walkthroughs](docs/contracts/api/workloads.md) for seven scientific workloads.
 
-**No silent failures.** Each operation [returns its own error directly](docs/contracts/api/README.md#failure-information), even when statistics are disabled. A failed update preserves the last successful state.
+**No implicit casts.** The [mathematical contract](docs/contracts/scalar.md#explicit-types-and-mathematical-domains) requires explicit conversions and direct errors for invalid arguments. Some [floating-point paths still need domain checks](docs/contracts/implementation-plan.md#implementation-status).
+
+**No silent failures.** Each operation must [return its own error directly](docs/contracts/api/README.md#failure-information), even when statistics are disabled. A failed update must preserve the last successful state.
 
 > [!IMPORTANT]
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check [operation statistics](docs/contracts/api/runtime.md#statistics) after the first representative steps of a long run.

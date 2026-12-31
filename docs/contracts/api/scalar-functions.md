@@ -2,7 +2,7 @@
 
 [Scalar contract](../scalar.md) · [Value API](values.md#scalars) · [Coverage inventory](../pip-coverage.md#scalars-arrays-and-linear-algebra)
 
-**Design proposal.** This page covers the next scalar operations. It does not describe functions available in the current crate. Two numerical policies remain open for review. The existing arithmetic, conversion and destination contracts continue to apply.
+**Next-stage design.** The [explicit type and domain rules](../scalar.md#explicit-types-and-mathematical-domains) are settled. The new functions below are proposed API, pending implementation. [Transcendental accuracy](#numerical-policy-review) remains open.
 
 ## One mathematical meaning
 
@@ -37,12 +37,27 @@ With integer components, an ordinary root or magnitude must be exactly represent
 
 | Scalar method | Proposed meaning |
 | --- | --- |
-| `power(&exponent)` | Raise the receiver to the given power. For an integral exponent use the integer power, with the empty product equal to one. A negative integral exponent requires a nonzero base. Integer results must be exact. |
+| `power(&exponent)` | Raise the receiver to the given power. For an integral exponent and nonzero base use the integer power, with exponent zero giving one. Integer results must be exact. |
 | `exponential()` | Natural exponential $e^x$ |
 | `natural_logarithm()` | Natural logarithm on positive reals, principal logarithm on nonzero complex inputs |
 | `sine()`, `cosine()` | Sine and cosine with real arguments in radians and their analytic extensions to complex arguments |
 
-For nonintegral real exponents on a positive base use the real power. At zero allow a positive real exponent. A negative real base with a nonintegral exponent falls outside this real operation. For a nonzero complex base and a nonintegral exponent use the principal logarithm in $\exp(w\log z)$. These formulas define values independently of the kernel's evaluation strategy. For a real-valued function with a restricted domain, the handling of excluded floating inputs is [under review](#numerical-policy-review).
+For nonintegral real exponents on a positive base use the real power. For a nonzero complex base and a nonintegral exponent use the principal logarithm in $\exp(w\log z)$. These formulas define values independently of the kernel's evaluation strategy. Exponents have the same declared domain and dtype as the base. Test integrality in that representation. Never round an exponent to an integer or infer a rational exponent from an approximation.
+
+### Domain checks
+
+Require finite inputs for roots, magnitudes, powers, exponentials, logarithms, sines and cosines. The following checks apply to each evaluated entry.
+
+| Request | Required behavior |
+| --- | --- |
+| Real `square_root()` of $(4,-1,9)$ | Fail at entry 2 with `Arithmetic`. A `SAME_OBJ` update retains $(4,-1,9)$. Negative zero is a valid input. |
+| Principal square root of $-4+0i$ and $-4-0i$ with floating components | Return $+2i$ and $-2i$ respectively, with zero real component. The caller constructs complex inputs explicitly. |
+| `natural_logarithm()` at zero, or at a negative real input in the real domain | Reject both signed zeros, complex zero and all negative real arguments. To take the principal logarithm of a negative number, supply it explicitly in the complex domain. |
+| `power` with a negative real base and nonintegral real exponent | Reject the request. For example, $(-2)^3=-8$, while $(-2)^{1/2}$ fails in the real domain. |
+| `power` with a zero base | Return zero only when the exponent is real-valued and strictly positive. Reject zero, negative and non-real exponents. The separate [empty product](tensors.md#arithmetic) is defined by reduction. |
+| `euclidean_remainder` with zero modulus, or `clamp` with reversed bounds | Fail directly. Never exchange the bounds or substitute a modulus. |
+
+To apply a different mathematical operation, write it explicitly. For example, $\sqrt{\lvert x\rvert}$ first takes the magnitude. It gives 2 at $x=-4$. The real square root of $-4$ alone fails. Do not insert the magnitude, select a complex branch or discard a failed entry on the caller's behalf.
 
 ## Real ordering and representation
 
@@ -54,5 +69,6 @@ For nonintegral real exponents on a positive base use the real power. At zero al
 
 ## Numerical policy review
 
-1. **Finite inputs outside a function's real domain.** Choose whether a new floating function reports an arithmetic error or produces the format's exceptional value when available. Compare the effect on `square_root` of $(4,-1,9)$ and `natural_logarithm` at zero. A failed step follows the [existing rollback rule](../tensor-arithmetic.md#one-calculation-step). A valid input whose output exceeds the finite range is a separate case governed by the dtype.
-2. **Accuracy of transcendental functions.** Decide whether to require correct rounding for each supported input or allow a published error bound per function and format. Qualify standalone, vectorized and device kernels against the same numerical reference. Check [bitwise reproducibility](../backends.md#thread-independent-bitwise-reproducibility) separately. Repeatability alone supplies no accuracy bound.
+**1/2 · Mathematical domains — settled.** Reject invalid arguments and preserve the last successful state. Apply the [shared contract](../scalar.md#explicit-types-and-mathematical-domains) in every execution mode.
+
+**2/2 · Accuracy of transcendental functions — open.** Decide whether to require correct rounding for each supported input or allow a published error bound per function and format. Qualify standalone, vectorized and device kernels against the same numerical reference. Check [bitwise reproducibility](../backends.md#thread-independent-bitwise-reproducibility) separately. Repeatability alone supplies no accuracy bound.

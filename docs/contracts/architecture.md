@@ -4,7 +4,7 @@ Wishbone owns each numerical object. A backend borrows the data needed for an op
 
 ## General mathematical operations
 
-For every proposed operation, specify the input sets, axes, domains and dtypes, the map or probability law, its preconditions and the result. State any independence assumptions, numerical guarantees and failure cases. A caller must be able to understand and test the operation using that description alone.
+For every proposed operation, specify the input sets, axes, domains and dtypes, the map or probability law, its preconditions and the result. State any independence assumptions, numerical guarantees and failure cases. A caller must be able to understand and test the operation using that description alone. Follow the [explicit type and domain rules](scalar.md#explicit-types-and-mathematical-domains) at every layer. The planner can select a layout and kernel. It cannot silently cast an operand, discard components, change boundary conditions or choose how to repair invalid input.
 
 When migrating a function, separate the mathematical operation from the model that used it. Applications supply units, parameter formulas, boundary choices, active sets and update schedules. Keep these decisions out of public names, arguments, hidden defaults and kernel behavior. Record the original use case in a verification example. Prefer composition of existing operations. Add a primitive only for a distinct mathematical operation or a guarantee the composition cannot provide. A backend can fuse the composition while preserving its observable semantics.
 

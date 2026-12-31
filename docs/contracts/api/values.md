@@ -52,7 +52,7 @@ For a `Scalar<Real, F32>` named `x`, the following alternatives both return a `S
 
 See [when conversion rounds](../../readme/result-in.md#when-does-conversion-round) for examples. Changing the number or meaning of components requires a separate interpretation.
 
-For integer arithmetic, the affected method [returns an arithmetic error](README.md#failure-information) directly on overflow, division by zero or a nonintegral quotient. Never wrap, saturate or truncate a failed result. For floating-point operations, follow the declared format's numerical rules. Arithmetic on an unsupported format or interpretation returns `Unsupported`. Compatible software emulation is automatic and preserves the requested computation type. Inspect the computation dtype and any emulation in the [`Report::OPERATIONS` report](runtime.md#statistics).
+For integer arithmetic, the affected method [returns an arithmetic error](README.md#failure-information) directly on overflow, division by zero or a nonintegral quotient. Never wrap, saturate or truncate a failed result. For floating-point operations, first enforce the [mathematical domain](../scalar.md#explicit-types-and-mathematical-domains), then apply the declared format's numerical rules to valid calculations. This includes checking for a zero divisor. See the [current implementation gaps](../implementation-plan.md#implementation-status). Arithmetic on an unsupported format or interpretation returns `Unsupported`. Compatible software emulation is automatic and preserves the requested computation type. Inspect the computation dtype and any emulation in the [`Report::OPERATIONS` report](runtime.md#statistics).
 
 ## Standalone storage
 
