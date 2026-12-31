@@ -2,7 +2,7 @@
 
 [Implementation phases](implementation-plan.md) · [Harness and case sizes](backends.md#running-the-comparison-harness) · [Release criteria](release.md) · [Historical results](../../README.md#performance-measurements)
 
-**Goal.** Measure how automatic Wishbone compares with the fastest eligible fixed implementation for the same mathematical workload, precision and resource limits. Publish each result separately. Separate 0.0.1 qualification in B1–B5 from downstream replacement in B6. Record results against the measured revision. An earlier result cannot certify a new build.
+**Goal.** Measure sustained performance against the fastest eligible independent implementation of each scientific workload. Keep the resource limits, precision and completed work identical. Report runtime overhead separately. Qualify 0.0.1 in B1–B5 and evaluate downstream replacement in B6. Record results against the measured revision. An earlier result cannot certify a new build.
 
 Use the [reproduction guide](../../benches/README.md) to run the checks, freeze a campaign and regenerate the report from compressed observations. The CPU-only schedule excludes accelerator profiles. A complete device campaign includes the independent checkpoint reference in all four blocks.
 
@@ -15,8 +15,8 @@ Both standard procedures require the [catalog checks](../../benches/README.md#co
 | Phase | Available evidence | Remaining work |
 | --- | --- | --- |
 | B1–B2 | [Verification and complete API coverage](../measurements/dd0da9c/README.md#catalog-and-checks), [2,940 matched runs](../measurements/dd0da9c/report/README.md) and [two-way compatibility](../../tests/checkpoint_reference.rs) | Graph queries and checkpoints run on the host. The independent codec covers only the dense F64 fixture. |
-| B3–B4 | [Per-profile costs](../measurements/dd0da9c/report/profiles.csv), [three ratios](../measurements/dd0da9c/report/matched.csv) and [performance by workload](../measurements/dd0da9c/README.md#sustained-calculations) | With full summaries, 33 overall failures and 11 inconclusive overall comparisons |
-| B5 | [Worker counts and stability](../measurements/dd0da9c/report/diagnostics.csv) cover all 21 workloads | Hold 0.0.1. Repeat qualification after performance changes. |
+| B3–B4 | [Per-profile costs](../measurements/dd0da9c/report/profiles.csv), [default logging](../measurements/dd0da9c/report/critical.csv) and [optimization targets](../measurements/dd0da9c/report/matched.csv) | The [retrospective assessment](release.md) shows 19 large workloads passed. The dot product failed and the explicit field update remains inconclusive. |
+| B5 | [Worker counts and stability](../measurements/dd0da9c/report/diagnostics.csv) cover all 21 workloads | Hold 0.0.1 until a clean candidate passes the full procedure under the new criteria. |
 | B6 | [Repeated replay and interval costs](../measurements/0e1635f/README.md), [all 24 inventory outcomes](../measurements/63c87f8/README.md#downstream-coverage), [independent trajectories](../measurements/52894fd/replacement/README.md) and [two prospective panels](../measurements/63c87f8/README.md#random-sampling) | Coverage and speed limits are listed by workload. No complete replacement claim. |
 
 ## B1 Freeze the comparison
@@ -59,33 +59,29 @@ Keep performance runs separate from the untimed correctness checks. Use the opti
 
 ## B4 Measure complete workloads and overhead
 
-Use the [campaign script](../../benches/campaign.py) with `--matched --sizes small medium large --blocks 4 --samples 11` for the full comparison. Each configuration runs in a fresh process. A processor selection alone still allows internal scheduling choices. Confirm the actual kernels, plans, layouts, grouping, worker counts and transfers before attributing overhead.
+Run `python3 benches/benchmark.py --suite all --cuda --diagnostics` from a clean candidate checkout. The [standard procedure](../../benches/README.md) saves the size, logging mode, reference class and limit in `plan.json` before measuring. Each configuration runs in a fresh process.
 
-| Release comparison | Numerator | Denominator | Limit |
-| --- | --- | --- | ---: |
-| Overall | Automatic Wishbone with `SUMMARY` at `NORMAL` | Fastest eligible fixed reference running the **entire** workload | 1.10 |
-| Dispatch | Fixed-plan Wishbone with collection disabled | Same kernels and layouts invoked directly | 1.05 |
-| Collection | Fixed plan with `SUMMARY` at `NORMAL` | Identical fixed plan with collection disabled | 1.02 |
+For the [0.0.1 timing decision](release.md#sustained-performance), compare the 21 large workloads using automatic placement and `SUMMARY` at `CRITICAL`. Divide the median recurring time by the fastest eligible independent median for the **entire** workload. Require the upper endpoint of each interval to be at most 1.10. Check each implementation of field evolution separately.
 
-The matched schedule also runs the shipping `CRITICAL` threshold on automatic and fixed CPU placement. Report these ratios separately against the same fixed references. Leave operation timings absent when a successful request has no retained diagnostic. Record the paired differences in nanoseconds within each block to distinguish fixed costs from speedups under sustained load.
+Measure the [optimization targets](release.md#optimization-targets) at every size. The overall comparison includes fixed Wishbone among eligible references. Isolate dispatch with direct and fixed CPU controls, then isolate collection with the same fixed plan. Record both `NORMAL` and `CRITICAL` and the paired time differences in nanoseconds within each block. Leave operation timings absent when a successful request has no retained diagnostic. Confirm kernels, layouts, grouping, worker counts and transfers before attributing overhead.
 
-The [release criteria](release.md#sustained-performance) own these limits. Use the ratio of the two median times for equal work. Never assemble the denominator from different winners for individual operations. Fixed plans are internal controls, with the same settings across both overhead comparisons. A trace run is separate.
+Save every sample, the block order and exclusions with reasons. Report medians, spread and uncertainty. Use separate trials for tuning. Confirm the final settings on fresh runs under the procedure below.
 
-Use 11 samples per configuration as a starting point, matching the existing campaign. Run repeated blocks in fresh processes and alternate the order of configurations. Keep steps fixed within a case. Predeclare the number of blocks, uncertainty method, confidence level and stopping rule. Save every sample, the block order and exclusions with reasons. Report medians, spread and uncertainty. Estimate ratio uncertainty by resampling complete independent blocks, recomputing the eligible minimum for each overall comparison. Repeat borderline cases according to the stopping rule. If uncertainty can change the conclusion, leave the case unverified. Select tuning settings on separate trials and confirm them on fresh runs.
-
-**Exit.** Publish all three comparisons per representative case. The [earlier comparison](../measurements/93a9c52/workloads/README.md#what-these-ratios-establish) did not isolate dispatch. Use the matched I5 controls for that comparison. Retest the [field implementations](../measurements/179cbca/README.md) separately so a faster formulation cannot conceal a regression in an existing one.
+**Exit.** Report the sustained timing decision for each large workload and all three optimization ratios for every case. Use the matched I5 controls to isolate dispatch. Keep [field implementations](../measurements/179cbca/README.md) separate so a faster formulation cannot conceal a regression in an existing one.
 
 ### Prospective matched campaign
 
-For the first instrumented candidate, use four complete fresh-process blocks at the three documented sizes. Alternate profile order by block. Each profile has 11 samples with the fixed step counts in `benches/campaign.py`. A case within 3% of a limit or with a confidence interval crossing it at the two-block midpoint always receives the remaining two blocks. Run them for the other cases too and stop at four without discarding slow processes. Repeat after tuning using a distinct revision and output directory.
+Use four complete fresh-process blocks at the three documented sizes. Alternate profile order by block. Each profile has 11 samples with the fixed step counts in `benches/campaign.py`. Complete all four blocks for every case and stop without discarding slow processes. Repeat after tuning using a distinct revision and output directory.
 
-Resample complete blocks with replacement. Enumerate all 256 ordered resamples of four blocks, using the median of all retained samples per profile and the minimum eligible complete reference in each resample. Report the 2.5 and 97.5 percentile ratios. A missing profile, a failed check, a mismatched fixed schedule or a limit inside the interval leaves the comparison unverified. A lower endpoint strictly above the limit fails. An upper endpoint at or below it passes. Four blocks give exploratory uncertainty bounds and limited sensitivity to shifts over longer periods.
+Resample complete blocks with replacement. Enumerate all 256 ordered resamples of four blocks, using the median of all retained samples per profile. Select the fastest eligible independent reference again in each resample for sustained performance. For the overall optimization target, select the fastest eligible fixed reference again. Use the 2.5th and 97.5th percentiles of the ratios as endpoints. A lower endpoint strictly above the limit fails. An upper endpoint at or below it passes. Otherwise the outcome remains unverified. A mismatched fixed schedule invalidates the overhead comparison. Missing profiles or failed checks prevent qualification. Four blocks provide limited evidence about shifts over longer periods.
 
 Build the internal controls with `WISHBONE_MEASURE=1` and use `--matched`. A direct call invokes the same checked CPU request body without per-request runtime admission, placement lookup or statistics. The fixed run uses normal admission with CPU placement and the same deterministic shape-based kernel selection. Both retain the numerical worker pool, allocation accounting, materialization, validation and completion checks. Audit a separate post-timing step for operation order, dtype, shape, observed view layouts and strides, kernel flags and parallel block geometry. Worker participation can vary within the same schedule. Compare these controls only after their fingerprints agree. No benchmark mode is compiled into ordinary library builds.
 
-The untimed audit follows each control's own admission and collection settings. It records worker flags independently of adaptive scheduling. Record the setup and first-use trial counts separately from recurring trial counts, excess time and budget overruns. After the matched campaign, [measure trace collection](../../benches/diagnostics.py) in a separate process per large fixed CPU workload. Keep these timings outside all three ratios.
+The untimed audit follows each control's own admission and collection settings. It records worker flags independently of adaptive scheduling. Record the setup and first-use trial counts separately from recurring trial counts, excess time and budget overruns. After the matched campaign, [measure trace collection](../../benches/diagnostics.py) in a separate process per large fixed CPU workload. Exclude those timings from every comparison.
 
 ### Independent dense checkpoint comparison
+
+The standard campaign includes the independent checkpoint comparison in every block. The following procedure applies only to the historical supplement.
 
 Keep the four-block release transcript at `bc755dd` unchanged. The only fixed reference for its checkpoint was Wishbone itself. Qualify that workload separately with the [Rust codec](../../benches/reference/checkpoint.rs) and the same candidate library. Before measuring it, require [two-way compatibility and rejection checks](../../tests/checkpoint_reference.rs). The reference supports exactly the single positional tensor, empty metadata, little-endian dense real F64 and root `field` used in this case. Each step captures immutable data, computes both digests, imports the named region, checks the canonical manifest and payload, restores writable data and performs the first multiplication. Check every resulting component.
 

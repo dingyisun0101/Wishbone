@@ -13,14 +13,16 @@ from benchmark import compress
 from campaign import SIZES, STEPS, diagnostics, plan, matched_schedule, valid_sizes
 from procedure import digest, write_json
 from release_gate import PROFILES, verify_run
-from report import checked, generate, load
+from report import checked, generate, load, sustained_results
 from verify import suite_counts
 
 
-def run_record(block, cmd):
+def run_record(block, cmd, *, debug_factor=1):
     _, case, size, kind, workers, steps, count, stats = cmd
     profile, backend = PROFILES[kind]
     duration = (10 + block) * int(steps) * 1000
+    if kind == "automatic" and stats == "summary":
+        duration *= debug_factor
     control = kind if kind in ("fixed", "direct") else ""
     ops = dict(calls=401, trials=0, trial_cost_ns=0, overrun_ns=0, initial_trials=0,
                initial_trial_cost_ns=0, initial_overrun_ns=0, gpu=0, layout_changes=0,
@@ -38,6 +40,54 @@ def run_record(block, cmd):
                               payload_live_bytes=700, payload_after_drop_bytes=0)
                          for _ in range(int(count))],
                 min_recurring_ns=duration, max_recurring_ns=duration, median_recurring_ns=duration)
+
+
+class SustainedChecks(unittest.TestCase):
+    def setUp(self):
+        self.summary = dict(settings=plan(STEPS, SIZES, 12, False, True), revision="test",
+                            clean=True, rows=[
+                                dict(case=case, size="large", independent="rust",
+                                     independent_us=1.0, independent_workers=1) for case in STEPS])
+        self.results = [
+            dict(case=case, size="large", independent="1.03", independent_low="0.98",
+                 independent_high="1.1", overall_status="failed", dispatch_status="failed",
+                 collection_status="failed") for case in STEPS
+        ]
+
+    def assess(self):
+        profiles = [dict(case=r["case"], size=r["size"], backend="automatic",
+                         collection="critical", recurring_us=r["independent"]) for r in self.results]
+        return sustained_results(self.summary, self.results, profiles)
+
+    def test_only_large_independent_critical_intervals_gate_timing(self):
+        self.results.append(dict(case="dot", size="small", independent="4.0",
+                                 independent_low="3", independent_high="5"))
+        self.assertEqual(self.assess()["status"], "passed")
+        self.results[0].update(independent="1.10", independent_low="1.10", independent_high="1.10001")
+        self.assertEqual(self.assess()["status"], "unverified")
+        self.results[1].update(independent="1.2", independent_low="1.10001", independent_high="1.3")
+        result = self.assess()
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["counts"], {"passed": 19, "failed": 1, "unverified": 1})
+
+    def test_incomplete_or_retrospective_evidence_cannot_qualify(self):
+        for change in (dict(cpu_only=True), dict(diagnostics=False), dict(sizes=["large"])):
+            with self.subTest(change=change):
+                with patch.dict(self.summary["settings"], change):
+                    self.assertEqual(self.assess()["status"], "unverified")
+        with patch.dict(self.summary, clean=False):
+            self.assertEqual(self.assess()["status"], "unverified")
+        self.summary["settings"].pop("sustained")
+        self.assertFalse(self.assess()["planned"])
+        self.assertEqual(self.assess()["status"], "unverified")
+
+    def test_missing_and_duplicate_cases_are_rejected(self):
+        last = self.results.pop()
+        with self.assertRaisesRegex(ValueError, "missing sustained"):
+            self.assess()
+        self.results.extend([last, last])
+        with self.assertRaisesRegex(ValueError, "unexpected sustained"):
+            self.assess()
 
 
 class ProcedureChecks(unittest.TestCase):
@@ -66,11 +116,15 @@ class ProcedureChecks(unittest.TestCase):
         preview.mkdir()
         self.environment["catalog"] = catalog.describe(self.catalog_data, preview, True, False)
         write_json(self.root / "environment.json", self.environment)
+        self.write_campaign()
+
+    def write_campaign(self, *, debug_factor=1):
         write_json(self.root / "plan.json", self.settings)
         write_json(self.root / "results.manifest.json", self.schedule)
         (self.root / "checks.txt").write_text("checked Stencil Rust [9]\n")
         raw = self.root / "results.jsonl"
-        raw.write_text("".join(json.dumps(run_record(*item)) + "\n" for item in self.schedule))
+        raw.write_text("".join(json.dumps(run_record(*item, debug_factor=debug_factor)) + "\n"
+                               for item in self.schedule))
         compress(raw)
         self.hashes = {f.name: digest(f) for f in self.root.iterdir() if f != raw and f.is_file()}
         write_json(self.root / "hashes.json", self.hashes)
@@ -153,6 +207,8 @@ class ProcedureChecks(unittest.TestCase):
         self.assertEqual(result["catalog"]["pending"], sorted(catalog.DEVICE))
         self.assertIn("requires-device", (self.root / "a/catalog.csv").read_text())
         self.assertIn("Incomplete hardware coverage", (self.root / "a/README.md").read_text())
+        self.assertEqual(result["sustained"]["status"], "unverified")
+        self.assertEqual(result["sustained"]["cases"], {})
         self.assertEqual(row["automatic_us"], 11.5)
         self.assertEqual(row["overall"]["status"], "passed")
         self.assertEqual(row["overall"]["ratio"], 1)
@@ -160,6 +216,31 @@ class ProcedureChecks(unittest.TestCase):
         self.assertTrue((self.root / "a" / "paired.csv").is_file())
         with self.assertRaises(FileExistsError):
             generate(self.root, self.root / "a")
+
+    def test_large_case_uses_critical_time_and_requires_full_campaign(self):
+        self.settings = plan(["stencil"], ["large"], 2, True, False)
+        self.schedule = matched_schedule(self.settings)
+        (self.root / "results.jsonl.gz").unlink()
+        (self.root / "hashes.json").unlink()
+        self.write_campaign(debug_factor=2)
+        with contextlib.redirect_stdout(io.StringIO()):
+            generate(self.root, self.root / "report")
+        result = json.loads((self.root / "report/summary.json").read_text())
+        self.assertEqual(result["rows"][0]["automatic_us"], 23.0)
+        timing = result["sustained"]
+        self.assertEqual(timing["status"], "unverified")
+        self.assertEqual(timing["cases"]["stencil"]["automatic_us"], 11.5)
+        self.assertEqual(timing["cases"]["stencil"]["status"], "passed")
+        self.assertEqual(timing["cases"]["stencil"]["ratio"], 1.0)
+
+    def test_changed_limit_does_not_override_the_prescribed_plan(self):
+        self.settings["sustained"]["limit"] = 1.2
+        path = self.root / "plan.json"
+        write_json(path, self.settings)
+        self.hashes[path.name] = digest(path)
+        write_json(self.root / "hashes.json", self.hashes)
+        with self.assertRaisesRegex(ValueError, "inconsistent plan"):
+            load(self.root)
 
     def test_checksum_and_complete_manifest(self):
         path = self.root / "results.manifest.json"

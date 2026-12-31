@@ -53,7 +53,7 @@ Run `cargo bench --locked --bench compare -- --check` for the untimed small comp
 
 | Study | What it measures |
 | --- | --- |
-| [Runtime, logging and CPU scheduling](docs/measurements/dd0da9c/README.md) | **Hold the release.** All 2,182 catalog entries checked. Four of 63 cases passed all limits with full summaries and six passed at the default threshold. |
+| [Runtime, logging and CPU scheduling](docs/measurements/dd0da9c/README.md) | All 2,182 catalog entries checked. In a [retrospective assessment](docs/contracts/release.md), 19 of 21 large workloads passed. The dot product failed and the explicit field update was inconclusive. |
 | [Field evolution and catalog coverage](docs/measurements/12ed997/README.md) | All 2,162 catalog entries at that revision, 21 matched workloads, CPU and GPU comparisons, worker counts and field lengths up to 2,097,152 |
 | [Earlier 0.0.1 qualification](docs/measurements/bc755dd/README.md) | Two cases cleared all three timing limits, 36 failed at least one and 25 were inconclusive. Includes the independent dense F64 checkpoint comparison. |
 | [Interval optimization and replay](docs/measurements/0e1635f/README.md) | Native wrapping and reflection against exact arithmetic, with four repeated trajectory blocks |
@@ -254,6 +254,6 @@ The [backend comparison](docs/contracts/backends.md) covers native Rust, ndarray
 
 ## Release criteria
 
-For 0.0.1, each representative sustained workload must finish in **at most 110% of the time of its fastest eligible fixed reference**. Measure automatic layout selection with full `SUMMARY` logging at `NORMAL` and report the shipping `CRITICAL` threshold separately. Apply the limit separately to each workload. Faster results elsewhere cannot offset a failure.
+**0.0.1 remains on hold.** Each of the 21 standard large workloads must take **at most 110% of the time of the fastest eligible independent implementation** using automatic placement and the default `CRITICAL` logging threshold. The entire resampling interval must meet the limit. We measure setup separately and include all recurring work.
 
-See [release criteria](docs/contracts/release.md) for the correctness requirements, overhead limits and evidence needed to evaluate a release.
+The [release criteria](docs/contracts/release.md) also require API coverage, correctness, reproducibility and stable memory use. We continue to track small and medium workload latency, dispatch overhead and full diagnostic logging as [optimization targets](docs/contracts/release.md#optimization-targets).

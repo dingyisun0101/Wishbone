@@ -25,12 +25,19 @@ FIELD = ("field", "stencil", "convolution", "map")
 SIZES = ("small", "medium", "large")
 
 
-def plan(cases, sizes, workers, cpu_only, diagnostics, *, paired_logging=True):
+# Pin the comparison before collecting any samples. Frozen earlier plans
+# omit it and can be replayed unchanged.
+SUSTAINED = dict(size="large", mode="critical", reference="independent", limit=1.10)
+
+
+def plan(cases, sizes, workers, cpu_only, diagnostics, *, paired_logging=True, sustained=True):
     settings = dict(cases=list(cases), sizes=list(sizes), workers=workers, cpu_only=cpu_only,
                 diagnostics=diagnostics, matched=True, samples=11, blocks=4,
                 checkpoint_reference=True)
     if paired_logging:
         settings["paired_logging"] = True
+        if sustained:
+            settings["sustained"] = SUSTAINED.copy()
     return settings
 
 

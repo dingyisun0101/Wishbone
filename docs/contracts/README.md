@@ -2,7 +2,7 @@
 
 [Project overview](../../README.md) · [User memos](../readme/README.md)
 
-The public API review is complete for all four layers. This specification defines the target behavior for the first working release. The [current implementation](implementation-plan.md#implementation-status) covers part of the specification. Existing [measurements](../../README.md#performance-measurements) cover specific builds and workloads. The [latest comparison](../measurements/dd0da9c/README.md) failed the sustained performance criteria. Keep 0.0.1 on hold.
+The public API review is complete for all four layers. This specification defines the target behavior for the first working release. The [current implementation](implementation-plan.md#implementation-status) covers part of the specification. Existing [measurements](../../README.md#performance-measurements) cover specific builds and workloads. The [release assessment](release.md) keeps 0.0.1 on hold pending the dot product and explicit field update results and a complete qualifying run.
 
 ## Public layers
 

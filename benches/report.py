@@ -2,12 +2,13 @@
 import argparse
 from collections import Counter, defaultdict
 import json
+from math import isclose
 from pathlib import Path
 from statistics import median, quantiles
 from tempfile import TemporaryDirectory
 
 import catalog
-from campaign import STEPS, diagnostics, plan, matched_schedule, valid_sizes
+from campaign import SIZES, STEPS, SUSTAINED, diagnostics, plan, matched_schedule, valid_sizes
 from matched import audit, main as analyze
 from procedure import ROOT, digest, main, stamp, write_json
 from release_gate import METRICS, margins, records, require, table, trial_rows, verify_run
@@ -34,7 +35,8 @@ def load(directory):
             and len(set(cases)) == len(cases) and len(set(sizes)) == len(sizes)
             and workers == environment["limits"]["workers"] and workers >= 1
             and settings == plan(cases, sizes, workers, not environment["cuda"],
-                                 settings["diagnostics"], paired_logging="paired_logging" in settings), "inconsistent plan")
+                                 settings["diagnostics"], paired_logging="paired_logging" in settings,
+                                 sustained="sustained" in settings), "inconsistent plan")
     checks = (directory / "checks.txt").read_text().splitlines()
     require(environment["finished"] and len(checks) == environment["checks"] > 0
             and all(line.startswith("checked ") for line in checks)
@@ -101,8 +103,56 @@ def spread(runs):
                    **{f"block_{i}_us": median(b) for i, b in enumerate(blocks)})
 
 
-def summarize(directory, out):
+def sustained_results(summary, critical, profiles):
+    """Assess the shipping configuration against independent implementations.
+
+    The complete-block intervals come from matched.assess, which chooses the
+    fastest independent reference again in each resample. Never substitute
+    the full-summary time or the internal fixed-plan ratio for this metric.
+    """
+    settings = summary["settings"]
+    size = SUSTAINED["size"]
+    limit = SUSTAINED["limit"]
+    metric = SUSTAINED["reference"]
+    automatic = {p["case"]: float(p["recurring_us"]) for p in profiles
+                 if p["size"] == size and p["backend"] == "automatic"
+                 and p["collection"] == SUSTAINED["mode"]}
+    comparisons = {r["case"]: r for r in summary["rows"] if r["size"] == size}
+    cases = {}
+    for row in critical:
+        if row["size"] != size:
+            continue
+        case = row["case"]
+        require(case in comparisons and case not in cases, "unexpected sustained comparison")
+        reference = comparisons[case]
+        ratio, low, high = (float(row[key]) for key in
+                            (metric, metric + "_low", metric + "_high"))
+        require(case in automatic and isclose(automatic[case] / reference["independent_us"], ratio),
+                "inconsistent sustained timing")
+        status = "passed" if high <= limit else "failed" if low > limit else "unverified"
+        cases[case] = dict(automatic_us=automatic[case], reference_us=reference["independent_us"],
+                           reference=reference["independent"], workers=reference["independent_workers"],
+                           ratio=ratio, low=low, high=high, status=status)
+    expected = set(settings["cases"]) if size in settings["sizes"] else set()
+    require(set(cases) == expected, "missing sustained comparison")
+    counts = Counter(r["status"] for r in cases.values())
+    planned = "sustained" in settings
+    complete = (planned and summary["clean"] and bool(summary["revision"])
+                and not settings["cpu_only"] and settings["diagnostics"]
+                and set(settings["sizes"]) == set(SIZES) and set(cases) == set(STEPS))
+    # A focused or retrospective replay can identify a failure, but it
+    # cannot qualify a release candidate even if every selected case passes.
+    status = "failed" if counts["failed"] else "unverified"
+    if complete and counts["passed"] == len(STEPS):
+        status = "passed"
+    return dict(**SUSTAINED, planned=planned, complete=complete, status=status,
+                counts=dict(counts), cases=cases)
+
+
+def summarize(directory, out, *, sustained=False):
     settings, env, schedules = load(directory)
+    if sustained:
+        require(settings.get("paired_logging"), "sustained comparison requires critical-only profiles")
     evidence = catalog.read(directory)
     coverage = catalog.describe(evidence, out, timed=True, hardware=env["cuda"],
                                 archived="paired_logging" not in settings)
@@ -162,7 +212,35 @@ def summarize(directory, out):
             k:dict(Counter(r[k+"_status"] for r in critical)) for k in METRICS
         }
         result["caller_cpu"] = row_caller
+        if sustained or "sustained" in settings:
+            result["sustained"] = sustained_results(result, critical, table(out / "profiles.csv"))
     return result
+
+
+def sustained_section(result):
+    """Keep the release timing decision distinct from the optimization targets."""
+    lines = ["## Sustained performance for 0.0.1", ""]
+    if not result["planned"]:
+        lines.extend(["Retrospective assessment of an earlier campaign. The original report is unchanged.", ""])
+    if not result["complete"]:
+        lines.extend(["This run cannot establish a release timing pass. Qualification needs a clean, "
+                      "predeclared CPU and CUDA campaign with every workload, size and diagnostic.", ""])
+    if not result["cases"]:
+        return lines + ["No large workloads were measured.", ""]
+    counts = result["counts"]
+    lines.extend([f"**Timing outcome — {result['status']}.** {counts.get('passed', 0)} passed, "
+                  f"{counts.get('failed', 0)} failed and {counts.get('unverified', 0)} unverified.",
+                  "", "Each large workload uses automatic placement with critical-only summaries. "
+                  f"The entire interval must be at or below {result['limit']:.2f} times the fastest "
+                  "eligible independent implementation. Decisions use unrounded endpoints.", "",
+                  "| Workload | Automatic (µs) | Independent reference (workers) | Reference (µs) | "
+                  "Ratio [interval] | Outcome |",
+                  "| --- | ---: | --- | ---: | ---: | --- |"])
+    for case, r in result["cases"].items():
+        lines.append(f"| {case} | {r['automatic_us']:.5g} | {r['reference']} ({r['workers']}) | "
+                     f"{r['reference_us']:.5g} | {r['ratio']:.4f} "
+                     f"[{r['low']:.4f}, {r['high']:.4f}] | {r['status']} |")
+    return lines + [""]
 
 
 def markdown(summary):
@@ -180,7 +258,8 @@ def markdown(summary):
              "four fresh processes with 11 samples each. See [profiles](profiles.csv) for "
              "setup, cold first use, throughput, memory and transfers. The [sample distribution]"
              "(spread.csv) shows percentiles, median absolute deviation and individual block medians.", "",
-             "## Timing criteria", "",
+             *(sustained_section(summary["sustained"]) if "sustained" in summary else []),
+             "## Optimization targets" if "sustained" in summary else "## Timing criteria", "",
              "| Criterion | Maximum ratio | Passed | Failed | Unverified |",
              "| --- | ---: | ---: | ---: | ---: |"]
     for k, limit in zip(METRICS, (1.10, 1.05, 1.02), strict=True):
@@ -240,18 +319,21 @@ def markdown(summary):
     return "\n".join(lines) + "\n"
 
 
-def generate(directory, output):
+def generate(directory, output, *, sustained=False):
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.exists():
         raise FileExistsError(output)
     with TemporaryDirectory(dir=output.parent) as work:
         staging = Path(work)
-        summary = summarize(directory, staging)
+        summary = summarize(directory, staging, sustained=sustained)
         write_json(staging / "summary.json", summary)
         (staging / "README.md").write_text(markdown(summary), encoding="utf-8")
         output.mkdir()
         for file in staging.iterdir():
             file.rename(output / file.name)
+    if "sustained" in summary:
+        timing = summary["sustained"]
+        print("Sustained performance for 0.0.1", timing["status"], timing["counts"])
     print("Report", output / "README.md")
 
 
@@ -259,8 +341,10 @@ def replay():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="evidence directory produced by benchmark.py")
     parser.add_argument("--output", type=Path, default=ROOT / "target" / "reports" / stamp())
+    parser.add_argument("--sustained", action="store_true",
+                        help="also assess a pre-policy campaign that measured critical-only logging")
     args = parser.parse_args()
-    generate(args.directory, args.output)
+    generate(args.directory, args.output, sustained=args.sustained)
 
 
 if __name__ == "__main__":

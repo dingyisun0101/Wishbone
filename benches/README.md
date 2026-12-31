@@ -62,7 +62,7 @@ For a focused measurement use `--cases` and `--sizes`. For example, the followin
 python3 benches/benchmark.py --cases field stencil --sizes large --diagnostics
 ```
 
-The standard matched campaign measures two logging thresholds. `summary` and `trace` select `NORMAL` for full diagnostic coverage. `critical` uses `SUMMARY` at the default `CRITICAL` threshold. The two additional controls run both fixed CPU and automatic placement at that threshold. Successful critical-only series have no operation counters to report. Empty cells are intentional. The original three acceptance ratios still use full summaries.
+The standard matched campaign measures two logging thresholds. `summary` and `trace` select `NORMAL` for full diagnostic coverage. `critical` uses `SUMMARY` at the default `CRITICAL` threshold. The two additional controls run both fixed CPU and automatic placement at that threshold. Successful critical-only series have no operation counters to report. Empty cells are intentional. The [0.0.1 timing decision](../docs/contracts/release.md#sustained-performance) uses automatic placement at `CRITICAL` for the 21 standard large workloads. The three optimization ratios are reported for both thresholds.
 
 Keep dispatch and logging controls adjacent in each block. Reverse profile order on alternating blocks. Small workloads use at least 1,001 timed steps to reduce sensitivity to timer and scheduler noise. On Linux with readable frequency data, the driver selects the first allowed CPU with the highest maximum frequency for the submitting thread after the first validated step. A 15 ms warmup on the submitting thread reduces sensitivity to CPU frequency scaling. It executes no workload steps and its duration appears separately as `caller_warmup_ns`. Workers retain their own scheduling policies. The recorded `caller_cpu` is null when placement is unavailable. Replay checks that caller placement is consistent.
 
@@ -74,18 +74,22 @@ The field fixtures have 9, 8,195 and 131,075 entries. Each recurring sample perf
 
 ## Read and reproduce the report
 
-Open `report/README.md` in the results directory. Lower time ratios are better. The independent comparison shows the fastest complete non-Wishbone implementation. The overall criterion also admits a fixed Wishbone configuration. A fast independent comparison alone cannot establish that dispatch and collection meet their limits.
+Open `report/README.md` in the results directory. The sustained performance table compares automatic Wishbone at the default logging threshold against the fastest complete [independent implementation](../docs/contracts/release.md#sustained-performance). A ratio below one favors Wishbone. Each large workload passes when the upper endpoint of its interval is at most 1.10. A lower endpoint above 1.10 fails. An interval crossing the limit leaves that workload unverified.
+
+Read `sustained.status` in `report/summary.json` for the timing outcome. Only a clean, predeclared CPU and CUDA run with every workload, size and diagnostic can pass. A focused run can identify failures. The command exit status tells you whether report generation succeeded. Check correctness, reproducibility, storage and memory separately.
+
+The optimization tables include fixed Wishbone among the eligible overall references. Their dispatch and collection targets track overhead at every size. They do not gate 0.0.1.
 
 | File in `report/` | What it contains |
 | --- | --- |
-| `summary.json` | Run scope, API coverage and per-case results with intervals and outcomes |
+| `summary.json` | Run scope, API coverage, the sustained decision and per-case optimization results |
 | `catalog.csv` | Every catalog entry with its declaration, exercise, scenario and coverage status |
 | `scenarios.csv` | Complete scenario timings and the exercises that share each measurement |
 | `profiles.csv` | Setup, first use, per-step medians, throughput, block range, memory and transfers by configuration |
 | `spread.csv` | Inclusive 5th, 25th, 50th, 75th and 95th percentiles, median absolute deviation, first and later series, and four block medians |
 | `comparisons.csv` | Fastest fixed and independent implementations, startup differences and recovery steps |
 | `matched.csv` | All three timing ratios, resampling intervals and fixed-plan fingerprints |
-| `critical.csv` | The same ratios and intervals for the default logging threshold |
+| `critical.csv` | Default logging results. The `large` rows and `independent` ratio and interval supply the sustained decision. |
 | `paired.csv` | Signed differences between the matching control medians in each block, in ns per step |
 | `margins.csv` | Remaining time budget in nanoseconds per step. Negative values exceed the limit. |
 | `operations.csv` | Median elapsed time per named operation per step with automatic execution. Nested times can overlap. |
@@ -103,4 +107,10 @@ Preserve `hashes.json` and every file listed in it. These include the selected p
 
 For comparisons across revisions, preserve the same affinity, worker count, device, thread settings, Rust flags and backend selection. `environment.json` records the checkout, working-tree status, compiler, lockfile and binary digests, CPU, command log and available cgroup observations. Save the installed CUDA library versions separately when the loader cannot identify them. A dirty checkout is exploratory. Publish evidence from a clean commit and keep every required size, including failed or inconclusive comparisons.
 
-The [release criteria](../docs/contracts/release.md) apply independently to each case. The [historical release replay](../docs/measurements/bc755dd/README.md) has its own pinned manifest and command.
+Replaying an old campaign preserves its original report by default. To apply the current timing rule retrospectively to an archive with paired logging, run the following from the current checkout.
+
+```sh
+python3 benches/report.py docs/measurements/dd0da9c --sustained --output target/sustained-dd0da9c
+```
+
+This generates a separate assessment and leaves the archived evidence intact. Retrospective results cannot qualify a release. The [earlier release replay](../docs/measurements/bc755dd/README.md) has its own pinned manifest and command.

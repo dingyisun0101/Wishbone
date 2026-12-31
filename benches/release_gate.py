@@ -1,4 +1,4 @@
-"""Replay the Wishbone 0.0.1 timing gates from a frozen evidence directory.
+"""Replay the historical three-limit campaign and checkpoint supplement at bc755dd.
 
 A timing pass alone cannot authorize a release. Exit 0 means the measured
 gates passed, 1 means hold, and 2 means invalid or incomplete evidence.

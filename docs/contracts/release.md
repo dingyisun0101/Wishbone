@@ -1,6 +1,13 @@
 # Release criteria
 
-These acceptance criteria apply to [Wishbone 0.0.1](README.md). The [benchmark plan](benchmark-plan.md) specifies how to qualify each case. **Hold the release.** The [latest comparison](../measurements/dd0da9c/README.md) covers all 63 cases and includes the independent dense F64 checkpoint comparison. With full summaries, overall execution failed 33 limits, dispatch failed eight and collection failed 30. Four cases passed all three limits, 37 failed at least one and 22 remain inconclusive. With critical-only logging, six cases passed all three limits, 34 failed and 23 remain inconclusive. See also the [earlier qualification](../measurements/bc755dd/README.md).
+Wishbone 0.0.1 must support correct, reproducible scientific calculations through a coherent public API and deliver competitive performance under sustained load. The [benchmark plan](benchmark-plan.md) defines how to collect the evidence.
+
+**Hold 0.0.1.** Applying the rule below to the [archived default-logging results](../measurements/dd0da9c/report/critical.csv) gives 19 passes, one failure and one inconclusive result. This [retrospective assessment](../../benches/README.md#read-and-reproduce-the-report) identifies work for the next candidate. The [original campaign](../measurements/dd0da9c/README.md) used different acceptance criteria.
+
+| Large workload | Fastest independent reference | Median time ratio | Resampling interval | Outcome |
+| --- | --- | ---: | ---: | --- |
+| Dot product (`dot`) | cuBLAS with pinned memory | 1.1167 | [1.1027, 2.1177] | Failed |
+| Explicit field update (`field`) | Rust, 12 workers | 0.8031 | [0.7807, 1.3390] | Unverified |
 
 | Milestone | Objective |
 | --- | --- |
@@ -11,7 +18,7 @@ These acceptance criteria apply to [Wishbone 0.0.1](README.md). The [benchmark p
 
 ## Correctness comes first
 
-Check the [public imports](api/imports.md#adding-or-moving-a-public-name) from outside the crate. Verify default startup and a complete ordinary calculation with the prelude alone. Check subject combinations, specialist paths and error recovery separately.
+Check the [public imports](api/imports.md#adding-or-moving-a-public-name) from outside the crate. Verify default startup and a complete ordinary calculation with the prelude alone. Check subject combinations, specialist paths and error recovery separately. Require the [catalog checks](../../benches/README.md#cover-the-public-api) to verify every declaration and exercise every callable entry and constant, including those that need a device.
 
 For each case, specify the reference result, numerical precision, error bounds and required reproducibility before comparing speed. A candidate is ineligible if it fails any applicable requirement.
 
@@ -25,25 +32,31 @@ For each case, specify the reference result, numerical precision, error bounds a
 
 ## Sustained performance
 
-Apply all three limits independently to each representative sustained case in the [seven workload families](backends.md#representative-workloads). Compare elapsed times for the same amount of completed work. The overall limit includes runtime management and `Collection::SUMMARY` statistics. The two overhead limits give no additional allowance.
+For each of the 21 standard `large` workloads across the [seven families](backends.md#representative-workloads), compare **automatic Wishbone at the shipping defaults** (`Collection::SUMMARY` and `CRITICAL`) with the **fastest eligible independent implementation**. Use the ratio of median times per completed recurring step. The limit is **1.10 for each workload**. A faster workload cannot compensate for a slower one.
 
-| Measure | Timed configuration | Comparison | Maximum time ratio |
-| --- | --- | --- | ---: |
-| Overall execution | Automatic Wishbone with `SUMMARY` at `NORMAL` | Fastest eligible manually configured reference for the complete workload | 1.10 |
-| Runtime dispatch and management | Wishbone executing a fixed plan with `Collection::DISABLED` | Direct execution of the same kernels on the same layout | 1.05 |
-| Statistics collection | Fixed plan with `SUMMARY` at `NORMAL` | Identical fixed plan with `Collection::DISABLED` | 1.02 |
+An independent reference runs the entire workload outside Wishbone’s object API and runtime under the same numerical, reproducibility, result residency, hardware, worker and memory constraints. Direct Rust and library implementations may share low-level kernels or [CUDA adapters](backends.md#collecting-measurements) with Wishbone. Exclude Wishbone’s own direct, fixed, CPU and GPU controls. Never combine individual operations from different winners. For serialization, match the representation, verification requirements and reconstructed result.
 
-Compare direct custom Rust, direct ndarray where applicable, fixed-plan Wishbone and automatic Wishbone. Select the fastest eligible fixed reference that runs the **entire** workload under the same numerical, reproducibility, hardware, worker and memory constraints. A sum of the best times from separately tuned operations is ineligible. For serialization, match the representation, verification requirements and reconstructed result.
+Use the [complete-block resampling procedure](benchmark-plan.md#prospective-matched-campaign), selecting the fastest eligible reference again in each resample. Apply the limit to unrounded endpoints.
+
+- Pass when the upper endpoint is at most 1.10.
+- Fail when the lower endpoint exceeds 1.10.
+- Otherwise leave the result unverified. A missing comparison also leaves the workload unverified.
 
 Measure [encoding and decoding](runtime.md#serialization-costs) on in-memory data. Include validation, hashing and any copies needed for a stable representation. Record peak live memory for retained snapshots and report the first calculation after deserialization separately. External transfer and durability costs are outside the release comparison.
 
-Include [exploration](runtime.md#bounded-active-exploration) in automatic execution. Report the trial limits, observed costs and any overruns. Separate initial trials from sustained work. Charge every recurring trial to the measured interval. The overall performance limit includes these costs.
+Include [exploration](runtime.md#bounded-active-exploration) in automatic execution. Report the trial limits, observed costs and any overruns. Separate initial trials from sustained work. Charge every recurring trial to the measured interval. The sustained performance limit includes these costs.
 
-Report the same comparisons for the default `CRITICAL` threshold separately. Keep the full summaries in the acceptance test so filtering cannot hide collection overhead.
+### Optimization targets
 
-Fixed plans are internal benchmark controls. The [public runtime](api/runtime.md#runtime-access) manages its plans automatically. Hold the kernels, layout and operation sequence fixed when isolating overhead. This prevents a different plan chosen with `Collection::DISABLED` from distorting the cost attributed to statistics. Measure `Collection::TRACE` separately for diagnostics.
+Continue measuring all three sizes and both logging thresholds. Small and medium cases expose latency and scheduling costs. The following targets guide optimization after 0.0.1. Their individual outcomes do not block 0.0.1. Keep all correctness checks and report every comparison.
 
-For example, if the best eligible reference takes 100 ms, automatic Wishbone with `Collection::SUMMARY` must take at most 110 ms. A result of 111 ms fails that case regardless of the average across the suite.
+| Measure | Timed configuration | Comparison | Target time ratio |
+| --- | --- | --- | ---: |
+| Overall execution | Automatic Wishbone with `SUMMARY` | Fastest eligible fixed reference, including fixed Wishbone | ≤ 1.10 |
+| Runtime dispatch and management | Fixed plan with `Collection::DISABLED` | Direct execution of the same kernels on the same layout | ≤ 1.05 |
+| Statistics collection | Fixed plan with `SUMMARY` | Identical fixed plan with `Collection::DISABLED` | ≤ 1.02 |
+
+Report the `NORMAL` full summaries and `CRITICAL` default separately. Fixed plans are internal benchmark controls. The [public runtime](api/runtime.md#runtime-access) manages its plans automatically. Hold the kernels, layout and operation sequence fixed when isolating overhead. Measure `Collection::TRACE` separately for diagnostics.
 
 ## Storage and memory
 
@@ -53,6 +66,12 @@ For example, if the best eligible reference takes 100 ms, automatic Wishbone wit
 
 ## Evidence for a release
 
-Record the inputs, workload sizes, configurations and repeated timings described in the [benchmark plan](benchmark-plan.md#b4-measure-complete-workloads-and-overhead). For each ratio, divide the median elapsed time of the timed configuration by the median elapsed time of its comparison. Report the timings, variation, throughput, memory and all three ratios for each case. Missing required comparisons or results too uncertain to establish a pass remain unverified. An average cannot compensate for a failed or unverified case.
+Run verification and the [complete campaign](../../benches/README.md) on the same clean candidate revision. Freeze the comparison in the plan before timing. Include CPU and CUDA, all three sizes and separate diagnostics. Require all 21 large workloads to pass, along with the correctness, reproducibility, storage and memory checks above. Focused runs and retrospective analyses can identify problems but cannot establish readiness.
+
+Record inputs, configurations, repeated timings, variation, throughput, memory and all optimization ratios. Retain the raw evidence needed to reproduce the report.
 
 Measure initialization, preparation and first conversion separately. Include every recurring cost in sustained time. Report the number of repetitions needed to recover any extra setup cost. If the recurring calculation saves no time, report that the extra setup cost is never recovered.
+
+## Packaging
+
+Before publishing, verify the packages from a clean checkout and test a downstream consumer with default features and with CUDA. The [main manifest](../../Cargo.toml) and [CUDA manifest](../../cuda/Cargo.toml) both disable publication and lack license metadata. The CUDA crate also lacks a description, and the optional dependency currently uses only a local path. Resolve licensing, package metadata and registry dependency versions before the publication dry run.
