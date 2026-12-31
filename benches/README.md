@@ -1,0 +1,79 @@
+# Reproduce Wishbone checks and benchmarks
+
+Run the commands below from the repository root. Each command creates a new directory under `target` and prints its location. Supply `--output PATH` for a stable name. Use a fresh path for every run. Existing directories are never overwritten.
+
+## Prerequisites
+
+- Use a recent stable Rust toolchain with Rust 2024 support, rustfmt and Clippy. The build uses `Cargo.lock`. The native dependencies of `rug` need a C toolchain, GNU Make and the usual GMP build tools. For cached builds add `--offline`. Otherwise allow Cargo to fetch the locked dependencies.
+- Use Python 3.11 or newer with NumPy. Run `python3 -m pip install -r benches/requirements.txt` inside a virtual environment. The report command needs only Python, NumPy, the scripts and the saved evidence.
+- The automatic resource limiter uses Linux, cgroup v2 and a user systemd manager with delegated CPU and memory controllers. It reserves at most 40% of effective CPU capacity and 38% of RAM, disables swap for the job and chooses distinct physical cores first. The default ceiling is 12 workers. Lower it with `--workers N`. The [benchmark plan](../docs/contracts/benchmark-plan.md#b1-freeze-the-comparison) gives the resource rules.
+- In a batch job, container or other environment **already limited as a group**, pass `--external-limits` and specify `--workers N` within that allocation. This flag delegates enforcement to the launcher. Include the compiler, Python, tests, worker threads and child processes in the same allocation. Leave capacity for other workloads. Use a quiet machine for measurements. The parallel test suite needs at least two available CPUs.
+- Device measurements require an NVIDIA driver, a GPU supporting the requested partition, NVRTC, cuBLAS and cuSPARSE discoverable by the loader, and room for the configured 8 GiB host and device budgets plus driver overhead. Use `CUDA_VISIBLE_DEVICES` to expose the intended device. Set the dynamic library search path before launching if necessary. Device tests need at least four CPUs. A CPU-only measurement builds without CUDA. Required GPU work must succeed when requested.
+
+## Check a checkout
+
+```sh
+python3 benches/verify.py
+```
+
+This runs the Python tests, formatting, Clippy with warnings denied, the Rust tests and doctests, rustdoc with warnings denied and the optimized comparison driver's untimed correctness checks. Inspect `summary.json`, `environment.json` and the individual logs in `target/checks`.
+
+- `python3 benches/verify.py --cuda` adds CUDA-enabled Clippy and workspace tests with devices hidden. This checks the feature build on a host without running the hardware suite.
+- `python3 benches/verify.py --hardware` also runs the mixed execution example, ignored hardware tests and lower-level release probes. Suite counts overlap across builds. Record each total separately.
+
+## Measure a workload
+
+Start with the four field workloads on the CPU. This command builds the instrumented driver, checks the reference results, runs the scheduled profiles and writes the report.
+
+```sh
+python3 benches/benchmark.py --output target/field-cpu
+```
+
+For the complete set of 21 workloads, including the independent checkpoint reference and separate diagnostics, run the following on a CUDA host.
+
+```sh
+python3 benches/benchmark.py --suite all --cuda --diagnostics --output target/full-device
+```
+
+The matched campaign has 2,436 fresh processes with more than one CPU worker and CUDA enabled. The 172 diagnostic processes are separate. The schedule shrinks when only one CPU worker is available or CUDA is omitted. A run with fewer eligible profiles applies only to those profiles.
+
+For a focused measurement use `--cases` and `--sizes`. For example, the following compares the explicit slice calculation and the local expression under load.
+
+```sh
+python3 benches/benchmark.py --cases field stencil --sizes large --diagnostics
+```
+
+Each timed profile runs in a fresh process. The same fixed number of steps runs for all profiles of a case. The four blocks alternate profile order. Every process retains 11 samples, including slow first series. Each sample starts with fresh inputs, measures setup and a first step, checks the result, measures the complete recurring loop, then checks the final result. Read the [driver](support/runner.rs), [schedule](campaign.py) and [benchmark protocol](../docs/contracts/benchmark-plan.md#prospective-matched-campaign) for details.
+
+For an additional field length, use `--cases field stencil --sizes rows=65541`. Custom lengths from 3 to 2,097,152 entries are separate from the prescribed comparison.
+
+The field fixtures have 9, 8,195 and 131,075 entries. Each recurring sample performs 401 updates. `field` adds two overlapping views, multiplies by one half and writes the interior back. `stencil` expresses the same sum followed by multiplication as one local formula. `convolution` multiplies each neighbor before summing. Both endpoints remain fixed. `map` is a pointwise reflection. Keep these rows separate when comparing implementations. The [reference loops](support/models.rs) verify the full field.
+
+## Read and reproduce the report
+
+Open `report/README.md` in the results directory. Lower time ratios are better. The independent comparison shows the fastest complete non-Wishbone implementation. The overall criterion also admits a fixed Wishbone configuration. A fast independent comparison alone cannot establish that dispatch and collection meet their limits.
+
+| File in `report/` | What it contains |
+| --- | --- |
+| `summary.json` | Run scope and per-case results with intervals and outcomes |
+| `profiles.csv` | Setup, first use, per-step medians, throughput, block range, memory and transfers by configuration |
+| `spread.csv` | Inclusive 5th, 25th, 50th, 75th and 95th percentiles, median absolute deviation, first and later series, and four block medians |
+| `comparisons.csv` | Fastest fixed and independent implementations, startup differences and recovery steps |
+| `matched.csv` | All three timing ratios, resampling intervals and fixed-plan fingerprints |
+| `margins.csv` | Remaining time budget in nanoseconds per step. Negative values exceed the limit. |
+| `operations.csv` | Median elapsed time per named operation per step with automatic execution. Nested times can overlap. |
+| `trials.csv` | Initial and recurring exploration counts, excess time, overruns and memory waits |
+| `diagnostics.csv` | Optional worker scaling, trace, stability and retained-memory measurements |
+
+For a second calculation of the report, use the checkout that generated the evidence. The following works without CUDA or Cargo.
+
+```sh
+python3 benches/report.py target/field-cpu --output target/field-replay
+diff -ru target/field-cpu/report target/field-replay
+```
+
+Preserve `hashes.json` and every file listed in it. These include the selected plan, exact profile order, check results, environment and compressed JSON Lines. The uncompressed transcripts and build logs are useful for diagnosis. The compressed records are sufficient for replay. The hashes detect changes against the recorded inventory. Keep the inventory with a trusted revision. The replay checks schedule completeness, control identity, sample counts, timings, plan audits and resource observations. Missing or inconsistent runs must be repeated in a new directory. Keep the failed run for diagnosis.
+
+For comparisons across revisions, preserve the same affinity, worker count, device, thread settings, Rust flags and backend selection. `environment.json` records the checkout, working-tree status, compiler, lockfile and binary digests, CPU, command log and available cgroup observations. Save the installed CUDA library versions separately when the loader cannot identify them. A dirty checkout is exploratory. Publish evidence from a clean commit and keep every required size, including failed or inconclusive comparisons.
+
+The [release criteria](../docs/contracts/release.md) apply independently to each case. The [historical release replay](../docs/measurements/bc755dd/README.md) has its own pinned manifest and command.

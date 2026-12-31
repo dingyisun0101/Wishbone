@@ -19,7 +19,7 @@ def audit(run):
     return sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
 
 
-def assess(group):
+def assess(group, independent=False):
     control = {}
     for label in ("direct", "fixed", "summary", "automatic"):
         def select(key):
@@ -36,7 +36,8 @@ def assess(group):
     ids = np.array(list(product(range(4), repeat=4)))
     def estimates(runs):
         data = np.array([[s["recurring_ns"] for s in r["samples"]] for r in runs])
-        assert data.shape == (4, 11)
+        if data.shape != (4, 11):
+            raise ValueError("expected four blocks of eleven samples")
         return np.r_[np.median(data), np.median(data[ids],axis=(1,2))]
     values = {key:estimates(runs) for key,runs in group.items()}
     best = np.minimum.reduce([v for k,v in values.items() if k[0] != "direct" and k[2]=="disabled"])
@@ -50,10 +51,18 @@ def assess(group):
         if len(sign)!=1 and name!="overall":
             status = "unverified"
         columns.update({name:ratio[0], name+"_low":low, name+"_high":high, name+"_status":status})
+    if independent:
+        references = [v for k, v in values.items()
+                      if k[2] == "disabled" and k[0] not in ("direct", "fixed", "cpu", "gpu")]
+        if not references:
+            raise ValueError("missing independent reference")
+        ratio = automatic / np.minimum.reduce(references)
+        low, high = np.quantile(ratio[1:], [.025, .975])
+        columns.update(independent=ratio[0], independent_low=low, independent_high=high)
     return columns
 
 
-def main(raw, manifest, out):
+def main(raw, manifest, out, *, independent=False):
     summarize(raw,manifest,out)
     groups = defaultdict(lambda:defaultdict(list))
     with read(raw) as f:
@@ -61,7 +70,7 @@ def main(raw, manifest, out):
             run = json.loads(line)
             _,case,size,backend,workers,_,_,stats = run["arguments"]
             groups[case,size][backend,workers,stats].append(run)
-    rows = [dict(case=case, size=size, **assess(group))
+    rows = [dict(case=case, size=size, **assess(group, independent))
             for (case,size),group in groups.items()]
     save(out/"matched.csv", rows)
     for name in ("overall","dispatch","collection"):

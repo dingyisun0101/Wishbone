@@ -1,0 +1,232 @@
+"""Recompute the matched report from saved records without Cargo or a GPU."""
+import argparse
+from collections import Counter, defaultdict
+import json
+from pathlib import Path
+from statistics import median, quantiles
+from tempfile import TemporaryDirectory
+
+from campaign import STEPS, diagnostics, plan, matched_schedule, valid_sizes
+from matched import audit, main as analyze
+from procedure import ROOT, digest, main, stamp, write_json
+from release_gate import METRICS, margins, records, require, table, trial_rows, verify_run
+from summarize import save
+
+
+def load(directory):
+    def data(name):
+        return json.loads((directory / name).read_text(encoding="utf-8"))
+
+    hashes = data("hashes.json")
+    settings = data("plan.json")
+    required = {"plan.json", "environment.json", "checks.txt", "results.manifest.json",
+                "results.jsonl.gz"}
+    if settings["diagnostics"]:
+        required.update({"diagnostics.manifest.json", "diagnostics.jsonl.gz"})
+    require(set(hashes) == required, "incorrect evidence file list")
+    for name in sorted(required):
+        require(hashes[name] == digest(directory / name), f"checksum mismatch in {name}")
+    environment = data("environment.json")
+    workers = settings["workers"]
+    cases, sizes = settings["cases"], settings["sizes"]
+    require(cases and sizes and set(cases) <= set(STEPS) and valid_sizes(cases, sizes)
+            and len(set(cases)) == len(cases) and len(set(sizes)) == len(sizes)
+            and workers == environment["limits"]["workers"] and workers >= 1
+            and settings == plan(cases, sizes, workers, not environment["cuda"],
+                                 settings["diagnostics"]), "inconsistent plan")
+    checks = (directory / "checks.txt").read_text().splitlines()
+    require(environment["finished"] and len(checks) == environment["checks"] > 0
+            and all(line.startswith("checked ") for line in checks)
+            and all(c["status"] == 0 for c in environment["commands"]), "checks failed or incomplete")
+    if "checkpoint" in cases:
+        require("checked Checkpoint Rust [13]" in checks and
+                any(c["log"] == "interop.log" for c in environment["commands"]),
+                "missing independent checkpoint validation")
+    schedules = {"results": matched_schedule(settings)}
+    if settings["diagnostics"]:
+        schedules["diagnostics"] = [[kind, cmd] for kind, cmd in diagnostics(settings)]
+    for label, expected in schedules.items():
+        require(data(label + ".manifest.json") == expected, f"wrong {label} schedule")
+    return settings, environment, schedules
+
+
+def checked(directory, name, expected, settings, env):
+    ram = env["limits"]["ram_bytes"] or float("inf")
+    for (block, cmd), row in zip(expected, records(directory, name), strict=True):
+        require(row["block"] == block, f"unexpected {name} block order")
+        verify_run(row, cmd, cpu_only=settings["cpu_only"], historical=False, ram=ram)
+        for sample in row["samples"]:
+            require(sample["setup_ns"] >= 0 and sample["first_ns"] > 0, "missing setup or first use")
+            if row["backend"] == "Wishbone":
+                require(all(0 <= sample[key] <= row["wishbone_peak_payload_bytes"]
+                            for key in ("payload_live_bytes", "payload_after_drop_bytes")),
+                        "invalid payload accounting")
+        yield row
+
+
+def extra_rows(rows, plans):
+    for row in rows:
+        _, case, _, backend, workers, steps, _, stats = row["arguments"]
+        samples = row["samples"]
+        peak = row["wishbone_peak_payload_bytes"]
+        yield dict(study=row["block"], case=case, mode=backend, workers=workers, steps=steps,
+                   collection=stats, audit_workers=(row["audit"] or {}).get("workers", ""),
+                   plan_matches=(audit(row) == plans[case] if row["block"] == "trace" else ""),
+                   recurring_us=row["median_recurring_ns"] / int(steps) / 1000,
+                   peak_payload_bytes=peak, peak_rss_bytes=row["peak_rss_bytes"],
+                   retained_first=samples[0]["payload_after_drop_bytes"],
+                   retained_last=samples[-1]["payload_after_drop_bytes"],
+                   changes=max(s["operations"]["layout_changes"] for s in samples),
+                   wait_ns=max(s["operations"]["memory_wait_ns"] for s in samples))
+
+
+def spread(runs):
+    """Retain every series when describing per-step dispersion."""
+    for (case, size, backend, workers, mode), blocks in runs.items():
+        values = [v for series in blocks for v in series]
+        q = quantiles(values, n=100, method="inclusive")
+        center = median(values)
+        yield dict(case=case, size=size, backend=backend, workers=workers, collection=mode,
+                   samples=len(values), p05_us=q[4], p25_us=q[24], median_us=center,
+                   p75_us=q[74], p95_us=q[94], mad_us=median(abs(v-center) for v in values),
+                   first_series_us=median(b[0] for b in blocks),
+                   later_series_us=median(v for b in blocks for v in b[1:]),
+                   **{f"block_{i}_us": median(b) for i, b in enumerate(blocks)})
+
+
+def summarize(directory, out):
+    settings, env, schedules = load(directory)
+    automatic = defaultdict(list)
+    operations = defaultdict(list)
+    runs = defaultdict(list)
+    for row in checked(directory, "results", schedules["results"], settings, env):
+        _, case, size, backend, workers, steps, _, mode = row["arguments"]
+        runs[case, size, backend, workers, mode].append(
+            [s["recurring_ns"] / (int(steps) * 1000) for s in row["samples"]])
+        if backend == "automatic":
+            for sample in row["samples"]:
+                ops = sample["operations"]
+                automatic[case, size].append(ops)
+                for name, duration in ops["elapsed_by_operation_ns"].items():
+                    operations[case, size, name].append(duration / int(steps) / 1000)
+    analyze(directory / "results.jsonl.gz", directory / "results.manifest.json", out,
+            independent=True)
+    save(out / "spread.csv", list(spread(runs)))
+    comparisons = {(r["case"], r["size"]): r for r in table(out / "comparisons.csv")}
+    matched = table(out / "matched.csv")
+    save(out / "margins.csv", list(margins(out, matched)))
+    save(out / "trials.csv", list(trial_rows(automatic)))
+    if operations:
+        save(out / "operations.csv", [
+            dict(case=c, size=s, operation=n, observations=len(values), median_us=median(values))
+            for (c, s, n), values in operations.items()])
+    diagnostic = []
+    if settings["diagnostics"]:
+        plans = {m["case"]: m["plan"] for m in matched if m["size"] == "large"}
+        extra = checked(directory, "diagnostics", schedules["diagnostics"], settings, env)
+        diagnostic = list(extra_rows(extra, plans))
+        save(out / "diagnostics.csv", diagnostic)
+    rows = []
+    for m in matched:
+        c = comparisons[m["case"], m["size"]]
+        row = dict(case=m["case"], size=m["size"], automatic_us=float(c["automatic_us"]),
+                   fastest=c["fastest"], workers=int(c["workers"]), fastest_us=float(c["fastest_us"]),
+                   independent=c["direct"], independent_workers=int(c["direct_workers"]),
+                   independent_us=float(c["direct_us"]), to_independent=float(c["ratio_to_direct"]),
+                   independent_low=float(m["independent_low"]),
+                   independent_high=float(m["independent_high"]), plans=int(m["fingerprints"]))
+        for k in METRICS:
+            row[k] = dict(ratio=float(m[k]), low=float(m[k + "_low"]), high=float(m[k + "_high"]),
+                          status=m[k + "_status"])
+        rows.append(row)
+    counts = {k: dict(Counter(r[k]["status"] for r in rows)) for k in METRICS}
+    return dict(revision=env["revision"], clean=env["changes"] == "", settings=settings,
+                checks=env["checks"], processes=len(schedules["results"]), counts=counts,
+                diagnostics=len(diagnostic), rows=rows)
+
+
+def markdown(summary):
+    settings = summary["settings"]
+    mode = "CPU only" if settings["cpu_only"] else "CPU and CUDA"
+    version = summary["revision"] or "unknown"
+    dirty = "" if summary["clean"] else " (working tree changed or unavailable)"
+    lines = ["# Wishbone benchmark report", "",
+             f"Revision `{version}`{dirty}. {mode}, up to {settings['workers']} CPU workers.",
+             f"{summary['checks']} correctness checks, {summary['processes']} timed processes "
+             f"and {summary['diagnostics']} separate diagnostic processes.", "",
+             "Every timing is a median in µs per completed recurring step. Each profile has "
+             "four fresh processes with 11 samples each. See [profiles](profiles.csv) for "
+             "setup, cold first use, throughput, memory and transfers. The [sample distribution]"
+             "(spread.csv) shows percentiles, median absolute deviation and individual block medians.", "",
+             "## Timing criteria", "",
+             "| Criterion | Maximum ratio | Passed | Failed | Unverified |",
+             "| --- | ---: | ---: | ---: | ---: |"]
+    for k, limit in zip(METRICS, (1.10, 1.05, 1.02), strict=True):
+        c = summary["counts"][k]
+        lines.append(f"| {k.title()} | {limit:.2f} | {c.get('passed', 0)} | "
+                     f"{c.get('failed', 0)} | {c.get('unverified', 0)} |")
+    lines.extend(["", "Overall compares automatic execution with summary collection against "
+                  "the fastest eligible fixed implementation, including fixed Wishbone. "
+                  "The independent column excludes Wishbone. A ratio below one favors automatic "
+                  "execution. Dispatch compares fixed CPU with the checked direct path. Collection "
+                  "compares fixed CPU with and without summary statistics.", "",
+                  "Intervals use the 2.5th and 97.5th percentiles across all 256 ordered resamples "
+                  "of four complete blocks. Each resample selects the fastest reference again. "
+                  "A pass requires the entire interval at or below the limit. A failure requires "
+                  "the entire interval above it. Different fixed plans leave overhead unverified.", "",
+                  "These results apply only to the selected profiles. Release qualification "
+                  "also requires correctness, resource and stability evidence.", "",
+                  "## Recurring performance", "",
+                  "| Case | Size | Automatic | Fastest fixed (workers) | Fixed | Overall [interval] "
+                  "| Outcome | Independent (workers) | Independent time | Ratio to independent [interval] |",
+                  "| --- | --- | ---: | --- | ---: | --- | --- | --- | ---: | ---: |"])
+    for r in summary["rows"]:
+        o = r["overall"]
+        lines.append(f"| {r['case']} | {r['size']} | {r['automatic_us']:.4g} | "
+                     f"{r['fastest']} ({r['workers']}) | {r['fastest_us']:.4g} | "
+                     f"{o['ratio']:.3f} [{o['low']:.3f}, {o['high']:.3f}] | {o['status']} | "
+                     f"{r['independent']} ({r['independent_workers']}) | "
+                     f"{r['independent_us']:.4g} | {r['to_independent']:.3f} "
+                     f"[{r['independent_low']:.3f}, {r['independent_high']:.3f}] |")
+    lines.extend(["", "## Overhead", "",
+                  "| Case | Size | Dispatch [interval] | Outcome | Collection [interval] | Outcome |",
+                  "| --- | --- | --- | --- | --- | --- |"])
+    for r in summary["rows"]:
+        line = f"| {r['case']} | {r['size']} |"
+        for key in ("dispatch", "collection"):
+            x = r[key]
+            line += f" {x['ratio']:.3f} [{x['low']:.3f}, {x['high']:.3f}] | {x['status']} |"
+        lines.append(line)
+    lines.extend(["", "[All ratios](matched.csv) · [Startup recovery](comparisons.csv) · "
+                  "[Timing margins](margins.csv) · [Exploration](trials.csv) · "
+                  "[Machine-readable summary](summary.json)"])
+    if summary["diagnostics"]:
+        lines.append("· [Worker, trace and stability measurements](diagnostics.csv)")
+    return "\n".join(lines) + "\n"
+
+
+def generate(directory, output):
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists():
+        raise FileExistsError(output)
+    with TemporaryDirectory(dir=output.parent) as work:
+        staging = Path(work)
+        summary = summarize(directory, staging)
+        write_json(staging / "summary.json", summary)
+        (staging / "README.md").write_text(markdown(summary), encoding="utf-8")
+        output.mkdir()
+        for file in staging.iterdir():
+            file.rename(output / file.name)
+    print("Report", output / "README.md")
+
+
+def replay():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path, help="evidence directory produced by benchmark.py")
+    parser.add_argument("--output", type=Path, default=ROOT / "target" / "reports" / stamp())
+    args = parser.parse_args()
+    generate(args.directory, args.output)
+
+
+if __name__ == "__main__":
+    main(replay)

@@ -6,10 +6,10 @@ import subprocess
 import sys
 
 
-def commands():
+def commands(width=12):
     for mode, workers, steps in [
-        ("cpu", 12, 512), ("gpu", 1, 512),
-        ("automatic", 12, 1024), ("automatic", 12, 2048),
+        ("cpu", width, 512), ("gpu", 1, 512),
+        ("automatic", width, 1024), ("automatic", width, 2048),
     ]:
         yield ["--measure", "batchmvf64", "large", mode, str(workers), str(steps), "11", "summary"]
 

@@ -247,8 +247,13 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     _=>return Err("use ROWSxCOLUMNS for transpose or adjoint, or COUNTxSIDE for square batches up to 16777216 entries".into()),
                 }
             }
-            if matches!(size, Size::Rows(_)) && case != Case::Sparse {
-                return Err("rows=N size is available only for sparse".into());
+            if matches!(size, Size::Rows(_))
+                && !matches!(
+                    case,
+                    Case::Sparse | Case::Field | Case::Stencil | Case::Convolution | Case::Map
+                )
+            {
+                return Err("use rows=N with sparse or one-dimensional field cases".into());
             }
             if matches!(size, Size::Stream) && case != Case::Add {
                 return Err("stream size is available only for add".into());
@@ -367,7 +372,12 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         profile,
         Profile::Gpu | Profile::GpuOrdered | Profile::Automatic | Profile::Cpu
     );
-    if matches!(
+    if !cfg!(feature = "cuda") && matches!(profile, Profile::Automatic) {
+        config
+            .limit(CPU, threads(workers))
+            .execute_on(AUTOMATIC)
+            .start()?;
+    } else if matches!(
         profile,
         Profile::Gpu | Profile::GpuOrdered | Profile::Automatic
     ) {

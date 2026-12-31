@@ -31,6 +31,18 @@ Give your assistant access to the [API catalog](docs/catalog/README.md) for the 
 >
 > Express every mathematical operation through Wishbone’s public API. Use an existing operation directly or compose Wishbone operations to express the formula. Do not reimplement the math with raw arithmetic, hand-written numerical loops, custom kernels or another numerical library. If the catalog has no suitable operation or composition, report the missing capability before writing that part. Do not invent an API or silently substitute a fallback.
 
+## Run checks and benchmarks
+
+Use Python 3.11 or newer with [NumPy](benches/requirements.txt). On Linux with a user systemd manager, run these commands from the repository root.
+
+```sh
+python3 benches/verify.py
+python3 benches/benchmark.py --output target/field-cpu
+python3 benches/report.py target/field-cpu
+```
+
+The benchmark command generates a [field comparison](benches/README.md#measure-a-workload) with a Markdown report, CSV tables and a JSON summary. The final command independently replays the saved records without rebuilding. See the [reproduction guide](benches/README.md) for prerequisites, external resource limits, CUDA checks, all 21 workloads and memory diagnostics.
+
 ## Performance measurements
 
 These reports describe the revisions and machines named in each study. The recorded timings, method spellings and commands apply to those builds. Check the [release criteria](docs/contracts/release.md) before drawing conclusions about a different revision.

@@ -115,8 +115,9 @@ fn exercise() -> wishbone::Result<()> {
 
 #[test]
 fn invalid_operands_are_atomic() -> wishbone::Result<()> {
+    let workers = std::thread::available_parallelism().unwrap().get().min(4);
     Runtime::DEFAULT
-        .limit(CPU, threads(4))
+        .limit(CPU, threads(workers))
         .execute_on(CPU)
         .start()?;
     exercise()

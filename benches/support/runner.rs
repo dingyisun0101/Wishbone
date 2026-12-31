@@ -476,6 +476,7 @@ impl Trial {
                     .map(|g| {
                         json!({
                             "device":g.device.ordinal(), "units":g.units,
+                            "physical_units":g.device.units(), "physical_bytes":g.device.memory(),
                             "peak_bytes":g.allocated, "capacity_bytes":g.capacity,
                         })
                     })

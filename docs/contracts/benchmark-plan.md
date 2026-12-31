@@ -4,6 +4,8 @@
 
 **Goal.** Measure how automatic Wishbone compares with the fastest eligible fixed implementation for the same mathematical workload, precision and resource limits. Publish each result separately. Separate 0.0.1 qualification in B1–B5 from downstream replacement in B6. Record results against the measured revision. An earlier result cannot certify a new build.
 
+Use the [reproduction guide](../../benches/README.md) to run the checks, freeze a campaign and regenerate the report from compressed observations. The CPU-only schedule excludes accelerator profiles. A complete device campaign includes the independent checkpoint reference in all four blocks.
+
 ## Current evidence
 
 | Phase | Available evidence | Remaining work |

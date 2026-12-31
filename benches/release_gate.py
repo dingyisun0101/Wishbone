@@ -60,7 +60,8 @@ def table(path):
         return list(csv.DictReader(stream))
 
 
-def verify_run(run, command, *, fixed=False):
+def verify_run(run, command, *, fixed=False, cpu_only=False, ram=11 << 30,
+               historical=True):
     _, case, size, backend, workers, steps, samples, stats = command
     where = " ".join(command)
     require(run["arguments"] == command and not run.get("error"), where)
@@ -76,13 +77,20 @@ def verify_run(run, command, *, fixed=False):
         log = run["audit"]
         require(log and log["requests"] and log["kernels"]
                 and 1 <= log["workers"] <= int(workers), f"missing plan {where}")
-    if backend in ("automatic", "gpu"):
+    if cpu_only:
+        require(not run["devices"] and backend != "gpu", f"unexpected GPU {where}")
+    elif backend in ("automatic", "gpu"):
         devices = run["devices"]
-        require(len(devices) == 1 and devices[0]["device"] == 0
-                and 0 < devices[0]["units"] <= 128 * 7 // 10
-                and 0 <= devices[0]["peak_bytes"] <= devices[0]["capacity_bytes"] <= 8 << 30,
+        require(devices and len(devices) == 1 and devices[0]["device"] == 0,
+                f"device selection {where}")
+        device = devices[0]
+        units = 128 if historical else device["physical_units"]
+        memory = 8 << 30 if historical else min(8 << 30, device["physical_bytes"])
+        require(0 < device["units"] <= units * 7 // 10
+                and 0 <= device["peak_bytes"] <= device["capacity_bytes"] <= memory,
                 f"device reservation {where}")
-    require(0 < run["peak_rss_bytes"] <= 11 << 30, f"process memory {where}")
+    if historical or run["peak_rss_bytes"] is not None:
+        require(0 < run["peak_rss_bytes"] <= ram, f"process memory {where}")
     times = [s["recurring_ns"] for s in run["samples"]]
     require(len(times) == int(samples) and all(type(t) is int and t > 0 for t in times)
             and min(times) == run["min_recurring_ns"] and max(times) == run["max_recurring_ns"]
@@ -95,6 +103,8 @@ def verify_run(run, command, *, fixed=False):
                     and 0 <= ops["overrun_ns"] <= ops["trial_cost_ns"]
                     and 0 <= ops["initial_overrun_ns"] <= ops["initial_trial_cost_ns"],
                     f"trial costs {where}")
+            if cpu_only:
+                require(ops["gpu"] == 0, f"accelerator work on CPU {where}")
             if control:
                 require(ops["gpu"] == ops["trials"] == ops["initial_trials"] == 0,
                         f"fixed plan changed {where}")
