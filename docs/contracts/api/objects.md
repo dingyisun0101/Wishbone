@@ -87,7 +87,7 @@ Pass the properties directly. Several can hold at once. `declare_properties` che
 
 A false declaration returns [`Err` with category `Constraint`](README.md#failure-information) with the conflicting entries when known. Keep the input, values and previous declarations intact. Declaring symmetry never averages or mirrors entries. A numerical transformation requires a separate calculation with `result_in`.
 
-The [next-stage proposal](structured-matrices.md) covers skew symmetry and strict triangles, including which declarations survive a diagonal edit.
+The [next-stage design](structured-matrices.md) adds `Property::SKEW_SYMMETRIC` and `Property::ZERO_DIAGONAL`. Declare a [strict triangle](structured-matrices.md#strict-triangles-after-an-edit) by pairing upper or lower triangularity with a zero diagonal. Each declaration survives edits independently.
 
 ### Editing a matrix
 
