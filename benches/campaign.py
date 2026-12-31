@@ -5,6 +5,7 @@ printed by Cargo, a new output file and an explicit CPU worker budget.
 Enforce process memory and CPU ceilings externally for the full group.
 """
 import argparse
+import os
 import json
 import statistics
 import subprocess
@@ -55,6 +56,10 @@ def schedule(args):
         for size in args.sizes:
             for case in args.cases:
                 entries = list(profiles(case, args.workers))
+                if args.matched:
+                    entries = [(("fixed" if b == "cpu" and w == args.workers else b),w,c)
+                               for b,w,c in entries]
+                    entries.append(("direct",args.workers,"disabled"))
                 if block % 2:
                     entries.reverse()
                 for backend, count, stats in entries:
@@ -67,6 +72,7 @@ def main():
     parser.add_argument("program", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--workers", required=True, type=int)
+    parser.add_argument("--matched", action="store_true", help="include internal fixed CPU controls")
     parser.add_argument("--cases", choices=STEPS, nargs="+", default=list(STEPS))
     parser.add_argument("--samples", type=int, default=11)
     parser.add_argument("--sizes", choices=("small", "medium", "large"),
@@ -88,10 +94,18 @@ def main():
             _, case, size, backend, count, steps, _, stats = cmd
             start = time.monotonic_ns()
             try:
-                result = subprocess.run([program, *cmd], check=True, timeout=600,
+                env = os.environ.copy()
+                env.pop("WB_CONTROL", None)
+                invocation = list(cmd)
+                if backend in ("direct", "fixed"):
+                    env["WB_CONTROL"] = backend
+                    invocation[3] = "cpu"
+                result = subprocess.run([program, *invocation], env=env, check=True, timeout=600,
                                         capture_output=True, text=True)
                 elapsed = time.monotonic_ns() - start
                 data = json.loads(result.stdout)
+                if backend in ("direct","fixed") and (data.get("control")!=backend or not data.get("audit")):
+                    raise ValueError("missing fixed plan audit")
                 samples = data["samples"]
                 times = [s["recurring_ns"] for s in samples]
                 if (data["case"].lower() != case or data["workers"] != int(count)

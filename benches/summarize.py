@@ -78,6 +78,10 @@ def summarize(raw, manifest, directory):
             case=case, size=size, shape="x".join(map(str, shape)), dtype=dtype,
             backend=backend, workers=workers, collection=stats, steps=steps,
             samples=len(flat), setup_us=micros("setup_ns"), first_us=micros("first_ns"),
+            runtime_init_us=median(r.get("runtime_init_ns",0) for r in records)/1000,
+            entry_to_setup_us=median(r.get("entry_to_setup_ns",0) for r in records)/1000,
+            peak_rss_bytes=max((r.get("peak_rss_bytes") or 0 for r in records)),
+            audit_workers_max=max((r.get("audit") or {}).get("workers",0) for r in records),
             cold_first_us=median(r["samples"][0]["first_ns"] for r in records)/1000,
             recurring_us=recurring, steps_per_second=1e6/recurring,
             min_block_us=min(times), max_block_us=max(times),
@@ -86,16 +90,16 @@ def summarize(raw, manifest, directory):
             gpu_calls_per_step=observed("gpu"),
             upload_bytes_per_step=observed("upload_bytes"),
             download_bytes_per_step=observed("download_bytes"),
-            peak_payload_bytes=max((r["wishbone_peak_payload_bytes"] or 0) for r in records) if backend in ("cpu","gpu","automatic") else "",
+            peak_payload_bytes=max((r["wishbone_peak_payload_bytes"] or 0) for r in records) if backend in ("cpu","gpu","automatic","direct","fixed") else "",
         ))
         grouped[case, size][backend, workers, stats] = (recurring, times)
     for (case, size), group in grouped.items():
         auto = [v for k, v in group.items() if k[0]=="automatic"]
-        refs = {k:v for k,v in group.items() if k[2]=="disabled"}
+        refs = {k:v for k,v in group.items() if k[2]=="disabled" and k[0]!="direct"}
         if len(auto)!=1 or not refs:
             continue
         fastest = min(refs, key=lambda k: refs[k][0])
-        direct = [k for k in refs if k[0] not in ("cpu","gpu")]
+        direct = [k for k in refs if k[0] not in ("cpu","gpu","fixed")]
         baseline = min(direct, key=lambda k:refs[k][0]) if direct else None
         t, per_block = auto[0]
         ref, other = refs[fastest]
@@ -113,7 +117,7 @@ def summarize(raw, manifest, directory):
             case=case, size=size, automatic_us=t, fastest=fastest[0],
             workers=fastest[1], fastest_us=ref, ratio=t/ref,
             extra_setup_and_first_us=cold,
-            recovery_steps=max(0,math.ceil(cold/saving)) if saving > 0 else "",
+            recovery_steps=0 if cold <= 0 else math.ceil(cold/saving) if saving > 0 else "never",
             min_block_ratio=min(ratios), max_block_ratio=max(ratios),
             direct=baseline[0] if baseline else "",
             direct_workers=baseline[1] if baseline else "",

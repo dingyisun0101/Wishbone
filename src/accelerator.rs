@@ -49,6 +49,10 @@ pub(crate) fn enter(
     placement: Option<Execution>,
     operation: &'static str,
 ) -> Result<crate::policy::Scope> {
+    #[cfg(wishbone_measure)]
+    if crate::measurement::bypass() && matches!(placement, None | Some(Execution::Cpu)) {
+        return Ok(crate::policy::Scope::enter(Some(Execution::Cpu)));
+    }
     #[cfg(feature = "cuda")]
     let placement = Some(match placement {
         Some(target) => target,

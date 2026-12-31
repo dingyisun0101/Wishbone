@@ -4,6 +4,20 @@ use serde_json::json;
 use std::{hint::black_box, time::Instant};
 use wishbone::{Result, prelude::*, runtime::Collection};
 use zerocopy::IntoBytes;
+pub static STARTUP: std::sync::OnceLock<(u128, u128)> = std::sync::OnceLock::new();
+fn rss_peak() -> Option<u64> {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()?
+        .lines()
+        .find_map(|s| {
+            s.strip_prefix("VmHWM:")?
+                .split_whitespace()
+                .next()?
+                .parse::<u64>()
+                .ok()
+        })?
+        .checked_mul(1024)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Case {
@@ -289,6 +303,16 @@ impl Trial {
             return Ok(());
         };
         let rt = Runtime::current()?;
+        let control = std::env::var("WB_CONTROL").unwrap_or_default();
+        if !control.is_empty() {
+            assert!(
+                cfg!(wishbone_measure)
+                    && matches!(self.profile, Profile::Cpu)
+                    && matches!(control.as_str(), "direct" | "fixed")
+            );
+        }
+        #[cfg(wishbone_measure)]
+        let direct = control == "direct";
         let mut results = Vec::new();
         let mut durations = Vec::new();
         for _ in 0..samples {
@@ -300,12 +324,16 @@ impl Trial {
             let first_ns = start.elapsed().as_nanos();
             check(&state, first, 1)?;
             let before = rt.statistics();
+            #[cfg(wishbone_measure)]
+            wishbone::measurement::direct(direct);
             let start = Instant::now();
             for _ in 1..steps {
                 black_box(step(black_box(&mut state))?);
             }
             let last = black_box(step(black_box(&mut state))?);
             let elapsed = start.elapsed().as_nanos();
+            #[cfg(wishbone_measure)]
+            wishbone::measurement::direct(false);
             let stats = rt.statistics().since(&before)?;
             // Validate the resulting trajectory outside the timed interval.
             check(&state, last, steps + 1)?;
@@ -340,6 +368,23 @@ impl Trial {
             durations.push(elapsed);
             results.push(json!({"setup_ns":setup_ns,"first_ns":first_ns,"recurring_ns":elapsed,"operations":details}));
         }
+        #[cfg(wishbone_measure)]
+        let plan = if !control.is_empty() {
+            let mut state = setup()?;
+            let first = step(&mut state)?;
+            check(&state, first, 1)?;
+            wishbone::measurement::direct(direct);
+            wishbone::measurement::begin();
+            let next = step(&mut state)?;
+            let audit = wishbone::measurement::end();
+            wishbone::measurement::direct(false);
+            check(&state, next, 2)?;
+            Some(audit)
+        } else {
+            None
+        };
+        #[cfg(not(wishbone_measure))]
+        let plan: Option<()> = None;
         durations.sort_unstable();
         let median = (durations[(samples - 1) / 2] + durations[samples / 2]) as f64 / 2.0;
         let dtype = if matches!(
@@ -396,6 +441,8 @@ impl Trial {
             json!({
                 "case":format!("{:?}",self.case),"shape":shape,"backend":reference.map_or_else(||format!("{:?}",self.backend),str::to_owned),
                 "profile":format!("{:?}",self.profile),
+                "control":control,"audit":plan,"peak_rss_bytes":rss_peak(),
+                "entry_to_setup_ns":STARTUP.get().unwrap().0,"runtime_init_ns":STARTUP.get().unwrap().1,
                 "size":size,"dtype":dtype,"workers":rt.cpu_threads(),
                 "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":wishbone.then_some(rt.statistics().config().bitwise),
                 "steps":steps,"samples":results,"median_recurring_ns":median,

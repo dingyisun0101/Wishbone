@@ -71,6 +71,7 @@ fn execute(trial: &Trial) -> Result<()> {
 }
 
 fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let entry = std::time::Instant::now();
     let args: Vec<_> = std::env::args()
         .skip(1)
         .filter(|a| a != "--bench" && a != "--test")
@@ -353,6 +354,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         }
     };
     let profile = trials[0].profile;
+    let startup = entry.elapsed().as_nanos();
+    let initializing = std::time::Instant::now();
     let config = Runtime::DEFAULT
         .collect(collection)
         .bitwise(matches!(profile, Profile::Ordered | Profile::GpuOrdered));
@@ -384,6 +387,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     } else {
         config.execute_on(CPU).start()?;
     }
+    runner::STARTUP
+        .set((startup, initializing.elapsed().as_nanos()))
+        .unwrap();
     // A runtime-managed pool owns its team. Entering from a second pool
     // adds an unrelated worker waiting for each submitted dispatch.
     if bounded {

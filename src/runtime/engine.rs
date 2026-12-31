@@ -604,6 +604,34 @@ pub(crate) fn run<T>(
     entries: usize,
     work: impl FnOnce() -> Result<T>,
 ) -> Result<T> {
+    #[cfg(wishbone_measure)]
+    {
+        if crate::measurement::active() {
+            crate::measurement::record(|| format!("{operation}/{dtype}/{entries}"));
+            let previous = PATH.take();
+            let observing = OBSERVING.replace(true);
+            let result = work().map_err(|e| e.during(operation));
+            OBSERVING.set(observing);
+            let path = PATH.replace(previous);
+            crate::measurement::workers(path.workers.max(1));
+            crate::measurement::kernel(|| {
+                format!(
+                    "{operation}/simd={}/emulated={}/faer={}/blas={}/device={:?}/tx={}/rx={}",
+                    path.simd,
+                    path.emulated,
+                    path.faer,
+                    path.blas,
+                    path.device,
+                    path.upload_bytes,
+                    path.download_bytes
+                )
+            });
+            return result;
+        }
+        if crate::measurement::bypass() {
+            return work().map_err(|e| e.during(operation));
+        }
+    }
     let rt = Runtime::current().map_err(|e| e.during(operation))?;
     let _admission = rt.workers.as_ref().and_then(crate::workers::Workers::enter);
     let config = rt.state().config;

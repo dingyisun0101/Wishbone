@@ -40,6 +40,15 @@ pub struct ViewMut<'a, D: Domain, T: DType, const N: usize> {
 }
 impl<'a, D: Domain, T: DType, const N: usize> ViewMut<'a, D, T, N> {
     pub(crate) fn from_parts(storage: &'a mut Storage<D, T>, plan: Plan<N>) -> Self {
+        #[cfg(wishbone_measure)]
+        crate::measurement::kernel(|| {
+            format!(
+                "view/{:?}/{:?}/{:?}",
+                storage.describe().layout,
+                plan.axes.each_ref().map(|a| a.len),
+                plan.affine()
+            )
+        });
         Self {
             storage,
             plan,
@@ -49,6 +58,15 @@ impl<'a, D: Domain, T: DType, const N: usize> ViewMut<'a, D, T, N> {
 }
 impl<'a, D: Domain, T: DType, const N: usize> View<'a, D, T, N> {
     pub(crate) fn from_parts(storage: &'a Storage<D, T>, plan: Plan<N>) -> Self {
+        #[cfg(wishbone_measure)]
+        crate::measurement::kernel(|| {
+            format!(
+                "view/{:?}/{:?}/{:?}",
+                storage.describe().layout,
+                plan.axes.each_ref().map(|a| a.len),
+                plan.affine()
+            )
+        });
         Self { storage, plan }
     }
 }

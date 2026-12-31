@@ -35,6 +35,9 @@ mod index;
 mod initialization;
 mod local;
 mod mapping;
+#[cfg(wishbone_measure)]
+#[doc(hidden)]
+pub mod measurement;
 mod memory;
 mod neighborhood;
 mod norm;

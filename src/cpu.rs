@@ -31,6 +31,15 @@ pub(crate) fn blocks<T: Send>(
     cost: usize,
     compute: impl Fn(usize, &mut [T]) -> Result<()> + Sync,
 ) -> Result<()> {
+    #[cfg(wishbone_measure)]
+    crate::measurement::kernel(|| {
+        format!(
+            "blocks/{}/{}/{grain}/{cost}/parallel={}",
+            std::any::type_name::<T>(),
+            data.len(),
+            parallel(data.len(), grain, cost)
+        )
+    });
     if !parallel(data.len(), grain, cost) {
         return compute(0, data);
     }
