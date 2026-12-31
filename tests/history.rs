@@ -58,5 +58,62 @@ fn only_recent_completed_owners_keep_detail() -> Result<()> {
     let empty = rt.statistics().since(&after)?;
     assert_eq!(empty.folded(), 1);
     assert_eq!(empty.operations().count(), 0);
+
+    // A single retirement can have several rows. Completed owners stay
+    // individually queryable until the same 256-owner boundary, including
+    // across simultaneous readers holding independent snapshots.
+    let mut many = Tensor::new([Axis::new(1, None, None)?], Fill(x))?;
+    let id = many.describe().storage.id;
+    many.read_component(Flat(1))?;
+    (&mut many)
+        .result_in(SAME_OBJ)
+        .scalar_multiplication(&x)?
+        .finish();
+    let active = rt.statistics();
+    many.read_component(Flat(1))?;
+    drop(many);
+    let completed = rt.statistics();
+    let interval = completed.since(&active)?;
+    assert_eq!(
+        interval
+            .operations()
+            .filter(|(o, _, _, _)| *o == Some(id))
+            .count(),
+        1
+    );
+    assert_eq!(
+        completed
+            .operations()
+            .filter(|(o, _, _, _)| *o == Some(id))
+            .count(),
+        2
+    );
+    for _ in 0..256 {
+        let t = Storage::new(1, Fill(x))?;
+        t.read_entry(1)?;
+    }
+    let folded = rt.statistics();
+    assert!(!folded.operations().any(|(o, _, _, _)| o == Some(id)));
+    let delta = folded.since(&active)?;
+    assert_eq!(
+        delta
+            .operations()
+            .filter(|(_, op, _, _)| *op == "read_component")
+            .map(|(_, _, _, s)| s.calls)
+            .sum::<u64>(),
+        1
+    );
+    assert!(
+        !delta
+            .operations()
+            .any(|(_, op, _, _)| op == "scalar_multiplication")
+    );
+    assert_eq!(
+        completed
+            .operations()
+            .filter(|(o, _, _, _)| *o == Some(id))
+            .count(),
+        2
+    );
     Ok(())
 }

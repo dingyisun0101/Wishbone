@@ -274,7 +274,6 @@ pub struct Statistics {
     gaps: u64,
     config: RuntimeConfig,
     totals: BTreeMap<Key, Record>,
-    completed: VecDeque<ObjectId>,
     folded: u64,
     trace: VecDeque<Event>,
     dropped: u64,
@@ -346,41 +345,65 @@ impl Statistics {
         result.totals.retain(|_, v| v.calls != 0);
         Ok(result)
     }
-    fn retire(&mut self, id: ObjectId) {
-        const RECENT: usize = 256;
-        let first = (Some(id), "", "");
-        if !self
-            .totals
-            .range(first..)
-            .next()
-            .is_some_and(|(key, _)| key.0 == Some(id))
-        {
-            return;
-        }
-        self.completed.push_back(id);
-        if self.completed.len() <= RECENT {
-            return;
-        }
-        let oldest = self.completed.pop_front().unwrap();
-        let start = (Some(oldest), "", "");
-        while let Some((&key, _)) = self.totals.range(start..).next() {
-            if key.0 != Some(oldest) {
-                break;
-            }
-            let record = self.totals.remove(&key).unwrap();
-            self.totals
-                .entry((None, key.1, key.2))
-                .or_default()
-                .accumulate(&record);
-        }
-        self.folded += 1;
-        self.sequence += 1;
-    }
     fn trim(&mut self) {
         while self.trace.len() > self.config.trace_capacity {
             self.trace.pop_front();
             self.dropped += 1;
         }
+    }
+}
+
+/// Keep the live lookup small when a calculation repeatedly creates
+/// short-lived outputs. Completed identities never re-enter the live set.
+#[derive(Debug)]
+struct Collector {
+    live: Statistics,
+    completed: VecDeque<Vec<(Key, Record)>>,
+}
+impl Collector {
+    fn retire(&mut self, id: ObjectId) {
+        const RECENT: usize = 256;
+        let start = (Some(id), "", "");
+        let next = |map: &BTreeMap<Key, Record>| {
+            map.range(start..)
+                .next()
+                .map(|(&key, _)| key)
+                .filter(|key| key.0 == Some(id))
+        };
+        let Some(first) = next(&self.live.totals) else {
+            return;
+        };
+        let mut rows = if self.completed.len() == RECENT {
+            let mut recycled = self.completed.pop_front().unwrap();
+            for ((_, op, dtype), record) in recycled.drain(..) {
+                self.live
+                    .totals
+                    .entry((None, op, dtype))
+                    .or_default()
+                    .accumulate(&record);
+            }
+            self.live.folded += 1;
+            self.live.sequence += 1;
+            recycled
+        } else {
+            Vec::with_capacity(1)
+        };
+        let mut key = first;
+        loop {
+            rows.push((key, self.live.totals.remove(&key).unwrap()));
+            let Some(following) = next(&self.live.totals) else {
+                break;
+            };
+            key = following;
+        }
+        self.completed.push_back(rows);
+    }
+    fn snapshot(&self) -> Statistics {
+        let mut stats = self.live.clone();
+        stats
+            .totals
+            .extend(self.completed.iter().flatten().cloned());
+        stats
     }
 }
 
@@ -395,7 +418,7 @@ pub struct Runtime {
     origin: Instant,
     pub(crate) budget: crate::memory::Budget,
     revision: AtomicU64,
-    observations: Mutex<Statistics>,
+    observations: Mutex<Collector>,
 }
 static PROCESS: OnceLock<Runtime> = OnceLock::new();
 
@@ -445,16 +468,18 @@ impl Runtime {
                 origin: Instant::now(),
                 budget: crate::memory::Budget::new(config.memory_budget),
                 revision: AtomicU64::new(1),
-                observations: Mutex::new(Statistics {
-                    sequence: 1,
-                    start: 0,
-                    gaps: u64::from(config.collection == Collection::DISABLED),
-                    config,
-                    trace: VecDeque::new(),
-                    totals: BTreeMap::new(),
+                observations: Mutex::new(Collector {
                     completed: VecDeque::new(),
-                    folded: 0,
-                    dropped: 0,
+                    live: Statistics {
+                        sequence: 1,
+                        start: 0,
+                        gaps: u64::from(config.collection == Collection::DISABLED),
+                        config,
+                        trace: VecDeque::new(),
+                        totals: BTreeMap::new(),
+                        folded: 0,
+                        dropped: 0,
+                    },
                 }),
             })
             .map_err(|_| duplicate())?;
@@ -484,7 +509,7 @@ impl Runtime {
         if cached == revision {
             return config;
         }
-        let state = self.state();
+        let state = &self.state().live;
         POLICY.set((self.revision.load(Ordering::Relaxed), state.config));
         state.config
     }
@@ -495,7 +520,7 @@ impl Runtime {
     pub(crate) fn execution(&self) -> crate::Execution {
         self.policy().execution
     }
-    fn state(&self) -> MutexGuard<'_, Statistics> {
+    fn state(&self) -> MutexGuard<'_, Collector> {
         self.observations
             .lock()
             .expect("private statistics lock poisoned")
@@ -508,7 +533,7 @@ impl Runtime {
         crate::accelerator::validate(config.limits, config.execution)?;
         #[cfg(feature = "cuda")]
         self.check_selection(config.execution)?;
-        let mut s = self.state();
+        let s = &mut self.state().live;
         if config.limits != s.config.limits {
             return Err(
                 crate::policy::invalid("processor and VRAM ceilings are fixed at startup")
@@ -529,7 +554,7 @@ impl Runtime {
     }
     /// Take a consistent snapshot without observing this query.
     pub fn statistics(&self) -> Statistics {
-        self.state().clone()
+        self.state().snapshot()
     }
     pub(crate) fn check_size<T>(&self, operation: &'static str, len: usize) -> Result<()> {
         let size = len
@@ -696,7 +721,7 @@ pub(crate) fn run<T>(
     let layouts = LAYOUTS.replace(outer).filter(|_| result.is_ok());
     let (wait_after, reserved_after) = crate::memory::counters();
     let memory_wait = wait_after - wait_before;
-    let mut s = rt.state();
+    let s = &mut rt.state().live;
     s.sequence += 1;
     let totals = s.totals.entry((object, operation, dtype)).or_default();
     let Execution {
