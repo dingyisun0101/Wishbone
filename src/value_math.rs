@@ -13,6 +13,8 @@ use std::cmp::Ordering;
 mod elementary;
 #[cfg(test)]
 mod fp8;
+#[cfg(test)]
+mod intervals;
 
 fn invalid(reason: Reason) -> Error {
     Error::new(
@@ -118,6 +120,61 @@ pub(crate) fn compare<T: DType>(a: T::Word, b: T::Word) -> Result<Ordering> {
 }
 
 fn interval<T: DType>(
+    x: T::Word,
+    a: T::Word,
+    b: T::Word,
+    reflect: bool,
+) -> Result<(T::Word, bool)> {
+    // On [0,b] no subtraction of a large origin is needed. The remainder
+    // of two finite binary floats is exactly representable in that format.
+    // Reflect the absolute remainder so a tiny negative overshoot is never
+    // rounded away by first adding the period. For a nonzero origin or an
+    // overflowing period, retain the exact dyadic calculation.
+    macro_rules! native {
+        ($word:ty) => {{
+            let value = <$word>::from_bits(T::bits(x) as _);
+            let lo = <$word>::from_bits(T::bits(a) as _);
+            let hi = <$word>::from_bits(T::bits(b) as _);
+            if !value.is_finite() || !lo.is_finite() || !hi.is_finite() || lo >= hi {
+                return Err(invalid(Reason::OutOfRange));
+            }
+            if value >= lo && (value < hi || reflect && value == hi) {
+                return Ok((x, false));
+            }
+            if lo == 0. {
+                let period = if reflect { hi + hi } else { hi };
+                if period.is_finite() {
+                    let r = value.abs() % period;
+                    let odd = reflect
+                        && if value < 0. {
+                            r > 0. && r <= hi
+                        } else {
+                            r > hi || r == 0.
+                        };
+                    let mapped = if reflect && r > hi || !reflect && value < 0. {
+                        period - r
+                    } else {
+                        r
+                    };
+                    let word = if mapped == 0. || !reflect && mapped == hi {
+                        a
+                    } else {
+                        T::decode(u128::from(mapped.to_bits()))
+                    };
+                    return Ok((word, odd));
+                }
+            }
+        }};
+    }
+    match T::NAME {
+        "F32" => native!(f32),
+        "F64" => native!(f64),
+        _ => {}
+    }
+    interval_exact::<T>(x, a, b, reflect)
+}
+
+fn interval_exact<T: DType>(
     x: T::Word,
     a: T::Word,
     b: T::Word,
