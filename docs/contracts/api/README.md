@@ -8,7 +8,7 @@ Give symmetry and visual clarity priority when choosing how callers express equi
 
 Define one rigorous public API for each [mathematical operation](../architecture.md#general-mathematical-operations) before considering shorthands. Specify its inputs, result, ownership and failure behavior. Reuse the same call for special values. For example, `Fill(zero)` is the ordinary constant initializer with a wrapped zero. Application-specific conventions belong in the calling model.
 
-The next-stage designs cover [scalar functions and their accuracy limits](scalar-functions.md), [initialization by formula](initialization.md), [random sampling](randomness.md), [per-axis boundaries and real intervals](boundaries.md), [unordered pairs by distance](distance-pairs.md) and [ordered neighborhood reductions](neighborhood-reductions.md). [Counted assignments](histograms.md) maintain exact histograms. [Grouping across axes](histograms.md#grouping-across-axes) remains under review. The index below covers the 0.0.1 target.
+The next-stage designs cover [scalar functions and their accuracy limits](scalar-functions.md), [initialization by formula](initialization.md), [random sampling](randomness.md), [per-axis boundaries and real intervals](boundaries.md), [unordered pairs by distance](distance-pairs.md), [ordered neighborhood reductions](neighborhood-reductions.md) and [exact histograms over selected axes](histograms.md). The index below covers the 0.0.1 target.
 
 ## Find an operation
 

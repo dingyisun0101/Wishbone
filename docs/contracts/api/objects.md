@@ -144,6 +144,8 @@ An owned `Family` has [variable membership and a fixed member type](../objects.m
 | `borrow_members` | Selection on family axes, access | A borrowed family over the remaining family axes, or one member when all are fixed |
 | `reduce` | Reduction, selected family axes | `NEW_OBJ` only. Combine matching member components across those axes. Return a family if family axes remain or a single result otherwise. |
 
+For next-stage [category assignments](randomness.md#categories-and-exact-weights), use [`CountedAssignment::new(labels, U8, [2])`](histograms.md#grouping-across-axes) to maintain exact counts over the second membership axis. The free axes index the count vectors.
+
 Address one member with `Canonical`, `ByIndex` or `ByAxis` on the membership axes. The member's own axes stay free. A scalar member read returns a value. A vector or matrix member keeps its mathematical interpretation.
 
 ```rust
