@@ -1,0 +1,17 @@
+case,size,operation,observations,median_us
+field,large,componentwise_addition,44,3.660360349127182
+field,large,scalar_multiplication,44,2.832294264339152
+field,large,write_slice,44,3.3223291770573566
+stencil,large,stencil,44,3.8474551122194516
+field,rows=524291,componentwise_addition,44,10.729422693266834
+field,rows=524291,scalar_multiplication,44,7.291567331670823
+field,rows=524291,write_slice,44,8.98051995012469
+stencil,rows=524291,stencil,44,11.078685785536159
+field,rows=1048579,componentwise_addition,44,28.296725685785535
+field,rows=1048579,scalar_multiplication,44,14.76946259351621
+field,rows=1048579,write_slice,44,22.41313591022444
+stencil,rows=1048579,stencil,44,23.72224438902743
+field,rows=2097152,componentwise_addition,44,90.29505112219451
+field,rows=2097152,scalar_multiplication,44,41.83405985037406
+field,rows=2097152,write_slice,44,77.04745261845387
+stencil,rows=2097152,stencil,44,73.69266957605984

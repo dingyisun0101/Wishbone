@@ -1,0 +1,168 @@
+{
+  "catalog": {
+    "checked": 812,
+    "contract": "35fdbd204ca7b0b7ced4997fbbcb1e19de79be915875c94ebcabf871a2fa0f3e",
+    "declarations": 1345,
+    "entries": 2162,
+    "groups": [
+      {
+        "checked": 621,
+        "entries": 625,
+        "group": "Methods",
+        "timed": 621
+      },
+      {
+        "checked": 9,
+        "entries": 9,
+        "group": "Functions",
+        "timed": 9
+      },
+      {
+        "checked": 2,
+        "entries": 2,
+        "group": "Macros",
+        "timed": 2
+      },
+      {
+        "checked": 128,
+        "entries": 129,
+        "group": "Constructors and markers",
+        "timed": 128
+      },
+      {
+        "checked": 52,
+        "entries": 52,
+        "group": "Constants",
+        "timed": 52
+      }
+    ],
+    "hardware": false,
+    "kinds": {
+      "associatedconstant": 42,
+      "associatedtype": 10,
+      "constant": 10,
+      "enum": 44,
+      "fn": 9,
+      "impl": 796,
+      "macro": 2,
+      "method": 625,
+      "reexport": 7,
+      "struct": 187,
+      "structfield": 236,
+      "trait": 19,
+      "type": 3,
+      "variant": 172
+    },
+    "pending": [
+      "Device.memory",
+      "Device.ordinal",
+      "Device.units",
+      "Execution.Device",
+      "Execution.device"
+    ],
+    "scenarios": 462,
+    "timed": 812
+  },
+  "checks": 174,
+  "clean": true,
+  "counts": {
+    "collection": {
+      "passed": 1,
+      "unverified": 1
+    },
+    "dispatch": {
+      "unverified": 2
+    },
+    "overall": {
+      "passed": 1,
+      "unverified": 1
+    }
+  },
+  "diagnostics": 0,
+  "processes": 64,
+  "revision": "12ed997b7588f216b76bd96ffd3a7232d864c56c",
+  "rows": [
+    {
+      "automatic_us": 12.410882793017457,
+      "case": "field",
+      "collection": {
+        "high": 1.0163409531558658,
+        "low": 0.6449624741142792,
+        "ratio": 0.6506417810631298,
+        "status": "passed"
+      },
+      "dispatch": {
+        "high": 1.5997255724039905,
+        "low": 0.636436926277026,
+        "ratio": 1.5633704013386442,
+        "status": "unverified"
+      },
+      "fastest": "rust",
+      "fastest_us": 13.879482543640897,
+      "independent": "rust",
+      "independent_high": 0.9161833760724547,
+      "independent_low": 0.8887814145309273,
+      "independent_us": 13.879482543640897,
+      "independent_workers": 6,
+      "overall": {
+        "high": 1.0174124125283746,
+        "low": 0.888791502315608,
+        "ratio": 0.8941891568359439,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.894189156835944,
+      "workers": 6
+    },
+    {
+      "automatic_us": 6.323199501246883,
+      "case": "stencil",
+      "collection": {
+        "high": 1.0705051976935027,
+        "low": 0.46667989414057587,
+        "ratio": 0.9247395829086147,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.6021930070018888,
+        "low": 0.6592866145604228,
+        "ratio": 0.760092520378072,
+        "status": "unverified"
+      },
+      "fastest": "fixed",
+      "fastest_us": 5.351692019950124,
+      "independent": "rust",
+      "independent_high": 0.5074875764607417,
+      "independent_low": 0.3088743492383804,
+      "independent_us": 14.243831670822942,
+      "independent_workers": 6,
+      "overall": {
+        "high": 1.5284011250308631,
+        "low": 0.6428664865313448,
+        "ratio": 1.1815327708835182,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.4439254582177717,
+      "workers": 6
+    }
+  ],
+  "settings": {
+    "blocks": 4,
+    "cases": [
+      "field",
+      "stencil"
+    ],
+    "checkpoint_reference": true,
+    "cpu_only": true,
+    "diagnostics": false,
+    "matched": true,
+    "samples": 11,
+    "sizes": [
+      "large"
+    ],
+    "workers": 6
+  }
+}

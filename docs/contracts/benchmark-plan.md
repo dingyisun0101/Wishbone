@@ -8,15 +8,15 @@ Use the [reproduction guide](../../benches/README.md) to run the checks, freeze 
 
 ## Catalog coverage
 
-Every standard check and measurement begins with the [catalog procedure](../../benches/README.md#cover-the-public-api). Verify static declarations against a fresh rustdoc build. Exercise every callable signature and constant, preserving separate receiver bounds, and record the complete checked scenarios in the benchmark report. An absent device leaves the hardware entries pending. The comparative workloads below measure selected mathematical tasks. Their performance criteria apply only to those workloads.
+Both standard procedures require the [catalog checks](../../benches/README.md#cover-the-public-api). Verify static declarations against a fresh rustdoc build. Exercise every callable signature and constant, preserving separate receiver bounds, and record the complete checked scenarios in the benchmark report. An absent device leaves the hardware entries pending. The comparative workloads below measure selected mathematical tasks. Their performance criteria apply only to those workloads.
 
 ## Current evidence
 
 | Phase | Available evidence | Remaining work |
 | --- | --- | --- |
-| B1–B2 | [2,424 primary runs and 60 checkpoint runs](../measurements/bc755dd/README.md) with [two-way compatibility](../../tests/checkpoint_reference.rs) | Graph queries and checkpoints run on the host. The independent codec covers only the dense F64 fixture. |
-| B3–B4 | [Per-profile costs](../measurements/bc755dd/profiles.csv), [supplementary checkpoint costs](../measurements/bc755dd/checkpoint/profiles.csv) and [all three ratios](../measurements/bc755dd/qualification.csv) | 30 overall performance failures and 12 inconclusive overall comparisons |
-| B5 | [Fixed working sets and worker counts](../measurements/bc755dd/README.md#stability-and-worker-counts) cover all 21 workloads | Hold 0.0.1. Repeat qualification after performance changes. |
+| B1–B2 | [Verification and complete API coverage](../measurements/12ed997/README.md#catalog-and-checks), [2,436 matched runs](../measurements/12ed997/report/README.md) and [two-way compatibility](../../tests/checkpoint_reference.rs) | Graph queries and checkpoints run on the host. The independent codec covers only the dense F64 fixture. |
+| B3–B4 | [Per-profile costs](../measurements/12ed997/report/profiles.csv), [three ratios](../measurements/12ed997/report/matched.csv) and [field evolution](../measurements/12ed997/README.md#evolving-a-field) | 23 overall performance failures and 13 inconclusive overall comparisons |
+| B5 | [Worker counts and stability](../measurements/12ed997/report/diagnostics.csv) cover all 21 workloads | Hold 0.0.1. Repeat qualification after performance changes. |
 | B6 | [Repeated replay and interval costs](../measurements/0e1635f/README.md), [all 24 inventory outcomes](../measurements/63c87f8/README.md#downstream-coverage), [independent trajectories](../measurements/52894fd/replacement/README.md) and [two prospective panels](../measurements/63c87f8/README.md#random-sampling) | Coverage and speed limits are listed by workload. No complete replacement claim. |
 
 ## B1 Freeze the comparison

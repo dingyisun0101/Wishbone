@@ -1,0 +1,9 @@
+case,size,samples,initial_trials,initial_trial_cost_ns,initial_overrun_ns,trials,trial_cost_ns,overrun_ns,max_trials,max_changes,max_wait_ns
+field,large,44,0,0,0,0,0,0,0,0,0
+stencil,large,44,0,0,0,0,0,0,0,0,0
+field,rows=524291,44,0,0,0,0,0,0,0,0,0
+stencil,rows=524291,44,0,0,0,0,0,0,0,0,0
+field,rows=1048579,44,0,0,0,0,0,0,0,0,0
+stencil,rows=1048579,44,0,0,0,0,0,0,0,0,0
+field,rows=2097152,44,0,0,0,0,0,0,0,0,0
+stencil,rows=2097152,44,0,0,0,0,0,0,0,0,0

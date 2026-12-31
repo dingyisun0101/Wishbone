@@ -1,0 +1,19 @@
+{
+  "blocks": 4,
+  "cases": [
+    "field",
+    "stencil"
+  ],
+  "checkpoint_reference": true,
+  "cpu_only": true,
+  "diagnostics": false,
+  "matched": true,
+  "samples": 11,
+  "sizes": [
+    "large",
+    "rows=524291",
+    "rows=1048579",
+    "rows=2097152"
+  ],
+  "workers": 12
+}

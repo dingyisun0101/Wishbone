@@ -33,23 +33,17 @@ Give your assistant access to the [API catalog](docs/catalog/README.md) for the 
 
 ## Run checks and benchmarks
 
-Use Python 3.11 or newer with the [benchmark dependencies](benches/requirements.txt). On Linux with a user systemd manager, run these commands from the repository root.
+The standard procedure covers the full [public catalog](docs/catalog/README.md) on a CUDA host. From the repository root, use Python 3.11 or newer on Linux with a user systemd manager.
 
 ```sh
 python3 -m pip install -r benches/requirements.txt
-python3 benches/verify.py
-python3 benches/benchmark.py --output target/field-cpu
-python3 benches/report.py target/field-cpu
-```
-
-Every test and benchmark command audits the [API catalog](docs/catalog/README.md). The CPU procedure lists the five device entries it cannot run. For **complete coverage** on a CUDA host, run
-
-```sh
 python3 benches/verify.py --hardware
-python3 benches/benchmark.py --suite all --cuda --diagnostics
+python3 benches/benchmark.py --suite all --cuda --diagnostics --output target/full-device
 ```
 
-The [catalog procedure](benches/README.md#cover-the-public-api) checks exact signatures and records scenario timings. The [workload comparisons](benches/README.md#measure-a-workload) measure recurring performance against independent implementations. The commands write Markdown, CSV and JSON. See the [reproduction guide](benches/README.md) for resource limits, prerequisites and replay.
+The [catalog procedure](benches/README.md#cover-the-public-api) checks exact signatures and records scenario timings. The [workload comparisons](benches/README.md#measure-a-workload) measure recurring performance against independent implementations. Open `target/full-device/report/README.md` for the report and links to CSV and JSON statistics. Run `python3 benches/report.py target/full-device` to regenerate the statistics from saved evidence.
+
+On a CPU-only machine, run `python3 benches/verify.py` and `python3 benches/benchmark.py` for portable checks and the field workloads. Add `--suite all --diagnostics` for all CPU comparisons. These runs explicitly leave five device API entries pending. The [reproduction guide](benches/README.md) explains prerequisites, resource limits and replay.
 
 ## Performance measurements
 
@@ -59,7 +53,8 @@ Run `cargo bench --locked --bench compare -- --check` for the untimed small comp
 
 | Study | What it measures |
 | --- | --- |
-| [0.0.1 qualification](docs/measurements/bc755dd/README.md) | **Hold the release.** Two cases cleared all three timing limits, 36 failed at least one and 25 remain inconclusive. Includes the independent dense F64 checkpoint comparison. |
+| [Field evolution and catalog coverage](docs/measurements/12ed997/README.md) | **Hold the release.** All 2,162 catalog entries, 21 matched workloads, CPU and GPU comparisons, worker counts and field lengths up to 2,097,152 |
+| [Earlier 0.0.1 qualification](docs/measurements/bc755dd/README.md) | Two cases cleared all three timing limits, 36 failed at least one and 25 were inconclusive. Includes the independent dense F64 checkpoint comparison. |
 | [Interval optimization and replay](docs/measurements/0e1635f/README.md) | Native wrapping and reflection against exact arithmetic, with four repeated trajectory blocks |
 | [Downstream coverage and memory](docs/measurements/63c87f8/README.md) | Outcomes for all 24 entries, graph plan reuse, joint draws, coordinate changes and checkpoint phases |
 | [Release recheck and stability](docs/measurements/52894fd/README.md) | All 2,424 processes validated. Of 63 overall performance comparisons, 13 passed, 39 failed and 11 were inconclusive. |
