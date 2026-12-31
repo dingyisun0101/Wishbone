@@ -119,15 +119,9 @@ impl<D: Domain, T: DType> PartialEq for Scalar<D, T> {
     }
 }
 impl<D: Domain, T: DType> Scalar<D, T> {
-    /// Assemble existing real components in mathematical order.
-    pub fn new(parts: D::Parts<Scalar<Real, T>>) -> Result<Self> {
-        run("scalar.new", None, T::NAME, 1, || {
-            let mut value = Self::zero();
-            for (out, part) in value.parts.as_mut().iter_mut().zip(parts.as_ref()) {
-                *out = part.parts[0];
-            }
-            Ok(value)
-        })
+    /// Assemble wrapped components in mathematical order, or sample one scalar.
+    pub fn new(parts: impl crate::random::ScalarInput<D, T>) -> Result<Self> {
+        run("scalar.new", None, T::NAME, 1, || parts.build())
     }
     /// Ordered real components with the original bits.
     pub fn components(&self) -> D::Parts<Scalar<Real, T>> {

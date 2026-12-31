@@ -39,6 +39,7 @@ mod memory;
 mod norm;
 mod objects;
 mod policy;
+pub mod random;
 pub mod runtime;
 mod scalar;
 mod selection;

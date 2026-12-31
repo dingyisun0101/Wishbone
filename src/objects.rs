@@ -370,7 +370,10 @@ impl<D: Domain, T: DType> Matrix<D, T> {
         values: impl crate::initialization::Contents<D, T, 2>,
         properties: impl Into<Property>,
     ) -> Result<Self> {
-        Self::validated(Tensor::new([rows, columns], values)?, properties.into())
+        let properties = properties.into();
+        Tensor::initialize([rows, columns], values, |data| {
+            Self::validated(data, properties)
+        })
     }
     /// Transfer an owned row-column tensor. Failure returns the entire input.
     pub fn from_tensor(

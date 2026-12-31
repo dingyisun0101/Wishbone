@@ -112,9 +112,12 @@ impl<D: Domain, T: DType> Storage<D, T> {
         }
     }
     /// Validate the logical length and initial values. No implicit numeric casts.
-    pub fn new(length: usize, initial: impl Into<Initial<D, T>>) -> Result<Self> {
+    pub fn new(
+        length: usize,
+        initial: impl crate::initialization::Contents<D, T, 1>,
+    ) -> Result<Self> {
         run("storage.new", None, T::NAME, length, || {
-            Self::build(length, initial.into())
+            initial.initialize(&[crate::Axis::new(length, None, None)?], length, Ok)
         })
     }
     pub(crate) fn build(len: usize, input: Initial<D, T>) -> Result<Self> {

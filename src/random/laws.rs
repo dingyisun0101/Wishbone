@@ -1,0 +1,239 @@
+//! Parameter validation and exact support construction run once per request.
+use super::{DType, Domain, Real, Result, Scalar, engine::Words, invalid};
+use crate::{
+    Format,
+    policy::unsupported,
+    value_math::{compare, component, exact},
+};
+use num_bigint::BigInt;
+use std::cmp::Ordering;
+
+pub(super) trait Law<D: Domain, T: DType> {
+    fn prepare(self) -> Result<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>;
+}
+
+/// Inclusion of an endpoint in the sampling support.
+#[derive(Debug, Clone, Copy)]
+pub enum Bound<S> {
+    /// Admit the endpoint.
+    Included(S),
+    /// Exclude even rounded results equal to the endpoint.
+    Excluded(S),
+}
+impl<S> Bound<S> {
+    fn split(self) -> (S, bool) {
+        match self {
+            Self::Included(v) => (v, true),
+            Self::Excluded(v) => (v, false),
+        }
+    }
+}
+/// Uniform law with explicitly included or excluded bounds.
+#[derive(Clone, Copy)]
+pub struct Uniform<S>(pub Bound<S>, pub Bound<S>);
+/// A zero or a one with the declared probability of one.
+#[derive(Clone, Copy)]
+pub struct Bernoulli<S>(pub S);
+/// Standard deviation of a normal variate.
+#[derive(Clone, Copy)]
+pub struct StandardDeviation<S>(pub S);
+/// Variance of a normal variate.
+#[derive(Clone, Copy)]
+pub struct Variance<S>(pub S);
+/// Gaussian law specified by a mean and an explicitly named dispersion.
+#[derive(Clone, Copy)]
+pub struct Normal<S, V>(pub S, pub V);
+
+fn real<T: DType>(x: T::Word) -> Scalar<Real, T> {
+    Scalar { parts: [x] }
+}
+
+impl<T: DType> Law<Real, T> for Uniform<Scalar<Real, T>> {
+    fn prepare(self) -> Result<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
+        let (a, include_a) = self.0.split();
+        let (b, include_b) = self.1.split();
+        let (a, b) = (a.parts[0], b.parts[0]);
+        let (lo, pa) = exact::<T>(a)?;
+        let (hi, pb) = exact::<T>(b)?;
+        let p = pa.min(pb);
+        let mut lo = lo << ((pa - p) as usize);
+        let mut hi = hi << ((pb - p) as usize);
+        if lo > hi || lo == hi && !(include_a && include_b) {
+            return Err(invalid("empty uniform support"));
+        }
+        let floating = matches!(T::FORMAT, Format::Binary { .. });
+        if !floating {
+            if !include_a {
+                lo += 1;
+            }
+            if !include_b {
+                hi -= 1;
+            }
+            if lo > hi {
+                return Err(invalid("empty integer support"));
+            }
+        }
+        // Validate the interval once. For integers the sampled offset
+        // always lies in [0, hi - lo]. Adding it to the bit pattern of lo
+        // also handles a signed interval crossing zero or spanning all i128.
+        let first = T::bits(a).wrapping_add(u128::from(!include_a));
+        let delta = &hi - &lo;
+        let integer_width = if floating {
+            0
+        } else {
+            u128::try_from(&delta).map_err(|_| invalid("uniform width"))?
+        };
+        let precision = match T::FORMAT {
+            Format::Binary { fraction, .. } => fraction + 1,
+            _ => 0,
+        };
+        let grid = 1u128 << precision;
+        let base = lo << precision;
+        let to_value = move |k: u128| {
+            if !floating {
+                return Ok(T::decode(first.wrapping_add(k)));
+            }
+            if k == 0 {
+                return Ok(a);
+            }
+            if k == grid {
+                return Ok(b);
+            }
+            // k is exactly representable at the target precision and
+            // scaling by a power of two is exact on the unit grid.
+            if a == T::Word::default() && b == T::ONE && T::NATIVE_FLOAT {
+                return Ok(T::decode(if precision == 24 {
+                    u128::from(((k as f32) / (grid as f32)).to_bits())
+                } else {
+                    u128::from(((k as f64) / (grid as f64)).to_bits())
+                }));
+            }
+            component::<T>(&(&base + &delta * k), p - precision as i32)
+        };
+        // Rounding is monotone. Remove entire runs which collapse to an
+        // excluded endpoint, including the midpoint ties in a narrow interval.
+        let first_valid = |endpoint: T::Word, threshold: Ordering| -> Result<u128> {
+            let (mut l, mut r) = (0, grid + 1);
+            while l < r {
+                let mid = l + (r - l) / 2;
+                if compare::<T>(to_value(mid)?, endpoint)? < threshold {
+                    l = mid + 1;
+                } else {
+                    r = mid;
+                }
+            }
+            Ok(l)
+        };
+        let (low, high) = if floating {
+            let low = if include_a {
+                0
+            } else {
+                first_valid(a, Ordering::Greater)?
+            };
+            let end = if include_b {
+                grid + 1
+            } else {
+                first_valid(b, Ordering::Equal)?
+            };
+            if low >= end {
+                return Err(invalid("no admissible rounded coordinate"));
+            }
+            (low, end - 1)
+        } else {
+            (0, integer_width)
+        };
+        Ok(move |words: &mut Words| Ok(real::<T>(to_value(low + words.bounded(high - low)?)?)))
+    }
+}
+
+impl<D: Domain, T: DType, P: DType> Law<D, T> for Bernoulli<Scalar<Real, P>> {
+    fn prepare(self) -> Result<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync> {
+        let prob = self.0.parts[0];
+        if compare::<P>(prob, P::Word::default())?.is_lt() || compare::<P>(prob, P::ONE)?.is_gt() {
+            return Err(invalid("probability outside [0,1]"));
+        }
+        let (m, p) = exact::<P>(prob)?;
+        let zero = m == BigInt::ZERO;
+        let one = prob == P::ONE;
+        let width = (-p).max(0) as u32;
+        let threshold = u128::try_from(m).map_err(|_| invalid("invalid probability"))?;
+        Ok(move |words: &mut Words| {
+            if zero {
+                return Ok(Scalar::zero());
+            }
+            if one {
+                return Ok(Scalar::one());
+            }
+            // Preserve arbitrarily small positive binary probabilities.
+            let mut extra = width.saturating_sub(128);
+            while extra > 0 {
+                let n = extra.min(32);
+                if words.bits(n)? != 0 {
+                    return Ok(Scalar::zero());
+                }
+                extra -= n;
+            }
+            Ok(if words.bits(width.min(128))? < threshold {
+                Scalar::one()
+            } else {
+                Scalar::zero()
+            })
+        })
+    }
+}
+
+trait Dispersion<T: DType> {
+    fn parts(self) -> (Scalar<Real, T>, bool);
+}
+impl<T: DType> Dispersion<T> for StandardDeviation<Scalar<Real, T>> {
+    fn parts(self) -> (Scalar<Real, T>, bool) {
+        (self.0, false)
+    }
+}
+impl<T: DType> Dispersion<T> for Variance<Scalar<Real, T>> {
+    fn parts(self) -> (Scalar<Real, T>, bool) {
+        (self.0, true)
+    }
+}
+impl<T: DType, V: Dispersion<T>> Law<Real, T> for Normal<Scalar<Real, T>, V> {
+    fn prepare(self) -> Result<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
+        if !T::NATIVE_FLOAT {
+            return Err(unsupported("normal requires F32 or F64"));
+        }
+        let mean = self.0;
+        let (spread, variance) = self.1.parts();
+        if !mean.is_finite() || !spread.is_finite() || spread.parts[0] < T::Word::default() {
+            return Err(invalid(
+                "normal requires a finite mean and finite nonnegative dispersion",
+            ));
+        }
+        Ok(move |words: &mut Words| {
+            if spread.is_zero_value() {
+                return Ok(mean);
+            }
+            // Box-Muller with private midpoint grids. No spare value crosses
+            // an address boundary. Both grids are exactly representable.
+            macro_rules! draw {
+                ($float:ident,$n:expr) => {{
+                    let mu = $float::from_bits(T::bits(mean.parts[0]) as _);
+                    let s = $float::from_bits(T::bits(spread.parts[0]) as _);
+                    let sigma = if variance { s.sqrt() } else { s };
+                    let grid = (1u64 << $n) as $float;
+                    let u = (words.bits($n)? as $float + 0.5) / grid;
+                    let v = (words.bits($n)? as $float + 0.5) / grid;
+                    let z = (-2.0 * u.ln()).sqrt() * (std::$float::consts::TAU * v).cos();
+                    let x = mu + sigma * z;
+                    if !x.is_finite() {
+                        return Err(invalid("normal sample out of range"));
+                    }
+                    T::decode(x.to_bits() as u128)
+                }};
+            }
+            Ok(real::<T>(if T::NAME == "F32" {
+                draw!(f32, 23)
+            } else {
+                draw!(f64, 52)
+            }))
+        })
+    }
+}

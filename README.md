@@ -10,7 +10,7 @@ On a CUDA host, run `cargo run --release --features cuda --example mixed`. The [
 
 [`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
 
-The [implementation plan](docs/contracts/implementation-plan.md) and [benchmark plan](docs/contracts/benchmark-plan.md) separate 0.0.1 from the [Physics-in-Parallel replacement](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). That next stage adds [formula initialization](docs/contracts/api/initialization.md), [reproducible random generation](docs/contracts/api/randomness.md) and the other [reviewed capabilities](docs/contracts/pip-coverage.md).
+The [implementation plan](docs/contracts/implementation-plan.md) and [benchmark plan](docs/contracts/benchmark-plan.md) separate 0.0.1 from the [Physics-in-Parallel replacement](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). Work on the next stage includes [formula initialization](docs/contracts/api/initialization.md), [reproducible random generation](docs/contracts/api/randomness.md) and the other [reviewed capabilities](docs/contracts/pip-coverage.md).
 
 Start with [choosing imports](docs/readme/README.md#choosing-imports) and [choosing a destination](docs/readme/result-in.md). The [public reference](docs/contracts/api/README.md) defines the target. The [walkthroughs](docs/contracts/api/workloads.md) apply it to seven workloads. Use `wishbone::prelude::*` for ordinary calculations. The [import guide](docs/contracts/api/imports.md) lists optional subjects and specialist paths.
 

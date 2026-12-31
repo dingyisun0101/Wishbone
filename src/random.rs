@@ -1,0 +1,416 @@
+//! Reproducible indexed sampling on mathematical axes. Preparations and
+//! commits are separate so an invalid destination cannot consume a draw.
+mod engine;
+mod laws;
+use crate::memory::{Claim, PlanSlot};
+use crate::{
+    Axis, Canonical, Category, DType, Domain, Error, Real, Reason, Result, Runtime, Scalar,
+    Storage, index::coords, initialization::Contents, memory::Allocation, runtime::Owner,
+};
+use engine::Prefix;
+use laws::Law;
+pub use laws::{
+    Bernoulli, Bound,
+    Bound::{Excluded, Included},
+    Normal, StandardDeviation, Uniform, Variance,
+};
+use std::sync::{Arc, Mutex};
+
+#[derive(Debug)]
+struct CounterPlan {
+    axes: Vec<Axis>,
+    origin: Vec<usize>,
+    counters: Vec<[u32; 3]>,
+}
+
+fn invalid(detail: &'static str) -> Error {
+    Error::new("sample", Category::Constraint, Reason::Mismatch, detail)
+}
+
+/// Explicit seed policy.
+#[derive(Clone, Copy)]
+pub struct Seed(Option<u64>);
+impl Seed {
+    /// A reproducible seed, including zero.
+    pub fn fixed(seed: u64) -> Self {
+        Self(Some(seed))
+    }
+    /// Request fresh system entropy. The resolved seed is retained.
+    pub const ENTROPY: Self = Self(None);
+}
+
+/// Versioned generator choices.
+pub mod generator {
+    /// Indexed generator. The versioned mapping also fixes byte order and addressing.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+    pub enum Generator {
+        /// Random123 Philox4x32 with ten rounds.
+        Philox4x32_10,
+    }
+}
+
+/// Replay information independent of worker count and storage.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StreamInfo {
+    /// Resolved seed.
+    pub seed: u64,
+    /// Ordered purpose strings. A dot does not separate segments.
+    pub path: Vec<String>,
+    /// Identifier of the next successful nonempty sequential request.
+    pub cursor: Option<u64>,
+    /// Raw word generator.
+    pub generator: generator::Generator,
+    /// Coordinate encoding and numerical transform revision.
+    pub version: u32,
+}
+
+/// An indexed stream with a separate optional sequential cursor.
+#[derive(Debug)]
+pub struct RandomStream {
+    info: StreamInfo,
+    bindings: Mutex<Vec<Axis>>,
+    counters: Mutex<Arc<PlanSlot<CounterPlan>>>,
+}
+impl RandomStream {
+    /// Begin a stream without issuing a draw.
+    pub fn new(seed: Seed) -> Result<Self> {
+        Runtime::current()?;
+        let seed = match seed.0 {
+            Some(seed) => seed,
+            None => {
+                let mut bytes = [0; 8];
+                getrandom::fill(&mut bytes).map_err(|e| {
+                    Error::new("seed", Category::Resources, Reason::Missing, e.to_string())
+                })?;
+                u64::from_le_bytes(bytes)
+            }
+        };
+        Self::restore(
+            StreamInfo {
+                seed,
+                path: vec![],
+                cursor: Some(0),
+                version: 1,
+                generator: generator::Generator::Philox4x32_10,
+            },
+            vec![],
+        )
+    }
+    /// Derive a new purpose without advancing this stream.
+    pub fn branch(&self, name: &str) -> Result<Self> {
+        let mut info = self.describe();
+        info.path.push(name.into());
+        info.cursor = Some(0);
+        Self::restore(info, vec![])
+    }
+    /// Inspect the resolved seed, generator, purpose and cursor.
+    pub fn describe(&self) -> StreamInfo {
+        self.info.clone()
+    }
+    pub(crate) fn restore(info: StreamInfo, axes: Vec<Axis>) -> Result<Self> {
+        if info.version != 1
+            || info.path.iter().any(String::is_empty)
+            || axes.iter().any(|a| a.describe().2 == Some(""))
+        {
+            return Err(invalid(
+                "invalid stream mapping version, purpose or axis role",
+            ));
+        }
+        Ok(Self {
+            info,
+            bindings: Mutex::new(axes),
+            counters: Mutex::new(PlanSlot::empty()),
+        })
+    }
+    pub(crate) fn axes(&self) -> Result<Vec<Axis>> {
+        self.bindings
+            .lock()
+            .map(|x| x.clone())
+            .map_err(|_| invalid("interrupted stream binding"))
+    }
+}
+
+/// An explicitly addressed request. Positions are one-based.
+pub struct Draw {
+    index: u64,
+    origin: Option<Vec<usize>>,
+}
+/// A sequential request requires exclusive stream access.
+pub struct Next;
+impl Draw {
+    /// Reuse a logical draw at any time.
+    pub fn at(index: u64) -> Self {
+        Self {
+            index,
+            origin: None,
+        }
+    }
+    /// Offset a positional partition in the original coordinate system.
+    pub fn origin<const N: usize>(mut self, origin: Canonical<N>) -> Self {
+        self.origin = Some(origin.0.to_vec());
+        self
+    }
+    /// Advance once after a successful nonempty request.
+    pub const NEXT: Next = Next;
+}
+
+/// The stream borrow, draw and mathematical distribution for one request.
+pub struct Random<S, B, L>(pub S, pub B, pub L);
+
+impl RandomStream {
+    fn request<D: Domain, T: DType, const N: usize, R>(
+        &self,
+        draw: Draw,
+        law: impl Law<D, T>,
+        axes: &[Axis; N],
+        n: usize,
+        finish: impl FnOnce(Storage<D, T>) -> Result<R>,
+    ) -> Result<R> {
+        let _scope = crate::accelerator::enter(crate::policy::selection(), "sample_from")?;
+        let sample = law.prepare()?;
+        let origin = match draw.origin {
+            None => [1; N],
+            Some(v) => v.try_into().map_err(|_| invalid("origin rank mismatch"))?,
+        };
+        let validate = |bound: &[Axis]| -> Result<()> {
+            if !bound.is_empty() && bound.len() != N {
+                return Err(invalid("use a new branch for a different axis tuple"));
+            }
+            for (i, a) in axes.iter().enumerate() {
+                if a.describe().2 == Some("")
+                    || origin[i] == 0
+                    || origin[i].checked_add(a.len.saturating_sub(1)).is_none()
+                    || a.set_id().is_some() && origin[i] != 1
+                {
+                    return Err(invalid("invalid origin or role"));
+                }
+                if let Some(b) = bound.get(i)
+                    && (a.set_id() != b.set_id() || a.describe().2 != b.describe().2)
+                {
+                    return Err(invalid("axis binding changed within a stream purpose"));
+                }
+            }
+            Ok(())
+        };
+        validate(&self.axes()?)?;
+        let prefix = Prefix::new(self.info.seed, &self.info.path, draw.index, N);
+        let mut data = Allocation::output(n)?;
+        // The key contains the draw, but coordinate prefixes are reusable
+        // until the visible axes or the partition origin change.
+        let slot = {
+            let mut slot = self
+                .counters
+                .lock()
+                .map_err(|_| invalid("interrupted counter preparation"))?;
+            if slot
+                .current()
+                .is_some_and(|x| x.data.axes != axes.as_slice() || x.data.origin != origin)
+            {
+                *slot = PlanSlot::empty();
+            }
+            slot.clone()
+        };
+        let fill = |data: &mut [Scalar<D, T>], counters: &[[u32; 3]]| {
+            crate::cpu::blocks(data, crate::cpu::GRAIN, 32, |start, chunk| {
+                for (i, x) in chunk.iter_mut().enumerate() {
+                    *x = sample(&mut prefix.words(counters[start + i]))
+                        .map_err(|e| e.at(coords(axes, start + i).to_vec()))?;
+                }
+                Ok(())
+            })
+        };
+        if let Some(plan) = slot
+            .current()
+            .filter(|p| p.data.axes == axes.as_slice() && p.data.origin == origin)
+        {
+            fill(&mut data, &plan.data.counters)?;
+        } else if n != 0 {
+            let _workspace = Claim::workspace::<[[u32; 3]; 2]>(n)?;
+            let mut counters = crate::storage::buffer(n)?;
+            counters.resize(n, [0; 3]);
+            crate::cpu::blocks(&mut counters, crate::cpu::GRAIN, 32, |start, chunk| {
+                for (i, c) in chunk.iter_mut().enumerate() {
+                    *c = prefix.counter(axes, coords(axes, start + i), &origin);
+                }
+                Ok(())
+            })?;
+            let mut sorted = crate::storage::buffer(n)?;
+            sorted.extend_from_slice(&counters);
+            sorted.sort_unstable();
+            if sorted.windows(2).any(|w| w[0] == w[1]) {
+                return Err(invalid("distinct entries share a generator counter"));
+            }
+            drop(sorted);
+            fill(&mut data, &counters)?;
+            if n >= 32 {
+                // A recoverable plan can be evicted under memory pressure.
+                let bytes = std::mem::size_of_val(counters.as_slice());
+                slot.prepare(&Runtime::current()?.budget, bytes, 0, || {
+                    Some(CounterPlan {
+                        axes: axes.to_vec(),
+                        origin: origin.to_vec(),
+                        counters,
+                    })
+                });
+            }
+        }
+        // Calls with explicit draws can overlap. Check the binding again
+        // under the publication lock in case another request committed first.
+        let mut bound = self
+            .bindings
+            .lock()
+            .map_err(|_| invalid("interrupted stream binding"))?;
+        validate(&bound)?;
+        let result = finish(Storage::allocated(Owner::fresh(), data))?;
+        if n != 0 {
+            *bound = axes.to_vec();
+        }
+        Ok(result)
+    }
+}
+
+impl<D: Domain, T: DType, const N: usize, L: Law<D, T>> Contents<D, T, N>
+    for Random<&RandomStream, Draw, L>
+{
+    fn initialize<R>(
+        self,
+        axes: &[Axis; N],
+        n: usize,
+        finish: impl FnOnce(Storage<D, T>) -> Result<R>,
+    ) -> Result<R> {
+        self.0.request(self.1, self.2, axes, n, finish)
+    }
+}
+impl<D: Domain, T: DType, const N: usize, L: Law<D, T>> Contents<D, T, N>
+    for Random<&mut RandomStream, Next, L>
+{
+    fn initialize<R>(
+        self,
+        axes: &[Axis; N],
+        n: usize,
+        finish: impl FnOnce(Storage<D, T>) -> Result<R>,
+    ) -> Result<R> {
+        let index = self
+            .0
+            .info
+            .cursor
+            .ok_or_else(|| invalid("stream exhausted"))?;
+        let value = self.0.request(Draw::at(index), self.2, axes, n, finish)?;
+        if n != 0 {
+            self.0.info.cursor = index.checked_add(1);
+        }
+        Ok(value)
+    }
+}
+
+/// Scalar construction keeps raw machine words outside the numerical interface.
+pub trait ScalarInput<D: Domain, T: DType> {
+    #[doc(hidden)]
+    fn build(self) -> Result<Scalar<D, T>>;
+}
+impl<T: DType> ScalarInput<Real, T> for [Scalar<Real, T>; 1] {
+    fn build(self) -> Result<Scalar<Real, T>> {
+        Ok(self[0])
+    }
+}
+impl<T: DType> ScalarInput<crate::Complex, T> for [Scalar<Real, T>; 2] {
+    fn build(self) -> Result<Scalar<crate::Complex, T>> {
+        Ok(Scalar {
+            parts: self.map(|x| x.parts[0]),
+        })
+    }
+}
+impl<D: Domain, T: DType, S, B, L> ScalarInput<D, T> for Random<S, B, L>
+where
+    Self: Contents<D, T, 0>,
+{
+    fn build(self) -> Result<Scalar<D, T>> {
+        self.initialize(&[], 1, |v| Ok(v.get(0)))
+    }
+}
+
+use crate::{
+    Calculation, Family, Matrix, Tensor, Vector, destination::Slot, family::MemberType,
+    runtime::run,
+};
+fn sample<D: Domain, T: DType, const N: usize>(
+    source: &Tensor<D, T, N>,
+    request: impl Contents<D, T, N>,
+    same: bool,
+) -> Result<Tensor<D, T, N>> {
+    let n = source.storage.len;
+    run(
+        "sample_from",
+        Some(source.storage.id.observe()),
+        T::NAME,
+        n,
+        || {
+            request.initialize(&source.axes, n, |mut storage| {
+                storage.id = source.identity(same);
+                Ok(Tensor {
+                    axes: source.axes.clone(),
+                    lineage: source.lineage.clone(),
+                    storage,
+                })
+            })
+        },
+    )
+}
+impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
+    Calculation<Tensor<D, T, N>, S>
+{
+    /// Sample independent entries on the existing axes.
+    pub fn sample_from<A, B, L>(
+        self,
+        request: Random<A, B, L>,
+    ) -> Result<Calculation<Tensor<D, T, N>, S::Next>>
+    where
+        Random<A, B, L>: Contents<D, T, N>,
+    {
+        self.step("sample_from", |x| sample(x, request, S::SAME))
+    }
+}
+impl<D: Domain, T: DType, S: Slot<Vector<D, T>>> Calculation<Vector<D, T>, S> {
+    /// Sample the visible vector components.
+    pub fn sample_from<A, B, L>(
+        self,
+        request: Random<A, B, L>,
+    ) -> Result<Calculation<Vector<D, T>, S::Next>>
+    where
+        Random<A, B, L>: Contents<D, T, 1>,
+    {
+        self.step("sample_from", |x| {
+            Ok(Vector::wrap(sample(&x.data, request, S::SAME)?))
+        })
+    }
+}
+impl<D: Domain, T: DType, S: Slot<Matrix<D, T>>> Calculation<Matrix<D, T>, S> {
+    /// Refresh independent components, retaining only declarations still satisfied.
+    pub fn sample_from<A, B, L>(
+        self,
+        request: Random<A, B, L>,
+    ) -> Result<Calculation<Matrix<D, T>, S::Next>>
+    where
+        Random<A, B, L>: Contents<D, T, 2>,
+    {
+        self.step("sample_from", |x| {
+            let mut result = Matrix::wrap(sample(&x.data, request, S::SAME)?, x.properties);
+            result.refresh();
+            Ok(result)
+        })
+    }
+}
+impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M, N>, S> {
+    /// Sample the existing membership and component axes.
+    pub fn sample_from<A, B, L>(
+        self,
+        request: Random<A, B, L>,
+    ) -> Result<Calculation<Family<M, N>, S::Next>>
+    where
+        Random<A, B, L>: Contents<M::D, M::T, N>,
+    {
+        self.step("sample_from", |x| {
+            Ok(Family::wrap(sample(&x.data, request, S::SAME)?))
+        })
+    }
+}

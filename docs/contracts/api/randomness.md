@@ -4,7 +4,9 @@
 
 [Imports](imports.md) · Add `wishbone::random::*` for ordinary sampling. Import `wishbone::random::generator::Generator` explicitly when choosing a generator.
 
-**Next-stage contract.** These examples specify the intended API. The current Wishbone crate does not yet implement it. The caller supplies the seed policy, parameters and checkpoint schedule. Wishbone generates the requested values, tracks its stream state and serializes that state in memory.
+**Available now.** The [CPU implementation](../../../src/random.rs) provides indexed Philox4x32-10, named branches, explicit and sequential draws, positional origins, labelled coordinates and in-memory stream checkpoints. Use `Uniform` on finite real scalar bounds of the requested dtype, `Bernoulli` for zero or one, and `Normal` on real F32 or F64 with a standard deviation or variance. Constructors accept `Random`. Tensor, vector, matrix and family owners also accept `sample_from`. [Replay tests](../../../tests/random.rs) cover repartitioning, reordered labels, failed edits and restart.
+
+**Remaining contract.** Examples beyond this subset describe future work. Other generators, additional laws, joint and conditional sampling, view updates and GPU sampling remain open. Requiring a GPU for these CPU samplers returns an error without advancing the stream. See the [qualification limits](../randomness.md).
 
 ## One request, one draw
 
@@ -34,14 +36,14 @@ An existing owner or writable view can refresh its values without allocating a s
 
 `NEW_OBJ` uses the receiver's axes and interpretation for an independent result. `SAME_OBJ` preserves identity and axes. An edit through a view updates the owner and affected [matrix declarations](objects.md#editing-a-matrix). A request fills only the visible entries. It cannot silently grow a family or change a dtype. A direct constructor remains independent of `result_in`.
 
-For sequential sampling, borrow the stream exclusively.
+For sequential sampling, borrow the stream exclusively. The following example uses an implemented Bernoulli law.
 
 ```rust
 let mut events = root.branch("example.counts")?;
-let mean_count = scalar!(Real, F64, 3.5)?;
+let probability = scalar!(Real, F64, 0.25)?;
 let counts: Vector<Real, U32> = Vector::new(
     intervals,
-    Random(&mut events, Draw::NEXT, Poisson(Mean(mean_count))),
+    Random(&mut events, Draw::NEXT, Bernoulli(probability)),
 )?;
 ```
 

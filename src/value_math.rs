@@ -34,7 +34,7 @@ fn cpu<T: DType>() -> Result<()> {
     }
     Ok(())
 }
-fn exact<T: DType>(word: T::Word) -> Result<(BigInt, i32)> {
+pub(crate) fn exact<T: DType>(word: T::Word) -> Result<(BigInt, i32)> {
     let (negative, m) = split(T::FORMAT, T::bits(word));
     let Magnitude::Finite(x, e) = m else {
         return Err(invalid(Reason::OutOfRange));
@@ -43,7 +43,7 @@ fn exact<T: DType>(word: T::Word) -> Result<(BigInt, i32)> {
     Ok((if negative { -n } else { n }, e))
 }
 
-fn component<T: DType>(n: &BigInt, exp: i32) -> Result<T::Word> {
+pub(crate) fn component<T: DType>(n: &BigInt, exp: i32) -> Result<T::Word> {
     let sign = n.sign() == Sign::Minus;
     let x = n.magnitude();
     if x.bits() == 0 {
@@ -107,7 +107,7 @@ fn component<T: DType>(n: &BigInt, exp: i32) -> Result<T::Word> {
     Ok(T::decode(bits))
 }
 
-fn compare<T: DType>(a: T::Word, b: T::Word) -> Result<Ordering> {
+pub(crate) fn compare<T: DType>(a: T::Word, b: T::Word) -> Result<Ordering> {
     match T::FORMAT {
         Format::Binary { .. } => crate::encoding::compare_float(T::FORMAT, T::bits(a), T::bits(b)),
         _ => a.partial_cmp(&b),

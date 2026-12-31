@@ -158,16 +158,24 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         axes: [Axis; N],
         input: impl crate::initialization::Contents<D, T, N>,
     ) -> Result<Self> {
+        Self::initialize(axes, input, Ok)
+    }
+    pub(crate) fn initialize<R>(
+        axes: [Axis; N],
+        input: impl crate::initialization::Contents<D, T, N>,
+        finish: impl FnOnce(Self) -> Result<R>,
+    ) -> Result<R> {
         let n = length(&axes)?;
         run("tensor.new", None, T::NAME, n, || {
             if N == 0 {
                 return Err(mismatch("use Scalar when no indices are free"));
             }
-            let storage = input.initialize(&axes, n)?;
-            Ok(Self {
-                axes,
-                lineage: None,
-                storage,
+            input.initialize(&axes, n, |storage| {
+                finish(Self {
+                    axes: axes.clone(),
+                    lineage: None,
+                    storage,
+                })
             })
         })
     }

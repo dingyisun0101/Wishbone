@@ -209,15 +209,30 @@ fn evaluate<D: Domain, T: DType>(expr: &Expression<D, T, 0>) -> Result<Scalar<D,
 /// Accepted sources of tensor contents, including symbolic index formulas.
 pub trait Contents<D: Domain, T: DType, const N: usize> {
     #[doc(hidden)]
-    fn initialize(self, axes: &[Axis; N], length: usize) -> Result<Storage<D, T>>;
+    fn initialize<R>(
+        self,
+        axes: &[Axis; N],
+        length: usize,
+        finish: impl FnOnce(Storage<D, T>) -> Result<R>,
+    ) -> Result<R>;
 }
 impl<D: Domain, T: DType, const N: usize, I: Into<Initial<D, T>>> Contents<D, T, N> for I {
-    fn initialize(self, _: &[Axis; N], n: usize) -> Result<Storage<D, T>> {
-        Storage::build(n, self.into())
+    fn initialize<R>(
+        self,
+        _: &[Axis; N],
+        n: usize,
+        finish: impl FnOnce(Storage<D, T>) -> Result<R>,
+    ) -> Result<R> {
+        finish(Storage::build(n, self.into())?)
     }
 }
 impl<D: Domain, T: DType, const N: usize> Contents<D, T, N> for IndexFormula<D, T, N> {
-    fn initialize(mut self, axes: &[Axis; N], n: usize) -> Result<Storage<D, T>> {
+    fn initialize<R>(
+        mut self,
+        axes: &[Axis; N],
+        n: usize,
+        finish: impl FnOnce(Storage<D, T>) -> Result<R>,
+    ) -> Result<R> {
         self.value.validate(self.scope, axes)?;
         let _scope =
             crate::accelerator::enter(crate::policy::selection(), "initialize_by_formula")?;
@@ -229,6 +244,6 @@ impl<D: Domain, T: DType, const N: usize> Contents<D, T, N> for IndexFormula<D, 
             }
             Ok(())
         })?;
-        Ok(Storage::allocated(Owner::fresh(), data))
+        finish(Storage::allocated(Owner::fresh(), data))
     }
 }

@@ -126,6 +126,8 @@ pub enum Form {
         #[serde(deserialize_with = "Deserialize::deserialize")]
         comparison: Option<crate::graph::EndpointOrder>,
     },
+    /// Indexed random stream, cursor and logical axis bindings.
+    RandomStream,
     /// Standalone index.
     Index,
     /// Index set in declared order.
@@ -361,6 +363,26 @@ fn capture_metadata(form: Form, axes: &[Axis], payload: Vec<u8>) -> Captured {
             digest: [0; 32],
         },
         region: ImmutableRegion::new(payload),
+    }
+}
+impl Capture for crate::random::RandomStream {
+    fn capture(&self) -> Result<Captured> {
+        let state = serde_json::to_vec(&self.describe())
+            .map_err(|_| format_error("random stream state"))?;
+        Ok(capture_metadata(Form::RandomStream, &self.axes()?, state))
+    }
+}
+fn stream_from_bytes(bytes: &[u8], axes: Vec<Axis>) -> Result<crate::random::RandomStream> {
+    let state = serde_json::from_slice(bytes).map_err(|_| format_error("random stream state"))?;
+    crate::random::RandomStream::restore(state, axes)
+        .map_err(|_| format_error("invalid random stream"))
+}
+impl Decode for crate::random::RandomStream {
+    fn decode(entry: &Entry) -> Result<Self> {
+        if entry.spec.form != Form::RandomStream {
+            return Err(type_error("random stream"));
+        }
+        stream_from_bytes(entry.region.bytes(), entry.axes.clone())
     }
 }
 impl Capture for Axis {
@@ -991,7 +1013,7 @@ impl Spec {
         SourceAxes::recover(&self.history, self.entries, &mut HashMap::new())?;
         if matches!(
             self.form,
-            Form::Index | Form::Set | Form::Axis | Form::Indexer { .. }
+            Form::Index | Form::Set | Form::Axis | Form::RandomStream | Form::Indexer { .. }
         ) {
             if self.width != 0
                 || self.components != 0
@@ -1007,6 +1029,13 @@ impl Spec {
                 .iter()
                 .map(|a| a.recover(&mut ids))
                 .collect::<Result<Vec<_>>>()?;
+            if self.form == Form::RandomStream {
+                if self.entries != 0 || !self.history.is_empty() {
+                    return Err(format_error("random stream declaration"));
+                }
+                stream_from_bytes(bytes, axes)?;
+                return Ok(());
+            }
             if let Form::Indexer { sources, direct } = self.form {
                 if sources == 0 || sources >= axes.len() {
                     return Err(format_error("invalid mapping orders"));

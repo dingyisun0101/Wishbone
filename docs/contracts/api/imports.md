@@ -2,7 +2,7 @@
 
 [Public API](README.md) · [Internal module boundaries](../architecture.md) · [Implementation status](../implementation-plan.md#implementation-status)
 
-**Approved import contract.** Use one prelude for ordinary calculations, add subjects as needed and name specialized items explicitly. The [public modules](../../../src/lib.rs) export each implemented subject separately. Random sampling belongs to the [following stage](../implementation-plan.md#replacing-physics-in-parallel).
+**Approved import contract.** Use one prelude for ordinary calculations, add subjects as needed and name specialized items explicitly. The [public modules](../../../src/lib.rs) export each implemented subject separately. Use the [sampling reference](randomness.md) for current coverage.
 
 ## Ordinary calculations
 
@@ -43,7 +43,7 @@ Use `wishbone::Result<T>` and `wishbone::Error` explicitly. Leave the applicatio
 
 ## Optional subjects
 
-A subject supplies a curated set of names for a recurring class of work. Combine any subjects with the prelude, in any order. Each import brings the traits its ordinary calls need. For example, once sampling is available a stochastic graph calculation can start with
+A subject supplies a curated set of names for a recurring class of work. Combine any subjects with the prelude, in any order. Each import brings the traits its ordinary calls need. For example, a stochastic graph calculation can start with
 
 ```rust
 use wishbone::{prelude::*, graph::*, random::*};

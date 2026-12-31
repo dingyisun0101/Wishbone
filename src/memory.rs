@@ -191,7 +191,6 @@ impl<T: Send + Sync + 'static> PlanSlot<T> {
             resume_above: 0,
         })))
     }
-    #[cfg(feature = "cuda")]
     pub(crate) fn current(&self) -> Option<Arc<Cached<T>>> {
         self.0.lock().unwrap().plan.clone()
     }

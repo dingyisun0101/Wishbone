@@ -2,7 +2,7 @@
 
 [Contracts](README.md) · [Sampling API](api/randomness.md) · [Qualification](randomness-checks.md)
 
-**Next-stage design.** This is a requirement for implementation. No generator, distribution or execution path has yet qualified in Wishbone.
+**Implementation status.** The [available CPU subset](api/randomness.md) has [raw word and address fixtures](../../src/random/engine.rs) and [replay checks](../../tests/random.rs). Broader statistical, cross-platform and device qualification remain open. Version 1 of the CPU normal sampler uses the cosine output of Box–Muller with two private uniform midpoint grids of $2^{23}$ points for F32 and $2^{52}$ for F64. This gives a finite tail cutoff. The transcendental functions are build and platform dependent. The remaining sections define the full target.
 
 ## Ownership
 
