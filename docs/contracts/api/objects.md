@@ -233,6 +233,31 @@ For a family, `memberwise_l2_norm` returns one real scalar per member. Each scal
 
 Pair corresponding families by member identity before pairing component indices. For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `matrix_multiplication` on corresponding families of matrices and vectors returns a family of vectors. A single scalar supplied to `scalar_multiplication` gives every member the same factor.
 
+#### Lengths and directions with zero members
+
+The zero vector has length zero and no unit direction. If an application wants to keep zero vectors in the output, explicitly select the members to normalize. For example, let `vectors` be a mutable `Family<Vector<Real, F64>, 2>` with one membership axis and members $(3,4)$, $(0,0)$ and $(0,-2)$. Compute the lengths before changing the vectors.
+
+```rust
+let lengths: Family<Scalar<Real, F64>, 1> = (&vectors)
+    .result_in(NEW_OBJ)
+    .memberwise_l2_norm()?
+    .finish();
+
+let mut selected: Family<Vector<Real, F64>, 2, ViewMut<'_, Real, F64, 2>> =
+    (&mut vectors).borrow_members(
+        Selection([AxisSelection::members([1, 3])]),
+        Access::WRITE,
+    )?;
+(&mut selected)
+    .result_in(SAME_OBJ)
+    .memberwise_l2_normalization()?
+    .finish();
+```
+
+The lengths are $(5,0,2)$. The family now contains $(0.6,0.8)$, $(0,0)$ and $(0,-1)$. The second member kept its original entries because the caller excluded it. An unselected nonzero member would also remain unchanged.
+
+For data-dependent membership, derive the selection from the measured lengths. Check for nonfinite lengths separately so a failed comparison cannot silently discard an invalid member. If a selected length is zero or nonfinite, the entire normalization step fails and the previously computed lengths remain available.
+
 #### Sharing across family axes
 
 When a family argument has fewer membership axes than the receiver, Wishbone shares its members over the remaining receiver axes if [index identities give a unique match](../objects.md#matching-family-axes). The result keeps the receiver's membership axes in their original order. The same rule applies to both destinations.
