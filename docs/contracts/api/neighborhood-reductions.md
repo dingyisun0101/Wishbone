@@ -2,7 +2,7 @@
 
 [Pair selection](distance-pairs.md#result-type) · [Graph traversal](graphs.md#records-and-queries) · [Family arithmetic](objects.md#member-arithmetic)
 
-**Next-stage proposal.** Update a family by visiting the neighbors of each member in a specified order. The [general recurrence](#update-formula) is settled. Only the [normalization step](#normalization) remains under review. The current crate does not implement this operation.
+**Next-stage design.** Update a family with a [general recurrence](#update-formula) in a specified visit order. Apply [normalization](#normalization) as a separate operation. The current crate does not yet implement ordered neighborhood reductions.
 
 ## Order and ownership
 
@@ -81,22 +81,53 @@ To subtract a term, use `sum.scalar_subtraction(term)` directly. For `I8`, $-128
 
 ## Normalization
 
-**Decision 2/2 open.** Consider a zero-initialized sum of selected edge weights divided by the total number of visits before selection. At an isolate, the caller requests zero. Given weights 6 and 10 with only 6 selected, the sum is 6 and division by the total degree gives 3. Division by the selected count would give 6. Neither denominator is implicit.
+**Complete the reduction first.** A subsequent normalization is a separate mathematical operation with its own failure boundary. Both operations can share one `result_in` chain. The reduction never chooses a divisor, changes a dtype or normalizes automatically.
 
-Degree is a count. The caller must explicitly request its numerical representation before division. Preserve the [dtype and exact integer division rules](values.md#conversion-and-arithmetic). A sum can succeed even when an `I8` divisor cannot represent degree 129. Integer division of a sum of 5 by degree 2 fails.
+For a sum of selected edge weights, choose the denominator explicitly. Suppose the weights are 6 and 10 and only 6 is selected. Dividing by the total degree gives $6/2=3$. Dividing by the selected count gives $6/1=6$. To count all visits, add a typed one at every visit. To count selected visits, apply the same predicate as in the sum.
 
-For example, start with four zero `I8` totals and undirected edges $AB,AC,BD$ of weights 2, 4 and 3. Accept all visits. The sums in $A,B,C,D$ order are $(6,5,4,3)$ and the degrees are $(2,2,1,1)$. The quotient at $A$ is 3. At $B$, $5/2$ fails with `Arithmetic` and reason `NonIntegral`. Both choices reject the entire division. They differ in which state survives.
+### Divisors and isolated members
 
-| Choice | What happens if division fails on `SAME_OBJ` |
+The following example uses total degree. On the same vertex axis, `zero_counts` is a zero-filled `Family<Scalar<Real, U64>, 1>` and `totals` is a zero-filled `Family<Scalar<Real, I8>, 1>`. The edge weights are real `I8` scalars. The caller wants an isolate to retain zero and explicitly chooses a divisor of one there.
+
+```rust
+let one = scalar!(Real, U64, 1)?;
+let divisors = (&zero_counts)
+    .result_in(NEW_OBJ)
+    .ordered_neighborhood_reduction((&graph, Traversal::EITHER), |n, _| {
+        n.scalar_addition(&one)
+    })?
+    .map(|n| n.maximum(&one))?
+    .convert(I8)?
+    .finish();
+
+(&mut totals)
+    .result_in(SAME_OBJ)
+    .ordered_neighborhood_reduction((&graph, Traversal::EITHER), |sum, visit| {
+        sum.scalar_addition(visit.edge_value(&weights))
+    })?
+    .componentwise_division(&divisors, Pairing::ALIGNED)?
+    .finish();
+```
+
+The explicit `maximum` maps degree zero to one and leaves positive degrees unchanged. Passing an actual zero divisor gives `Arithmetic` with reason `DivisionByZero`. A nonzero initial value at an isolate would survive division by one. When using a selected count, consider members with no selected visits even if their total degree is positive.
+
+The divisor family and the totals must share a domain and dtype and obey [axis pairing](../tensor-arithmetic.md#pairing-entries). Apply [explicit conversion](../scalar.md#explicit-dtype-conversion) to change the count dtype. In this example a degree of 129 fails `convert(I8)` with `Conversion` before the chain on `totals` starts. An independent sum can still succeed. Reuse prepared divisors only while the counts and identity correspondence remain valid.
+
+### Failure after a successful reduction
+
+Take undirected edges $AB,AC,BD$ of weights 2, 4 and 3. In $A,B,C,D$ order, the initial totals are $(0,0,0,0)$, the sums are $(6,5,4,3)$ and the degrees are $(2,2,1,1)$. The quotient at $A$ is 3. At $B$, $5/2$ fails with `Arithmetic` and reason `NonIntegral` under the [integer division rule](values.md#conversion-and-arithmetic).
+
+| Destination | State after the failed division |
 | --- | --- |
-| A. Complete the reduction, then normalize in an explicit second step | The sums $(6,5,4,3)$ remain. Even the exact quotient at $A$ is discarded. |
-| B. Accept a final expression over each completed accumulator and its neighborhood in the same operation | The original values $(0,0,0,0)$ remain. The sums are discarded. |
+| `SAME_OBJ` | The completed sums $(6,5,4,3)$ remain. No quotient is written, including the exact quotient at $A$. |
+| `NEW_OBJ` | The input retains $(0,0,0,0)$. The failed chain returns no result. |
 
-A follows the [ordinary step boundary](README.md#where-a-result-goes). With a matching family of explicit divisors, the next call can be `.componentwise_division(&divisors, Pairing::ALIGNED)?`. B makes the combined result atomic and adds a final expression to the operation's signature. With `NEW_OBJ`, either choice leaves the input untouched and a failed chain returns no result. A backend can optimize either form only when it preserves the promised failure behavior.
+If the reduction itself fails, division never starts. Each operation obeys the [ordinary step boundary](README.md#where-a-result-goes). A backend may combine the work only if it preserves these results and failures.
 
 ## Reference checks
 
 - Test `I8` initial 120 with additions $20,-20$ and $-20,20$. The first order fails at the first visit. The second gives 120. Test the [separately rounded product](../tensor-arithmetic.md#rounding-in-contractions) with initial $-1$ and factors $1+2^{-13}$ and $1-2^{-13}$ in `F32`. Expect zero.
 - On the path $A,B,C$ with weights 2 and 3 and values $(1,2,3)$, a zero-initialized weighted sum gives $(4,11,6)$. For two unit values and a single complex edge weight $i$, expect $(i,i)$ without conjugation. With unit values, parallel edges of weights 3 and 5 between $A,B$ and an undirected loop of weight 7 at $A$, expect $(22,8)$.
+- For a successful variation of the [division example](#failure-after-a-successful-reduction), change the weight of $BD$ to 8 and add an isolated member $E$. The totals are $(6,10,4,8,0)$. Using the explicit divisor of one at $E$ gives $(3,5,4,8,0)$. Passing the unmodified degrees must fail at $E$ and leave every completed sum intact under `SAME_OBJ`.
 - Repeat with reordered fields, isolates, a skipped nonfinite operand, invalid indices, both destinations and a failure at a later member. Compare pair traversal with [explicit graph construction](distance-pairs.md#constructing-a-graph) in the same order.
 - The [PiP branch reference](https://github.com/dingyisun0101/Physics-in-Parallel/blob/fae0eb8f5161e800924a5bd03590b85c18ebd2d4/tests/primitives.rs#L5-L54) has 20,003 vertices, each of degree four. Two independent calculations, one visiting input edges and one reconstructing the ordered visits at each vertex, gave identical bits for every normalized sum in both `F32` and `F64`. This verifies the example. Wishbone kernel correctness, parallel replay and performance remain untested.

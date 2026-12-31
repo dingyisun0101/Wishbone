@@ -223,6 +223,8 @@ The next-stage [distance selection](distance-pairs.md) compares distinct vector 
 
 Use a member's mathematical methods on the family to apply them to all members. Family arithmetic retains all family axes unless the caller reduces them. The caller selects the destination once for the whole family. A member method that supports `SAME_OBJ` can update a family only when it preserves the member type and axes. Individual matrices can gain or lose symmetry independently.
 
+The next-stage [`ordered_neighborhood_reduction`](neighborhood-reductions.md) starts from each member's current value. A subsequent [division by degree](neighborhood-reductions.md#normalization) uses a separate operation in the same chain.
+
 For a family, `memberwise_l2_norm` returns one real scalar per member. Each scalar member contributes its absolute value, each vector its Euclidean norm and each matrix its Frobenius norm. `memberwise_l2_normalization` divides each member by its own norm. To take a single norm across the entire family, use `as_tensor()` and `frobenius_norm`. A zero or nonfinite norm in any one member rejects the entire normalization step. Norms and normalization currently require `F32` or `F64` components. Convert explicitly to use them with other inputs.
 
 Pair corresponding families by member identity before pairing component indices. For example, `inner_product` on two corresponding families of vectors returns a family of scalars. `matrix_multiplication` on corresponding families of matrices and vectors returns a family of vectors. A single scalar supplied to `scalar_multiplication` gives every member the same factor.
