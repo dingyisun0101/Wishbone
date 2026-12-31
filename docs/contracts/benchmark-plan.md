@@ -6,6 +6,10 @@
 
 Use the [reproduction guide](../../benches/README.md) to run the checks, freeze a campaign and regenerate the report from compressed observations. The CPU-only schedule excludes accelerator profiles. A complete device campaign includes the independent checkpoint reference in all four blocks.
 
+## Catalog coverage
+
+Every standard check and measurement begins with the [catalog procedure](../../benches/README.md#cover-the-public-api). Verify static declarations against a fresh rustdoc build. Exercise every callable signature and constant, preserving separate receiver bounds, and record the complete checked scenarios in the benchmark report. An absent device leaves the hardware entries pending. The comparative workloads below measure selected mathematical tasks. Their performance criteria apply only to those workloads.
+
 ## Current evidence
 
 | Phase | Available evidence | Remaining work |

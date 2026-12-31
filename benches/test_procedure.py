@@ -5,6 +5,9 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+
+import catalog
 
 from benchmark import compress
 from campaign import SIZES, STEPS, diagnostics, plan, matched_schedule, valid_sizes
@@ -45,6 +48,21 @@ class ProcedureChecks(unittest.TestCase):
         self.environment = dict(limits=dict(workers=2, ram_bytes=10000), cuda=False,
                                 checks=1, finished="done", commands=[dict(log="checks.txt", status=0)],
                                 revision="test", changes="")
+        entries = [dict(path="wishbone::" + label.replace(".", "::"),
+                        kind="method", declaration="pub fn test()", impl="")
+                   for label in [*sorted(catalog.DEVICE), "Vector.new"]]
+        replace = patch.object(catalog, "REVIEWED", catalog.contract(entries))
+        replace.start()
+        self.addCleanup(replace.stop)
+        self.catalog_data = dict(hardware=False, timed=True, entries=entries,
+                                 cases=[dict(labels=["Vector.new"], ns=[100] * catalog.REPEATS)])
+        raw = self.root / "catalog.json"
+        write_json(raw, self.catalog_data)
+        compress(raw)
+        raw.unlink()
+        preview = self.root / "preview"
+        preview.mkdir()
+        self.environment["catalog"] = catalog.describe(self.catalog_data, preview, True, False)
         write_json(self.root / "environment.json", self.environment)
         write_json(self.root / "plan.json", self.settings)
         write_json(self.root / "results.manifest.json", self.schedule)
@@ -52,8 +70,55 @@ class ProcedureChecks(unittest.TestCase):
         raw = self.root / "results.jsonl"
         raw.write_text("".join(json.dumps(run_record(*item)) + "\n" for item in self.schedule))
         compress(raw)
-        self.hashes = {f.name: digest(f) for f in self.root.iterdir() if f != raw}
+        self.hashes = {f.name: digest(f) for f in self.root.iterdir() if f != raw and f.is_file()}
         write_json(self.root / "hashes.json", self.hashes)
+
+    def test_catalog_requires_evidence_for_every_receiver(self):
+        data = self.catalog_data
+        with self.assertRaisesRegex(ValueError, "missing.*Vector"):
+            catalog.validate({**data, "cases": []}, True, False)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            catalog.validate({**data, "cases": data["cases"] * 2}, True, False)
+        with self.assertRaisesRegex(ValueError, "invalid catalog samples"):
+            catalog.validate({**data, "cases": [dict(labels=["Vector.new"], ns=[0] * 11)]},
+                             True, False)
+        with self.assertRaisesRegex(ValueError, "missing.*Device"):
+            catalog.validate({**data, "hardware": True}, True, True)
+        with self.assertRaisesRegex(ValueError, "profile"):
+            catalog.validate(data, False, False)
+        data["entries"][-1]["declaration"] = "pub fn test(axis: Axis)"
+        with self.assertRaisesRegex(ValueError, "fixture review"):
+            catalog.validate(data, True, False)
+
+    def test_catalog_overloads_and_noncallables(self):
+        def route(impl):
+            return dict(path="wishbone::types::Calculation::copy",
+                        kind="method", impl=impl, declaration="pub fn copy(self)")
+
+        modes = ("&Vector<D, T, ViewMut<'_, D, T, 1>>", "&mut Vector<D, T, ViewMut<'_, D, T, 1>>")
+        items = [route(f"impl Calculation<Vector<D, T, ViewMut<'_, D, T, 1>>, {m}>")
+                 for m in modes]
+        items.append(dict(path="wishbone::prelude::Axis", kind="struct",
+                          declaration="pub struct Axis { /* private fields */ }", impl=""))
+        self.assertEqual(catalog.index(items), {"Vector.writable.copy", "Vector.write.copy"})
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            catalog.index(items + [items[0]])
+
+    def test_replay_rechecks_catalog_samples_after_manifest_change(self):
+        self.catalog_data["cases"][0]["ns"].pop()
+        raw = self.root / "catalog.json"
+        write_json(raw, self.catalog_data)
+        (self.root / catalog.ARTIFACT).unlink()
+        self.hashes[catalog.ARTIFACT] = digest(compress(raw))
+        write_json(self.root / "hashes.json", self.hashes)
+        with self.assertRaisesRegex(ValueError, "invalid catalog samples"):
+            generate(self.root, self.root / "replayed")
+        self.assertFalse((self.root / "replayed").exists())
+
+    def test_missing_catalog_artifact(self):
+        (self.root / catalog.ARTIFACT).unlink()
+        with self.assertRaises(FileNotFoundError):
+            load(self.root)
 
     def test_field_lengths(self):
         self.assertTrue(valid_sizes(["map", "field"], ["rows=65541", "medium"]))
@@ -82,6 +147,10 @@ class ProcedureChecks(unittest.TestCase):
             self.assertEqual(path.read_bytes(), (self.root / "b" / path.name).read_bytes())
         result = json.loads((self.root / "a" / "summary.json").read_text())
         row, = result["rows"]
+        self.assertEqual(result["catalog"]["timed"], 1)
+        self.assertEqual(result["catalog"]["pending"], sorted(catalog.DEVICE))
+        self.assertIn("requires-device", (self.root / "a/catalog.csv").read_text())
+        self.assertIn("Incomplete hardware coverage", (self.root / "a/README.md").read_text())
         self.assertEqual(row["automatic_us"], 11.5)
         self.assertEqual(row["overall"]["status"], "passed")
         self.assertEqual(row["overall"]["ratio"], 1)

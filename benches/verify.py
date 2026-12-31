@@ -1,7 +1,7 @@
 """Run the locked Wishbone checks, including the untimed comparison driver."""
 import argparse
 import json
-import os
+import catalog
 import re
 import sys
 
@@ -51,10 +51,10 @@ def verify():
         p.run("mixed.log", ["cargo", "run", *p.flags, *p.features, "--example", "mixed"])
         tests("hardware", [*p.features, "--tests"], ["--ignored", "--nocapture"])
         tests("probes", ["--release", "-p", "wishbone-cuda", "--lib"], ["--ignored", "--nocapture"])
-    p.run("rustdoc.log", ["cargo", "doc", *p.flags, *p.features, "--no-deps"],
-          {"RUSTDOCFLAGS": (os.environ.get("RUSTDOCFLAGS", "") + " -D warnings").strip()})
+    coverage = catalog.run(p, timed=False, hardware=args.hardware)
     p.driver()
-    summary = dict(suites=suites, comparison_checks=p.info["checks"], hardware=args.hardware)
+    summary = dict(suites=suites, comparison_checks=p.info["checks"], hardware=args.hardware,
+                   catalog=coverage)
     write_json(p.out / "summary.json", summary)
     p.finish()
     print(json.dumps(summary, indent=2))

@@ -4,6 +4,7 @@ Run after cargo doc. Follow the module tables so old files in target/doc
 and items in private modules cannot leak into the catalog. No network access.
 """
 import argparse
+import json
 from collections import Counter, defaultdict
 from pathlib import Path
 import re
@@ -147,7 +148,11 @@ def format_calls(calls):
     return lines
 
 
-def generate(doc):
+def generate(doc, inventory=None):
+    def register(kind, path, declaration, header=""):
+        if inventory is not None:
+            inventory.append(dict(kind=kind, path=path, declaration=declaration, impl=header))
+
     pages = {}
     lookup = defaultdict(set)
     chains = defaultdict(lambda: defaultdict(list))
@@ -162,6 +167,7 @@ def generate(doc):
             lines.append(f"- `{scope}::{name}` re-exports {target}.")
             lookup[name].add(f"[`{scope}::{name}`]({file})")
             lookup[name].add(target)
+            register("reexport", f"{scope}::{name}", target.split("`")[1])
         collisions = Counter(name.lower() for name in entries)
         exports += len(entries) + len(aliases)
         for name, path in sorted(entries.items(), key=lambda pair: pair[0].lower()):
@@ -171,6 +177,7 @@ def generate(doc):
                 label += "!"
             # GitHub folds heading case. Keep Cpu/CPU and Scalar/scalar! distinct.
             kind = path.name.split(".")[0]
+            register(kind, label, item[1].removeprefix("```text\n").removesuffix("\n```"))
             heading = name
             if collisions[name.lower()] > 1 and kind in {"constant", "fn", "macro"}:
                 heading += " " + {"constant": "constant", "fn": "function", "macro": "macro"}[kind]
@@ -181,9 +188,16 @@ def generate(doc):
             for member in main.select('section.variant[id], .structfield[id^="structfield."]'):
                 field = member["id"].split(".", 1)[1]
                 lookup[field].add(link(name, file, heading))
+                register(member["id"].split(".", 1)[0], label + "::" + field,
+                         text(member.select_one(".code-header") or member).lstrip("§"))
             calls = []
             for method, header, signature, summary in members(main):
                 methods += 1
+                category = re.match(r"(?:pub )?(?:const )?(fn|type|const) ", signature)
+                if not category:
+                    raise ValueError(f"Unexpected declaration {signature}")
+                kinds = {"fn": "method", "type": "associatedtype", "const": "associatedconstant"}
+                register(kinds[category[1]], label + "::" + method, signature, header)
                 call = (header, signature, summary)
                 if name == "Calculation" and scope == "wishbone::types":
                     match = re.search(r"\bCalculation<(\w+)", header)
@@ -199,6 +213,8 @@ def generate(doc):
                 lines.extend(format_calls(calls))
             impls = [rust_signature(node) for node in
                      main.select("#trait-implementations-list section.impl > h3")]
+            for impl in sorted(impls):
+                register("impl", label, impl)
             if impls:
                 lines += ["", "Direct trait implementations", "",
                           fence("\n".join(sorted(impls)))]
@@ -240,8 +256,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--doc", type=Path, default=ROOT / "target/doc/wishbone")
     parser.add_argument("--check", action="store_true", help="report stale files without writing")
+    parser.add_argument("--inventory", type=Path, help="also export raw catalog entries as JSON")
     args = parser.parse_args()
-    pages = generate(args.doc)
+    inventory = []
+    pages = generate(args.doc, inventory)
     stale = []
     for filename, contents in pages.items():
         target = CATALOG / filename
@@ -255,6 +273,8 @@ def main():
             stale.append(path.name)
     if stale:
         sys.exit("Stale catalog files: " + ", ".join(sorted(stale)))
+    if args.inventory:
+        args.inventory.write_text(json.dumps(inventory, indent=2, sort_keys=True) + "\n")
 
 
 if __name__ == "__main__":

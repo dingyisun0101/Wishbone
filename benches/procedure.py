@@ -193,20 +193,26 @@ class Procedure:
             raise ValueError(f"{name} failed ({result.returncode}), see {path}")
         return path
 
-    def driver(self):
-        path = self.run("build.log", ["cargo", "bench", *self.flags, *self.features,
-                                      "--bench", "compare", "--no-run", "--message-format=json"])
+    def executable(self, name, profile, env=None):
+        log = "build.log" if name == "compare" else name + "-build.log"
+        path = self.run(log, ["cargo", profile, *self.flags, *self.features,
+                              "--bench", name, "--no-run", "--message-format=json"], env)
         programs = []
         for line in path.read_text().splitlines():
             if line.startswith("{"):
                 msg = json.loads(line)
-                if (msg["reason"] == "compiler-artifact" and msg["target"]["name"] == "compare"
+                if (msg["reason"] == "compiler-artifact" and msg["target"]["name"] == name
                         and msg.get("executable") and "bench" in msg["target"]["kind"]):
                     programs.append(Path(msg["executable"]))
         if len(programs) != 1:
-            raise ValueError("Cargo must return exactly one comparison executable")
+            raise ValueError(f"Cargo must return exactly one {name} executable")
         binary, = programs
-        self.info["executable_sha256"] = digest(binary)
+        key = "executable_sha256" if name == "compare" else name + "_sha256"
+        self.info[key] = digest(binary)
+        return binary
+
+    def driver(self):
+        binary = self.executable("compare", "bench")
         checks = self.run("checks.txt", [binary, "--check"]).read_text().splitlines()
         if not checks or any(not s.startswith("checked ") for s in checks):
             raise ValueError("missing correctness checks")

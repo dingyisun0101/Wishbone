@@ -81,6 +81,10 @@ The `impl` header above a method lists its receiver and generic bounds. A calcul
 
 Rustdoc abbreviates type paths. Use the name index for imports. Inferred types such as `Owned`, `Slot`, `Transfer` and `Independent` describe how a chain works inside Wishbone. Let Rust infer them. The one-argument `wishbone::Result<T>` carries a Wishbone error. Two-argument signatures such as `Result<T, Failed<U>>` show a standard Rust result with a recoverable input. See the [failure contract](../contracts/api/README.md#failure-information).
 
+## Check and measure every entry
+
+Follow the [catalog procedure](../../benches/README.md#cover-the-public-api) to run the public API fixtures and regenerate the coverage ledger. Each calculation receiver and destination has its own signature. The ledger connects those signatures to checked scenarios and identifies entries that need a physical accelerator.
+
 ## Regenerate and check the catalog
 
 The [generator](../../tools/api_catalog.py) reads the public module tables and item declarations in local rustdoc output. This includes macro-generated methods, public fields, enum variants, trait declarations, direct trait implementation headers and extra re-export paths. Private modules, hidden benchmark controls, compiler-generated auto traits and inherited blanket methods are outside the index. The catalog describes available calls. Numerical restrictions and device coverage still apply.

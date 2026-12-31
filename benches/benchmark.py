@@ -5,6 +5,7 @@ import os
 import shutil
 
 import campaign
+import catalog
 from campaign import FIELD, SIZES, diagnostics, plan, matched_schedule, valid_sizes
 from procedure import GIB, Procedure, common, digest, limits, main, write_json
 
@@ -56,11 +57,12 @@ def benchmark():
     if extra:
         write_json(out / "diagnostics.manifest.json", extra)
     print(f"Scheduled {len(manifest)} matched and {len(extra)} diagnostic processes", flush=True)
+    catalog.run(proc, timed=True, hardware=args.cuda)
     if "checkpoint" in cases:
         proc.run("interop.log", ["cargo", "test", *proc.flags, *proc.features,
                                  "--test", "checkpoint_reference", "--", "--test-threads=1"])
     binary = proc.driver()
-    artifacts = ["plan.json", "environment.json", "checks.txt"]
+    artifacts = ["plan.json", "environment.json", "checks.txt", catalog.ARTIFACT]
     for label, entries in [("results", manifest), ("diagnostics", extra)]:
         if not entries:
             continue

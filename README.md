@@ -33,15 +33,23 @@ Give your assistant access to the [API catalog](docs/catalog/README.md) for the 
 
 ## Run checks and benchmarks
 
-Use Python 3.11 or newer with [NumPy](benches/requirements.txt). On Linux with a user systemd manager, run these commands from the repository root.
+Use Python 3.11 or newer with the [benchmark dependencies](benches/requirements.txt). On Linux with a user systemd manager, run these commands from the repository root.
 
 ```sh
+python3 -m pip install -r benches/requirements.txt
 python3 benches/verify.py
 python3 benches/benchmark.py --output target/field-cpu
 python3 benches/report.py target/field-cpu
 ```
 
-The benchmark command generates a [field comparison](benches/README.md#measure-a-workload) with a Markdown report, CSV tables and a JSON summary. The final command independently replays the saved records without rebuilding. See the [reproduction guide](benches/README.md) for prerequisites, external resource limits, CUDA checks, all 21 workloads and memory diagnostics.
+Every test and benchmark command audits the [API catalog](docs/catalog/README.md). The CPU procedure lists the five device entries it cannot run. For **complete coverage** on a CUDA host, run
+
+```sh
+python3 benches/verify.py --hardware
+python3 benches/benchmark.py --suite all --cuda --diagnostics
+```
+
+The [catalog procedure](benches/README.md#cover-the-public-api) checks exact signatures and records scenario timings. The [workload comparisons](benches/README.md#measure-a-workload) measure recurring performance against independent implementations. The commands write Markdown, CSV and JSON. See the [reproduction guide](benches/README.md) for resource limits, prerequisites and replay.
 
 ## Performance measurements
 

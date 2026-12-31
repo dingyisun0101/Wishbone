@@ -5,7 +5,7 @@ Run the commands below from the repository root. Each command creates a new dire
 ## Prerequisites
 
 - Use a recent stable Rust toolchain with Rust 2024 support, rustfmt and Clippy. The build uses `Cargo.lock`. The native dependencies of `rug` need a C toolchain, GNU Make and the usual GMP build tools. For cached builds add `--offline`. Otherwise allow Cargo to fetch the locked dependencies.
-- Use Python 3.11 or newer with NumPy. Run `python3 -m pip install -r benches/requirements.txt` inside a virtual environment. The report command needs only Python, NumPy, the scripts and the saved evidence.
+- Use Python 3.11 or newer with NumPy and Beautiful Soup. Use the Rust version in the [catalog guide](../docs/catalog/README.md#regenerate-and-check-the-catalog) to reproduce rustdoc exactly. Run `python3 -m pip install -r benches/requirements.txt` inside a virtual environment. The report command needs only Python, NumPy, the scripts and the saved evidence.
 - The automatic resource limiter uses Linux, cgroup v2 and a user systemd manager with delegated CPU and memory controllers. It reserves at most 40% of effective CPU capacity and 38% of RAM, disables swap for the job and chooses distinct physical cores first. The default ceiling is 12 workers. Lower it with `--workers N`. The [benchmark plan](../docs/contracts/benchmark-plan.md#b1-freeze-the-comparison) gives the resource rules.
 - In a batch job, container or other environment **already limited as a group**, pass `--external-limits` and specify `--workers N` within that allocation. This flag delegates enforcement to the launcher. Include the compiler, Python, tests, worker threads and child processes in the same allocation. Leave capacity for other workloads. Use a quiet machine for measurements. The parallel test suite needs at least two available CPUs.
 - Device measurements require an NVIDIA driver, a GPU supporting the requested partition, NVRTC, cuBLAS and cuSPARSE discoverable by the loader, and room for the configured 8 GiB host and device budgets plus driver overhead. Use `CUDA_VISIBLE_DEVICES` to expose the intended device. Set the dynamic library search path before launching if necessary. Device tests need at least four CPUs. A CPU-only measurement builds without CUDA. Required GPU work must succeed when requested.
@@ -16,10 +16,29 @@ Run the commands below from the repository root. Each command creates a new dire
 python3 benches/verify.py
 ```
 
-This runs the Python tests, formatting, Clippy with warnings denied, the Rust tests and doctests, rustdoc with warnings denied and the optimized comparison driver's untimed correctness checks. Inspect `summary.json`, `environment.json` and the individual logs in `target/checks`.
+This runs the Python tests, formatting, Clippy with warnings denied, the Rust tests and doctests, rustdoc with warnings denied, the catalog fixtures and the optimized comparison driver's untimed correctness checks. Inspect `summary.json`, `environment.json` and the individual logs in `target/checks`.
 
 - `python3 benches/verify.py --cuda` adds CUDA-enabled Clippy and workspace tests with devices hidden. This checks the feature build on a host without running the hardware suite.
 - `python3 benches/verify.py --hardware` also runs the mixed execution example, ignored hardware tests and lower-level release probes. Suite counts overlap across builds. Record each total separately.
+
+## Cover the public API
+
+The standard test and benchmark commands always run the [catalog fixtures](catalog/main.rs), even when you select one workload or size. Use `verify.py --hardware` and `benchmark.py --cuda` for complete coverage. For a quick, standalone catalog run, use either of these commands.
+
+```sh
+python3 benches/catalog.py --cuda --checks-only
+python3 benches/catalog.py --cuda
+```
+
+Omit `--cuda` for the portable subset. Without hardware, five entries stay explicitly pending. They are `Device::ordinal`, `Device::memory`, `Device::units`, `Execution::device` and the `Execution::Device` constructor. The device procedure requires a real handle and fails if none is available. It uses the CPU for ordinary fixture arithmetic. The separate hardware tests and workload comparisons exercise CUDA kernels.
+
+1. Compile rustdoc, regenerate the public inventory in memory and compare every generated catalog page to the checkout. Record each declaration with its module path, receiver bounds and full signature. Each declaration must match the reviewed inventory.
+2. Compile and run a downstream Rust program using only the public API. Treat each method overload, trait method, free function, macro path, public tuple or unit constructor, payload variant constructor and constant as a separate exercise. Some share a fixture, such as a projection followed by reconstruction. Check numerical answers, identity, error behavior or deterministic replay as appropriate. The two runtime installation paths require separate processes.
+3. Join each exercise to exactly one successful scenario. A missing, repeated or unexpected exercise fails the procedure. Inspect `catalog/catalog.csv` for the complete ledger, `catalog/scenarios.csv` for the checked groups and `catalog/summary.json` for totals and pending entries. Static declarations such as trait implementation headers and fields undergo a signature check. They have no independent execution time.
+
+The hardware run currently checks 817 executable entries in 463 scenarios plus 1,345 static declarations. A test run records no durations. A benchmark uses the release profile with one warmup and eleven observations in the same process. It reports the median, median absolute deviation and range of each complete scenario in nanoseconds. Each runtime installation has one cold observation. Scenario times include local fixture construction and validation. Use them to investigate regressions in the same sequence. For sustained throughput or a comparison with native code, use the matched workloads below.
+
+When an API changes, update the [catalog](../docs/catalog/README.md#regenerate-and-check-the-catalog) and fixtures together. Run `python3 tools/api_catalog.py --check --inventory target/catalog.json` after rustdoc. Inspect the inventory and the changed [exercise mapping](catalog.py). Update the reviewed digest only after checking the declaration changes and the exercised receivers. Re-run both standard procedures. An unmatched call, an ambiguous overload, a stale digest or an incomplete sample series blocks a complete report.
 
 ## Measure a workload
 
@@ -55,7 +74,9 @@ Open `report/README.md` in the results directory. Lower time ratios are better. 
 
 | File in `report/` | What it contains |
 | --- | --- |
-| `summary.json` | Run scope and per-case results with intervals and outcomes |
+| `summary.json` | Run scope, API coverage and per-case results with intervals and outcomes |
+| `catalog.csv` | Every catalog entry with its declaration, exercise, scenario and coverage status |
+| `scenarios.csv` | Complete scenario timings and the exercises that share each measurement |
 | `profiles.csv` | Setup, first use, per-step medians, throughput, block range, memory and transfers by configuration |
 | `spread.csv` | Inclusive 5th, 25th, 50th, 75th and 95th percentiles, median absolute deviation, first and later series, and four block medians |
 | `comparisons.csv` | Fastest fixed and independent implementations, startup differences and recovery steps |
@@ -72,7 +93,7 @@ python3 benches/report.py target/field-cpu --output target/field-replay
 diff -ru target/field-cpu/report target/field-replay
 ```
 
-Preserve `hashes.json` and every file listed in it. These include the selected plan, exact profile order, check results, environment and compressed JSON Lines. The uncompressed transcripts and build logs are useful for diagnosis. The compressed records are sufficient for replay. The hashes detect changes against the recorded inventory. Keep the inventory with a trusted revision. The replay checks schedule completeness, control identity, sample counts, timings, plan audits and resource observations. Missing or inconsistent runs must be repeated in a new directory. Keep the failed run for diagnosis.
+Preserve `hashes.json` and every file listed in it. These include the selected plan, exact profile order, check results, environment, compressed catalog evidence and compressed JSON Lines. The uncompressed transcripts and build logs are useful for diagnosis. The compressed records are sufficient for replay. The hashes detect changes against the recorded inventory. Keep the inventory with a trusted revision. The replay checks catalog declarations and scenario coverage, schedule completeness, control identity, sample counts, timings, plan audits and resource observations. Missing or inconsistent runs must be repeated in a new directory. Keep the failed run for diagnosis.
 
 For comparisons across revisions, preserve the same affinity, worker count, device, thread settings, Rust flags and backend selection. `environment.json` records the checkout, working-tree status, compiler, lockfile and binary digests, CPU, command log and available cgroup observations. Save the installed CUDA library versions separately when the loader cannot identify them. A dirty checkout is exploratory. Publish evidence from a clean commit and keep every required size, including failed or inconclusive comparisons.
 

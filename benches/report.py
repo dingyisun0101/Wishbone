@@ -6,6 +6,7 @@ from pathlib import Path
 from statistics import median, quantiles
 from tempfile import TemporaryDirectory
 
+import catalog
 from campaign import STEPS, diagnostics, plan, matched_schedule, valid_sizes
 from matched import audit, main as analyze
 from procedure import ROOT, digest, main, stamp, write_json
@@ -20,7 +21,7 @@ def load(directory):
     hashes = data("hashes.json")
     settings = data("plan.json")
     required = {"plan.json", "environment.json", "checks.txt", "results.manifest.json",
-                "results.jsonl.gz"}
+                "results.jsonl.gz", catalog.ARTIFACT}
     if settings["diagnostics"]:
         required.update({"diagnostics.manifest.json", "diagnostics.jsonl.gz"})
     require(set(hashes) == required, "incorrect evidence file list")
@@ -96,6 +97,9 @@ def spread(runs):
 
 def summarize(directory, out):
     settings, env, schedules = load(directory)
+    evidence = catalog.read(directory)
+    coverage = catalog.describe(evidence, out, timed=True, hardware=env["cuda"])
+    require(coverage == env["catalog"], "catalog summary mismatch")
     automatic = defaultdict(list)
     operations = defaultdict(list)
     runs = defaultdict(list)
@@ -142,7 +146,7 @@ def summarize(directory, out):
     counts = {k: dict(Counter(r[k]["status"] for r in rows)) for k in METRICS}
     return dict(revision=env["revision"], clean=env["changes"] == "", settings=settings,
                 checks=env["checks"], processes=len(schedules["results"]), counts=counts,
-                diagnostics=len(diagnostic), rows=rows)
+                diagnostics=len(diagnostic), rows=rows, catalog=coverage)
 
 
 def markdown(summary):
@@ -154,7 +158,9 @@ def markdown(summary):
              f"Revision `{version}`{dirty}. {mode}, up to {settings['workers']} CPU workers.",
              f"{summary['checks']} correctness checks, {summary['processes']} timed processes "
              f"and {summary['diagnostics']} separate diagnostic processes.", "",
-             "Every timing is a median in µs per completed recurring step. Each profile has "
+             catalog.explain(summary["catalog"]),
+             "## Matched workloads", "",
+             "Each workload time is a median in µs per completed recurring step. Each profile has "
              "four fresh processes with 11 samples each. See [profiles](profiles.csv) for "
              "setup, cold first use, throughput, memory and transfers. The [sample distribution]"
              "(spread.csv) shows percentiles, median absolute deviation and individual block medians.", "",
