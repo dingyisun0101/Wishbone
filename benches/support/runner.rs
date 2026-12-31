@@ -223,6 +223,7 @@ impl Case {
             | Self::MixedSum
             | Self::Contract => &[Rust, Ndarray, Wishbone],
             Self::Sparse | Self::Graph => &[Rust, Wishbone],
+            Self::Checkpoint if cfg!(target_endian = "little") => &[Rust, Wishbone],
             Self::Checkpoint => &[Wishbone],
         }
     }

@@ -56,6 +56,8 @@ def schedule(args):
         for size in args.sizes:
             for case in args.cases:
                 entries = list(profiles(case, args.workers))
+                if case == "checkpoint" and args.checkpoint_reference:
+                    entries.append(("rust", 1, "disabled"))
                 if args.matched:
                     entries = [(("fixed" if b == "cpu" and w == args.workers else b),w,c)
                                for b,w,c in entries]
@@ -73,6 +75,8 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--workers", required=True, type=int)
     parser.add_argument("--matched", action="store_true", help="include internal fixed CPU controls")
+    parser.add_argument("--checkpoint-reference", action="store_true",
+                        help="include the independent little-endian dense F64 checkpoint")
     parser.add_argument("--cases", choices=STEPS, nargs="+", default=list(STEPS))
     parser.add_argument("--samples", type=int, default=11)
     parser.add_argument("--sizes", choices=("small", "medium", "large"),

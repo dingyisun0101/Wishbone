@@ -412,6 +412,31 @@ pub fn graph(t: &Trial) -> Result<()> {
 /// computation. A bare memory copy would omit identity and integrity checks.
 pub fn checkpoint(t: &Trial) -> Result<()> {
     let n = t.extent([13, 8195, 262_147]);
+    if t.backend == Backend::Rust {
+        use crate::checkpoint_reference::Checkpoint;
+        use std::sync::Arc;
+        return t.run(
+            &[n],
+            || Ok((Arc::new(native(n)), 2.0)),
+            |(x, factor)| {
+                let snapshot = Checkpoint::capture(x);
+                let mut restored = snapshot.clone().restore().expect("verified checkpoint");
+                for v in Arc::make_mut(&mut restored) {
+                    *v *= *factor;
+                }
+                Ok(restored)
+            },
+            |(input, _), out, _| {
+                assert!(!Arc::ptr_eq(input, &out));
+                assert_eq!(out.len(), n);
+                for i in 0..n {
+                    assert_eq!(input[i].to_bits(), value(i).to_bits());
+                    assert_eq!(out[i].to_bits(), (value(i) * 2.).to_bits());
+                }
+                Ok(())
+            },
+        );
+    }
     t.run(
         &[n],
         || {

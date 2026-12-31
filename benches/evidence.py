@@ -72,18 +72,21 @@ def coverage(d):
         if not {"fixed", "direct", "automatic"} <= records:
             raise ValueError("incomplete matched controls")
         independent = records - {"cpu", "gpu", "automatic", "direct", "fixed"}
+        limitation = "host graph query only" if case == "graph" else ""
+        if case == "checkpoint":
+            limitation = ("dense positional F64 checkpoint only" if independent
+                          else "no independent implementation of the complete protocol")
         result.append(dict(case=case, size=size, cpu="checked", automatic="checked",
                            gpu="checked" if "gpu" in records else "unverified",
                            independent=" ".join(sorted(independent)) or "unverified",
-                           limitation={"checkpoint": "no independent implementation of the complete protocol",
-                                       "graph": "host graph query only"}.get(case, "")))
+                           limitation=limitation))
     if len(result) != len(STEPS)*3:
         raise ValueError("incomplete support table")
     save(d / "support.csv", result)
 
 
-def breakdown(directory):
-    for study in ("checkpoint", "moving"):
+def breakdown(directory, studies=("checkpoint", "moving")):
+    for study in studies:
         rows = []
         with (directory / (study+".csv")).open() as stream:
             samples = list(csv.DictReader(stream))
@@ -184,4 +187,5 @@ if __name__ == "__main__":
     coverage(after)
     comparison(before, after)
     steady(after / "stability.jsonl.gz", after)
-    replay(after / "replacement")
+    if (after / "replacement").is_dir():
+        replay(after / "replacement")

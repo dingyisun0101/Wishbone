@@ -3,6 +3,8 @@
 mod algebra;
 #[path = "support/batched.rs"]
 mod batched;
+#[path = "reference/checkpoint.rs"]
+mod checkpoint_reference;
 #[path = "support/complex_dot.rs"]
 mod complex_dot;
 #[path = "support/complex_pairs.rs"]
