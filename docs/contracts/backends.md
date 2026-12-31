@@ -10,6 +10,8 @@ Check the [mathematical properties](objects.md#matrix-properties) and the data a
 
 Each kernel reports the operations, domains, dtypes, layouts and numerical policies it supports, the access it needs and the workspace it uses. The planner checks eligibility before comparing costs. Execution receives compatible access to the operands and the selected destination. Preserve the [failure behavior of a tensor step](tensor-arithmetic.md#tensor-module-contract) across worker and backend boundaries.
 
+For next-stage scalar functions, [qualify the error bound](scalar-accuracy.md#evidence-for-backend-selection) before admitting a kernel. Ordinary and bitwise execution share the same [per-function limits](api/scalar-functions.md#accuracy-of-transcendental-functions).
+
 ### Applying matrices across a family
 
 Keep the [choice of one shared matrix or a family of matrices](api/objects.md#applying-a-matrix-to-a-family-of-vectors) visible to the planner. For one matrix $A$ and vectors stored logically as rows of $V$ in aligned component order, all results can be computed as $V A^{\mathsf T}$. The transpose here describes the indexing. A kernel can reuse $A$ directly without copying it for every member or materializing a transpose.

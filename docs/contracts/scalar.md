@@ -43,7 +43,7 @@ This rule applies to every mathematical operation, from one scalar to a bulk cal
 
 Report the first failing entry in canonical logical order, independent of scheduling. A failed constructor or `NEW_OBJ` step publishes nothing. A failed `SAME_OBJ` step preserves the previous values, axes and declarations, including updates through views. Earlier successful steps stay committed. Planning, fusion and parallelism must preserve these [step boundaries](tensor-arithmetic.md#one-calculation-step).
 
-The [proposed scalar functions](api/scalar-functions.md) apply these rules to roots, logarithms, powers and related operations. See the [implementation status](implementation-plan.md#implementation-status) for current gaps.
+The [scalar functions](api/scalar-functions.md) apply these rules to roots, logarithms, powers and related operations. Check the [published error limits](api/scalar-functions.md#accuracy-of-transcendental-functions) separately from reproducibility. See the [implementation status](implementation-plan.md#implementation-status) for current gaps.
 
 ## Explicit dtype conversion
 

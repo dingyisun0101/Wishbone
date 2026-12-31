@@ -89,6 +89,8 @@ For each case, report setup and conversion separately from recurring costs. Reco
 
 Immediately after this implementation round, the next goal is to **fully replace Physics-in-Parallel**. Keep the existing [0.0.1 constructors](api/README.md#find-an-operation) in the current round. The following work belongs to the next stage.
 
+Begin with the [scalar function contract](api/scalar-functions.md) shared by standalone values and expressions. Verify the [accuracy limits](scalar-accuracy.md) for each supported path. The generated reference values are independent checks, with implementation and kernel qualification still pending.
+
 1. **Object construction.** Keep [explicit axes](api/tensors.md#indices-and-axes) and typed contents. Implement [initialization by formula](api/initialization.md) through the existing constructors, sharing scalar expression semantics with `map` and `stencil`. Run the [constructor checks](api/initialization.md#acceptance-checks). Defer shorthands until each operation has one complete API.
 2. **Random generation.** Implement the [sampling API](api/randomness.md) and [replay contract](randomness.md). Apply the [qualification plan](randomness-checks.md) to verify coverage, statistical accuracy, bitwise replay and sustained costs separately.
 3. **Remaining capabilities.** Use the [PiP coverage inventory](pip-coverage.md) to distinguish existing operations, compositions, unimplemented designs and missing behavior. Check the mathematical cases in each row. Apply the [general mathematical operation rule](architecture.md#general-mathematical-operations) and [pre-1.0 policy](../../README.md#pre-10-policy) before proposing any new interface.
