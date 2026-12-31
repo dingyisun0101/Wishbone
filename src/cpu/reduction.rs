@@ -272,12 +272,18 @@ pub(crate) fn column_sum<D: Domain, T: DType, const N: usize>(
                 sums.try_reserve_exact(count * width)
                     .map_err(|_| crate::Error::capacity("reduce"))?;
                 sums.resize(count * width, 0. as $f);
-                super::blocks(&mut sums, width * GROUP, tile / width, |start, slice| {
-                    for (i, row) in slice.chunks_exact_mut(width).enumerate() {
-                        make(start / width + i, row);
-                    }
-                    Ok(())
-                })?;
+                super::stream::tiles(
+                    &mut sums,
+                    false,
+                    width * GROUP,
+                    tile / width,
+                    width,
+                    |start, slice| {
+                        for (i, row) in slice.chunks_exact_mut(width).enumerate() {
+                            make(start / width + i, row);
+                        }
+                    },
+                )?;
                 add_rows(&sums, y);
             } else {
                 let mut row = [0. as $f; COLUMNS];

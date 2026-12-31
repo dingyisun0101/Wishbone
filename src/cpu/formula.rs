@@ -8,6 +8,7 @@ pub(crate) enum Form<F> {
     Sum,
     Difference,
     ScaledSum(F),
+    ScalarProduct(F),
     WeightedSum(F, F),
     ProductOffset(F),
     Affine(F, F),
@@ -44,6 +45,7 @@ macro_rules! formula {
             fn eval<V: Simd>(self, s: V, x: V::$lane, y: V::$lane) -> V::$lane {
                 match self {
                     Form::Sum => s.$add(x, y),
+                    Form::ScalarProduct(k) => s.$mul(x, s.$splat(k)),
                     Form::Difference => s.$sub(x, y),
                     Form::ScaledSum(k) => s.$mul(s.$add(x, y), s.$splat(k)),
                     Form::WeightedSum(k, h) => {

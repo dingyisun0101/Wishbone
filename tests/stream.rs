@@ -86,7 +86,7 @@ fn contiguous_results_survive_reuse_and_overlap() -> Result<()> {
             );
         }
     }
-    // Dropping every logical owner leaves at most a reclaimable spare.
+    // Dropping every logical owner leaves only reclaimable spares.
     let config = history.config();
     rt.configure(RuntimeConfig {
         memory_budget: 64,

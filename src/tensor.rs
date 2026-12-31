@@ -50,9 +50,11 @@ pub(crate) struct Alignment<const N: usize> {
     order: [usize; N],
     maps: [Option<std::sync::Arc<[usize]>>; N],
     pub(crate) direct: bool,
+    reversed: bool,
 }
 impl<const N: usize> Alignment<N> {
     pub(crate) fn new(left: &[Axis; N], right: &[Axis; N], pairing: Pairing) -> Result<Self> {
+        let mut reversed = false;
         let mut order = std::array::from_fn(|i| i);
         let mut maps = std::array::from_fn(|_| None);
         if let Some(pairs) = pairing.0 {
@@ -79,16 +81,24 @@ impl<const N: usize> Alignment<N> {
                     }
                     seen[*item] = true;
                 }
+                if i == 0 {
+                    reversed = map.iter().copied().eq((0..map.len()).rev());
+                }
                 maps[i] = Some(map.into());
             }
         } else {
             for i in 0..N {
-                maps[i] = left[i].shared_pair(&right[i])?;
+                let members = left[i].shared_order(&right[i])?;
+                maps[i] = members.positions;
+                if i == 0 {
+                    reversed = members.reversed;
+                }
             }
         }
         Ok(Self {
             order,
             direct: maps.iter().all(Option::is_none),
+            reversed,
             maps,
         })
     }
@@ -433,6 +443,15 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     }
     pub(crate) fn by_scalar(&self, factor: Scalar<D, T>, op: Op, same: bool) -> Result<Self> {
         if let crate::storage::Buffer::Dense(x) = &self.storage.buffer {
+            if matches!(op, Op::Multiply)
+                && let Some(data) = crate::cpu::stream::product(x, factor)?
+            {
+                return Ok(Self {
+                    axes: self.axes.clone(),
+                    lineage: self.lineage.clone(),
+                    storage: Storage::allocated(self.identity(same), data),
+                });
+            }
             return self.dense_result(x, std::slice::from_ref(&factor), op, self.identity(same));
         }
         self.transform(self.identity(same), |x| x.binary(op, factor))
@@ -495,32 +514,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                         && !values.is_empty()
                         && let crate::storage::Buffer::Dense(right) = &rhs.storage.buffer
                     {
-                        let width = values.len() / map.len();
-                        let grain = (crate::cpu::GRAIN / width).max(1) * width;
-                        crate::cpu::blocks(values, grain, 1, |start, chunk| {
-                            if width == 3 {
-                                let rows = chunk.as_chunks_mut::<3>().0;
-                                let indices = &map[start / 3..start / 3 + rows.len()];
-                                let source = right.as_chunks::<3>().0;
-                                for (row, &index) in rows.iter_mut().zip(indices) {
-                                    let other = source[index];
-                                    for j in 0..3 {
-                                        row[j] = row[j]
-                                            .binary(op, other[j])
-                                            .expect("infallible floating-point kernel");
-                                    }
-                                }
-                                return Ok(());
-                            }
-                            for (m, row) in chunk.chunks_exact_mut(width).enumerate() {
-                                let base = map[start / width + m] * width;
-                                let other = &right[base..base + width];
-                                for (x, &y) in row.iter_mut().zip(other) {
-                                    *x = x.binary(op, y).expect("infallible floating-point kernel");
-                                }
-                            }
-                            Ok(())
-                        })?;
+                        crate::cpu::update_rows(values, right, map, align.reversed, op)?;
                     } else {
                         for (i, x) in values.iter_mut().enumerate() {
                             let y = rhs.storage.get(align.offset(&self.axes, axes, i));

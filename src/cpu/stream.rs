@@ -25,10 +25,30 @@ pub(crate) fn sweep<T: Send>(
     if simd {
         runtime::used_simd();
     }
-    if compact(dst, simd, |_, _| (), |_, start, y| f(start, y))? {
+    tiles(dst, simd, GRAIN, 1, 64, f)
+}
+
+/// Schedule indivisible records by work per record. The alignment applies
+/// only to stripe boundaries, never to the numerical reduction tree.
+pub(super) fn tiles<T: Send>(
+    dst: &mut [T],
+    simd: bool,
+    grain: usize,
+    cost: usize,
+    alignment: usize,
+    f: impl Fn(usize, &mut [T]) + Sync,
+) -> Result<()> {
+    if compact(
+        dst,
+        simd,
+        cost,
+        alignment,
+        |_, _| (),
+        |_, start, y| f(start, y),
+    )? {
         return Ok(());
     }
-    blocks(dst, GRAIN, 1, |start, chunk| {
+    blocks(dst, grain, cost, |start, chunk| {
         f(start, chunk);
         Ok(())
     })
@@ -60,7 +80,7 @@ pub(super) fn neighbors<T: Copy + Send + Sync>(
             let (l, r) = border[start / chunk];
             f(l, part, r);
         };
-    if !compact(inner, simd, prepare, apply)? {
+    if !compact(inner, simd, 1, 64, prepare, apply)? {
         // Global Rayon pools can vary with the caller's install scope.
         let width = Runtime::current()?.cpu_threads().min(STREAM_THREADS + 1);
         let chunk = inner.len().div_ceil(width).next_multiple_of(64);
@@ -76,18 +96,20 @@ pub(super) fn neighbors<T: Copy + Send + Sync>(
 fn compact<T: Send, B: Sync>(
     dst: &mut [T],
     simd: bool,
+    cost: usize,
+    alignment: usize,
     prepare: impl Fn(&[T], usize) -> B,
     f: impl Fn(&B, usize, &mut [T]) + Sync,
 ) -> Result<bool> {
     let len = dst.len();
-    if len >= 8 * GRAIN
+    if len.saturating_mul(cost) >= 8 * GRAIN
         && let Some(workers) = &Runtime::current()?.workers
         && workers.count() >= 2
     {
         if let Some(active) = workers.team(true, |pool| {
             let width = pool.current_num_threads();
             let total = width + usize::from(workers.count() > width);
-            let chunk = len.div_ceil(total).next_multiple_of(64);
+            let chunk = len.div_ceil(total).next_multiple_of(alignment);
             #[cfg(wishbone_measure)]
             crate::measurement::kernel(|| {
                 format!("sweep/{}/{len}/{total}/{chunk}", std::any::type_name::<T>())
@@ -164,6 +186,34 @@ pub(crate) fn paired<D: Domain, T: DType>(
                     Form::Difference
                 },
             )?;
+        }};
+    }
+    match T::NAME {
+        "F64" => apply!(f64, double),
+        "F32" => apply!(f32, single),
+        _ => return Ok(None),
+    }
+    Ok(Some(out))
+}
+
+/// A finite, nonzero real factor cannot introduce an undefined product.
+/// Zero and nonfinite factors still require the checked path to locate
+/// invalid pairs. The output is completely overwritten before publication.
+pub(crate) fn product<D: Domain, T: DType>(
+    x: &[Scalar<D, T>],
+    k: Scalar<D, T>,
+) -> Result<Option<Allocation<Scalar<D, T>>>> {
+    if !eligible(x) || D::COUNT != 1 || !T::NATIVE_FLOAT || !k.finite() || k.is_zero_value() {
+        return Ok(None);
+    }
+    let mut out = Allocation::reusable(x.len())?;
+    macro_rules! apply {
+        ($f:ty,$run:ident) => {{
+            use super::formula::{self, Form};
+            let a = <[$f]>::ref_from_bytes(x.as_bytes()).unwrap();
+            let y = <[$f]>::mut_from_bytes(out.as_mut_bytes()).unwrap();
+            let factor = <$f>::read_from_bytes(k.as_bytes()).unwrap();
+            formula::$run(a, a, y, Form::ScalarProduct(factor))?;
         }};
     }
     match T::NAME {

@@ -41,6 +41,58 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
                     terms.push((r * n + r + 1, other));
                 }
             }
+            // Repeated two-term products must overwrite every output, even
+            // when both vector results have the same length.
+            let pair = Matrix::new(
+                axis.clone(),
+                axis.clone(),
+                Exceptions(
+                    zero,
+                    terms
+                        .iter()
+                        .filter(|(p, _)| p / n != p % n)
+                        .map(|&(p, v)| (p + 1, v))
+                        .collect::<Vec<_>>(),
+                ),
+                Property::GENERAL,
+            )?;
+            let flipped = Vector::new(
+                axis.clone(),
+                Values(values.iter().rev().copied().collect::<Vec<_>>()),
+            )?;
+            for pass in 0..3 {
+                let a = (&pair)
+                    .result_in(NEW_OBJ)
+                    .matrix_multiplication(&v, Pairing::ALIGNED)?
+                    .finish();
+                let b = (&pair)
+                    .result_in(NEW_OBJ)
+                    .matrix_multiplication(&flipped, Pairing::ALIGNED)?
+                    .finish();
+                if pass > 0 {
+                    let stats = rt.statistics();
+                    for event in stats.events().collect::<Vec<_>>().iter().rev().take(2) {
+                        assert_eq!(event.reserved_bytes, 0);
+                        assert!(event.simd);
+                    }
+                }
+                for (result, reverse) in [(&a, false), (&b, true)] {
+                    let input = |i: usize| native(values[if reverse { n - 1 - i } else { i }]);
+                    for i in [0, 1, 2, 5, n / 2, n - 3, n - 2, n - 1] {
+                        let mut expected = 0.0 as $native;
+                        if i > 0 {
+                            expected += native(large) * input(i - 1);
+                        }
+                        if i + 1 < n {
+                            expected += native(other) * input(i + 1);
+                        }
+                        assert_eq!(
+                            native(result.read_component(Flat(i + 1))?).to_bits(),
+                            expected.to_bits()
+                        );
+                    }
+                }
+            }
             let mut m = Matrix::new(
                 axis.clone(),
                 axis.clone(),

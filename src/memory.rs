@@ -16,9 +16,9 @@ struct State {
     workspace: usize,
     peak: usize,
     reclaimable: Vec<Weak<dyn Reclaim>>,
-    // One retired, uniquely owned scalar vector. Its bytes remain charged
-    // to workspace until borrowed again or released under pressure.
-    spare: Option<Spare>,
+    // Two slots allow two independent outputs to outlive the same step.
+    // Retired vectors remain charged until reused or released under pressure.
+    spare: [Option<Spare>; 2],
     #[cfg(feature = "cuda")]
     pages: pinned::Pool,
 }
@@ -42,8 +42,10 @@ struct Spare {
 }
 impl State {
     fn release_spare(&mut self) {
-        if let Some(spare) = self.spare.take() {
-            self.workspace -= spare.bytes;
+        for slot in &mut self.spare {
+            if let Some(spare) = slot.take() {
+                self.workspace -= spare.bytes;
+            }
         }
     }
 }
@@ -57,7 +59,7 @@ impl Budget {
                 workspace: 0,
                 peak: 0,
                 reclaimable: Vec::new(),
-                spare: None,
+                spare: [None, None],
                 #[cfg(feature = "cuda")]
                 pages: Default::default(),
             }),
@@ -109,7 +111,7 @@ impl Budget {
             if bytes <= s.limit - s.live - s.workspace {
                 break;
             }
-            if s.spare.is_some() {
+            if s.spare[0].is_some() {
                 s.release_spare();
                 continue;
             }
@@ -309,11 +311,14 @@ impl<T: Send + 'static> Drop for Allocation<T> {
             _ => return,
         };
         let mut s = claim.budget.state.lock().unwrap();
-        s.release_spare();
+        if let Some(old) = s.spare[1].take() {
+            s.workspace -= old.bytes;
+        }
+        s.spare[1] = s.spare[0].take();
         let bytes = std::mem::take(&mut claim.bytes);
         s.live -= bytes;
         s.workspace += bytes;
-        s.spare = Some(Spare {
+        s.spare[0] = Some(Spare {
             data: Box::new(data),
             bytes,
         });
@@ -445,27 +450,36 @@ impl<T: Send + 'static> Allocation<T> {
 impl<D: crate::Domain, T: crate::DType> Allocation<crate::Scalar<D, T>> {
     /// Scratch output is completely overwritten before publication. A reused
     /// vector starts with fresh generation and finiteness metadata.
-    pub(crate) fn output(n: usize) -> Result<Self> {
+    pub(crate) fn take_spare(n: usize) -> Result<Option<Self>> {
         let budget = &Runtime::current()?.budget;
         let mut s = budget.state.lock().unwrap();
-        if s.spare.as_ref().is_some_and(|p| {
-            p.data
-                .downcast_ref::<Vec<crate::Scalar<D, T>>>()
+        let Some(i) = s.spare.iter().position(|slot| {
+            slot.as_ref()
+                .and_then(|p| p.data.downcast_ref::<Vec<crate::Scalar<D, T>>>())
                 .is_some_and(|v| v.len() == n)
-        }) {
-            let Spare { bytes, data } = s.spare.take().unwrap();
-            s.workspace -= bytes;
-            s.live += bytes;
-            return Ok(Self::new(Payload::Vector {
-                data: *data.downcast().unwrap(),
-                _claim: Claim {
-                    budget,
-                    bytes,
-                    role: Role::Live,
-                },
-            }));
+        }) else {
+            return Ok(None);
+        };
+        let Spare { bytes, data } = s.spare[i].take().unwrap();
+        if i == 0 {
+            s.spare[0] = s.spare[1].take();
         }
-        drop(s);
+        s.workspace -= bytes;
+        s.live += bytes;
+        Ok(Some(Self::new(Payload::Vector {
+            data: *data.downcast().unwrap(),
+            _claim: Claim {
+                budget,
+                bytes,
+                role: Role::Live,
+            },
+        })))
+    }
+    pub(crate) fn output(n: usize) -> Result<Self> {
+        if let Some(allocation) = Self::take_spare(n)? {
+            return Ok(allocation);
+        }
+        let budget = &Runtime::current()?.budget;
         let bytes = n
             .checked_mul(size_of::<crate::Scalar<D, T>>())
             .ok_or_else(|| Error::capacity("allocate"))?;
@@ -485,7 +499,7 @@ impl<D: crate::Domain, T: crate::DType> Allocation<crate::Scalar<D, T>> {
     pub(crate) fn retire(mut self) {
         self.mark_reusable();
     }
-    fn mark_reusable(&mut self) {
+    pub(crate) fn mark_reusable(&mut self) {
         match &mut self.data {
             Payload::Vector { _claim, .. } => _claim.role = Role::Reusable,
             #[cfg(feature = "cuda")]

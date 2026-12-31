@@ -137,7 +137,12 @@ struct Members {
 #[derive(Debug)]
 struct Correspondence {
     target: std::sync::Weak<Members>,
-    positions: Option<Arc<[usize]>>,
+    order: MemberOrder,
+}
+#[derive(Clone, Debug, Default)]
+pub(crate) struct MemberOrder {
+    pub(crate) positions: Option<Arc<[usize]>>,
+    pub(crate) reversed: bool,
 }
 impl PartialEq for Members {
     fn eq(&self, other: &Self) -> bool {
@@ -235,25 +240,32 @@ impl Axis {
         self.shared_pair(rhs).map(|map| map.map(|p| p.to_vec()))
     }
     pub(crate) fn shared_pair(&self, rhs: &Axis) -> Result<Option<Arc<[usize]>>> {
+        self.shared_order(rhs).map(|order| order.positions)
+    }
+    /// Cache the exact order test with the correspondence. Endpoints alone
+    /// cannot establish reversal when interior members can be permuted.
+    pub(crate) fn shared_order(&self, rhs: &Axis) -> Result<MemberOrder> {
         if self.len != rhs.len {
             return Err(mismatch("axis extents differ"));
         }
         match (&self.members, &rhs.members) {
-            (None, None) => Ok(None),
+            (None, None) => Ok(MemberOrder::default()),
             (Some(a), Some(b)) if a.set == b.set => {
                 if Arc::ptr_eq(a, b) {
-                    return Ok(None);
+                    return Ok(MemberOrder::default());
                 }
                 if let Some(hit) = a.recent.lock().unwrap().as_ref()
                     && hit.target.as_ptr() == Arc::as_ptr(b)
                 {
-                    return Ok(hit.positions.clone());
+                    return Ok(hit.order.clone());
                 }
+                let mut reversed = false;
                 let positions = if a.indices == b.indices {
                     None
                 } else {
                     let mut v = crate::storage::buffer(self.len)?;
                     if a.indices.iter().eq(b.indices.iter().rev()) {
+                        reversed = true;
                         v.extend((0..self.len).rev());
                     } else {
                         for index in &a.indices {
@@ -262,11 +274,15 @@ impl Axis {
                     }
                     Some(Arc::from(v))
                 };
+                let order = MemberOrder {
+                    positions,
+                    reversed,
+                };
                 *a.recent.lock().unwrap() = Some(Correspondence {
                     target: Arc::downgrade(b),
-                    positions: positions.clone(),
+                    order: order.clone(),
                 });
-                Ok(positions)
+                Ok(order)
             }
             _ => Err(problem(
                 Reason::Mismatch,
