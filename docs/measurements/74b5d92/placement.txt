@@ -1,0 +1,36 @@
+1 normal GPU calls including replay 0
+1 unit GPU calls including replay 0
+1 integer GPU calls including replay 0
+1 bernoulli GPU calls including replay 0
+12 normal GPU calls including replay 0
+12 unit GPU calls including replay 0
+12 integer GPU calls including replay 0
+12 bernoulli GPU calls including replay 0
+GPU allocation [GpuUsage { device: Device { ordinal: 0, memory: 25247481856, units: 128, fp32_to_fp64: 64 }, units: 88, capacity: 8589934592, allocated: 0 }]
+gpu normal GPU calls including replay 23
+gpu unit GPU calls including replay 23
+gpu integer GPU calls including replay 23
+gpu bernoulli GPU calls including replay 23
+GPU allocation [GpuUsage { device: Device { ordinal: 0, memory: 25247481856, units: 128, fp32_to_fp64: 64 }, units: 88, capacity: 8589934592, allocated: 0 }]
+automatic normal GPU calls including replay 23
+automatic unit GPU calls including replay 23
+automatic integer GPU calls including replay 23
+automatic bernoulli GPU calls including replay 23
+GPU allocation [GpuUsage { device: Device { ordinal: 0, memory: 25247481856, units: 128, fp32_to_fp64: 64 }, units: 88, capacity: 8589934592, allocated: 0 }]
+automatic normal GPU calls including replay 23
+automatic unit GPU calls including replay 23
+automatic integer GPU calls including replay 23
+automatic bernoulli GPU calls including replay 23
+GPU allocation [GpuUsage { device: Device { ordinal: 0, memory: 25247481856, units: 128, fp32_to_fp64: 64 }, units: 88, capacity: 8589934592, allocated: 0 }]
+gpu normal GPU calls including replay 23
+gpu unit GPU calls including replay 23
+gpu integer GPU calls including replay 23
+gpu bernoulli GPU calls including replay 23
+12 normal GPU calls including replay 0
+12 unit GPU calls including replay 0
+12 integer GPU calls including replay 0
+12 bernoulli GPU calls including replay 0
+1 normal GPU calls including replay 0
+1 unit GPU calls including replay 0
+1 integer GPU calls including replay 0
+1 bernoulli GPU calls including replay 0

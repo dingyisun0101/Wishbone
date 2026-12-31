@@ -31,6 +31,7 @@ Run `cargo bench --locked --bench compare -- --check` for the untimed small comp
 
 | Study | What it measures |
 | --- | --- |
+| [Indexed random sampling](docs/measurements/74b5d92/README.md) | CPU, CUDA and automatic selection with replay checks, setup and recurring costs |
 | [Large-case recheck](docs/measurements/a8afb93/README.md) | Six cases after the native scalar and per-axis boundary changes |
 | [Automatic placement across three sizes](docs/measurements/c7e1d7d/README.md) | Two blocks across 21 cases with a 70% GPU unit ceiling, raw samples and remaining gaps |
 | [Local arithmetic and field evolution](docs/measurements/179cbca/README.md) | Map, stencil, convolution and sum compared with the original field update, serial and parallel Rust, and ndarray |
