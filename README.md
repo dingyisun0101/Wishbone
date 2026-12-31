@@ -10,7 +10,7 @@ On a CUDA host, run `cargo run --release --features cuda --example mixed`. The [
 
 [`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
 
-The [implementation plan](docs/contracts/implementation-plan.md) separates the remaining 0.0.1 work from the [Physics-in-Parallel replacement](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). That next stage adds [formula initialization](docs/contracts/api/initialization.md), [reproducible random generation](docs/contracts/api/randomness.md) and the other [reviewed capabilities](docs/contracts/pip-coverage.md).
+The [implementation plan](docs/contracts/implementation-plan.md) and [benchmark plan](docs/contracts/benchmark-plan.md) separate 0.0.1 from the [Physics-in-Parallel replacement](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). That next stage adds [formula initialization](docs/contracts/api/initialization.md), [reproducible random generation](docs/contracts/api/randomness.md) and the other [reviewed capabilities](docs/contracts/pip-coverage.md).
 
 Start with [choosing imports](docs/readme/README.md#choosing-imports) and [choosing a destination](docs/readme/result-in.md). The [public reference](docs/contracts/api/README.md) defines the target. The [walkthroughs](docs/contracts/api/workloads.md) apply it to seven workloads. Today `use wishbone::prelude::*;` exposes the entire crate root. The [approved split](docs/contracts/api/imports.md) keeps ordinary calculations in the prelude and separates subject and specialist imports.
 
@@ -27,7 +27,7 @@ Start with [choosing imports](docs/readme/README.md#choosing-imports) and [choos
 
 These reports describe the revisions and machines named in each study. The recorded timings, method spellings and commands apply to those builds. Check the [release criteria](docs/contracts/release.md) before drawing conclusions about a different revision.
 
-Run `cargo bench --locked --bench compare -- --check` to check all small comparisons. The [benchmark instructions](docs/contracts/backends.md#running-the-comparison-harness) explain how to reproduce each measurement and repeat all seven workload families.
+Run `cargo bench --locked --bench compare -- --check` for the untimed small comparisons. Follow the [benchmark plan](docs/contracts/benchmark-plan.md) for measurements and release qualification. The [benchmark instructions](docs/contracts/backends.md#running-the-comparison-harness) explain how to reproduce each measurement and repeat all seven workload families.
 
 | Study | What it measures |
 | --- | --- |

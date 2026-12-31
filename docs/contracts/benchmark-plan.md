@@ -1,0 +1,71 @@
+# Phased benchmark plan
+
+[Implementation phases](implementation-plan.md) · [Harness and case sizes](backends.md#running-the-comparison-harness) · [Release criteria](release.md) · [Historical results](../../README.md#performance-measurements)
+
+**Goal.** Measure how automatic Wishbone compares with the fastest eligible fixed implementation for the same mathematical workload, precision and resource limits. Publish each result separately. Separate 0.0.1 qualification in B1–B5 from downstream replacement in B6. These are planned comparisons. Existing [measurements](../measurements/93a9c52/workloads/README.md) cannot certify a new build.
+
+## B1 Freeze the comparison
+
+Prepare the case manifest alongside [I5](implementation-plan.md#i5-release-workloads). Before timing, pin the commit and lockfile, Rust and numerical library versions, optimization and CPU target flags, CUDA driver and libraries, machine, eligible devices, worker counts and thread affinity. Describe operands, layout, initialization, index order, dtype, precision, seed, destination, operation order, placement, collection, result residency and verification rule. Identify the cases used for acceptance before looking at timings.
+
+For every run, cap the **whole process group** at 40% of available logical CPU capacity and 40% of host RAM, including builds, helpers, nested library threads and concurrent trials. Use the tighter effective host or job limit, round down and reserve headroom for untracked memory. On a 32-thread host the integer ceiling is 12 workers. Set library thread counts explicitly. Retain the existing GPU campaign limits of one device, at most 40% of its execution units and at most 8 GiB of numerical VRAM per device, reduced as needed for device capacity. Verify actual partitions and memory use. Never round a limit up or assume a Wishbone reservation covers a whole process. Stop a run that exceeds its budget and label the evidence invalid.
+
+For a smaller allocation, reduce worker counts and internal budgets before launching. Skip a profile whose hard-coded reservation cannot fit. Record it as unverified.
+
+**Exit.** Save the case manifest, resource enforcement settings and reference eligibility rules. Record unavailable profiles and the reason. A smaller input used after a capacity failure is a separate case.
+
+## B2 Verify each workload
+
+Run [small correctness cases](implementation-plan.md#small-correctness-cases) and the [untimed harness](backends.md#running-the-comparison-harness) first. Check the selected dtype and operation sequence on each proposed backend, including mixed CPU/GPU transitions. Recheck failures from [I1](implementation-plan.md#i1-arithmetic-and-failure-recovery), unchanged inputs, identity correspondence, error locations and [bitwise replay](backends.md#checking-worker-independence). For each measured shape, validate the first result and final trajectory against an independent reference outside the timed loop. Include required internal checks in the loop.
+
+Use the [documented small, medium and large sizes](backends.md#running-the-comparison-harness). The following matrix links the seven families to the existing driver. Add fixtures where the driver covers only part of a contract.
+
+| Family | Case identifiers | Discriminating comparison |
+| --- | --- | --- |
+| Dense algebra | `dense`, `strided`, `densef32`, `batchf64` | Compare contiguous and strided products against direct Rust, ndarray, faer, applicable BLAS and cuBLAS. Count packing and reusable inputs. |
+| Sparse algebra | `sparse` | Apply both orientations without dense expansion. Compare CSR, faer and cuSPARSE. Admit a stencil only when the reference receives the same structural information. |
+| Particles | `particles`, `family`, `batchmvf64` | Alternate position updates and reductions. Check reversed labels, shared and per-member rotations and changes of working layout. |
+| Field evolution | `field`, `stencil`, `convolution`, `map` | Compare views, local formulas and direct loops. Compare identical boundary rules and update order. Multiplying before summing can change rounding. |
+| Graphs | `graph` | Compare indexed queries with a direct adjacency or incidence representation. Include parallel edges, zero weights, isolated vertices and loops. |
+| Contraction | `contract` | Compare index permutations with direct loops, ndarray and eligible matrix libraries. Charge repeated alignment or packing. |
+| Checkpoints | `checkpoint` | Match capture, hashing, verification, restored identities and first working update. Compare compatible regions and imported bytes separately. Exclude external I/O. |
+
+**Exit.** Every timed configuration has a correctness record. A mismatch excludes the configuration and remains a recorded failure. An unavailable independent reference leaves the affected comparison open.
+
+## B3 Measure individual costs
+
+Keep performance runs separate from the untimed correctness checks. Use the optimized [comparison driver](backends.md#collecting-measurements). Compare serial Rust, eligible library kernels, Rayon and SIMD paths, CPU, required GPU and automatic placement. Sweep one worker, intermediate widths and the admitted maximum. For mixed execution, record each actual processor and every transfer. Separate cold inputs, reusable resident inputs and final readback. A device-only result cannot compete with a required host result.
+
+- Record process startup, runtime initialization, kernel compilation, preparation, first conversion, first completed call and recurring steps separately. The [driver](../../benches/support/runner.rs) supplies `setup_ns`, `first_ns` and `recurring_ns`. Measure process and runtime startup separately. Split out conversion or compilation only where observed, without adding it twice.
+- Time wall-clock intervals through completion. Include synchronization, admission, movement, allocation, validation, exploration and cleanup that recur. Divide the recurring interval by completed steps. A trace is diagnostic. Nested event durations can overlap.
+- Compare entrywise operations, reductions, complex products, norms, transposes and sparse updates on their applicable paths. Verify first-use cost recovery with the same output contract.
+
+**Exit.** Provide per-step time, throughput, transfer and workspace bytes, observed worker participation and the cost of first use. Where Wishbone pays extra setup $C$ and saves $s>0$ per step, the break-even count is $\lceil C/s\rceil$. Report zero for no extra setup and no recovery for positive extra cost with $s\le0$.
+
+## B4 Measure complete workloads and overhead
+
+Use the [campaign script](../../benches/campaign.py) for a first comparison. It runs selected large cases in fresh processes. Extend coverage to the remaining sizes and matched controls. A processor selection alone still allows internal scheduling choices. Confirm the actual kernels, plans, layouts, grouping, worker counts and transfers before attributing overhead.
+
+| Release comparison | Numerator | Denominator | Limit |
+| --- | --- | --- | ---: |
+| Overall | Automatic Wishbone with summary collection | Fastest eligible fixed reference running the **entire** workload | 1.10 |
+| Dispatch | Fixed-plan Wishbone with collection disabled | Same kernels and layouts invoked directly | 1.05 |
+| Collection | Fixed plan with summary collection | Identical fixed plan with collection disabled | 1.02 |
+
+The [release criteria](release.md#sustained-performance) own these limits. Use the ratio of the two median times for equal work. Never assemble the denominator from different winners for individual operations. Fixed plans are internal controls, with the same settings across both overhead comparisons. A trace run is separate.
+
+Use 11 samples per configuration as a starting point, matching the existing campaign. Run repeated blocks in fresh processes and alternate the order of configurations. Keep steps fixed within a case. Predeclare the number of blocks, uncertainty method, confidence level and stopping rule. Save every sample, the block order and exclusions with reasons. Report medians, spread and uncertainty. Estimate ratio uncertainty by resampling complete independent blocks, recomputing the eligible minimum for each overall comparison. Repeat borderline cases according to the stopping rule. If uncertainty can change the conclusion, leave the case unverified. Select tuning settings on separate trials and confirm them on fresh runs.
+
+**Exit.** Publish all three comparisons per representative case. The [earlier comparison](../measurements/93a9c52/workloads/README.md#what-these-ratios-establish) did not isolate dispatch. Leave that column unverified until the controls in I5 exist. Retest the [field implementations](../measurements/179cbca/README.md) separately so a faster formulation cannot conceal a regression in an existing one.
+
+## B5 Verify stability and decide release readiness
+
+Repeat the same working set over increasing step counts. Check [alternating operations](runtime.md#checking-that-alternating-operations-reuse-one-layout), [symmetry edits](runtime.md#checking-symmetry-changes), concurrent callers and [memory pressure](runtime.md#checking-temporary-memory-pressure). Track host peak resident memory, device peak usage, retained allocations, [packing](runtime.md#kernel-workspace), layout conversions, waits and [serialization costs](runtime.md#serialization-costs) separately. Check zero recurring full repacks or layout conversions after stabilization, bounded workspace and zero intermediate payload copies for compatible direct serialization.
+
+**Exit.** Store the manifest, raw samples, validation results, per-case ratios, memory observations and reproduction commands with the measured revision. Label each required result passed, failed or unverified. No average can offset a missing or failed case. For a regression, identify the dominant measured cost, change one factor and rerun the affected correctness and comparison cases before repeating the release matrix.
+
+## B6 Verify downstream replacement
+
+After [I6–I8](implementation-plan.md#replacing-physics-in-parallel), extend the matrix to the [24 reviewed capabilities](pip-coverage.md). Use the pinned PiP references, direct implementations and Wishbone-only caller workloads. Compare formulas, scalar accuracy, sample generation, replay after restart, counts, boundary maps, search, ordered reductions, endpoint lookup and edge contributions. Follow the [sampling qualification plan](randomness-checks.md#evidence-required-from-wishbone) for statistical and allocation checks. Time preparation, repeat use, coordinate changes and reconstruction separately.
+
+**Exit.** Report the outcome for each downstream requirement, including numerical differences, replay scope, steady throughput, memory and any uncovered case. Keep this evidence separate from the seven-family 0.0.1 decision.

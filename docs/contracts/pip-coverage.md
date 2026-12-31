@@ -79,10 +79,7 @@ The [spring](https://github.com/dingyisun0101/Physics-in-Parallel/blob/9108e4af6
 
 ## Suggested work order
 
-1. **Correct existing arithmetic first.** Reproduce the [division failures](#cpu-checks-after-the-api-review) and check both destinations. Then implement the [scalar functions](api/scalar-functions.md), starting with magnitude, squared magnitude, square root and finiteness. Apply each definition consistently to scalars and entrywise expressions. Verify [domain failures](scalar.md#explicit-types-and-mathematical-domains) and [error limits](scalar-accuracy.md) before comparing speed.
-2. **Implement the approved designs.** Build [formula initialization](api/initialization.md) and [random sampling](api/randomness.md) on typed expressions, axes and runtime policy. Test the [address mapping](randomness-checks.md#generator-and-stream-references) independently of distribution transforms.
-3. **Resolve index and reduction gaps.** Implement [boundary extension](api/boundaries.md) and verify [point selection](indexing.md#point-selection) using existing slices. Verify [distance selection](api/distance-pairs.md#checking-a-search), [incremental histograms](api/histograms.md#reference-checks) and ordered reductions using the cases above. Benchmark compositions before adding dedicated public operations. Check [matrix declarations](api/structured-matrices.md#checks-across-operations) independently of storage.
-4. **Verify downstream replacement.** Reproduce complete deterministic and stochastic workloads without a PiP dependency. Match formulas, identities, precision, operation order and replay requirements before comparing sustained costs. Leave unmet conditions visible.
+The [implementation phases](implementation-plan.md#development-order) start with the domain failures below. The [replacement phases](implementation-plan.md#replacing-physics-in-parallel) cover the approved additions and downstream comparisons. Use the checks in each row to decide whether that capability is ready.
 
 ## Evidence for this review
 

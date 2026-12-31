@@ -1,6 +1,6 @@
 # Release criteria
 
-These acceptance criteria apply to [Wishbone 0.0.1](README.md). The [first CPU comparison](../measurements/29ffba8/README.md) found substantial gaps in recurring execution. The [CPU and CUDA comparison](../measurements/93a9c52/workloads/README.md) measures automatic placement and several fixed alternatives. Gaps remain on individual workloads and a matched measurement of dispatch overhead is still open.
+These acceptance criteria apply to [Wishbone 0.0.1](README.md). The [benchmark plan](benchmark-plan.md) specifies how to qualify each case. The [first CPU comparison](../measurements/29ffba8/README.md) found substantial gaps in recurring execution. The [CPU and CUDA comparison](../measurements/93a9c52/workloads/README.md) measures automatic placement and several fixed alternatives. Gaps remain on individual workloads and a matched measurement of dispatch overhead is still open.
 
 | Milestone | Objective |
 | --- | --- |
@@ -51,6 +51,6 @@ For example, if the best eligible reference takes 100 ms, automatic Wishbone wit
 
 ## Evidence for a release
 
-Record the inputs, workload sizes, configurations and repeated timings described in the [comparison plan](backends.md#comparison-plan). For each ratio, divide the median elapsed time of the timed configuration by the median elapsed time of its comparison. Report the timings, variation, throughput, memory and all three ratios for each case. Missing required comparisons or results too uncertain to establish a pass remain unverified. An average cannot compensate for a failed or unverified case.
+Record the inputs, workload sizes, configurations and repeated timings described in the [benchmark plan](benchmark-plan.md#b4-measure-complete-workloads-and-overhead). For each ratio, divide the median elapsed time of the timed configuration by the median elapsed time of its comparison. Report the timings, variation, throughput, memory and all three ratios for each case. Missing required comparisons or results too uncertain to establish a pass remain unverified. An average cannot compensate for a failed or unverified case.
 
 Measure initialization, preparation and first conversion separately. Include every recurring cost in sustained time. Report the number of repetitions needed to recover any extra setup cost. If the recurring calculation saves no time, report that the extra setup cost is never recovered.
