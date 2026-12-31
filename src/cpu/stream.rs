@@ -8,13 +8,12 @@ use std::sync::{
 };
 use zerocopy::{FromBytes, IntoBytes};
 
-// Pooled output is useful for repeated sweeps. Leave very large,
-// one-off results to the ordinary output path.
+// A matching spare is already charged to the runtime and can be reclaimed
+// under pressure. Changing schedule at a byte boundary would also discard
+// locality and output reuse for two otherwise identical long sweeps.
 pub(super) fn eligible<T>(data: &[T]) -> bool {
-    data.len() >= GRAIN && std::mem::size_of_val(data) <= MAX_SWEEP_BYTES
+    data.len() >= GRAIN
 }
-
-const MAX_SWEEP_BYTES: usize = 4 << 20;
 
 // Keep a worker's region stable across consecutive sweeps. Slices are split
 // before dispatch. The scope joins all workers, including during unwinding.
@@ -26,11 +25,64 @@ pub(crate) fn sweep<T: Send>(
     if simd {
         runtime::used_simd();
     }
+    if compact(dst, simd, |_, _| (), |_, start, y| f(start, y))? {
+        return Ok(());
+    }
+    blocks(dst, GRAIN, 1, |start, chunk| {
+        f(start, chunk);
+        Ok(())
+    })
+}
+
+// Capture the old values shared by two stripes before either can write.
+// Each worker then needs just its own mutable slice and two copied values.
+pub(super) fn neighbors<T: Copy + Send + Sync>(
+    data: &mut [T],
+    simd: bool,
+    f: impl Fn(T, &mut [T], T) + Sync,
+) -> Result<bool> {
+    if simd {
+        runtime::used_simd();
+    }
+    let n = data.len();
+    let (left, right) = (data[0], data[n - 1]);
+    let inner = &mut data[1..n - 1];
+    let prepare = |input: &[T], chunk| {
+        let mut border = [(left, right); STREAM_THREADS + 1];
+        for (i, start) in (chunk..input.len()).step_by(chunk).enumerate() {
+            border[i].1 = input[start];
+            border[i + 1].0 = input[start - 1];
+        }
+        (border, chunk)
+    };
+    let apply =
+        |(border, chunk): &([(T, T); STREAM_THREADS + 1], usize), start: usize, part: &mut [T]| {
+            let (l, r) = border[start / chunk];
+            f(l, part, r);
+        };
+    if !compact(inner, simd, prepare, apply)? {
+        // Global Rayon pools can vary with the caller's install scope.
+        let width = Runtime::current()?.cpu_threads().min(STREAM_THREADS + 1);
+        let chunk = inner.len().div_ceil(width).next_multiple_of(64);
+        let boundaries = prepare(inner, chunk);
+        blocks(inner, chunk, 1, |start, part| {
+            apply(&boundaries, start, part);
+            Ok(())
+        })?;
+    }
+    Ok(true)
+}
+
+fn compact<T: Send, B: Sync>(
+    dst: &mut [T],
+    simd: bool,
+    prepare: impl Fn(&[T], usize) -> B,
+    f: impl Fn(&B, usize, &mut [T]) + Sync,
+) -> Result<bool> {
     let len = dst.len();
     if len >= 8 * GRAIN
         && let Some(workers) = &Runtime::current()?.workers
         && workers.count() >= 2
-        && std::mem::size_of_val(dst) <= MAX_SWEEP_BYTES
     {
         if let Some(active) = workers.team(true, |pool| {
             let width = pool.current_num_threads();
@@ -40,6 +92,7 @@ pub(crate) fn sweep<T: Send>(
             crate::measurement::kernel(|| {
                 format!("sweep/{}/{len}/{total}/{chunk}", std::any::type_name::<T>())
             });
+            let state = prepare(dst, chunk);
             let (parallel, local) = dst.split_at_mut((width * chunk).min(len));
             #[repr(align(64))]
             struct Stripe<'a, T>(Mutex<&'a mut [T]>);
@@ -54,12 +107,12 @@ pub(crate) fn sweep<T: Send>(
                     let i = ctx.index();
                     let mut part = parts[i].0.lock().unwrap();
                     if !part.is_empty() {
-                        f(i * chunk, &mut part);
+                        f(&state, i * chunk, &mut part);
                     }
                     pending.fetch_sub(1, Ordering::Release);
                 });
                 if !local.is_empty() {
-                    f(width * chunk, local);
+                    f(&state, width * chunk, local);
                 }
                 // Avoid parking the caller just before a short sweep completes.
                 // Never depend on spinning for progress.
@@ -73,15 +126,12 @@ pub(crate) fn sweep<T: Send>(
             len.div_ceil(chunk)
         }) {
             runtime::parallel_path(active, false, simd);
-            return Ok(());
+        } else {
+            f(&prepare(dst, len), 0, dst);
         }
-        f(0, dst);
-        return Ok(());
+        return Ok(true);
     }
-    blocks(dst, GRAIN, 1, |start, chunk| {
-        f(start, chunk);
-        Ok(())
-    })
+    Ok(false)
 }
 
 pub(crate) fn paired<D: Domain, T: DType>(

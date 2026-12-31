@@ -69,6 +69,7 @@ fn contiguous_results_survive_reuse_and_overlap() -> Result<()> {
     check!(F32, 65_541);
     check!(F64, 32_771);
     check!(F64, 131_075);
+    check!(F64, 655_373);
     let history = rt.statistics();
     assert!(history.events().all(|e| e.workers <= threads_available));
     if threads_available > 1 {

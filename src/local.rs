@@ -190,11 +190,10 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                 let on_cpu = !crate::accelerator::required();
                 #[cfg(not(feature = "cuda"))]
                 let on_cpu = true;
-                if name == "map"
-                    && on_cpu
+                if on_cpu
                     && let Buffer::Dense(data) = &mut self.storage.buffer
                     && let Some(values) = Arc::get_mut(data)
-                    && cpu::map_in_place(&p, values)?
+                    && cpu::in_place(&p, values)?
                 {
                     return Ok(());
                 }

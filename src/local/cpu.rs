@@ -9,14 +9,63 @@ use crate::{
 };
 use zerocopy::{FromBytes, IntoBytes};
 
-// Infallible, pointwise formulas on a unique dense allocation need no
-// destination buffer. No writable access is taken until the pattern matches.
-pub(super) fn map_in_place<D: Domain, T: DType, const N: usize>(
+// On large fields avoiding the second array saves more memory traffic than
+// the delayed store costs. Smaller fields use the ordinary two-buffer loop.
+const ADJACENT_BYTES: usize = 5 << 20;
+
+// Only infallible updates can write into a unique allocation directly.
+pub(super) fn in_place<D: Domain, T: DType, const N: usize>(
     p: &Program<D, T, N>,
     data: &mut crate::memory::Allocation<Scalar<D, T>>,
 ) -> Result<bool> {
     use Step::*;
     if D::COUNT != 1 || !matches!(T::NAME, "F64" | "F32") {
+        return Ok(false);
+    }
+    if N == 1
+        && std::mem::size_of_val(&**data) >= ADJACENT_BYTES
+        && p.boundary[0] == Boundary::PRESERVE
+        && p.before[0] == 1
+        && p.after[0] == 1
+    {
+        use crate::cpu::formula::{self, Form::*};
+        macro_rules! adjacent {
+            ($float:ty,$call:ident) => {{
+                let constant = |k: &Scalar<D, T>| <$float>::read_from_bytes(k.as_bytes()).unwrap();
+                let valid = |k: &Scalar<D, T>| k.finite() && !k.is_zero_value();
+                let (a, b, form) = match p.code.as_slice() {
+                    [
+                        Sample(a),
+                        Sample(b),
+                        Binary(Op::Add),
+                        Constant(k),
+                        Binary(Op::Multiply),
+                    ] if valid(k) => (a, b, ScaledSum(constant(k))),
+                    [
+                        Sample(a),
+                        Constant(k),
+                        Binary(Op::Multiply),
+                        Sample(b),
+                        Constant(h),
+                        Binary(Op::Multiply),
+                        Binary(Op::Add),
+                    ] if valid(k) && valid(h) => (a, b, WeightedSum(constant(k), constant(h))),
+                    _ => return Ok(false),
+                };
+                if !matches!((a[0], b[0]), (-1, 1) | (1, -1)) {
+                    return Ok(false);
+                }
+                let y = <[$float]>::mut_from_bytes(data.as_mut_bytes()).unwrap();
+                formula::$call(y, form, a[0] > 0)
+            }};
+        }
+        return match T::NAME {
+            "F64" => adjacent!(f64, neighbors_double),
+            "F32" => adjacent!(f32, neighbors_single),
+            _ => unreachable!(),
+        };
+    }
+    if p.before != [0; N] || p.after != [0; N] {
         return Ok(false);
     }
     let [

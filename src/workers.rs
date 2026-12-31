@@ -15,7 +15,7 @@ use std::{
 
 // Keep bounded streaming work on a handful of stable partitions. Both
 // widths use the same admission counter, even for concurrent callers.
-pub(crate) const STREAM_THREADS: usize = 6;
+pub(crate) const STREAM_THREADS: usize = 7;
 
 #[derive(Debug)]
 pub(crate) struct Workers {
