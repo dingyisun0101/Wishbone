@@ -62,6 +62,8 @@ Inside `graph.edit`, use `records.insert_edge(edge)?` to append a directed or un
 
 For directed binary edges, `Traversal::OUTGOING` follows tail to head and `Traversal::INCOMING` follows head to tail. `Traversal::EITHER` includes both directions and undirected edges. For a hyperedge, inspect `incidences` directly or explicitly provide the rule for making pairs as part of the traversal request. Reject a traversal that would require an unspecified projection.
 
+The [endpoint lookup proposal](edge-lookup.md) covers queries by complete endpoint list, including repeated vertices, directed roles and parallel edges.
+
 The next-stage [ordered neighborhood reduction](neighborhood-reductions.md#order-and-ownership) follows this same traversal, including parallel edges and both incidences of an undirected loop.
 
 Keep entity identities stable through edits. A vertex removal must account for surviving incidences. Replacing a numerical attribute checks its index set, shape, domain and component dtype. A graph with no edges can still have vertices and attributes. Reject an incompatible edit without changing any records or silently widening the graph type.
