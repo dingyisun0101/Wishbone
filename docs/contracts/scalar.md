@@ -27,6 +27,8 @@ Ordinary arithmetic requires matching domains and dtypes. Enforce equality throu
 
 Each mathematical method completes its own rounding and error checks. In the chain `(&x).result_in(NEW_OBJ).scalar_multiplication(&y)?.scalar_addition(&z)?.finish()`, the addition receives the product rounded to the declared dtype. The same rule applies to bulk calls. Within one method, the backend may use any arithmetic strategy that meets that operation's numerical contract, including [fused multiply-add in contractions](tensor-arithmetic.md#rounding-in-contractions).
 
+The [proposed scalar functions](api/scalar-functions.md) extend the mathematical vocabulary. Their numerical policies are under review.
+
 ## Explicit dtype conversion
 
 The caller [supplies only the target dtype](api/values.md#conversion-and-arithmetic). Preserve the domain and component roles. The [destination](api/README.md#where-a-result-goes) determines whether the object retains its identity. Apply the following rule to each current component value.

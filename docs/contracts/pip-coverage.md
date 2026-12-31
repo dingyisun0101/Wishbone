@@ -73,7 +73,7 @@ The PiP spring fixture uses $c_e(r)=-k_e(r-l_e)/r$. Its power-law fixture uses $
 
 ## Suggested work order
 
-1. **Complete scalar expression coverage.** Define output domains and errors for magnitude, squared magnitude, square root and finiteness first. Apply each definition consistently to a scalar and entrywise expressions. Check explicit powers and the remaining real functions against the same rules.
+1. **Complete scalar expression coverage.** Review the [scalar function proposal](api/scalar-functions.md). Define output domains and errors for magnitude, squared magnitude, square root and finiteness first. Apply each definition consistently to a scalar and entrywise expressions. Check explicit powers and the remaining real functions against the same rules.
 2. **Implement the approved designs.** Build [formula initialization](api/initialization.md) and [random sampling](api/randomness.md) on typed expressions, axes and runtime policy. Test the [address mapping](randomness-checks.md#generator-and-stream-references) independently of distribution transforms.
 3. **Resolve index and reduction gaps.** Verify boundary extension, point selection, exact changing histograms, distance-filtered pairs and ordered reductions using the cases above. Benchmark compositions before adding dedicated public operations. Check strict and skew-symmetric declarations independently of storage.
 4. **Verify downstream replacement.** Reproduce complete deterministic and stochastic workloads without a PiP dependency. Match formulas, identities, precision, operation order and replay requirements before comparing sustained costs. Leave unmet conditions visible.
