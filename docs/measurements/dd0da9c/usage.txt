@@ -1,0 +1,11 @@
+2459492352
+usage_usec 2232389603
+user_usec 1888017814
+system_usec 344371788
+nice_usec 0
+core_sched.force_idle_usec 0
+nr_periods 13673
+nr_throttled 0
+throttled_usec 0
+nr_bursts 0
+burst_usec 0

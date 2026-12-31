@@ -1,0 +1,3 @@
+case,size,operation,observations,median_us
+dense,medium,matrix_multiplication,44,77.95545283018868
+complexf64,medium,matrix_multiplication,44,75.07382075471698

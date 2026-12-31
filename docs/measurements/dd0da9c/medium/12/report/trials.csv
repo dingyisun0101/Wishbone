@@ -1,0 +1,3 @@
+case,size,samples,initial_trials,initial_trial_cost_ns,initial_overrun_ns,trials,trial_cost_ns,overrun_ns,max_trials,max_changes,max_wait_ns
+dense,medium,44,0,0,0,0,0,0,0,0,0
+complexf64,medium,44,0,0,0,0,0,0,0,0,0

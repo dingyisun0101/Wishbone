@@ -1,0 +1,17 @@
+{
+  "blocks": 4,
+  "cases": [
+    "dense",
+    "complexf64"
+  ],
+  "checkpoint_reference": true,
+  "cpu_only": false,
+  "diagnostics": false,
+  "matched": true,
+  "paired_logging": true,
+  "samples": 11,
+  "sizes": [
+    "medium"
+  ],
+  "workers": 8
+}

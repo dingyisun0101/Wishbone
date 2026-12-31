@@ -14,9 +14,9 @@ Both standard procedures require the [catalog checks](../../benches/README.md#co
 
 | Phase | Available evidence | Remaining work |
 | --- | --- | --- |
-| B1–B2 | [Verification and complete API coverage](../measurements/12ed997/README.md#catalog-and-checks), [2,436 matched runs](../measurements/12ed997/report/README.md) and [two-way compatibility](../../tests/checkpoint_reference.rs) | Graph queries and checkpoints run on the host. The independent codec covers only the dense F64 fixture. |
-| B3–B4 | [Per-profile costs](../measurements/12ed997/report/profiles.csv), [three ratios](../measurements/12ed997/report/matched.csv) and [field evolution](../measurements/12ed997/README.md#evolving-a-field) | 23 overall performance failures and 13 inconclusive overall comparisons |
-| B5 | [Worker counts and stability](../measurements/12ed997/report/diagnostics.csv) cover all 21 workloads | Hold 0.0.1. Repeat qualification after performance changes. |
+| B1–B2 | [Verification and complete API coverage](../measurements/dd0da9c/README.md#catalog-and-checks), [2,940 matched runs](../measurements/dd0da9c/report/README.md) and [two-way compatibility](../../tests/checkpoint_reference.rs) | Graph queries and checkpoints run on the host. The independent codec covers only the dense F64 fixture. |
+| B3–B4 | [Per-profile costs](../measurements/dd0da9c/report/profiles.csv), [three ratios](../measurements/dd0da9c/report/matched.csv) and [performance by workload](../measurements/dd0da9c/README.md#sustained-calculations) | With full summaries, 33 overall failures and 11 inconclusive overall comparisons |
+| B5 | [Worker counts and stability](../measurements/dd0da9c/report/diagnostics.csv) cover all 21 workloads | Hold 0.0.1. Repeat qualification after performance changes. |
 | B6 | [Repeated replay and interval costs](../measurements/0e1635f/README.md), [all 24 inventory outcomes](../measurements/63c87f8/README.md#downstream-coverage), [independent trajectories](../measurements/52894fd/replacement/README.md) and [two prospective panels](../measurements/63c87f8/README.md#random-sampling) | Coverage and speed limits are listed by workload. No complete replacement claim. |
 
 ## B1 Freeze the comparison

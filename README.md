@@ -53,7 +53,8 @@ Run `cargo bench --locked --bench compare -- --check` for the untimed small comp
 
 | Study | What it measures |
 | --- | --- |
-| [Field evolution and catalog coverage](docs/measurements/12ed997/README.md) | **Hold the release.** All 2,162 catalog entries, 21 matched workloads, CPU and GPU comparisons, worker counts and field lengths up to 2,097,152 |
+| [Runtime, logging and CPU scheduling](docs/measurements/dd0da9c/README.md) | **Hold the release.** All 2,182 catalog entries checked. Four of 63 cases passed all limits with full summaries and six passed at the default threshold. |
+| [Field evolution and catalog coverage](docs/measurements/12ed997/README.md) | All 2,162 catalog entries at that revision, 21 matched workloads, CPU and GPU comparisons, worker counts and field lengths up to 2,097,152 |
 | [Earlier 0.0.1 qualification](docs/measurements/bc755dd/README.md) | Two cases cleared all three timing limits, 36 failed at least one and 25 were inconclusive. Includes the independent dense F64 checkpoint comparison. |
 | [Interval optimization and replay](docs/measurements/0e1635f/README.md) | Native wrapping and reflection against exact arithmetic, with four repeated trajectory blocks |
 | [Downstream coverage and memory](docs/measurements/63c87f8/README.md) | Outcomes for all 24 entries, graph plan reuse, joint draws, coordinate changes and checkpoint phases |

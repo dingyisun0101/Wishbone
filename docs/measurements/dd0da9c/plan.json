@@ -1,0 +1,38 @@
+{
+  "blocks": 4,
+  "cases": [
+    "dense",
+    "strided",
+    "sparse",
+    "particles",
+    "field",
+    "graph",
+    "contract",
+    "checkpoint",
+    "map",
+    "stencil",
+    "convolution",
+    "sum",
+    "densef32",
+    "batchf64",
+    "batchmvf64",
+    "family",
+    "add",
+    "dot",
+    "norm",
+    "complexf64",
+    "transpose"
+  ],
+  "checkpoint_reference": true,
+  "cpu_only": false,
+  "diagnostics": true,
+  "matched": true,
+  "paired_logging": true,
+  "samples": 11,
+  "sizes": [
+    "small",
+    "medium",
+    "large"
+  ],
+  "workers": 12
+}

@@ -28,6 +28,8 @@ The internal modules have separate responsibilities.
 - [Tracking](../../src/runtime/tracking.rs) collects kernel flags, timing and layout changes on the executing thread. Nested requests restore the surrounding context even during unwinding. [Statistics](../../src/runtime/statistics.rs) publishes completed observations and provides consistent snapshots. [Reports](../../src/runtime/report.rs) read those snapshots.
 - [Identity](../../src/runtime/identity.rs) retains the active owner's [schedule profiles](../../src/runtime/exploration.rs) and retires its observations when the last owner disappears.
 
+The runtime starts the compact worker team on demand from the main worker pool. A caller pinned to one core after setup therefore cannot confine the entire team to its current core. Both teams share the same admission budget.
+
 ### Temporary memory pressure
 
 Compare the request's peak additional memory with the budget remaining after live allocations and existing reservations. Include the result, workspace, overlapping buffers during conversion and any private copies needed to protect snapshots. Count shared allocations once. A buffer still needed by another owner stays live even after an operation releases its reference.
@@ -47,8 +49,6 @@ A [serialization request](api/datasets.md#serialization) can wait for workspace 
 For requests meeting the threshold in `Collection::SUMMARY` and `Collection::TRACE`, report aggregate memory wait time by operation, including waits that end in failure. `Collection::TRACE` also records individual waits. Include that time once in elapsed time. Exclude capacity waits from kernel timing comparisons. `Collection::DISABLED` keeps the same waiting and failure behavior without recording timings.
 
 The runtime can retain up to two reusable vectors from completed dense outputs. Its bytes stay live while any owner or snapshot refers to the data. When the last reference goes away, the runtime can transfer that charge to reclaimable workspace. The next compatible output of the same scalar type and length must overwrite every entry before publication. Reuse starts with fresh finiteness and device generation metadata. Memory pressure can release both vectors immediately.
-
-The runtime starts the compact worker team on demand from the main worker pool. A caller pinned to one core after setup therefore cannot confine the entire team to its current core. Both teams share the same admission budget.
 
 ## Collection modes
 
