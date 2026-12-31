@@ -846,16 +846,12 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
                     let right = gpu::operand(&b, alignment.direct, n, |i| {
                         alignment.offset(&a.plan.axes, &b.plan.axes, i)
                     })?;
-                    return Ok(Output::ready(
-                        gpu::cached(
-                            gpu::inner(convention),
-                            [1, n, 1, 1],
-                            &gpu::values(&a)?,
-                            &right.data,
-                            1,
-                            [gpu::key(&a), right.key],
-                        )?[0],
-                    ));
+                    return Ok(Output::ready(gpu::dot(
+                        gpu::inner(convention),
+                        &gpu::values(&a)?,
+                        &right.data,
+                        [gpu::key(&a), right.key],
+                    )?));
                 }
                 if let Some(sum) = crate::cpu::reduction::dot(&a, &b, &alignment, convention)? {
                     return Ok(Output::ready(sum));

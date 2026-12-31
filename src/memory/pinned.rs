@@ -73,8 +73,11 @@ impl<T> Loan<T> {
         budget: &'static Budget,
         device: usize,
         bytes: usize,
+        scalar: bool,
     ) -> Option<(Self, Option<HostBlock>)> {
-        if !(MIN..=MAX).contains(&bytes) {
+        // A single scalar can avoid an explicit device-to-host transfer.
+        // Ordinary array downloads still need to amortize page locking.
+        if !(MIN..=MAX).contains(&bytes) && !(scalar && matches!(bytes, 4 | 8 | 16)) {
             return None;
         }
         let mut s = budget.state.lock().unwrap();
@@ -120,16 +123,17 @@ impl<T> Loan<T> {
 impl<T: FromBytes + IntoBytes + Immutable + Copy + Send + 'static> Allocation<T> {
     /// Reserve the final output before submitting numerical work. A failed
     /// optional pin can use normal host RAM on the same GPU.
-    pub(crate) fn download(
+    pub(crate) fn try_pinned(
         device: usize,
         n: usize,
+        scalar: bool,
         allocate: impl FnOnce(usize) -> Result<Option<HostBlock>>,
-    ) -> Result<Self> {
+    ) -> Result<Option<Self>> {
         let bytes = n
             .checked_mul(size_of::<T>())
             .ok_or_else(|| Error::capacity("download"))?;
         let budget = &Runtime::current()?.budget;
-        if let Some((mut loan, reused)) = Loan::reserve(budget, device, bytes) {
+        if let Some((mut loan, reused)) = Loan::reserve(budget, device, bytes, scalar && n == 1) {
             let block = match reused {
                 Some(block) => Some(block),
                 None => allocate(bytes)?,
@@ -139,10 +143,10 @@ impl<T: FromBytes + IntoBytes + Immutable + Copy + Send + 'static> Allocation<T>
                     return Err(Error::capacity("download"));
                 }
                 loan.data = Some(block.typed().map_err(|_| Error::capacity("download"))?);
-                return Ok(Self::new(Payload::Locked(Box::new(loan))));
+                return Ok(Some(Self::new(Payload::Locked(Box::new(loan)))));
             }
         }
-        Self::from_vec(crate::storage::buffer(n)?)
+        Ok(None)
     }
     pub(crate) fn destination(&mut self, n: usize) -> Target<'_, T> {
         self.invalidate();

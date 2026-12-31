@@ -343,8 +343,25 @@ impl<D: Domain, T: DType> Pointwise<D, T> {
 }
 impl Card {
     fn download<D: Domain, T: DType>(&self, n: usize) -> Result<Allocation<Scalar<D, T>>> {
-        Allocation::download(self.info.ordinal(), n, |bytes| {
-            match self.lock()?.pinned(bytes) {
+        match self.pinned_output(n, false)? {
+            Some(data) => Ok(data),
+            None => Allocation::from_vec(buffer(n)?),
+        }
+    }
+
+    fn pinned_output<D: Domain, T: DType>(
+        &self,
+        n: usize,
+        scalar: bool,
+    ) -> Result<Option<Allocation<Scalar<D, T>>>> {
+        Allocation::try_pinned(self.info.ordinal(), n, scalar, |bytes| {
+            let mut engine = self.lock()?;
+            let block = if scalar {
+                engine.mapped_scalar(bytes)
+            } else {
+                engine.pinned(bytes)
+            };
+            match block {
                 Ok(block) => Ok(Some(block)),
                 Err(Failure::Capacity) => Ok(None),
                 Err(e) => Err(error(e)),
@@ -560,6 +577,41 @@ pub(crate) fn retained<D: Domain, T: DType, O: Domain>(
     crate::runtime::used_gpu(card.info, used, upload, size_of_val(&out[..]));
     out.received(key.generation);
     Ok(out)
+}
+
+/// Compute a host-visible inner product. Reuse only the host allocation
+/// and validated input generations, never a previous arithmetic result.
+pub(crate) fn dot<D: Domain, T: DType>(
+    op: Op,
+    x: &[Scalar<D, T>],
+    y: &[Scalar<D, T>],
+    keys: [Option<wishbone_cuda::InputId>; 2],
+) -> Result<Scalar<D, T>> {
+    if x.is_empty() {
+        return Ok(Scalar::zero());
+    }
+    let (card, plan) = request::<D, T>(op, [1, x.len(), 1, 1])?;
+    let (value, (used, upload)) = if plan.library
+        && T::NATIVE_FLOAT
+        && let Some(mut out) = card.pinned_output(1, true)?
+    {
+        let usage = card
+            .lock()?
+            .run_cached(plan, x.as_bytes(), y.as_bytes(), out.destination(1), keys)
+            .map_err(error)?;
+        (out[0], usage)
+    } else {
+        // Keep the scalar on the stack if no optional pin fits. In
+        // particular, do not require workspace for ordered execution.
+        let mut value = Scalar::zero();
+        let usage = card
+            .lock()?
+            .run_cached(plan, x.as_bytes(), y.as_bytes(), value.as_mut_bytes(), keys)
+            .map_err(error)?;
+        (value, usage)
+    };
+    crate::runtime::used_gpu(card.info, used, upload, size_of_val(&value));
+    Ok(value)
 }
 
 pub(crate) fn cached<D: Domain, T: DType, O: Domain>(

@@ -1,5 +1,6 @@
 //! CUDA-allocated page-locked host storage. A raw block has no readable
-//! contents. Typed access starts only after a complete synchronous transfer.
+//! contents. Typed access starts only after a successful transfer or a
+//! synchronized device write to a mapped scalar.
 use super::super::{Context, Engine};
 use super::{Destination, Failure, Result, check, dr, sealed::Write};
 use std::{
@@ -14,6 +15,7 @@ use zerocopy::{FromBytes, Immutable, IntoBytes};
 pub struct HostBlock {
     context: Arc<Context>,
     data: NonNull<u8>,
+    mapped: Option<dr::CUdeviceptr>,
     bytes: usize,
 }
 
@@ -23,6 +25,28 @@ unsafe impl Send for HostBlock {}
 unsafe impl Sync for HostBlock {}
 
 impl Engine {
+    /// Opt in to direct device writes for a host-visible scalar. The
+    /// mapping belongs to this context and survives recycling of the page.
+    /// Some contexts support page locking without device mapping.
+    pub fn mapped_scalar(&mut self, bytes: usize) -> Result<HostBlock> {
+        if !matches!(bytes, 4 | 8 | 16) {
+            return Err(Failure::Invalid);
+        }
+        let mut block = self.pinned(bytes)?;
+        let _bound = self.context.bind()?;
+        let mut address = 0;
+        // SAFETY: the block is live and owned by the bound CUDA context.
+        let status = unsafe {
+            dr::cuMemHostGetDevicePointer_v2(&mut address, block.data.as_ptr().cast(), 0)
+        };
+        match status {
+            dr::CUresult::CUDA_SUCCESS => block.mapped = Some(address),
+            dr::CUresult::CUDA_ERROR_INVALID_VALUE | dr::CUresult::CUDA_ERROR_NOT_SUPPORTED => {}
+            other => check(other)?,
+        }
+        Ok(block)
+    }
+
     pub fn pinned(&mut self, bytes: usize) -> Result<HostBlock> {
         if bytes == 0 || bytes > isize::MAX as usize {
             return Err(Failure::Invalid);
@@ -37,6 +61,7 @@ impl Engine {
         Ok(HostBlock {
             context: self.context.clone(),
             data: NonNull::new(p.cast()).ok_or(Failure::Invalid)?,
+            mapped: None,
             bytes,
         })
     }
@@ -54,6 +79,12 @@ impl Drop for HostBlock {
 }
 
 impl HostBlock {
+    /// Only the allocating engine may use this address for a device write.
+    pub(in crate::context) fn address(&self, engine: &Engine) -> Option<dr::CUdeviceptr> {
+        self.mapped
+            .filter(|_| Arc::ptr_eq(&self.context, &engine.context))
+    }
+
     pub fn bytes(&self) -> usize {
         self.bytes
     }
@@ -88,7 +119,7 @@ impl<T> Deref for Pinned<T> {
     type Target = [T];
     fn deref(&self) -> &[T] {
         // SAFETY: typed construction checks alignment, divisibility and
-        // FromBytes. Only receive sets a nonzero length on success.
+        // FromBytes. Only a completed device write can set a nonzero length.
         unsafe { std::slice::from_raw_parts(self.block.data.as_ptr().cast(), self.len) }
     }
 }
@@ -114,6 +145,18 @@ impl<T: FromBytes + Copy> Write for Target<'_, T> {
             Self::Locked(v) if v.len == 0 => Ok(v.block.bytes),
             _ => Err(Failure::Invalid),
         }
+    }
+    fn scalar_block(&mut self) -> Option<&HostBlock> {
+        match self {
+            Self::Locked(v) if v.len == 0 => Some(&v.block),
+            _ => None,
+        }
+    }
+    unsafe fn finish_mapped(&mut self) {
+        let Self::Locked(v) = self else {
+            unreachable!()
+        };
+        v.len = v.block.bytes / size_of::<T>();
     }
     unsafe fn receive(&mut self, src: dr::CUdeviceptr) -> Result<()> {
         let bytes = self.byte_len()?;

@@ -16,6 +16,16 @@ mod sealed {
     use super::*;
     pub trait Write {
         fn byte_len(&self) -> Result<usize>;
+        /// Only an empty pinned destination can accept a direct scalar write.
+        fn scalar_block(&mut self) -> Option<&HostBlock> {
+            None
+        }
+        /// # Safety
+        /// The device has initialized the entire block returned by
+        /// `scalar_block` and its stream has synchronized successfully.
+        unsafe fn finish_mapped(&mut self) {
+            unreachable!()
+        }
         /// # Safety
         /// The source must be a synchronized, readable device interval
         /// containing at least the previously validated number of bytes.

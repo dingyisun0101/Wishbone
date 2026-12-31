@@ -273,6 +273,7 @@ fn driver() {
     check_blas_norm(&mut e);
     check_norm_range(&mut e);
     let norm = check_norms(&mut e);
+    check_scalar_download(&mut e);
     check_fused_products(&mut e);
     check_signs(&mut e);
     let mapped = check_mapped_trees(&mut e);
@@ -411,6 +412,56 @@ fn check_gather_eviction(units: usize, binary: Encoding, format: Format) {
         .unwrap();
     assert_eq!(uploaded, 56);
     assert_eq!(output, [4., 8., 12., 16., 20., 24.]);
+}
+
+/// Reuse one page across different inputs and both reduction paths.
+/// Invalid input must leave the output inaccessible even after recycling.
+fn check_scalar_download(engine: &mut Engine) {
+    assert!(matches!(engine.mapped_scalar(9), Err(Failure::Invalid)));
+    let mut block = engine.mapped_scalar(8).unwrap();
+    let x = [2f64, -3., 4.];
+    for (library, y, expected) in [
+        (true, [1f64, 2., 3.], 8.),
+        (false, [1., 2., 0.], -4.),
+        (true, [2., 0., -1.], 0.),
+    ] {
+        let plan = Plan {
+            op: Op::Inner,
+            format: Format {
+                component: Precision::F64,
+                complex: false,
+            },
+            rows: 1,
+            inner: x.len(),
+            cols: 1,
+            batches: 1,
+            library,
+        };
+        let mut result = block.typed::<f64>().unwrap();
+        assert!(matches!(
+            engine.run_cached(
+                plan,
+                x.as_bytes(),
+                y[1..].as_bytes(),
+                Target::Locked(&mut result),
+                [None, None]
+            ),
+            Err(Failure::Invalid)
+        ));
+        assert!(result.is_empty());
+        let (used, _) = engine
+            .run_cached(
+                plan,
+                x.as_bytes(),
+                y.as_bytes(),
+                Target::Locked(&mut result),
+                [None, None],
+            )
+            .unwrap();
+        assert_eq!(used, library);
+        assert_eq!(&*result, &[expected]);
+        block = result.recycle();
+    }
 }
 
 fn check_host_result(units: usize) {

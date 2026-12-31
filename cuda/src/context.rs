@@ -886,6 +886,14 @@ impl Engine {
             return Err(Failure::Invalid);
         }
         let [a, b, indices, z, err] = layout.offsets().map(|off| self.workspace + off as u64);
+        // A dot product writes one scalar. Supply its page-locked host
+        // mapping directly to cuBLAS in device pointer mode. A request
+        // retaining a device result must still populate its workspace.
+        let mapped = if use_blas && dot && result.is_none() {
+            output.scalar_block().and_then(|block| block.address(self))
+        } else {
+            None
+        };
         self.sparse.operators = [None, None];
         self.dense.begin(&layout);
         // SAFETY: Cache::plan assigns disjoint, aligned intervals fully
@@ -979,7 +987,7 @@ impl Engine {
                                 1,
                                 y as *const _,
                                 1,
-                                z as *mut _,
+                                mapped.unwrap_or(z) as *mut _,
                             )
                         };
                     }
@@ -1339,9 +1347,13 @@ impl Engine {
                     });
                 }
             }
-            // The checked layout reserves exactly output_bytes at z. Every
-            // numerical path and status check has completed successfully.
-            output.receive(z)?;
+            // Both destinations have exactly output_bytes of space. Only
+            // publish initialized data after the stream and status checks.
+            if mapped.is_some() {
+                output.finish_mapped();
+            } else {
+                output.receive(z)?;
+            }
         }
         // Elimination writes to the input workspace, so its original
         // generation cannot be reused by a subsequent operation.
