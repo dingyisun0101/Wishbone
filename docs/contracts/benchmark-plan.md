@@ -2,7 +2,16 @@
 
 [Implementation phases](implementation-plan.md) · [Harness and case sizes](backends.md#running-the-comparison-harness) · [Release criteria](release.md) · [Historical results](../../README.md#performance-measurements)
 
-**Goal.** Measure how automatic Wishbone compares with the fastest eligible fixed implementation for the same mathematical workload, precision and resource limits. Publish each result separately. Separate 0.0.1 qualification in B1–B5 from downstream replacement in B6. These are planned comparisons. Existing [measurements](../measurements/93a9c52/workloads/README.md) cannot certify a new build.
+**Goal.** Measure how automatic Wishbone compares with the fastest eligible fixed implementation for the same mathematical workload, precision and resource limits. Publish each result separately. Separate 0.0.1 qualification in B1–B5 from downstream replacement in B6. Record results against the measured revision. An earlier result cannot certify a new build.
+
+## Current evidence
+
+| Phase | Available evidence | Remaining work |
+| --- | --- | --- |
+| B1–B2 | [Three-size run](../measurements/c7e1d7d/README.md) and [large rerun](../measurements/216165e/README.md) with configuration order, numerical checks and resource records | Establish independent references where the controls use Wishbone itself |
+| B3–B4 | [Large profiles](../measurements/216165e/profiles.csv) separate preparation and recurring time. Six of 21 automatic medians lie within 10% of the fastest control. | Close performance gaps and isolate dispatch and observation with matched internal plans |
+| B5 | [Nine step-count sweeps](../measurements/c7e1d7d/README.md#stability) through 512 steps | Repeat on a release candidate with the full workload set and predefined uncertainty criteria |
+| B6 | [Pair and sampling checks](../measurements/9f71fa8/README.md) include exact references, device placement and replay | Complete the remaining laws and spatial operations, then validate full downstream trajectories |
 
 ## B1 Freeze the comparison
 

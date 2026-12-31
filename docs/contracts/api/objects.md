@@ -223,7 +223,7 @@ Reject duplicate insertions, unknown removal targets, incompatible values and co
 
 ### Member arithmetic
 
-The next-stage [distance selection](distance-pairs.md) compares distinct vector members within one family. Use `NEW_OBJ` to obtain `UnorderedPairs` over the visible membership axis, including members with no neighbors.
+The [distance selection](distance-pairs.md) compares distinct vector members within one family. Use `NEW_OBJ` to obtain `UnorderedPairs` over the visible membership axis, including members with no neighbors.
 
 Use a member's mathematical methods on the family to apply them to all members. Family arithmetic retains all family axes unless the caller reduces them. The caller selects the destination once for the whole family. A member method that supports `SAME_OBJ` can update a family only when it preserves the member type and axes. Individual matrices can gain or lose symmetry independently.
 

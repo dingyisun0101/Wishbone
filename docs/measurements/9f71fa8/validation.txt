@@ -1,0 +1,197 @@
+Counts in parentheses give passes, failures and skips for each command.
+workspace-full (95, 0, 17)
+test accelerator::cuda::placement::tests::batched_products_distinguish_member_shape_and_device ... ok
+test accelerator::cuda::placement::tests::complex_dot_uses_residency_and_distinguishes_conjugation ... ok
+test accelerator::cuda::placement::tests::complex_products_charge_for_both_components ... ok
+test accelerator::cuda::placement::tests::family_cost_includes_all_transfers_and_product_work ... ok
+test accelerator::cuda::placement::tests::fused_products_charge_transfers_and_follow_available_workers ... ok
+test accelerator::cuda::placement::tests::matrix_vector_pairs_consider_bandwidth_and_input_reuse ... ok
+test accelerator::cuda::placement::tests::ordered_complex_products_respect_shape_and_hardware ... ok
+test accelerator::cuda::placement::tests::partial_outputs_pay_for_every_readback ... ok
+test accelerator::cuda::placement::tests::reductions_pay_for_transfers_and_distinguish_operations ... ok
+test accelerator::cuda::placement::tests::single_complex_reductions_include_transfer_and_component_cost ... ok
+test accelerator::cuda::placement::tests::sustained_reuse_resets_on_write_or_reshape ... ok
+test accelerator::cuda::placement::tests::transfers_and_capacity_change_the_preference ... ok
+test accelerator::cuda::queue::tests::required_routes_balance_without_reducing_capacity_or_changing_pins ... ok
+test accelerator::cuda::queue::tests::simultaneous_requests_share_distinct_queues_and_release_leases ... ok
+test memory::tests::live_allocations_fail_and_independent_work_releases_capacity ... ok
+test memory::tests::reclaim_idle_indices_and_wait_only_for_active_readers ... ok
+test random::engine::tests::published_vectors_and_stable_addresses ... ok
+test directed_and_undirected_count_imports ... ok
+test repeated_roots_share_one_checked_binding ... ok
+test middle_axes_and_affine_steps ... ok
+test update_borrowed_members_and_compute_independent_results ... ok
+test retained_payloads_and_sparse_work ... ok
+test checkpoint_and_restart ... ok
+test conjugated_vectors ... ok
+test native_complex_entries_and_ordered_rows ... ok
+test complex_sum_and_product ... ok
+test addresses_borrows_and_independent_slices ... ok
+test contract_permuted_and_rotated_inputs ... ok
+test ordered_kernels_across_pools ... ok
+test native_products_respect_policy_and_resource_limits ... ok
+test cuda_conformance ... ignored, requires CUDA hardware and driver
+test driver ... ignored, requires CUDA hardware and driver
+test ordered_determinants ... ok
+test exact_membership_and_reconstruction ... ok
+test invalid_operands_are_atomic ... ok
+test invalid_operands_on_device ... ignored, needs an admitted CUDA partition
+test short_component_arithmetic ... ok
+test endpoint_identity_and_transactional_edits ... ok
+test fixed_entries_and_strided_calculations ... ok
+test ties_unordered_terms_and_grouped_products ... ok
+test grouped_edits_and_shared_matrices ... ok
+test sharing_selection_and_observables ... ok
+test shared_and_member_transforms ... ok
+test vectors_and_matrices_follow_logical_axes ... ok
+test graph_and_fields_share_the_restored_namespace ... ok
+test graph_changes_preserve_surviving_identities ... ok
+test indexed_vertices_and_edges_follow_transactional_changes ... ok
+test graph_round_trips ... ok
+test only_recent_completed_owners_keep_detail ... ok
+test subjects_coexist ... ok
+test labelled_and_positional_construction ... ok
+test required_device_rejects_unavailable_initializer ... ignored, requires an admitted CUDA partition
+test observed_layouts_are_committed_and_costs_are_separate ... ok
+test local_cpu ... ok
+test local_cuda ... ignored, requires CUDA hardware and driver
+test long_norms ... ok
+test composed_positions_and_original_identities ... ok
+test indexed_matrix_pairs ... ok
+test explicit_changes_match_scalar_bits_and_preserve_the_first_failure ... ok
+test matrix_application_and_declarations ... ok
+test fixed_partitions ... ok
+test alternating_axes_preserve_group_order_ties_and_error_positions ... ok
+test reordered_and_aligned_particle_steps ... ok
+test startup_and_admission ... ok
+test required_device_does_not_advance_unsupported_draw ... ignored, requires an admitted CUDA partition
+test stream_replay_and_atomic_cursor ... ok
+test observations_keep_their_coverage ... ok
+test named_axes_and_reordered_roles ... ok
+test immutable_regions_preserve_bits_and_meaning ... ok
+test setup_once_and_measure_only_actual_calls ... ok
+test cold_failure_cache_eviction_and_recovery ... ok
+test scalar_contract ... ok
+test typed_slices ... ok
+test sparse_gaps_and_complex_transpose ... ok
+test sparse_index_obeys_budget_and_owner_lifetime ... ok
+test repeated_diagonals_obey_canonical_order_and_edits ... ok
+test storage_and_tensor_errors ... ok
+test independent_declarations ... ok
+test transformations_and_recovery ... ok
+test transposes_preserve_logical_order_and_component_bits ... ok
+test device_functions_and_recovery ... ignored, requires an admitted CUDA partition
+test roots_intervals_and_formulas ... ok
+test views_and_field_evolution ... ok
+test arithmetic_distinguishes_scalar_componentwise_and_matrix_operations ... ok
+test context::axis_probe::compare_axis_schedules ... ignored, requires CUDA hardware and driver
+test context::axis_probe::measure_axis_reductions ... ignored, requires CUDA hardware and driver
+test context::cache::tests::a_scalar_does_not_displace_a_resident_window_result ... ok
+test context::cache::tests::hits_survive_swaps_and_gaps_and_private_outputs_never_alias ... ok
+test context::cache::tests::swapped_operands_and_previous_results_need_no_copy ... ok
+test context::download::probe::compare_downloads ... ignored, requires CUDA hardware and driver
+test context::download::tests::preflight_validates_elements_before_any_driver_call ... ok
+test context::local::tests::reject_malformed_formulas_before_submission ... ok
+test context::product_probe::compare_batched_products ... ignored, requires CUDA hardware and driver
+test context::product_probe::compare_complex_products ... ignored, requires CUDA hardware and driver
+test context::product_probe::compare_matrix_vectors ... ignored, requires CUDA hardware and driver
+test context::product_probe::compare_ordered_products ... ignored, requires CUDA hardware and driver
+test context::product_probe::compare_products ... ignored, requires CUDA hardware and driver
+test context::transpose_probe::compare_transposes ... ignored, requires CUDA hardware and driver
+test context::tree_probe::compare_scalar_trees ... ignored, requires CUDA hardware and driver
+test plan::tests::alternating_runs_reconstruct_every_offset ... ok
+test plan::tests::mapped_policy_keeps_bitwise_grouping_fixed ... ok
+test plan::tests::reduction_axes_must_cover_input_and_output_exactly ... ok
+test plan::tests::sampler_rejects_truncated_counters_and_parameters ... ok
+test src/scalar.rs - scalar::scalar (line 330) ... ok
+test src/address.rs - address::Address (line 43) - compile fail ... ok
+test src/initialization.rs - initialization::Formula (line 89) - compile fail ... ok
+test src/initialization.rs - initialization::Formula (line 96) - compile fail ... ok
+test src/lib.rs - (line 10) - compile fail ... ok
+test src/lib.rs - (line 6) - compile fail ... ok
+test src/local/expression.rs - local::expression::Expression (line 71) - compile fail ... ok
+test src/policy.rs - policy::RuntimeConfig::limit (line 236) - compile fail ... ok
+test src/scalar.rs - scalar::scalar (line 339) - compile fail ... ok
+default-suite (72, 0, 0)
+test memory::tests::live_allocations_fail_and_independent_work_releases_capacity ... ok
+test memory::tests::reclaim_idle_indices_and_wait_only_for_active_readers ... ok
+test random::engine::tests::published_vectors_and_stable_addresses ... ok
+test directed_and_undirected_count_imports ... ok
+test repeated_roots_share_one_checked_binding ... ok
+test middle_axes_and_affine_steps ... ok
+test update_borrowed_members_and_compute_independent_results ... ok
+test retained_payloads_and_sparse_work ... ok
+test checkpoint_and_restart ... ok
+test conjugated_vectors ... ok
+test native_complex_entries_and_ordered_rows ... ok
+test complex_sum_and_product ... ok
+test addresses_borrows_and_independent_slices ... ok
+test contract_permuted_and_rotated_inputs ... ok
+test ordered_kernels_across_pools ... ok
+test native_products_respect_policy_and_resource_limits ... ok
+test ordered_determinants ... ok
+test exact_membership_and_reconstruction ... ok
+test invalid_operands_are_atomic ... ok
+test short_component_arithmetic ... ok
+test endpoint_identity_and_transactional_edits ... ok
+test fixed_entries_and_strided_calculations ... ok
+test ties_unordered_terms_and_grouped_products ... ok
+test grouped_edits_and_shared_matrices ... ok
+test sharing_selection_and_observables ... ok
+test shared_and_member_transforms ... ok
+test vectors_and_matrices_follow_logical_axes ... ok
+test graph_and_fields_share_the_restored_namespace ... ok
+test graph_changes_preserve_surviving_identities ... ok
+test indexed_vertices_and_edges_follow_transactional_changes ... ok
+test graph_round_trips ... ok
+test only_recent_completed_owners_keep_detail ... ok
+test subjects_coexist ... ok
+test labelled_and_positional_construction ... ok
+test observed_layouts_are_committed_and_costs_are_separate ... ok
+test local_cpu ... ok
+test long_norms ... ok
+test composed_positions_and_original_identities ... ok
+test indexed_matrix_pairs ... ok
+test explicit_changes_match_scalar_bits_and_preserve_the_first_failure ... ok
+test matrix_application_and_declarations ... ok
+test fixed_partitions ... ok
+test alternating_axes_preserve_group_order_ties_and_error_positions ... ok
+test reordered_and_aligned_particle_steps ... ok
+test startup_and_admission ... ok
+test stream_replay_and_atomic_cursor ... ok
+test observations_keep_their_coverage ... ok
+test named_axes_and_reordered_roles ... ok
+test immutable_regions_preserve_bits_and_meaning ... ok
+test setup_once_and_measure_only_actual_calls ... ok
+test cold_failure_cache_eviction_and_recovery ... ok
+test scalar_contract ... ok
+test typed_slices ... ok
+test sparse_gaps_and_complex_transpose ... ok
+test sparse_index_obeys_budget_and_owner_lifetime ... ok
+test repeated_diagonals_obey_canonical_order_and_edits ... ok
+test storage_and_tensor_errors ... ok
+test independent_declarations ... ok
+test transformations_and_recovery ... ok
+test transposes_preserve_logical_order_and_component_bits ... ok
+test roots_intervals_and_formulas ... ok
+test views_and_field_evolution ... ok
+test arithmetic_distinguishes_scalar_componentwise_and_matrix_operations ... ok
+test src/scalar.rs - scalar::scalar (line 330) ... ok
+test src/address.rs - address::Address (line 43) - compile fail ... ok
+test src/initialization.rs - initialization::Formula (line 89) - compile fail ... ok
+test src/initialization.rs - initialization::Formula (line 96) - compile fail ... ok
+test src/lib.rs - (line 10) - compile fail ... ok
+test src/lib.rs - (line 6) - compile fail ... ok
+test src/local/expression.rs - local::expression::Expression (line 71) - compile fail ... ok
+test src/policy.rs - policy::RuntimeConfig::limit (line 236) - compile fail ... ok
+test src/scalar.rs - scalar::scalar (line 339) - compile fail ... ok
+i3-hw (7, 0, 0)
+test cuda_conformance ... admitted [GpuUsage { device: Device { ordinal: 0, memory: 25247481856, units: 128, fp32_to_fp64: 64 }, units: 88, capacity: 8589934592, allocated: 0 }]
+ok
+test driver ... verified fixed reductions on 88 and 44 units
+ok
+test invalid_operands_on_device ... ok
+test required_device_rejects_unavailable_initializer ... ok
+test local_cuda ... ok
+test required_device_does_not_advance_unsupported_draw ... ok
+test device_functions_and_recovery ... ok

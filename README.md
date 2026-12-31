@@ -31,6 +31,8 @@ Run `cargo bench --locked --bench compare -- --check` for the untimed small comp
 
 | Study | What it measures |
 | --- | --- |
+| [Distance pairs and sampling recheck](docs/measurements/9f71fa8/README.md) | Exact pair search against two Rust controls and CPU versus CUDA draws after the memory fix |
+| [Large workloads after sampling integration](docs/measurements/216165e/README.md) | All 21 large cases, with 362 checked processes under the 70% GPU unit ceiling |
 | [Indexed random sampling](docs/measurements/74b5d92/README.md) | CPU, CUDA and automatic selection with replay checks, setup and recurring costs |
 | [Large-case recheck](docs/measurements/a8afb93/README.md) | Six cases after the native scalar and per-axis boundary changes |
 | [Automatic placement across three sizes](docs/measurements/c7e1d7d/README.md) | Two blocks across 21 cases with a 70% GPU unit ceiling, raw samples and remaining gaps |
