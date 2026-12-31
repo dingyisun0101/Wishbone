@@ -57,6 +57,45 @@ The caller can specify an index directly for one operation or supply a reusable 
 
 Custom indexers can use arithmetic, lookup tables or caller-defined functions. They can compose, for example by mapping particle labels to rows and reversing the component order. Canonical and flat access must work without constructing or consulting a custom mapping.
 
+## Extending an axis
+
+A boundary map takes an integer position $z$ relative to a **visible** axis of length $n\ge1$ and returns a position on that axis. Apply it only when a calculation explicitly requests the extension. Ordinary [component addresses](api/tensors.md#component-addresses) still reject positions outside $1,\ldots,n$. Resolve a labelled member to its current position before adding a displacement. Use the mapped position to look up the resulting member. Never add a displacement to a label, flat address or storage offset.
+
+For $n=1$ every map below gives 1. For $n>1$ use the nonnegative remainder. In the reflection rows set $r=(z-1)\bmod p$ for the stated period $p$.
+
+| Map | Image of $z$ | Images at $z=-1,0,1,2,3,4,5$ for $n=3$ |
+| --- | --- | --- |
+| Periodic | $1+((z-1)\bmod n)$ | $2,3,1,2,3,1,2$ |
+| Clamp | $\min(n,\max(1,z))$ | $1,1,1,2,3,3,3$ |
+| Reflect without repeating endpoints | $1+\min(r,p-r)$ with $p=2(n-1)$ | $3,2,1,2,3,2,1$ |
+| Reflect with repeated endpoints | $1+\min(r,p-1-r)$ with $p=2n$ | $2,1,1,2,3,3,2$ |
+
+Compute the map using exact integer arithmetic even if forming the displaced position or period directly would overflow a machine word. An empty axis has no image. If any axis is empty, the product domain has no entries to evaluate. A request to resolve an actual position on an empty axis fails.
+
+Apply these definitions independently along each declared axis for [joint sampling](api/randomness.md#joint-laws-on-finite-sets) and the [proposed local operations](api/boundaries.md#discrete-boundaries). Each consumer retains its own rules for repeated images. For example, two offsets can refer to one member and still contribute two terms to a sum.
+
+## Point selection
+
+Divide the interval $[0,n)$ into $m$ equal subdivisions, where $1\le m\le n$. Select the source entry at the left edge of each subdivision using
+
+$$
+s(j)=1+\left\lfloor\frac{(j-1)n}{m}\right\rfloor,\qquad j=1,\ldots,m.
+$$
+
+Evaluate the floor by exact integer division, with no floating-point intermediate. Source entry $i$ covers $[i-1,i)$. This convention selects positions $1,2,4$ for $n=5,m=3$, the first position for $m=1$ and all positions for $m=n$. A different sampling convention requires a different explicit position list.
+
+For a five-row tensor with a second axis of components, use the existing [selection API](api/tensors.md#selecting-entries).
+
+```rust
+let points = Selection([AxisSelection::members([1, 2, 4]), AxisSelection::ALL]);
+let rows: Tensor<_, _, 2> = (&t)
+    .result_in(NEW_OBJ)
+    .extract_slice(points)?
+    .finish();
+```
+
+This selects whole rows, with no interpolation, averaging or dtype conversion. If the rows are labelled $(E,C,A,B,D)$, the result retains $(E,C,B)$ in that order. For a rectangular product, supply one such list per sampled axis. Their Cartesian product selects the entries. A list of paired coordinates would be a different selection.
+
 ## Selection and reshaping
 
 Each [structural operation](api/tensors.md#structural-operations) specifies a map $\phi$ from result indices to source indices. The map determines which entries a borrowed view accesses and the initial values of an independent result. Both forms leave the source axes intact. For a source $T$ and result $S$, the defining rule at the time of the operation is
