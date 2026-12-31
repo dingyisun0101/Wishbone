@@ -27,12 +27,17 @@ pub(crate) struct Owner(Arc<Lifetime>);
 struct Lifetime {
     id: ObjectId,
     observed: AtomicBool,
+    plans: OnceLock<Box<super::exploration::Profiles>>,
 }
 impl Owner {
+    pub(crate) fn profiles(&self) -> &super::exploration::Profiles {
+        self.0.plans.get_or_init(Default::default)
+    }
     pub(crate) fn fresh() -> Self {
         Self(Arc::new(Lifetime {
             id: ObjectId::fresh(),
             observed: AtomicBool::new(false),
+            plans: OnceLock::new(),
         }))
     }
     pub(crate) fn id(&self) -> ObjectId {
@@ -126,6 +131,10 @@ pub struct LayoutChanges {
 /// Cumulative totals for one operation, object and dtype.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Record {
+    /// Requests assigned to an alternative schedule for measurement.
+    pub trials: u64,
+    /// Measured excess over the baseline, included in elapsed time.
+    pub trial_cost: Duration,
     /// Number of requests, including failures.
     pub calls: u64,
     /// Requests using a software arithmetic kernel for the requested encoding.
@@ -166,6 +175,8 @@ pub struct Record {
 impl Record {
     pub(super) fn accumulate(&mut self, other: &Self) {
         self.calls += other.calls;
+        self.trials += other.trials;
+        self.trial_cost += other.trial_cost;
         self.emulated += other.emulated;
         self.parallel += other.parallel;
         self.simd += other.simd;
@@ -186,6 +197,8 @@ impl Record {
     }
     fn subtract(&mut self, other: &Self) {
         self.calls -= other.calls;
+        self.trials -= other.trials;
+        self.trial_cost -= other.trial_cost;
         self.emulated -= other.emulated;
         self.parallel -= other.parallel;
         self.simd -= other.simd;
@@ -208,6 +221,10 @@ impl Record {
 /// One completed request. Timestamps are relative to runtime setup.
 #[derive(Debug, Clone)]
 pub struct Event {
+    /// Requests assigned to an alternative schedule for measurement.
+    pub trials: u64,
+    /// Measured excess over the baseline, included in elapsed time.
+    pub trial_cost: Duration,
     /// Logical owner for collection operations.
     pub object: Option<ObjectId>,
     /// Public operation.
@@ -510,6 +527,8 @@ impl Runtime {
 // timing calls occur inside the component loop. Nested observations restore the outer flag.
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Execution {
+    trials: u64,
+    trial_cost: Duration,
     pub(crate) emulated: bool,
     pub(crate) simd: bool,
     pub(crate) workers: usize,
@@ -520,7 +539,7 @@ pub(crate) struct Execution {
     download_bytes: u128,
 }
 thread_local! {
-    static PATH: std::cell::Cell<Execution> = const {std::cell::Cell::new(Execution {emulated:false,simd:false,workers:0,device:None,faer:false,blas:false,upload_bytes:0,download_bytes:0})};
+    static PATH: std::cell::Cell<Execution> = const {std::cell::Cell::new(Execution {trials:0,trial_cost:Duration::ZERO,emulated:false,simd:false,workers:0,device:None,faer:false,blas:false,upload_bytes:0,download_bytes:0})};
 }
 #[cfg(feature = "cuda")]
 pub(crate) fn used_gpu(device: crate::Device, blas: bool, upload: usize, download: usize) {
@@ -542,6 +561,12 @@ pub(crate) fn used_emulation() {
         emulated: true,
         ..PATH.get()
     })
+}
+pub(super) fn trial(extra: Duration) {
+    let mut p = PATH.get();
+    p.trials += 1;
+    p.trial_cost += extra;
+    PATH.set(p)
 }
 pub(crate) fn used_simd() {
     PATH.set(Execution {
@@ -654,6 +679,8 @@ pub(crate) fn run<T>(
     s.sequence += 1;
     let totals = s.totals.entry((object, operation, dtype)).or_default();
     let Execution {
+        trials,
+        trial_cost,
         emulated,
         workers,
         simd,
@@ -673,6 +700,8 @@ pub(crate) fn run<T>(
     totals.simd += u64::from(simd);
     totals.emulated += u64::from(emulated);
     totals.calls += 1;
+    totals.trials += trials;
+    totals.trial_cost += trial_cost;
     totals.failures += u64::from(result.is_err());
     totals.entries += entries as u128;
     totals.elapsed += elapsed;
@@ -687,6 +716,8 @@ pub(crate) fn run<T>(
     if collection == Collection::TRACE {
         let sequence = s.sequence;
         s.trace.push_back(Event {
+            trials,
+            trial_cost,
             object,
             operation,
             dtype,

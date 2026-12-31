@@ -91,6 +91,8 @@ fn unavailable(detail: &'static str) -> Error {
 impl Event {
     fn record(&self) -> Record {
         Record {
+            trials: self.trials,
+            trial_cost: self.trial_cost,
             calls: 1,
             failures: self.failure.is_some().into(),
             elapsed: self.elapsed,

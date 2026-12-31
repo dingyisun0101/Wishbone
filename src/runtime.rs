@@ -1,5 +1,6 @@
 //! Process configuration, resource limits and aggregate measurements.
 mod engine;
+pub(crate) mod exploration;
 mod report;
 pub use crate::policy::{
     AUTOMATIC, Bytes, CPU, Cpu, DISABLED, Device, Devices, Execution, GPU, Gpu, Limit, Limits,

@@ -239,20 +239,34 @@ pub(crate) fn dense_output<D: Domain, T: DType>(
     }
     let mut out = buffer(left.len())?;
     out.extend_from_slice(left);
-    dense_validated(&mut out, right, op, locate)?;
+    dense_validated(&mut out, right, op, locate, false)?;
     Ok(out)
 }
 
 /// The right input is a scalar or a dense slice in matching logical order.
 /// Fallible operations identify the exact entry before returning the error.
 pub(crate) fn dense<D: Domain, T: DType>(
+    owner: &runtime::Owner,
     dst: &mut [Scalar<D, T>],
     rhs: &[Scalar<D, T>],
     op: Op,
     locate: impl Fn(usize, crate::Error) -> crate::Error + Sync,
 ) -> Result<()> {
     validate_dense(dst, rhs, op, &locate)?;
-    dense_validated(dst, rhs, op, locate)
+    if !runtime::observing() || !(32768..=262144).contains(&dst.len()) {
+        return dense_validated(dst, rhs, op, locate, false);
+    }
+    let key = runtime::exploration::Key {
+        dtype: T::NAME,
+        operation: op.name(),
+        components: D::COUNT,
+        entries: dst.len(),
+        scalar: rhs.len() == 1,
+        threads: crate::Runtime::current()?.cpu_threads(),
+    };
+    runtime::exploration::execute(owner, key, |serial| {
+        dense_validated(dst, rhs, op, locate, serial)
+    })
 }
 
 fn dense_validated<D: Domain, T: DType>(
@@ -260,9 +274,11 @@ fn dense_validated<D: Domain, T: DType>(
     rhs: &[Scalar<D, T>],
     op: Op,
     locate: impl Fn(usize, crate::Error) -> crate::Error + Sync,
+    serial: bool,
 ) -> Result<()> {
     debug_assert!(rhs.len() == 1 || dst.len() == rhs.len());
-    blocks(dst, GRAIN, 1, |start, x| {
+    let grain = if serial { dst.len() } else { GRAIN };
+    blocks(dst, grain, 1, |start, x| {
         let y = if rhs.len() == 1 {
             rhs
         } else {

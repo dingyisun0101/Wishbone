@@ -11,17 +11,32 @@ enum Work {
 }
 #[derive(Default)]
 pub(super) struct History {
-    last: Option<Work>,
+    recent: std::collections::VecDeque<(Work, u32)>,
     repetitions: u32,
 }
 impl History {
     fn horizon(&mut self, work: Work) -> f64 {
-        if self.last.as_ref() == Some(&work) {
-            self.repetitions = self.repetitions.saturating_add(1);
-        } else {
-            self.repetitions = 1;
-            self.last = Some(work);
+        // Keep independent inputs hot when a workload alternates operations.
+        // InputId retains only a generation token. A write issues a new token.
+        // A changed product shape on the same regions restarts its horizon.
+        let prior = self
+            .recent
+            .iter()
+            .position(|(key, _)| match (key, &work) {
+                (Work::Product(op, ids, _), Work::Product(next, new_ids, _)) => {
+                    op == next && ids == new_ids
+                }
+                _ => key == &work,
+            })
+            .and_then(|i| self.recent.remove(i));
+        self.repetitions = match prior {
+            Some((key, n)) if key == work => n.saturating_add(1),
+            _ => 1,
+        };
+        if self.recent.len() == 32 {
+            self.recent.pop_back();
         }
+        self.recent.push_front((work, self.repetitions));
         match self.repetitions {
             1 => 1.,
             2..=4 => 16.,
@@ -90,6 +105,13 @@ fn estimate(
         };
         let active = (workers as f64).min((work / grain).max(1.));
         let effective = 1. + (active - 1.) * scaling;
+        // In the matched large complex-f64 profile, two output planes
+        // saturated host throughput at roughly six effective workers.
+        let effective = if format.complex && !single && batches == 1 {
+            effective.min(6.)
+        } else {
+            effective
+        };
         // Measure operations per nanosecond on resident inputs. Use
         // the actual product path, including the ordered F64 kernel.
         let peak = match (single, format.complex, ordered) {
@@ -505,6 +527,8 @@ mod tests {
         assert_eq!(horizon(Op::Sum), 1.);
         assert_eq!(horizon(Op::Sum), 16.);
         assert_eq!(horizon(Op::Norm), 1.);
+        assert_eq!(horizon(Op::Sum), 16.);
+        assert_eq!(horizon(Op::Norm), 16.);
     }
     #[test]
     fn single_complex_reductions_include_transfer_and_component_cost() {
@@ -627,6 +651,8 @@ mod tests {
         let medium = [128, 129, 131, 1];
         assert!(estimate(large, COMPLEX32, false, 12, 50, 16., [false; 2]));
         assert!(estimate(large, COMPLEX64, true, 4, 50, 16., [false; 2]));
+        assert!(!estimate(large, COMPLEX64, true, 12, 88, 1., [false; 2]));
+        assert!(estimate(large, COMPLEX64, true, 12, 88, 16., [false; 2]));
         assert!(!estimate(large, COMPLEX64, true, 8, 50, 1024., [true; 2]));
         assert!(!estimate(large, COMPLEX64, true, 4, 24, 16., [false; 2]));
         assert!(!estimate(medium, COMPLEX32, false, 4, 50, 1., [false; 2]));

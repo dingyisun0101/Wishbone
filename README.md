@@ -4,7 +4,7 @@ Wishbone is a Rust project for storing and operating on typed numerical data, in
 
 **Under development.** The [Wishbone 0.0.1 specification](docs/contracts/README.md) covers all four reviewed API layers. Use [local formulas](docs/contracts/api/tensors.md#local-arithmetic) to map entries, evaluate a nonlinear stencil or apply a centered convolution. The CPU implementation uses Rayon for independent blocks, SIMD for dense arithmetic and faer for eligible real and complex matrix products. The optional [CUDA backend](docs/contracts/api/runtime.md#cuda-execution) runs real and complex floating-point and checked integer operations on NVIDIA hardware. Wishbone runs and resumes the [two-particle calculation](docs/contracts/implementation-plan.md#first-working-calculation). Small tests cover all [seven scientific workloads](docs/contracts/implementation-plan.md#small-correctness-cases), including strided products, graph reconstruction and checkpoint integrity. See [implementation status](docs/contracts/implementation-plan.md#implementation-status) for coverage and limitations.
 
-From a checkout, run `cargo run --example particles`. The example supplies positions in the order A, B and velocities in the order B, A. It checks each particle's updated position by identity and reports the payload reservations and layout changes for the two operations. Run `cargo test` for the other checks, including resuming the calculation from a verified snapshot.
+The CPU build uses `rug` with GMP, MPFR and MPC for high-precision elementary functions. The first build compiles those libraries and requires a C toolchain, Make and M4. From a checkout, run `cargo run --example particles`. The example supplies positions in the order A, B and velocities in the order B, A. It checks each particle's updated position by identity and reports the payload reservations and layout changes for the two operations. Run `cargo test` for the other checks, including resuming the calculation from a verified snapshot.
 
 On a CUDA host, run `cargo run --release --features cuda --example mixed`. The [mixed execution example](examples/mixed.rs) sets process resource limits, rotates a family of vectors on the GPU and multiplies the result by a scalar on the CPU. It prints the bytes transferred on each pass. Each operation finishes before the next starts.
 
@@ -31,6 +31,7 @@ Run `cargo bench --locked --bench compare -- --check` for the untimed small comp
 
 | Study | What it measures |
 | --- | --- |
+| [Four-block release comparison](docs/measurements/7cfe8d4/README.md) | All 2,424 checks passed. The overall performance criterion failed in 40 of 63 comparisons. |
 | [Distance pairs and sampling recheck](docs/measurements/9f71fa8/README.md) | Exact pair search against two Rust controls and CPU versus CUDA draws after the memory fix |
 | [Large workloads after sampling integration](docs/measurements/216165e/README.md) | All 21 large cases, with 362 checked processes under the 70% GPU unit ceiling |
 | [Indexed random sampling](docs/measurements/74b5d92/README.md) | CPU, CUDA and automatic selection with replay checks, setup and recurring costs |

@@ -469,13 +469,17 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                     if align.direct
                         && let crate::storage::Buffer::Dense(right) = &rhs.storage.buffer
                     {
-                        crate::cpu::dense(values, right, op, |i, e| {
+                        crate::cpu::dense(&self.storage.id, values, right, op, |i, e| {
                             e.at(coords(&self.axes, i).to_vec())
                         })?;
                     } else if let crate::storage::Buffer::Uniform(right) = &rhs.storage.buffer {
-                        crate::cpu::dense(values, std::slice::from_ref(right), op, |i, e| {
-                            e.at(coords(&self.axes, i).to_vec())
-                        })?;
+                        crate::cpu::dense(
+                            &self.storage.id,
+                            values,
+                            std::slice::from_ref(right),
+                            op,
+                            |i, e| e.at(coords(&self.axes, i).to_vec()),
+                        )?;
                     } else if matches!(op, Op::Multiply | Op::Divide) {
                         // Validate the mapped pairs before the first store. The
                         // borrowed right operand cannot change between passes.
@@ -548,6 +552,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                 {
                     if let Some((binary, factor)) = op.binary() {
                         crate::cpu::dense(
+                            &self.storage.id,
                             values,
                             std::slice::from_ref(&factor),
                             binary,

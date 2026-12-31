@@ -5,8 +5,9 @@ import statistics
 import subprocess
 from pathlib import Path
 
-CASES = ("dense", "strided", "sparse", "particles", "field", "stencil",
-         "graph", "contract", "checkpoint")
+from campaign import STEPS as RELEASE_CASES
+
+CASES = tuple(RELEASE_CASES)
 STEPS = (1, 8, 64, 512)
 
 

@@ -8,8 +8,8 @@
 
 | Phase | Available evidence | Remaining work |
 | --- | --- | --- |
-| B1–B2 | [Three-size run](../measurements/c7e1d7d/README.md) and [large rerun](../measurements/216165e/README.md) with configuration order, numerical checks and resource records | Establish independent references where the controls use Wishbone itself |
-| B3–B4 | [Large profiles](../measurements/216165e/profiles.csv) separate preparation and recurring time. Six of 21 automatic medians lie within 10% of the fastest control. | Close performance gaps and isolate dispatch and observation with matched internal plans |
+| B1–B2 | [Four-block campaign](../measurements/7cfe8d4/README.md) records 2,424 checked runs and the complete order | Keep independent reference coverage separate from comparisons with fixed Wishbone |
+| B3–B4 | [Matched comparisons](../measurements/7cfe8d4/matched.csv) cover all three performance criteria. All 63 CPU schedule fingerprints match between controls. | Repeat the full panel after tuning. The initial campaign failed release thresholds. |
 | B5 | [Nine step-count sweeps](../measurements/c7e1d7d/README.md#stability) through 512 steps | Repeat on a release candidate with the full workload set and predefined uncertainty criteria |
 | B6 | [Pair and sampling checks](../measurements/9f71fa8/README.md) cover device placement and replay. The [prospective scalar panel](../measurements/38f88cd/README.md) has 21 comparisons and three worker counts | Complete the remaining laws and spatial operations, then validate full downstream trajectories |
 
@@ -53,7 +53,7 @@ Keep performance runs separate from the untimed correctness checks. Use the opti
 
 ## B4 Measure complete workloads and overhead
 
-Use the [campaign script](../../benches/campaign.py) for a first comparison. It runs selected large cases in fresh processes. Extend coverage to the remaining sizes and matched controls. A processor selection alone still allows internal scheduling choices. Confirm the actual kernels, plans, layouts, grouping, worker counts and transfers before attributing overhead.
+Use the [campaign script](../../benches/campaign.py) with `--matched --sizes small medium large --blocks 4 --samples 11` for the full comparison. Each configuration runs in a fresh process. A processor selection alone still allows internal scheduling choices. Confirm the actual kernels, plans, layouts, grouping, worker counts and transfers before attributing overhead.
 
 | Release comparison | Numerator | Denominator | Limit |
 | --- | --- | --- | ---: |
