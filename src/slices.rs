@@ -68,7 +68,7 @@ fn selected<const N: usize>(
 
 /// Carry only declarations established by the parent's index correspondence.
 /// Reordering a principal submatrix can destroy either triangular declaration.
-fn inherited(parent: Property, source: &Plan<2>, slice: &Plan<2>) -> Property {
+pub(crate) fn inherited(parent: Property, source: &Plan<2>, slice: &Plan<2>) -> Property {
     if parent == Property::GENERAL {
         return parent;
     }
@@ -87,12 +87,14 @@ fn inherited(parent: Property, source: &Plan<2>, slice: &Plan<2>) -> Property {
 pub(crate) struct MatrixParent<'a> {
     plan: Plan<2>,
     properties: &'a mut Property,
+    member: Option<Box<crate::family::Declarations>>,
 }
 impl MatrixParent<'_> {
     pub(crate) fn reborrow(&mut self) -> MatrixParent<'_> {
         MatrixParent {
             plan: self.plan.clone(),
             properties: self.properties,
+            member: self.member.clone(),
         }
     }
 }
@@ -105,7 +107,7 @@ pub(crate) fn refresh_parents<D: Domain, T: DType, const N: usize>(
     if view
         .matrix_parents
         .iter()
-        .all(|p| *p.properties == Property::GENERAL)
+        .all(|p| *p.properties == Property::GENERAL && p.member.is_none())
     {
         return;
     }
@@ -122,6 +124,10 @@ fn refresh_enclosing_entry<D: Domain, T: DType, const N: usize>(
     let mapped = view.plan.enclosing_offsets(offset);
     for (parent, k) in view.matrix_parents.iter_mut().rev().zip(mapped) {
         refresh_entry(view.storage, &parent.plan, parent.properties, k);
+        if let Some(d) = &parent.member {
+            d.set(0, *parent.properties);
+            d.refresh_parents(view.storage);
+        }
     }
 }
 
@@ -185,10 +191,14 @@ impl<'a, D: Domain, T: DType, B: Writable<D, T, 2>> SliceAccess<Write, 2>
         let plan = selected(&v.plan, selection, "borrow_slice")?;
         let properties = inherited(self.properties, &v.plan, &plan);
         // Retain intermediate mappings even through a general block of a declared owner.
-        if self.properties != Property::GENERAL || !v.matrix_parents.is_empty() {
+        if self.properties != Property::GENERAL
+            || self.member.is_some()
+            || !v.matrix_parents.is_empty()
+        {
             v.matrix_parents.push(MatrixParent {
                 plan: v.plan,
                 properties: &mut self.properties,
+                member: self.member.clone(),
             });
         }
         v.plan = plan;
@@ -251,8 +261,10 @@ impl<'a, M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>> SliceAcc
     type Output = Family<M, N, View<'a, M::D, M::T, N>>;
     fn borrow_slice(self, selection: impl Into<Selection<N>>, _: Read) -> Result<Self::Output> {
         let mut v = self.as_tensor();
-        v.plan = selected(&v.plan, selection, "borrow_slice")?;
-        Ok(Family::wrap(v))
+        let s = selection.into();
+        let d = self.declarations.slice(&v.plan, s.clone())?;
+        v.plan = selected(&v.plan, s, "borrow_slice")?;
+        Ok(Family::with_declarations(v, d))
     }
 }
 impl<'a, M: MemberType, const N: usize, B: Writable<M::D, M::T, N>> SliceAccess<Write, N>
@@ -261,8 +273,10 @@ impl<'a, M: MemberType, const N: usize, B: Writable<M::D, M::T, N>> SliceAccess<
     type Output = Family<M, N, ViewMut<'a, M::D, M::T, N>>;
     fn borrow_slice(self, selection: impl Into<Selection<N>>, _: Write) -> Result<Self::Output> {
         let mut v = self.data.writable();
-        v.plan = selected(&v.plan, selection, "borrow_slice")?;
-        Ok(Family::wrap(v))
+        let s = selection.into();
+        let d = self.declarations.slice(&v.plan, s.clone())?;
+        v.plan = selected(&v.plan, s, "borrow_slice")?;
+        Ok(Family::with_declarations(v, d))
     }
 }
 impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independent<Family<M, N, B>>>
@@ -272,9 +286,12 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
     pub fn extract_slice(self, selection: impl Into<Selection<N>>) -> Result<Output<Family<M, N>>> {
         let _placement = self.enter("extract_slice")?;
         let mut v = self.slot.get().as_tensor();
-        v.plan = selected(&v.plan, selection, "extract_slice")?;
-        Ok(Output::ready(Family::wrap(
+        let s = selection.into();
+        let d = self.slot.get().declarations.slice(&v.plan, s.clone())?;
+        v.plan = selected(&v.plan, s, "extract_slice")?;
+        Ok(Output::ready(Family::with_declarations(
             v.structural("extract_slice")?.finish(),
+            d.independent(),
         )))
     }
 }

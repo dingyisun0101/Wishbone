@@ -5,7 +5,7 @@ fn axis(n: usize) -> Result<Axis> {
 }
 fn same_bits(a: &dyn Capture, b: &dyn Capture) -> Result<()> {
     let s = Dataset::new([("a", a), ("b", b)], Metadata::new())?
-        .serialize(Purpose::ARCHIVE)?
+        .serialize((Purpose::ARCHIVE, Compression::UNCOMPRESSED))?
         .parts();
     assert!(s.regions["a"].bytes() == s.regions["b"].bytes());
     Ok(())
@@ -106,7 +106,7 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
         Random(&stream, Draw::at(10), Uniform(Included(z), Excluded(sigma))),
     )?;
     let values = Dataset::new([("v", &floats as &dyn Capture)], Metadata::new())?
-        .serialize(Purpose::ARCHIVE)?
+        .serialize((Purpose::ARCHIVE, Compression::UNCOMPRESSED))?
         .parts();
     let bytes = values.regions["v"].bytes();
     assert_eq!(bytes.len(), 65539 * 8);

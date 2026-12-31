@@ -148,6 +148,7 @@ pub struct Vector<D: Domain, T: DType, B = Tensor<D, T, 1>> {
 pub struct Matrix<D: Domain, T: DType, B = Tensor<D, T, 2>> {
     pub(crate) data: B,
     pub(crate) properties: Property,
+    pub(crate) member: Option<Box<crate::family::Declarations>>,
     marker: PhantomData<(D, T)>,
 }
 /// Current matrix declarations and tensor metadata.
@@ -257,7 +258,7 @@ fn invalid(detail: &'static str) -> Error {
 }
 
 /// Inspect paired logical entries. A row and its corresponding column can have different positions.
-fn check<D: Domain, T: DType>(
+pub(crate) fn check<D: Domain, T: DType>(
     v: &View<'_, D, T, 2>,
     requested: Property,
     strict: bool,
@@ -433,6 +434,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> Matrix<D, T, B> {
         Self {
             data,
             properties,
+            member: None,
             marker: PhantomData,
         }
     }
@@ -450,7 +452,14 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> Matrix<D, T, B> {
             v.storage.len,
             || check(&v, properties.into(), true),
         )?;
+        self.sync_member();
         Ok(())
+    }
+    fn sync_member(&self) {
+        if let Some(d) = &self.member {
+            d.set(0, self.properties);
+            d.refresh_parents(self.as_tensor().storage);
+        }
     }
     pub(crate) fn refresh(&mut self)
     where
@@ -459,7 +468,8 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>> Matrix<D, T, B> {
         self.data.refresh_parents();
         // Previously checked axes remain immutable. Only entry-dependent facts can change.
         self.properties =
-            check(&self.data.as_view(), self.properties, false).expect("validated axes retained")
+            check(&self.data.as_view(), self.properties, false).expect("validated axes retained");
+        self.sync_member();
     }
     /// Borrow the two logical axes without accessing physical buffers.
     pub fn as_tensor(&self) -> View<'_, D, T, 2> {
@@ -491,7 +501,14 @@ impl<D: Domain, T: DType> Matrix<D, T, ViewMut<'_, D, T, 2>> {
     }
     /// Edit a visible entry and update the declarations for this borrowed interpretation.
     pub fn write_component(&mut self, address: impl Address<2>, value: Scalar<D, T>) -> Result<()> {
-        crate::slices::write_matrix_component(&mut self.data, &mut self.properties, address, value)
+        crate::slices::write_matrix_component(
+            &mut self.data,
+            &mut self.properties,
+            address,
+            value,
+        )?;
+        self.sync_member();
+        Ok(())
     }
 }
 impl<D: Domain, T: DType> Vector<D, T, ViewMut<'_, D, T, 1>> {

@@ -94,7 +94,12 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
     pub fn convert<U: DType>(self, u: U) -> Result<Output<Converted<M, U, N>>> {
         let _placement = self.enter("convert")?;
         convert(&self.slot.get().data, u, S::SAME)
-            .map(Family::wrap)
+            .map(|data| {
+                let out: Converted<M, U, N> =
+                    Family::with_declarations(data, self.slot.get().declarations.independent());
+                out.refresh_members();
+                out
+            })
             .map(Output::ready)
     }
 }
@@ -107,7 +112,14 @@ impl<M: MemberType, const N: usize> ResultIn<SameObject> for Family<M, N> {
 impl<M: MemberType, const N: usize> Calculation<Family<M, N>, Transfer<Family<M, N>>> {
     /// Convert all members together. Recover the unchanged input on failure.
     pub fn convert<U: DType>(self, u: U) -> Recovery<Family<M, N>, Converted<M, U, N>> {
-        self.transfer("convert", |x| convert(&x.data, u, true).map(Family::wrap))
+        self.transfer("convert", |x| {
+            convert(&x.data, u, true).map(|data| {
+                let out: Converted<M, U, N> =
+                    Family::with_declarations(data, x.declarations.independent());
+                out.refresh_members();
+                out
+            })
+        })
     }
     after_conversion!(Family<M,N>,M::D,M::T);
 }

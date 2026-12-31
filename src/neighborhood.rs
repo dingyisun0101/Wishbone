@@ -474,7 +474,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
                     }
                     Ok(())
                 })?;
-                Ok(Family::wrap(Tensor {
+                Ok(owner.inherited(Tensor {
                     axes: t.axes.clone(),
                     lineage: t.lineage.clone(),
                     storage: Storage::allocated(t.identity(S::SAME), values),

@@ -16,7 +16,7 @@ fn digest(x: &dyn Capture) -> Result<String> {
 // numerical law in this panel. All other result bytes must agree exactly.
 fn compare(name: &str, x: &dyn Capture, y: &dyn Capture) -> Result<f64> {
     let parts = Dataset::new([("x", x), ("y", y)], Metadata::new())?
-        .serialize(Purpose::ARCHIVE)?
+        .serialize((Purpose::ARCHIVE, Compression::UNCOMPRESSED))?
         .parts();
     let a = parts.regions["x"].bytes();
     let b = parts.regions["y"].bytes();

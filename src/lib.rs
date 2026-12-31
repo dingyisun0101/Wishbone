@@ -119,8 +119,8 @@ pub mod discrete {
 /// Immutable captures and typed reconstruction, independent of persistence.
 pub mod serialization {
     pub use crate::snapshot::{
-        Capture, Dataset, Form as ObjectForm, Metadata, Purpose, Restore, Restored, RootInfo,
-        Roots, Snapshot, SnapshotInfo,
+        Capture, Compression, Dataset, Form as ObjectForm, Metadata, Purpose, Restore, Restored,
+        RootInfo, Roots, Snapshot, SnapshotInfo,
     };
     /// Integrity evidence attached to immutable serialized data.
     pub mod integrity {

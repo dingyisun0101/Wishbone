@@ -1,4 +1,5 @@
 //! Families share one tensor, including when the membership of an owned family changes.
+mod declarations;
 use crate::{
     Address, Axis, AxisSelection, Calculation, Conflict, DType, Domain, Error, Failed, Index,
     Matrix, Member, NEW_OBJ, Pairing, Reason, Reduction, Result, ResultIn, Role, SAME_OBJ, Scalar,
@@ -12,6 +13,7 @@ use crate::{
     tensor::Alignment,
     view::{Read, Writable, Write},
 };
+pub(crate) use declarations::Declarations;
 use std::{collections::HashSet, marker::PhantomData};
 
 /// Static interpretation of the trailing axes of a family.
@@ -74,12 +76,14 @@ pub trait FamilyContents<M: FamilyBacking<N>, const N: usize> {
 #[derive(Debug)]
 pub struct Family<M, const N: usize = 2, B = <M as FamilyBacking<N>>::Data> {
     pub(crate) data: B,
+    pub(crate) declarations: Declarations,
     pub(crate) member: PhantomData<M>,
 }
 impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>> Family<M, N, B> {
     pub(crate) fn wrap(data: B) -> Self {
         Self {
             data,
+            declarations: Declarations::new::<M>(),
             member: PhantomData,
         }
     }
@@ -169,11 +173,15 @@ impl<M: MemberType, const N: usize> Family<M, N, Data<M, N>> {
         v: &impl crate::view::Assignment<M::D, M::T, N>,
         conflict: Conflict,
     ) -> Result<()> {
-        self.data.write_slice(s, v, conflict)
+        self.data.write_slice(s, v, conflict)?;
+        self.refresh_members();
+        Ok(())
     }
     /// Edit a single entry without changing the axes.
     pub fn write_component(&mut self, address: impl Address<N>, value: Value<M>) -> Result<()> {
-        self.data.write_component(address, value)
+        self.data.write_component(address, value)?;
+        self.refresh_members();
+        Ok(())
     }
 
     fn replacement(
@@ -213,7 +221,14 @@ impl<'a, M: MemberType + 'a, const N: usize> Change<'a, M, N> {
             let candidate = target.data.observed("edit_membership", || {
                 target.replacement(axis, insertions, removals)
             })?;
-            Ok(Box::new(move || target.data = candidate))
+            let declarations =
+                target
+                    .declarations
+                    .regroup(&target.data.axes, &candidate.axes, axis - 1);
+            Ok(Box::new(move || {
+                target.data = candidate;
+                target.declarations = declarations
+            }))
         });
         Self {
             steps: vec![prepare],
@@ -229,23 +244,87 @@ impl<'a, M, const N: usize> Change<'a, M, N> {
     }
 }
 
-impl<D: Domain, T: DType> Family<Vector<D, T>, 2> {
-    /// Assemble independent vector values, aligning components to the first vector's order.
-    pub fn from_members(particles: Axis, vectors: &[Vector<D, T>]) -> Result<Self> {
-        if particles.len != vectors.len() || vectors.is_empty() {
-            return Err(mismatch(
-                "one vector per member and a known component axis required",
-            ));
+/// Member shape supplied by an assembly of independent values.
+pub trait Assemble: MemberType + Sized {
+    #[doc(hidden)]
+    fn axes(&self) -> &[Axis];
+    #[doc(hidden)]
+    fn value(&self, i: usize) -> Value<Self>;
+    #[doc(hidden)]
+    fn declaration(&self) -> crate::Property {
+        crate::Property::GENERAL
+    }
+}
+impl<D: Domain, T: DType> Assemble for Scalar<D, T> {
+    fn axes(&self) -> &[Axis] {
+        &[]
+    }
+    fn value(&self, _: usize) -> Value<Self> {
+        *self
+    }
+}
+impl<D: Domain, T: DType> Assemble for Vector<D, T> {
+    fn axes(&self) -> &[Axis] {
+        &self.data.axes
+    }
+    fn value(&self, i: usize) -> Value<Self> {
+        self.data.storage.get(i)
+    }
+}
+impl<D: Domain, T: DType> Assemble for Matrix<D, T> {
+    fn axes(&self) -> &[Axis] {
+        &self.data.axes
+    }
+    fn value(&self, i: usize) -> Value<Self> {
+        self.data.storage.get(i)
+    }
+    fn declaration(&self) -> crate::Property {
+        self.properties
+    }
+}
+/// Membership axes of an assembled family of total order N.
+pub trait MembershipAxes<M, const N: usize>: Into<Axes> {}
+impl<D: Domain, T: DType> MembershipAxes<Scalar<D, T>, 1> for Axis {}
+impl<D: Domain, T: DType> MembershipAxes<Vector<D, T>, 2> for Axis {}
+impl<D: Domain, T: DType> MembershipAxes<Matrix<D, T>, 3> for Axis {}
+impl<M, const K: usize, const N: usize> MembershipAxes<M, N> for [Axis; K] {}
+impl<M: Assemble, const N: usize> Family<M, N> {
+    /// Copy members in canonical membership order. Align each inner axis by identity.
+    pub fn from_members(members: impl MembershipAxes<M, N>, items: &[M]) -> Result<Self> {
+        let mut axes = members.into().0;
+        if axes.is_empty() || axes.len() + M::ROLES.len() != N || length(&axes)? != items.len() {
+            return Err(mismatch("one object per membership coordinate"));
         }
-        let components = vectors[0].data.axes[0].clone();
-        let mut values = buffer(length(&[particles.clone(), components.clone()])?)?;
-        for v in vectors {
-            let map = components.pair(&v.data.axes[0])?;
-            values.extend(
-                (0..components.len).map(|i| v.data.storage.get(map.as_ref().map_or(i, |m| m[i]))),
-            );
+        let inner = items.first().map_or(&[][..], Assemble::axes);
+        if inner.len() != M::ROLES.len() {
+            return Err(mismatch("missing member axes"));
         }
-        Family::new(particles, components, crate::Values(values))
+        axes.extend_from_slice(inner);
+        let mut values = buffer(length(&axes)?)?;
+        let mut props = vec![];
+        for (i, x) in items.iter().enumerate() {
+            let maps = inner
+                .iter()
+                .zip(x.axes())
+                .map(|(a, b)| a.pair(b))
+                .collect::<Result<Vec<_>>>()?;
+            let n = inner.first().map_or(1, |a| a.len);
+            let m = inner.get(1).map_or(1, |a| a.len);
+            let index =
+                |k: usize, j: usize| maps.get(k).and_then(Option::as_ref).map_or(j, |p| p[j]);
+            for row in 0..n {
+                for col in 0..m {
+                    values.push(x.value(index(0, row) * m + index(1, col)))
+                }
+            }
+            if x.declaration() != crate::Property::GENERAL {
+                props.push((i, x.declaration().0))
+            }
+        }
+        let axes: [Axis; N] = axes.try_into().map_err(|_| mismatch("family order"))?;
+        let family = Self::wrap(Tensor::new(axes, crate::Values(values))?);
+        family.recheck(&props, false)?;
+        Ok(family)
     }
 }
 /// Bind one coordinate per membership axis, leaving member components free.
@@ -270,6 +349,7 @@ pub trait FamilySelection<M: MemberType, Source, const N: usize>: Sized {
     /// Apply a checked selection over the complete tensor.
     fn select_family(
         source: Source,
+        declarations: Declarations,
         selection: Selection<N>,
         operation: &'static str,
     ) -> Result<Self>;
@@ -283,7 +363,7 @@ pub trait FamilyAccess<P, const N: usize>: Sized {
     /// A single member with access inherited from the selected family.
     type Output: FamilySelection<Self::Member, Self::Input, N>;
     #[doc(hidden)]
-    fn source(self, permission: P) -> Self::Input;
+    fn source(self, permission: P) -> (Self::Input, Declarations);
     /// Supply only the membership axes, using Canonical, ByIndex or ByAxis.
     /// The complete vector or matrix keeps its axes. A scalar read returns a value.
     fn borrow_member(
@@ -301,7 +381,8 @@ pub trait FamilyAccess<P, const N: usize>: Sized {
                 .next()
                 .map_or(AxisSelection::ALL, AxisSelection::fix)
         });
-        Self::Output::select_family(self.source(permission), Selection(choices), "borrow_member")
+        let (v, d) = self.source(permission);
+        Self::Output::select_family(v, d, Selection(choices), "borrow_member")
             .map_err(|e| e.during("borrow_member"))
     }
     /// Select on membership axes only. The expected result determines the remaining order.
@@ -315,7 +396,8 @@ pub trait FamilyAccess<P, const N: usize>: Sized {
         }
         let mut choices = selection.0.into_iter();
         let all = std::array::from_fn(|_| choices.next().unwrap_or(AxisSelection::ALL));
-        R::select_family(self.source(permission), Selection(all), "borrow_members")
+        let (v, d) = self.source(permission);
+        R::select_family(v, d, Selection(all), "borrow_members")
             .map_err(|e| e.during("borrow_members"))
     }
 }
@@ -327,8 +409,8 @@ macro_rules! access {
             type Member = $m<D, T>;
             type Input = View<'a, D, T, N>;
             type Output = $read;
-            fn source(self, _: Read) -> Self::Input {
-                self.as_tensor()
+            fn source(self, _: Read) -> (Self::Input, Declarations) {
+                (self.as_tensor(), self.declarations.clone())
             }
         }
         impl<'a, D: Domain, T: DType, const N: usize, B: Writable<D, T, N>> FamilyAccess<Write, N>
@@ -337,8 +419,8 @@ macro_rules! access {
             type Member = $m<D, T>;
             type Input = ViewMut<'a, D, T, N>;
             type Output = $write;
-            fn source(self, _: Write) -> Self::Input {
-                self.data.writable()
+            fn source(self, _: Write) -> (Self::Input, Declarations) {
+                (self.data.writable(), self.declarations.clone())
             }
         }
     };
@@ -347,22 +429,24 @@ access!(Scalar,Scalar<D,T>,crate::EntryMut<'a,D,T>);
 access!(Vector,Vector<D,T,View<'a,D,T,1>>,Vector<D,T,ViewMut<'a,D,T,1>>);
 access!(Matrix,Matrix<D,T,View<'a,D,T,2>>,Matrix<D,T,ViewMut<'a,D,T,2>>);
 macro_rules! slices {
-    ($v:ident) => {
+    ($v:ident,$write:expr) => {
         impl<'a, M: MemberType, const N: usize, const K: usize>
             FamilySelection<M, $v<'a, M::D, M::T, N>, N> for Family<M, K, $v<'a, M::D, M::T, K>>
         {
             fn select_family(
                 v: $v<'a, M::D, M::T, N>,
+                _declarations: Declarations,
                 s: Selection<N>,
                 _operation: &'static str,
             ) -> Result<Self> {
                 if K <= M::ROLES.len() {
                     return Err(mismatch("a family needs at least one membership axis"));
                 }
-                Ok(Family::wrap($v::from_parts(
-                    v.storage,
-                    v.plan.select(s, false)?,
-                )))
+                let d = _declarations.selected::<N, K>(&v.plan.axes, s.clone())?;
+                Ok(Family::with_declarations(
+                    $v::from_parts(v.storage, v.plan.select(s, false)?),
+                    d,
+                ))
             }
         }
         impl<'a, D: Domain, T: DType, const N: usize>
@@ -370,6 +454,7 @@ macro_rules! slices {
         {
             fn select_family(
                 v: $v<'a, D, T, N>,
+                _declarations: Declarations,
                 s: Selection<N>,
                 _operation: &'static str,
             ) -> Result<Self> {
@@ -384,24 +469,31 @@ macro_rules! slices {
         {
             fn select_family(
                 v: $v<'a, D, T, N>,
+                _declarations: Declarations,
                 s: Selection<N>,
                 _operation: &'static str,
             ) -> Result<Self> {
-                Ok(Matrix::wrap(
+                let d = _declarations.selected::<N, 2>(&v.plan.axes, s.clone())?;
+                let mut mat = Matrix::wrap(
                     $v::from_parts(v.storage, v.plan.select(s, false)?),
-                    crate::Property::GENERAL,
-                ))
+                    d.get(0),
+                );
+                if $write {
+                    mat.member = Some(Box::new(d))
+                }
+                Ok(mat)
             }
         }
     };
 }
-slices!(View);
-slices!(ViewMut);
+slices!(View, false);
+slices!(ViewMut, true);
 impl<D: Domain, T: DType, const N: usize> FamilySelection<Scalar<D, T>, View<'_, D, T, N>, N>
     for Scalar<D, T>
 {
     fn select_family(
         v: View<'_, D, T, N>,
+        _declarations: Declarations,
         s: Selection<N>,
         operation: &'static str,
     ) -> Result<Self> {
@@ -413,6 +505,7 @@ impl<'a, D: Domain, T: DType, const N: usize> FamilySelection<Scalar<D, T>, View
 {
     fn select_family(
         v: ViewMut<'a, D, T, N>,
+        _declarations: Declarations,
         s: Selection<N>,
         _operation: &'static str,
     ) -> Result<Self> {
@@ -426,7 +519,9 @@ impl<'a, D: Domain, T: DType, const N: usize> FamilySelection<Scalar<D, T>, View
 impl<M: MemberType, const N: usize> Family<M, N, ViewMut<'_, M::D, M::T, N>> {
     /// Update an entry through a writable family selection.
     pub fn write_component(&mut self, address: impl Address<N>, value: Value<M>) -> Result<()> {
-        self.data.write_component(address, value)
+        self.data.write_component(address, value)?;
+        self.refresh_members();
+        Ok(())
     }
     /// Assign only within the visible membership and member axes.
     pub fn write_slice(
@@ -435,7 +530,9 @@ impl<M: MemberType, const N: usize> Family<M, N, ViewMut<'_, M::D, M::T, N>> {
         v: &impl crate::view::Assignment<M::D, M::T, N>,
         conflict: Conflict,
     ) -> Result<()> {
-        self.data.write_slice(s, v, conflict)
+        self.data.write_slice(s, v, conflict)?;
+        self.refresh_members();
+        Ok(())
     }
 }
 
@@ -538,7 +635,7 @@ macro_rules! view_ops {
                 let (b, p) =
                     visible_operand(&a.plan.axes, rhs, pairing).map_err(|e| e.during(name))?;
                 let result = a.result_in(NEW_OBJ).paired(&b, p, op, name)?.finish();
-                Ok(Output::ready(Family::wrap(result)))
+                Ok(Output::ready(self.slot.inherited(result)))
             }
             crate::local::methods!(M::D,M::T,N,Result<Output<Family<M,N>>>);
             pub(crate) fn local(
@@ -549,7 +646,7 @@ macro_rules! view_ops {
                 let _scope = self.enter(name)?;
                 let x = self.slot;
                 let data = crate::local::create(x.data.as_view(), name, build)?;
-                Ok(Output::ready(Family::wrap(data)))
+                Ok(Output::ready(self.slot.inherited(data)))
             }
             crate::unary::methods!(Value<M>, Result<Output<Family<M, N, Data<M,N>>>>);
             pub(crate) fn unary(
@@ -558,7 +655,7 @@ macro_rules! view_ops {
             ) -> Result<Output<Family<M, N, Data<M,N>>>> {
                 let _placement = self.enter(op.name())?;
                 let data = (&self.slot.data).result_in(NEW_OBJ).unary(op)?.finish();
-                Ok(Output::ready(Family::wrap(data)))
+                Ok(Output::ready(self.slot.inherited(data)))
             }
         }
     };
@@ -584,6 +681,7 @@ impl<M: MemberType, const N: usize>
         let a = &mut self.slot.data;
         let (b, p) = visible_operand(&a.plan.axes, rhs, pairing).map_err(|e| e.during(name))?;
         a.result_in(SAME_OBJ).paired(&b, p, op, name)?.finish();
+        self.slot.refresh_members();
         Ok(self)
     }
     crate::local::methods!(M::D, M::T, N, Result<Self>);
@@ -599,6 +697,7 @@ impl<M: MemberType, const N: usize>
             .local(name, build)?
             .finish();
 
+        self.slot.refresh_members();
         Ok(self)
     }
     crate::unary::methods!(Value<M>, Result<Self>);
@@ -608,6 +707,7 @@ impl<M: MemberType, const N: usize>
             .result_in(SAME_OBJ)
             .unary(op)?
             .finish();
+        self.slot.refresh_members();
         Ok(self)
     }
 }
@@ -628,10 +728,11 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N, Data<M, N>>>>
             build,
             |x, b| {
                 let data = crate::local::create(x.data.as_view(), name, b)?;
-                Ok(Family::wrap(data))
+                Ok(x.inherited(data))
             },
             |x, b| {
                 x.data.update_local(name, b)?;
+                x.refresh_members();
 
                 Ok(())
             },
@@ -643,10 +744,15 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N, Data<M, N>>>>
             op.name(),
             op,
             |f, k| {
-                f.data
-                    .observed(op.name(), || f.data.transformed(k, false).map(Family::wrap))
+                f.data.observed(op.name(), || {
+                    f.data.transformed(k, false).map(|t| f.inherited(t))
+                })
             },
-            |f, k| f.data.update_unary(k),
+            |f, k| {
+                f.data.update_unary(k)?;
+                f.refresh_members();
+                Ok(())
+            },
         )
     }
     fn entrywise<const K: usize, B: TensorSource<M::D, M::T, K>>(
@@ -673,10 +779,15 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N, Data<M, N>>>>
                 name,
                 pairing,
                 |f, p| {
-                    f.data
-                        .observed(name, || f.data.binary(t, p, op, false).map(Family::wrap))
+                    f.data.observed(name, || {
+                        f.data.binary(t, p, op, false).map(|t| f.inherited(t))
+                    })
                 },
-                |f, p| f.data.update_binary(t, p, op, name),
+                |f, p| {
+                    f.data.update_binary(t, p, op, name)?;
+                    f.refresh_members();
+                    Ok(())
+                },
             );
         }
         let (b, pairing) = shared(axes, rhs, pairing, &placement).map_err(|e| e.during(name))?;
@@ -692,7 +803,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N, Data<M, N>>>>
                         &align,
                         op,
                     )
-                    .map(Family::wrap);
+                    .map(|t| f.inherited(t));
                 }
                 let mapped = f.data.map(f.data.identity(S::SAME), |i, x| {
                     x.binary(op, b.get(align.offset(&f.data.axes, &b.plan.axes, i)))
@@ -704,7 +815,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N, Data<M, N>>>>
                         None,
                     );
                 }
-                Ok(Family::wrap(mapped))
+                Ok(f.inherited(mapped))
             })
         })
     }
@@ -757,7 +868,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
         } else {
             (&f.as_tensor()).result_in(NEW_OBJ).copy()?.finish()
         };
-        Ok(Output::ready(Family::wrap(data)))
+        Ok(Output::ready(f.inherited(data)))
     }
     /// Reduce only membership axes, preserving the complete mathematical member.
     pub fn reduce<R: ReducedFamily<M>>(

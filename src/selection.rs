@@ -70,6 +70,9 @@ enum Choice {
     Range(usize, usize, isize),
 }
 impl AxisSelection {
+    pub(crate) fn is_all(&self) -> bool {
+        matches!(self.0, Choice::All)
+    }
     /// Retain all members in their current order.
     pub const ALL: Self = Self(Choice::All);
     /// Bind a free index and remove its axis.

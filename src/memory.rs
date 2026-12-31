@@ -284,6 +284,22 @@ pub(crate) struct Allocation<T> {
     copied: Option<Box<wishbone_cuda::Copied>>,
 }
 impl<T> Allocation<T> {
+    /// Reserve before allocating buffers sized from a validated external description.
+    pub(crate) fn filled(n: usize, value: T) -> Result<Self>
+    where
+        T: Clone,
+    {
+        let bytes = n
+            .checked_mul(size_of::<T>())
+            .ok_or_else(|| Error::capacity("allocate"))?;
+        let claim = Runtime::current()?.budget.claim(bytes, false)?;
+        let mut data = crate::storage::buffer(n)?;
+        data.resize(n, value);
+        Ok(Self::new(Payload::Vector {
+            data,
+            _claim: claim,
+        }))
+    }
     pub(crate) fn from_vec(data: Vec<T>) -> Result<Self> {
         let bytes = data
             .capacity()

@@ -1,5 +1,6 @@
 //! In-memory v0.1 snapshots. The caller supplies the expected digest independently.
 //! Compatible dense numerical buffers are shared until a write requires a private copy.
+mod codec;
 use crate::memory::Allocation;
 use crate::{
     Axis, Category, DType, Domain, Error, Family, IndexSet, Key, Matrix, ObjectId, Property,
@@ -10,6 +11,7 @@ use crate::{
     selection::{Lineage, Stage},
     storage::{Buffer, buffer},
 };
+pub use codec::Compression;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -49,6 +51,11 @@ pub enum Roots<'a> {
 }
 trait Payload: Any + Send + Sync {
     fn bytes(&self) -> &[u8];
+}
+impl Payload for Allocation<u8> {
+    fn bytes(&self) -> &[u8] {
+        self
+    }
 }
 impl Payload for Vec<u8> {
     fn bytes(&self) -> &[u8] {
@@ -261,12 +268,14 @@ struct Spec {
     history: Vec<SourceAxes>,
     form: Form,
     properties: u8,
+    declarations: Vec<(usize, u8)>,
     axes: Vec<AxisSpec>,
     dtype: String,
     width: u32,
     components: usize,
     entries: usize,
     layout: Layout,
+    runs: bool,
     bytes: usize,
     digest: ManifestDigest,
 }
@@ -323,7 +332,7 @@ fn capture_storage<D: Domain, T: DType>(
         Buffer::Dense(data) if cfg!(target_endian = "little") => {
             (Layout::Dense, ImmutableRegion(data.clone()))
         }
-        Buffer::Uniform(x) => (
+        Buffer::Uniform(x) if cfg!(target_endian = "little") => (
             Layout::Uniform,
             ImmutableRegion(Arc::new(Allocation::from_vec(vec![*x])?)),
         ),
@@ -335,19 +344,31 @@ fn capture_storage<D: Domain, T: DType>(
                 .and_then(|n| n.checked_add(width))
                 .ok_or_else(|| Error::capacity("serialize"))?;
             let mut bytes = buffer(n)?;
-            bytes.extend_from_slice(bg.as_bytes());
+            codec::append(&mut bytes, bg);
             for &(i, x) in entries.iter() {
                 bytes.extend_from_slice(&(i as u64).to_le_bytes());
-                bytes.extend_from_slice(x.as_bytes());
+                codec::append(&mut bytes, &x);
             }
             (Layout::Sparse, ImmutableRegion::new(bytes))
         }
-        Buffer::Dense(_) => return Err(format_error("unsupported byte order")),
+        Buffer::Dense(v) => {
+            let mut bytes = buffer(size_of_val(&v[..]))?;
+            for x in v.iter() {
+                codec::append(&mut bytes, x)
+            }
+            (Layout::Dense, ImmutableRegion::new(bytes))
+        }
+        Buffer::Uniform(x) => {
+            let mut bytes = buffer(size_of_val(x))?;
+            codec::append(&mut bytes, x);
+            (Layout::Uniform, ImmutableRegion::new(bytes))
+        }
     };
     Ok(Captured {
         fields: Vec::new(),
         spec: Spec {
             attributes: Vec::new(),
+            declarations: vec![],
             history: SourceAxes::record(source),
             form,
             properties,
@@ -357,6 +378,7 @@ fn capture_storage<D: Domain, T: DType>(
             components: D::COUNT,
             entries: storage.len,
             layout,
+            runs: false,
             bytes: region.bytes().len(),
             digest: [0; 32],
         },
@@ -373,12 +395,14 @@ fn capture_metadata(form: Form, axes: &[Axis], payload: Vec<u8>) -> Captured {
             form,
             history: vec![],
             properties: 0,
+            declarations: vec![],
             axes: axes.iter().map(AxisSpec::record).collect(),
             dtype: String::new(),
             width: 0,
             components: 0,
             entries: 0,
             layout: Layout::Dense,
+            runs: false,
             bytes: payload.len(),
             digest: [0; 32],
         },
@@ -799,13 +823,15 @@ fn family_form<M: MemberType>() -> Result<Form> {
 }
 impl<M: MemberType, const N: usize> Capture for Family<M, N> {
     fn capture(&self) -> Result<Captured> {
-        capture_storage(
+        let mut captured = capture_storage(
             &self.data.storage,
             &self.data.axes,
             family_form::<M>()?,
             0,
             self.data.lineage.as_deref(),
-        )
+        )?;
+        captured.spec.declarations = self.declarations.record();
+        Ok(captured)
     }
 }
 impl<D: Domain, T: DType, const N: usize> Capture for View<'_, D, T, N> {
@@ -885,6 +911,8 @@ impl EncodedField {
 impl Capture for EncodedField {
     fn capture(&self) -> Result<Captured> {
         let mut spec = self.0.spec.clone();
+        spec.runs = false;
+        spec.bytes = self.0.region.bytes().len();
         // The restored axes use the current namespace. The original numbers have
         // meaning only within the original manifest.
         spec.axes = self.0.axes.iter().map(AxisSpec::record).collect();
@@ -945,6 +973,7 @@ impl Snapshot {
         region: ImmutableRegion,
         ids: &mut HashMap<u64, ObjectId>,
     ) -> Result<Entry> {
+        let region = codec::unpack(spec, &region)?;
         let axes = spec
             .axes
             .iter()
@@ -1097,12 +1126,14 @@ pub struct Dataset<'a> {
 pub struct Encoding<'a> {
     purpose: Purpose,
     previous: Option<&'a Snapshot>,
+    compression: Compression,
 }
 impl From<Purpose> for Encoding<'_> {
     fn from(purpose: Purpose) -> Self {
         Self {
             purpose,
             previous: None,
+            compression: Compression::AUTOMATIC,
         }
     }
 }
@@ -1110,6 +1141,25 @@ impl<'a> From<(Purpose, &'a Snapshot)> for Encoding<'a> {
     fn from((purpose, previous): (Purpose, &'a Snapshot)) -> Self {
         Self {
             purpose,
+            previous: Some(previous),
+            compression: Compression::AUTOMATIC,
+        }
+    }
+}
+impl From<(Purpose, Compression)> for Encoding<'_> {
+    fn from((purpose, compression): (Purpose, Compression)) -> Self {
+        Self {
+            purpose,
+            compression,
+            previous: None,
+        }
+    }
+}
+impl<'a> From<(Purpose, Compression, &'a Snapshot)> for Encoding<'a> {
+    fn from((purpose, compression, previous): (Purpose, Compression, &'a Snapshot)) -> Self {
+        Self {
+            purpose,
+            compression,
             previous: Some(previous),
         }
     }
@@ -1136,9 +1186,6 @@ impl<'a> Dataset<'a> {
     pub fn serialize<'s>(self, options: impl Into<Encoding<'s>>) -> Result<Snapshot> {
         let options = options.into();
         run("serialize", None, "snapshot", self.roots.len(), || {
-            if cfg!(target_endian = "big") {
-                return Err(format_error("unsupported byte order"));
-            }
             let mut roots = BTreeMap::new();
             let mut regions = BTreeMap::new();
             let reserved: HashSet<_> = self.roots.keys().cloned().collect();
@@ -1171,6 +1218,7 @@ impl<'a> Dataset<'a> {
                             break part;
                         }
                     };
+                    child.region = codec::pack(&mut child.spec, child.region, &options)?;
                     child.spec.digest = checksum(child.region.bytes());
                     regions.insert(part.clone(), child.region);
                     spec.attributes.push(AttributeSpec {
@@ -1180,6 +1228,7 @@ impl<'a> Dataset<'a> {
                         spec: child.spec,
                     });
                 }
+                let region = codec::pack(&mut spec, region, &options)?;
                 let previous = options.previous.filter(|s| {
                     s.schema.roots.contains_key(&name)
                         && s.parts
@@ -1247,6 +1296,10 @@ pub struct RootInfo<'a> {
     pub region: &'a str,
     /// The object and all its dependencies have been supplied and checked.
     pub available: bool,
+    /// Whether this numerical region uses lossless repeated-value packets.
+    pub compressed: bool,
+    /// Exact encoded byte count of this root.
+    pub encoded_bytes: usize,
     /// Declared object form.
     pub form: Form,
     /// Ordered extents. Graphs list vertex, edge and incidence counts.
@@ -1291,6 +1344,26 @@ pub struct Verification {
 impl Spec {
     /// Validate lengths, encodings and sparse coverage before binding any typed object.
     fn validate(&self, bytes: &[u8]) -> Result<()> {
+        if !self.declarations.is_empty() {
+            if self.form != Form::Matrices || self.axes.len() < 3 {
+                return Err(format_error("unexpected member declarations"));
+            }
+            let n = self.axes[..self.axes.len() - 2]
+                .iter()
+                .try_fold(1usize, |n, a| n.checked_mul(a.extent))
+                .ok_or_else(|| format_error("membership overflow"))?;
+            let mut last = None;
+            for &(i, bits) in &self.declarations {
+                if i >= n
+                    || last.is_some_and(|j| i <= j)
+                    || bits == 0
+                    || bits & !Property::KNOWN != 0
+                {
+                    return Err(format_error("invalid member declaration"));
+                }
+                last = Some(i);
+            }
+        }
         if matches!(self.form, Form::Graph { .. }) {
             if self.axes.len() != 3
                 || self.axes.iter().any(|a| a.set.is_none())
@@ -1587,6 +1660,8 @@ impl Snapshot {
                         region,
                         available: self.parts.regions.contains_key(region),
                         form: s.form,
+                        compressed: s.runs,
+                        encoded_bytes: s.bytes,
                         shape: s.axes.iter().map(|a| a.extent).collect(),
                         roles: s.axes.iter().map(|a| a.role.as_deref()).collect(),
                         dtype: (s.components != 0).then_some(s.dtype.as_str()),
@@ -1652,7 +1727,7 @@ impl Snapshot {
             if spec.bytes != data.len() || spec.digest != checksum(data) {
                 return Err(integrity(name));
             }
-            spec.validate(data)?;
+            spec.validate(codec::unpack(spec, region)?.bytes())?;
             for attr in &spec.attributes {
                 let region = self
                     .parts
@@ -1663,7 +1738,8 @@ impl Snapshot {
                 if payload.len() != attr.spec.bytes || checksum(payload) != attr.spec.digest {
                     return Err(integrity(&attr.region));
                 }
-                attr.spec.validate(payload)?;
+                attr.spec
+                    .validate(codec::unpack(&attr.spec, region)?.bytes())?;
                 bytes = bytes
                     .checked_add(payload.len())
                     .ok_or_else(|| Error::capacity("verify"))?;
@@ -1795,7 +1871,8 @@ impl Entry {
             Layout::Sparse => {
                 let mut entries = buffer((bytes.len() - width) / (width + 8))?;
                 for item in bytes[width..].chunks_exact(width + 8) {
-                    let index = u64::from_le_bytes(item[..8].try_into().unwrap()) as usize;
+                    let index = usize::try_from(u64::from_le_bytes(item[..8].try_into().unwrap()))
+                        .map_err(|_| format_error("sparse index width"))?;
                     entries.push((index, scalar(&item[8..])?));
                 }
                 Buffer::Sparse(
@@ -1912,7 +1989,11 @@ impl<M: MemberType + Send + Sync + 'static, const N: usize> Decode for Family<M,
         if N <= M::ROLES.len() {
             return Err(mismatch("missing membership axis"));
         }
-        Ok(Family::wrap(entry.tensor(family_form::<M>()?)?))
+        let result = Self::wrap(entry.tensor(family_form::<M>()?)?);
+        result
+            .recheck(&entry.spec.declarations, true)
+            .map_err(|_| format_error("inconsistent member declaration"))?;
+        Ok(result)
     }
 }
 

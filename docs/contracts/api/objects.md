@@ -190,7 +190,7 @@ The membership axes identify the members. The remaining axes describe one member
 | Starting point | Call | Ownership |
 | --- | --- | --- |
 | Axes and initial values | `Family::new(particles, components, values)?` | Create an independent family from wrapped values. |
-| Existing vectors | `Family::from_members(particles, &vectors)?` | Borrow the vectors during construction. The resulting family owns its values independently. |
+| Existing scalar, vector or matrix members | `Family::from_members(particles, &vectors)?` | Copy values into an independent family. Pair inner axes by identity. Preserve each matrix’s surviving declarations separately. |
 | Owned tensor | `Family::from_tensor(data, roles)?` | Take ownership and retain the tensor's identity and operation history. Return the original tensor with the error on failure. |
 | Tensor view | `Family::borrow(view, roles)?` | Retain the view's lifetime and permissions. Changes through a writable view reach the owner. |
 

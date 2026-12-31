@@ -81,6 +81,7 @@ impl<const N: usize> Family<Index, N> {
                 ordinals: Allocation::from_vec(ordinals)?,
             },
             member: Default::default(),
+            declarations: Default::default(),
         })
     }
     /// Membership and category axes, including inactive groups.

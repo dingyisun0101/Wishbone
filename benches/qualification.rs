@@ -32,7 +32,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 Vector::new(axis.clone(), Random(&stream, Draw::at($id), law))?;
             let elapsed = start.elapsed().as_nanos();
             let parts = Dataset::new([("sample", &values as &dyn Capture)], Metadata::new())?
-                .serialize(Purpose::ARCHIVE)?
+                .serialize((Purpose::ARCHIVE, Compression::UNCOMPRESSED))?
                 .parts();
             std::fs::write(
                 dir.join(format!("{}.bin", $id)),
