@@ -40,3 +40,7 @@ required-features = ["cuda"]
 [[bench]]
 name = "sampling"
 harness = false
+
+[[bench]]
+name = "pairs"
+harness = false

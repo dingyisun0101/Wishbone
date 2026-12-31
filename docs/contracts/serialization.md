@@ -32,6 +32,8 @@ During deserialization, validate any encoded layout and performance hints agains
 
 ## Current implementation
 
+An [unordered pair set](api/distance-pairs.md) retains its visible axis even when no pair qualifies. Each pair occupies two little-endian unsigned 64-bit offsets into this axis. The offsets are zero-based in the representation. Decoding checks order, bounds, distinct endpoints and uniqueness, then resolves labels in the same namespace as the other selected roots.
+
 Capture a [random stream](api/randomness.md) alongside its axes and numerical state to resume a sequential computation. The stream records its resolved seed, ordered purpose path, generator, version, next draw or exhaustion, and axis bindings. Restoration maps the bindings into the same index namespace as the other roots. The cache of generator counters can be rebuilt and is omitted. The caller supplies the law and its parameters for the next request.
 
 The CPU implementation encodes a canonical JSON manifest and an immutable region per distinct root plus independent regions for numerical graph attributes on little-endian systems. SHA-256 covers each exact region and the manifest. The manifest records the contract label, snapshot identity, purpose, caller metadata, root names, component types, logical axes, active keys, declarations, layout, region lengths and digests. The decoder checks the supplied digest before interpreting the manifest, then validates all required parts. An explicit [subset import](api/datasets.md#deserialization) checks and retains just the requested roots and their dependencies. Only supply a digest obtained from a trusted source.

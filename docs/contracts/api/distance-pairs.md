@@ -4,7 +4,7 @@
 
 [Imports](imports.md) · Add `wishbone::geometry::*` for distances and pair sets. Add `wishbone::graph::*` only when constructing a graph.
 
-**Next-stage design.** Distance selection returns an owned [`UnorderedPairs`](#result-type) using the [exact comparison rule](#comparison-at-a-bound). The current crate does not yet implement this operation, its result type or the graph import below.
+**Available on CPU.** [The search](../../../src/geometry/pairs.rs) returns an owned [`UnorderedPairs`](#result-type) using the [exact comparison rule](#comparison-at-a-bound). [The tests](../../../tests/distance_pairs.rs) exercise enumeration, neighborhoods, graph construction and reconstruction. A required GPU search returns `Unsupported`.
 
 ## Selecting a neighborhood
 
@@ -87,6 +87,8 @@ For the four-member example with $0<d<2$, iteration yields $AC,BC,CD$. Looking u
 
 The next-stage [ordered neighborhood reduction](neighborhood-reductions.md#order-and-ownership) uses this traversal order directly. It needs no graph construction for [inline contributions](pair-contributions.md#inline-contributions) defined by the members alone. To obtain a reusable family from [`map_edges`](pair-contributions.md#independent-edge-results), first assign edge identities by constructing a binary graph.
 
+For a finite upper bound the current CPU backend sorts by the first real component. It stops scanning a row once that component alone disqualifies every later member. Coordinates and bounds share an exact power-of-two unit. When each magnitude fits 63 bits, the sum of squared differences can saturate at the largest unsigned 128-bit integer because that value exceeds every finite squared bound in this case. Wider spans use arbitrary-precision integers. Results are sorted back into the original visible order. A dense neighborhood or an unbounded search can still require quadratic work.
+
 ## Constructing a graph
 
 Use the [graph constructor](graphs.md#records-and-queries) when a pair needs an independent edge identity, incidence records or attributes. This direct construction borrows the pair set and produces an independent graph. For a labelled membership axis, retain its identities and request fresh edge identities as follows.
@@ -107,4 +109,4 @@ let graph = Graph::<Undirected, Binary>::new(
 - Compare with direct enumeration of all $i<j$ using the selected predicate. Test a zero-width interval, repeated values, empty membership, one member, zero components and the exact distance 5 between $(0,0)$ and $(3,4)$. Exercise both sides of each bound and the two `F32` examples above.
 - Repeat after moving one member without changing the count, replacing membership, reordering labels and editing through a view. Reuse a search structure only while it still covers every qualifying pair. Cell widths, subdivisions and rebuild scheduling belong to the backend. A change of worker count, layout or execution device must preserve membership and canonical enumeration.
 - Compare the neighbors of every member against direct pair enumeration. Repeat with a reordered labelled subset, an unrelated index with the same key and a positional axis. Include isolates and empty relations. Check both edge identity rules and reject mismatched vertex or edge counts. Serialize the relation with its family and verify identity sharing, order and every neighborhood after restoration.
-- The [12-member reference case](https://github.com/dingyisun0101/Physics-in-Parallel/blob/fae0eb8f5161e800924a5bd03590b85c18ebd2d4/tests/models.rs#L197-L238) uses an open upper bound of $3/4$. Recomputing every pair from its binary64 inputs gives 21 pairs initially, 14 after the first move and exclusion, and 11 after the next move. Exact rational comparison and the reference's rounded squared comparison give the same pairs on these inputs. Check the actual pairs as well as the counts. These are reference calculations. No Wishbone search kernel has been tested.
+- The [12-member reference case](https://github.com/dingyisun0101/Physics-in-Parallel/blob/fae0eb8f5161e800924a5bd03590b85c18ebd2d4/tests/models.rs#L197-L238) uses an open upper bound of $3/4$. Recomputing every pair from its binary64 inputs gives 21 pairs initially, 14 after the first move and exclusion, and 11 after the next move. Exact rational comparison and the reference's rounded squared comparison give the same pairs on these inputs. Check the actual pairs as well as the counts. The [trajectory test](../../../tests/distance_pairs.rs) checks all three edge lists against those exact reference calculations.

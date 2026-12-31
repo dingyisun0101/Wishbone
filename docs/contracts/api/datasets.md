@@ -14,7 +14,7 @@ A `Dataset` names related objects. Serializing it produces an immutable `Snapsho
 | Dataset | `serialize` | Encoding options | Consume the capture description and return a complete `Snapshot` or an error. |
 | Snapshot | `parts` | — | Read-only manifest bytes, manifest digest and identified immutable payload regions. No concatenation is required. |
 
-Named roots may include standalone scalars, storage, index sets, reconstructible indexers, tensors, views, mathematical objects, graphs and [indexed random streams](randomness.md). Reject duplicate names. Capture only the entries selected by a view and the identities they require. Preserve shared identity across all roots.
+Named roots may include standalone scalars, storage, index sets, reconstructible indexers, tensors, views, mathematical objects, graphs, [pair relations](distance-pairs.md) and [indexed random streams](randomness.md). Reject duplicate names. Capture only the entries selected by a view and the identities they require. Preserve shared identity across all roots.
 
 Binding the same object as both `"x"` and `"position"` records it once. Each name has the same `region` in `snapshot.describe().roots`. When both names are requested, `get` borrows the same object through either name. A successful `take` transfers it once and makes both names unavailable. A failed type check consumes neither name. Independent objects with equal values remain independent.
 

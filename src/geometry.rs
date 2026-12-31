@@ -1,5 +1,6 @@
 //! Three-component products and diagonals use the receiver's mathematical order.
 //! A member kernel is shared by standalone objects and indexed families.
+mod pairs;
 use crate::{
     Calculation, DType, Domain, Family, Matrix, Pairing, Result, Scalar, Storage, Tensor,
     TensorSource, Vector, View, cpu,
@@ -12,6 +13,7 @@ use crate::{
     view::Writable,
     view::commit_allocated,
 };
+pub use pairs::{Distance, PairInfo, PairIter, UnorderedPairs};
 
 fn diagonal<D: Domain, T: DType, const N: usize, const L: usize>(
     v: View<'_, D, T, N>,

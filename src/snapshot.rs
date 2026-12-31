@@ -126,6 +126,8 @@ pub enum Form {
         #[serde(deserialize_with = "Deserialize::deserialize")]
         comparison: Option<crate::graph::EndpointOrder>,
     },
+    /// Frozen relation with one visible membership axis.
+    UnorderedPairs,
     /// Indexed random stream, cursor and logical axis bindings.
     RandomStream,
     /// Standalone index.
@@ -365,6 +367,53 @@ fn capture_metadata(form: Form, axes: &[Axis], payload: Vec<u8>) -> Captured {
         region: ImmutableRegion::new(payload),
     }
 }
+impl Capture for crate::geometry::UnorderedPairs {
+    fn capture(&self) -> Result<Captured> {
+        let mut bytes = crate::storage::buffer(
+            self.pairs
+                .len()
+                .checked_mul(16)
+                .ok_or_else(|| Error::capacity("pairs"))?,
+        )?;
+        for &[i, j] in self.pairs.iter() {
+            bytes.extend_from_slice(&(i as u64).to_le_bytes());
+            bytes.extend_from_slice(&(j as u64).to_le_bytes());
+        }
+        Ok(capture_metadata(
+            Form::UnorderedPairs,
+            std::slice::from_ref(&self.axis),
+            bytes,
+        ))
+    }
+}
+fn restore_pairs(bytes: &[u8], axes: &[Axis]) -> Result<crate::geometry::UnorderedPairs> {
+    let [axis] = axes else {
+        return Err(format_error("expected one pair axis"));
+    };
+    let (rows, tail) = bytes.as_chunks::<16>();
+    if !tail.is_empty() {
+        return Err(format_error("truncated pair"));
+    }
+    let mut pairs = crate::storage::buffer(rows.len())?;
+    for row in rows {
+        let read = |bytes: &[u8]| {
+            usize::try_from(u64::from_le_bytes(bytes.try_into().unwrap()))
+                .map_err(|_| format_error("pair offset"))
+        };
+        pairs.push([read(&row[..8])?, read(&row[8..])?]);
+    }
+    crate::geometry::UnorderedPairs::restore(axis.clone(), pairs)
+        .map_err(|_| format_error("invalid pair relation"))
+}
+impl Decode for crate::geometry::UnorderedPairs {
+    fn decode(entry: &Entry) -> Result<Self> {
+        if entry.spec.form != Form::UnorderedPairs {
+            return Err(type_error("unordered pairs"));
+        }
+        restore_pairs(entry.region.bytes(), &entry.axes)
+    }
+}
+
 impl Capture for crate::random::RandomStream {
     fn capture(&self) -> Result<Captured> {
         let state = serde_json::to_vec(&self.describe())
@@ -1013,7 +1062,12 @@ impl Spec {
         SourceAxes::recover(&self.history, self.entries, &mut HashMap::new())?;
         if matches!(
             self.form,
-            Form::Index | Form::Set | Form::Axis | Form::RandomStream | Form::Indexer { .. }
+            Form::Index
+                | Form::Set
+                | Form::Axis
+                | Form::UnorderedPairs
+                | Form::RandomStream
+                | Form::Indexer { .. }
         ) {
             if self.width != 0
                 || self.components != 0
@@ -1029,6 +1083,13 @@ impl Spec {
                 .iter()
                 .map(|a| a.recover(&mut ids))
                 .collect::<Result<Vec<_>>>()?;
+            if self.form == Form::UnorderedPairs {
+                if self.entries != 0 || !self.history.is_empty() {
+                    return Err(format_error("pair declaration"));
+                }
+                restore_pairs(bytes, &axes)?;
+                return Ok(());
+            }
             if self.form == Form::RandomStream {
                 if self.entries != 0 || !self.history.is_empty() {
                     return Err(format_error("random stream declaration"));

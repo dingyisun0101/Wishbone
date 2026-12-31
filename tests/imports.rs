@@ -1,5 +1,7 @@
 //! External consumer of the public namespaces. Local error names must coexist.
-use wishbone::{discrete::*, graph::*, prelude::*, runtime::*, serialization::*};
+use wishbone::{
+    discrete::*, geometry::*, graph::*, prelude::*, random::*, runtime::*, serialization::*,
+};
 use wishbone::{graph::projection::Projection, serialization::region::Parts, storage::Storage};
 
 struct Error;
@@ -11,6 +13,7 @@ fn subjects_coexist() -> wishbone::Result<()> {
     let _: Option<(Projection, Parts)> = None;
     let _: Option<Graph<Directed, Binary>> = None;
     let _: Option<Snapshot> = None;
+    let _: Option<(UnorderedPairs, RandomStream)> = None;
     let _: Option<Storage<Real, F32>> = None;
     Runtime::DEFAULT.execute_on(CPU).start()?;
     let x = scalar!(Real, F64, 2.0)?;

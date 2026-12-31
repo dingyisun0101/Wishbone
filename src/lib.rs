@@ -28,7 +28,7 @@ mod encoding;
 mod error;
 mod family;
 mod family_math;
-mod geometry;
+pub mod geometry;
 pub mod graph;
 mod incidence;
 mod index;

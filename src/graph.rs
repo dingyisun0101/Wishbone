@@ -371,9 +371,23 @@ impl GraphRecords {
         Ok(())
     }
 }
+pub use crate::adjacency::EdgeIds;
+
+/// Vertex identities for an undirected pair relation.
+#[allow(non_camel_case_types)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VertexIds {
+    /// Keep the labelled membership axis and its active identities.
+    FROM_AXIS,
+    /// Supply one identity per position on an unlabelled axis.
+    ByPosition(IndexSet),
+}
 /// Reconstruction rule for complete records or a numerical representation.
+#[allow(non_camel_case_types)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Interpretation {
+    /// Import pairs as binary edges, retaining isolated vertices.
+    UNORDERED_PAIRS(VertexIds, EdgeIds),
     /// Existing incidences.
     RECORDS,
     /// Vertex by edge by occurrence tensor.
