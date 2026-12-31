@@ -486,6 +486,7 @@ pub struct Graph<D: Direction, A: Arity> {
     pub(crate) id: Owner,
     records: GraphRecords,
     lookup: Lookup,
+    pub(crate) visits: std::sync::OnceLock<crate::neighborhood::Prepared>,
     kind: PhantomData<(D, A)>,
 }
 impl<D: Direction, A: Arity> Graph<D, A> {
@@ -497,6 +498,7 @@ impl<D: Direction, A: Arity> Graph<D, A> {
             id: Owner::fresh(),
             records,
             lookup,
+            visits: Default::default(),
             kind: PhantomData,
         })
     }
@@ -545,6 +547,7 @@ impl<D: Direction, A: Arity> Graph<D, A> {
         let lookup = Lookup::build::<D, A>(&mut candidate)?;
         self.records = candidate;
         self.lookup = lookup;
+        self.visits.take();
         Ok(())
     }
     /// Query one vertex or edge, preserving repeated occurrences.

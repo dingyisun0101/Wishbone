@@ -5,93 +5,62 @@ use crate::{
     family::MemberType,
     geometry::UnorderedPairs,
     index::{coords, length, mismatch},
-    memory::{Allocation, Claim},
+    memory::{Allocation, Claim, PlanSlot},
     runtime::Owner,
     *,
 };
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Endpoints {
     vertices: [usize; 2],
     occurrences: [usize; 2],
 }
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Occurrence {
     edge: usize,
     side: usize,
 }
-/// A prepared binary relation, ordered by incidence occurrence at each member.
-#[doc(hidden)]
-pub struct Schedule<'r> {
+/// Immutable membership metadata follows one validated graph revision.
+/// Both directions share a single evictable list of incidence positions.
+#[derive(Debug)]
+pub(crate) struct Prepared {
     vertices: Axis,
-    edges: Option<Axis>,
-    records: Option<&'r GraphRecords>,
-    pairs: Allocation<Endpoints>,
-    offsets: Allocation<usize>,
-    events: Allocation<Occurrence>,
+    edges: Axis,
+    plan: Arc<PlanSlot<Plan>>,
 }
-/// Relations with a defined order of visits for every receiving member.
-pub trait Relation<'r> {
-    #[doc(hidden)]
-    fn schedule(self) -> Result<Schedule<'r>>;
+impl<G: Direction> Graph<G, Binary> {
+    fn prepared(&self) -> Result<&Prepared> {
+        if let Some(p) = self.visits.get() {
+            return Ok(p);
+        }
+        let r = self.records();
+        let vertices = r.vertices.axis()?;
+        let edges = r.edges.axis()?;
+        Ok(self.visits.get_or_init(|| Prepared {
+            vertices,
+            edges,
+            plan: PlanSlot::empty(),
+        }))
+    }
 }
-fn schedule<'r>(
-    vertices: Axis,
-    edges: Option<Axis>,
-    records: Option<&'r GraphRecords>,
+#[derive(Debug)]
+struct Plan {
     pairs: Vec<Endpoints>,
-    visits: impl Iterator<Item = Occurrence> + Clone,
-) -> Result<Schedule<'r>> {
-    let n = vertices
-        .len
-        .checked_add(1)
-        .ok_or_else(|| Error::capacity("neighborhood"))?;
-    let _scratch = Claim::workspace::<usize>(n)?;
-    let mut offsets = storage::buffer(n)?;
-    offsets.resize(n, 0usize);
-    let member = |v: Occurrence| pairs[v.edge].vertices[v.side];
-    for v in visits.clone() {
-        offsets[member(v) + 1] += 1
-    }
-    for i in 1..n {
-        offsets[i] += offsets[i - 1]
-    }
-    let mut cursor = offsets.clone();
-    let mut events = storage::buffer(offsets[n - 1])?;
-    events.resize(offsets[n - 1], Occurrence::default());
-    for v in visits {
-        let i = member(v);
-        events[cursor[i]] = v;
-        cursor[i] += 1;
-    }
-    Ok(Schedule {
-        vertices,
-        edges,
-        records,
-        pairs: Allocation::from_vec(pairs)?,
-        offsets: Allocation::from_vec(offsets)?,
-        events: Allocation::from_vec(events)?,
-    })
+    offsets: Vec<usize>,
+    events: Vec<Occurrence>,
 }
-impl<'r> Relation<'r> for &'r UnorderedPairs {
-    fn schedule(self) -> Result<Schedule<'r>> {
-        let pairs = self
-            .pairs
-            .iter()
-            .map(|&vertices| Endpoints {
-                vertices,
-                ..Default::default()
-            })
-            .collect();
-        let visits = (0..self.pairs.len())
-            .flat_map(|edge| [Occurrence { edge, side: 0 }, Occurrence { edge, side: 1 }]);
-        schedule(self.axis.clone(), None, None, pairs, visits)
-    }
+// The plan is built under one prior reservation. Do not reenter the runtime
+// or acquire the configuration lock from PlanSlot::prepare.
+fn initialized<T: Clone + Default>(n: usize) -> Result<Vec<T>> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(n)
+        .map_err(|_| Error::capacity("neighborhood"))?;
+    v.resize(n, T::default());
+    Ok(v)
 }
 fn records(r: &GraphRecords) -> Result<Vec<Endpoints>> {
-    let mut pairs = storage::buffer(r.edges.members().len())?;
-    pairs.resize(r.edges.members().len(), Endpoints::default());
+    let mut pairs = initialized::<Endpoints>(r.edges.members().len())?;
     for (i, c) in r.incidences.iter().enumerate() {
         let edge = r.edges.position(&c.edge)?;
         let side = index::position(c.position, 2)?;
@@ -100,30 +69,123 @@ fn records(r: &GraphRecords) -> Result<Vec<Endpoints>> {
     }
     Ok(pairs)
 }
+enum Source<'r> {
+    Pairs(&'r UnorderedPairs),
+    Graph(&'r GraphRecords, &'r Arc<PlanSlot<Plan>>, Traversal),
+}
+/// A prepared binary relation, ordered by incidence occurrence at each member.
+#[doc(hidden)]
+pub struct Schedule<'r> {
+    vertices: Axis,
+    edges: Option<Axis>,
+    source: Source<'r>,
+}
+/// Relations with a defined order of visits for every receiving member.
+pub trait Relation<'r> {
+    #[doc(hidden)]
+    fn schedule(self) -> Result<Schedule<'r>>;
+}
+impl<'r> Relation<'r> for &'r UnorderedPairs {
+    fn schedule(self) -> Result<Schedule<'r>> {
+        Ok(Schedule {
+            vertices: self.axis.clone(),
+            edges: None,
+            source: Source::Pairs(self),
+        })
+    }
+}
 impl<'r, G: Direction> Relation<'r> for (&'r Graph<G, Binary>, Traversal) {
     fn schedule(self) -> Result<Schedule<'r>> {
-        let r = self.0.records();
-        let pairs = records(r)?;
-        let _scratch = Claim::workspace::<Occurrence>(r.incidences.len())?;
-        let mut visits = storage::buffer(r.incidences.len())?;
-        for c in &r.incidences {
-            if self.1 == Traversal::EITHER
-                || self.1 == Traversal::OUTGOING && c.role == Endpoint::Tail
-                || self.1 == Traversal::INCOMING && c.role == Endpoint::Head
-            {
-                visits.push(Occurrence {
-                    edge: r.edges.position(&c.edge)?,
-                    side: c.position - 1,
-                });
+        let p = self.0.prepared()?;
+        Ok(Schedule {
+            vertices: p.vertices.clone(),
+            edges: Some(p.edges.clone()),
+            source: Source::Graph(self.0.records(), &p.plan, self.1),
+        })
+    }
+}
+impl Schedule<'_> {
+    fn accepts(&self, pair: &Endpoints, side: usize) -> bool {
+        match self.source {
+            Source::Pairs(_) | Source::Graph(_, _, Traversal::EITHER) => true,
+            Source::Graph(r, _, direction) => {
+                let role = r.incidences[pair.occurrences[side]].role;
+                matches!(
+                    (direction, role),
+                    (Traversal::OUTGOING, Endpoint::Tail) | (Traversal::INCOMING, Endpoint::Head)
+                )
             }
         }
-        schedule(
-            r.vertices.axis()?,
-            Some(r.edges.axis()?),
-            Some(r),
+    }
+    fn build(&self, n: usize, visits: usize) -> Result<Plan> {
+        let pairs = match self.source {
+            Source::Graph(r, _, _) => records(r)?,
+            Source::Pairs(p) => {
+                let mut pairs = initialized::<Endpoints>(p.pairs.len())?;
+                for (entry, &vertices) in pairs.iter_mut().zip(p.pairs.iter()) {
+                    entry.vertices = vertices;
+                }
+                pairs
+            }
+        };
+        // Begin with exclusive ends. Reverse insertion leaves the starts
+        // in the same table and preserves the exact original record order.
+        let mut offsets = initialized::<usize>(n)?;
+        for p in &pairs {
+            for v in p.vertices {
+                offsets[v] += 1;
+            }
+        }
+        for i in 1..n {
+            offsets[i] += offsets[i - 1];
+        }
+        let mut events = initialized::<Occurrence>(visits)?;
+        for i in (0..visits).rev() {
+            let (edge, side) = match self.source {
+                Source::Graph(r, _, _) => {
+                    let c = &r.incidences[i];
+                    (r.edges.position(&c.edge)?, c.position - 1)
+                }
+                Source::Pairs(_) => (i / 2, i % 2),
+            };
+            let cursor = &mut offsets[pairs[edge].vertices[side]];
+            *cursor -= 1;
+            events[*cursor] = Occurrence { edge, side };
+        }
+        Ok(Plan {
             pairs,
-            visits.iter().copied(),
-        )
+            offsets,
+            events,
+        })
+    }
+    // Run only after binding the formula and allocating the destination.
+    // The kernel takes no nested reservations while the plan is borrowed.
+    fn execute(&self, run: impl FnOnce(&Plan) -> Result<()>) -> Result<()> {
+        let capacity = || Error::capacity("neighborhood");
+        let n = self.vertices.len.checked_add(1).ok_or_else(capacity)?;
+        let edges = match self.source {
+            Source::Graph(r, slot, _) => {
+                if let Some(hit) = slot.current() {
+                    return run(&hit.data);
+                }
+                r.edges.members().len()
+            }
+            Source::Pairs(p) => p.pairs.len(),
+        };
+        let visits = edges.checked_mul(2).ok_or_else(capacity)?;
+        let bytes = edges
+            .checked_mul(size_of::<Endpoints>() + 2 * size_of::<Occurrence>())
+            .and_then(|x| x.checked_add(n.checked_mul(size_of::<usize>())?))
+            .ok_or_else(capacity)?;
+        if let Source::Graph(_, slot, _) = self.source
+            && let Some(hit) = slot.prepare(&Runtime::current()?.budget, bytes, 0, || {
+                self.build(n, visits).ok()
+            })
+        {
+            return run(&hit.data);
+        }
+        let _scratch = Claim::workspace::<u8>(bytes)?;
+        run(&self.build(n, visits)?)
     }
 }
 
@@ -435,44 +497,48 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
                 let map = align(&t.axes[1..], &term.axes, Pairing::ALIGNED)?;
                 let stride = length(&t.axes[1..])?;
                 let mut values = Allocation::output(t.storage.len)?;
-                cpu::blocks(&mut values, cpu::GRAIN, 32, |start, chunk| {
-                    for (k, out) in chunk.iter_mut().enumerate() {
-                        let i = start + k;
-                        let g = members.as_ref().map_or(i / stride, |m| m[i / stride]);
-                        let component = map.as_ref().map_or(i % stride, |m| m[i % stride]);
-                        let mut sum = t.storage.get(i);
-                        let range = schedule.offsets[g]..schedule.offsets[g + 1];
-                        for (ordinal, &Occurrence { edge, side }) in
-                            schedule.events[range].iter().enumerate()
-                        {
-                            let pair = schedule.pairs[edge];
-                            sum = expr(Input {
-                                sum,
-                                edge,
-                                side,
-                                pair,
-                                component,
-                            })
-                            .map_err(|mut e| {
-                                e.detail.push_str(&format!(
-                                    ", visit {} at endpoint {}",
-                                    ordinal + 1,
-                                    side + 1
-                                ));
-                                if let Some(r) = schedule.records {
-                                    let from = &r.incidences[pair.occurrences[side]];
-                                    let to = &r.incidences[pair.occurrences[1 - side]];
+                schedule.execute(|plan| {
+                    cpu::blocks(&mut values, 512, 32, |start, chunk| {
+                        for (k, out) in chunk.iter_mut().enumerate() {
+                            let i = start + k;
+                            let g = members.as_ref().map_or(i / stride, |m| m[i / stride]);
+                            let component = map.as_ref().map_or(i % stride, |m| m[i % stride]);
+                            let mut sum = t.storage.get(i);
+                            let range = plan.offsets[g]..plan.offsets[g + 1];
+                            for (ordinal, &Occurrence { edge, side }) in plan.events[range]
+                                .iter()
+                                .filter(|v| schedule.accepts(&plan.pairs[v.edge], v.side))
+                                .enumerate()
+                            {
+                                let pair = plan.pairs[edge];
+                                sum = expr(Input {
+                                    sum,
+                                    edge,
+                                    side,
+                                    pair,
+                                    component,
+                                })
+                                .map_err(|mut e| {
                                     e.detail.push_str(&format!(
-                                        ", edge {:?}, incidences {:?} and {:?}",
-                                        from.edge, from.index, to.index
-                                    ))
-                                }
-                                e.at(coords(&t.axes, i).to_vec()).during(OP)
-                            })?;
+                                        ", visit {} at endpoint {}",
+                                        ordinal + 1,
+                                        side + 1
+                                    ));
+                                    if let Source::Graph(r, _, _) = schedule.source {
+                                        let from = &r.incidences[pair.occurrences[side]];
+                                        let to = &r.incidences[pair.occurrences[1 - side]];
+                                        e.detail.push_str(&format!(
+                                            ", edge {:?}, incidences {:?} and {:?}",
+                                            from.edge, from.index, to.index
+                                        ))
+                                    }
+                                    e.at(coords(&t.axes, i).to_vec()).during(OP)
+                                })?;
+                            }
+                            *out = sum;
                         }
-                        *out = sum;
-                    }
-                    Ok(())
+                        Ok(())
+                    })
                 })?;
                 Ok(owner.inherited(Tensor {
                     axes: t.axes.clone(),
@@ -498,8 +564,9 @@ impl<G: Direction> Calculation<Graph<G, Binary>, &Graph<G, Binary>> {
             M::T::NAME,
             r.edges.members().len(),
             || {
-                let edges = r.edges.axis()?;
-                let term = build(Visit::new(r.vertices.axis()?, Some(edges.clone())));
+                let prepared = self.slot.prepared()?;
+                let edges = prepared.edges.clone();
+                let term = build(Visit::new(prepared.vertices.clone(), Some(edges.clone())));
                 let expr = term.expr?;
                 if N != 1 + M::ROLES.len() || term.axes.len() != M::ROLES.len() {
                     return Err(mismatch("edge member order"));
@@ -512,9 +579,18 @@ impl<G: Direction> Calculation<Graph<G, Binary>, &Graph<G, Binary>> {
                         term.axes[i - 1].clone()
                     }
                 });
-                let pairs = Allocation::from_vec(records(r)?)?;
                 let mut values = Allocation::output(length(&axes)?)?;
-                cpu::blocks(&mut values, cpu::GRAIN, 16, |start, chunk| {
+                let hit = prepared.plan.current();
+                let _scratch;
+                let entries;
+                let pairs = if let Some(plan) = &hit {
+                    &plan.data.pairs
+                } else {
+                    _scratch = Claim::workspace::<Endpoints>(edges.len)?;
+                    entries = records(r)?;
+                    &entries
+                };
+                cpu::blocks(&mut values, 512, 16, |start, chunk| {
                     for (j, x) in chunk.iter_mut().enumerate() {
                         let p = start + j;
                         let edge = p / stride;
