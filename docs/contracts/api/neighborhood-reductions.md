@@ -2,7 +2,7 @@
 
 [Pair selection](distance-pairs.md#result-type) · [Graph traversal](graphs.md#records-and-queries) · [Family arithmetic](objects.md#member-arithmetic)
 
-**Next-stage proposal.** Update a family by visiting the neighbors of each member in a specified order. The two open choices are [what the formula can express](#update-formula) and [when a final normalization takes effect](#normalization). The current crate does not implement this operation.
+**Next-stage proposal.** Update a family by visiting the neighbors of each member in a specified order. The [general recurrence](#update-formula) is settled. Only the [normalization step](#normalization) remains under review. The current crate does not implement this operation.
 
 ## Order and ownership
 
@@ -33,11 +33,15 @@ The [ordinary tensor reduction](../tensor-arithmetic.md#floating-point-reduction
 
 ## Update formula
 
-**Decision 1/2 open.** For a weighted sum, each visit reads a scalar edge weight and a scalar value at the neighboring vertex. The following alternatives illustrate the same update. Only one public operation would be adopted.
+**Use a general recurrence.** For a receiving member $i$, let $s_{i,0}=a_i$. At visit $k$, the formula receives the running value and the current visit, then returns
 
-### A. General recurrence
+$$
+s_{i,k}=F(s_{i,k-1},v_{i,k}).
+$$
 
-The formula returns the next accumulator $s_k=F(s_{k-1},v_k)$. It may use intermediate results from earlier visits.
+The reduction returns $s_{i,d_i}$. Each update must preserve the accumulator's domain, component dtype, member type and axes. There is no implicit conversion. The formula sees earlier visits only through this running value.
+
+For a weighted sum, use the scalar weight of the current edge and the scalar value at the neighboring vertex. Here `totals` and `values` are scalar families indexed by vertex, and `weights` is indexed by edge. The example shows the recurrence before any [normalization](#normalization).
 
 ```rust
 (&mut totals)
@@ -50,28 +54,26 @@ The formula returns the next accumulator $s_k=F(s_{k-1},v_k)$. It may use interm
     .finish();
 ```
 
-This also expresses $s_k=2s_{k-1}+t_k$. Starting at zero with successive terms 3 and 5, this gives 3 and then 11. An ordinary sum gives 3 and then 8. Arbitrary dependence on the running value can prevent independent evaluation of terms. The expression tree exposes ordinary sums for specialization.
+A different formula can express $s_k=2s_{k-1}+t_k$. Starting at zero with successive terms 3 and 5, this gives 3 and then 11. An ordinary sum gives 3 and then 8. Arbitrary dependence on the running value can prevent independent evaluation of terms. The expression tree exposes ordinary sums for specialization.
 
-### B. Independent contributions
+### Conditional updates
 
-The formula supplies an addition or subtraction for each visit. It cannot read the running value.
+To leave the accumulator unchanged when a predicate is false, pass it as the second argument of [`choose`](initialization.md#building-and-evaluating). For example, use this formula with `&pairs` to sum only the finite values of neighboring members.
 
 ```rust
-(&mut totals)
-    .result_in(SAME_OBJ)
-    .ordered_neighborhood_sum((&graph, Traversal::EITHER), |visit| {
-        let term = visit.edge_value(&weights)
-            .scalar_multiplication(visit.neighbor_value(&values));
-        Addend(term)
-    })?
-    .finish();
+|sum, visit| {
+    let value = visit.neighbor_value(&values);
+    value.is_finite().choose(sum.scalar_addition(&value), &sum)
+}
 ```
 
-The backend can prepare all terms independently. The ordered accumulation itself still has to reproduce each intermediate result. Use `Subtrahend(term)` to request subtraction directly. For `I8`, $-128-(-128)=0$, but computing the additive inverse of $-128$ first would overflow.
+The caller explicitly selects the finite values here. A skipped visit still counts toward the total degree. With an initial value of 2 and neighboring values $3,+\infty,5$, the successive accumulators are $5,5,10$. An unselected addition must never execute.
+
+To subtract a term, use `sum.scalar_subtraction(term)` directly. For `I8`, $-128-(-128)=0$, but computing the additive inverse of $-128$ first would overflow.
 
 ## Shared formula rules
 
-- Build a symbolic expression once, as for [local arithmetic](tensors.md#local-arithmetic). The running value, if available, belongs only to this receiver. Field reads always see the input snapshot. Each scalar operation uses its declared dtype. Round a written multiplication before adding its result. Never implicitly combine them into a fused operation.
+- Build a symbolic expression once, as for [local arithmetic](tensors.md#local-arithmetic). Each receiver has its own running value. Field reads always see the input snapshot. Each scalar operation uses its declared dtype. Round a written multiplication before adding its result. Never implicitly combine them into a fused operation.
 - A visit distinguishes the receiving member from its neighbor. Use explicit lookups such as `visit.receiver_value(&field)` and `visit.neighbor_value(&field)`. A graph visit can also access `visit.edge_value(&weights)`. A bare pair has no edge identity. Reject an incompatible field or a missing role before evaluation, including on an empty domain.
 - Use a logical predicate to skip an update. Validate its expression and the alternative, then evaluate only the selected branch. A skipped visit leaves the accumulator unchanged, including signed zero. Multiplication by zero can propagate a NaN or infinity. Even adding zero can change the sign of a stored zero.
 - For an unordered pair $i<j$ in the retained axis order, a caller can form $y_{ij}=c_{ij}(x_i-x_j)$ and request $+y_{ij}$ at $i$ and subtraction of $y_{ij}$ at $j$. The order identifies the two endpoints for the formula. It gives the pair no inherent direction. A receiver-specific multiplier belongs inside each term when that is the requested calculation. The caller supplies signs, coefficients and participation rules.
@@ -83,12 +85,14 @@ The backend can prepare all terms independently. The ordered accumulation itself
 
 Degree is a count. The caller must explicitly request its numerical representation before division. Preserve the [dtype and exact integer division rules](values.md#conversion-and-arithmetic). A sum can succeed even when an `I8` divisor cannot represent degree 129. Integer division of a sum of 5 by degree 2 fails.
 
+For example, start with four zero `I8` totals and undirected edges $AB,AC,BD$ of weights 2, 4 and 3. Accept all visits. The sums in $A,B,C,D$ order are $(6,5,4,3)$ and the degrees are $(2,2,1,1)$. The quotient at $A$ is 3. At $B$, $5/2$ fails with `Arithmetic` and reason `NonIntegral`. Both choices reject the entire division. They differ in which state survives.
+
 | Choice | What happens if division fails on `SAME_OBJ` |
 | --- | --- |
-| A. Complete the reduction, then normalize in an explicit second step | The completed sums remain available. Normalization changes no entries. |
-| B. Accept a final expression over each completed accumulator and its neighborhood in the same operation | The whole calculation fails. Every member retains its pre-reduction value. |
+| A. Complete the reduction, then normalize in an explicit second step | The sums $(6,5,4,3)$ remain. Even the exact quotient at $A$ is discarded. |
+| B. Accept a final expression over each completed accumulator and its neighborhood in the same operation | The original values $(0,0,0,0)$ remain. The sums are discarded. |
 
-Both choices keep the formula explicit. A uses the ordinary step boundary and allows a caller to inspect or reuse the sums. B makes the combined result atomic and adds a final expression to the operation's signature. A backend can optimize either form only when it preserves the promised failure behavior.
+A follows the [ordinary step boundary](README.md#where-a-result-goes). With a matching family of explicit divisors, the next call can be `.componentwise_division(&divisors, Pairing::ALIGNED)?`. B makes the combined result atomic and adds a final expression to the operation's signature. With `NEW_OBJ`, either choice leaves the input untouched and a failed chain returns no result. A backend can optimize either form only when it preserves the promised failure behavior.
 
 ## Reference checks
 
