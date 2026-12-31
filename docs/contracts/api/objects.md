@@ -219,6 +219,8 @@ Reject duplicate insertions, unknown removal targets, incompatible values and co
 
 ### Member arithmetic
 
+The [distance selection proposal](distance-pairs.md) compares distinct vector members within one family and preserves their visible membership domain.
+
 Use a member's mathematical methods on the family to apply them to all members. Family arithmetic retains all family axes unless the caller reduces them. The caller selects the destination once for the whole family. A member method that supports `SAME_OBJ` can update a family only when it preserves the member type and axes. Individual matrices can gain or lose symmetry independently.
 
 For a family, `memberwise_l2_norm` returns one real scalar per member. Each scalar member contributes its absolute value, each vector its Euclidean norm and each matrix its Frobenius norm. `memberwise_l2_normalization` divides each member by its own norm. To take a single norm across the entire family, use `as_tensor()` and `frobenius_norm`. A zero or nonfinite norm in any one member rejects the entire normalization step. Norms and normalization currently require `F32` or `F64` components. Convert explicitly to use them with other inputs.
