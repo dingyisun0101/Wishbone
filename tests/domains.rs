@@ -1,5 +1,5 @@
 //! The first invalid logical entry wins even if another partition finishes first.
-use wishbone::prelude::*;
+use wishbone::{Category, Reason, prelude::*, runtime::*};
 
 fn exercise() -> wishbone::Result<()> {
     let four = scalar!(Real, F64, 4.0)?;

@@ -1,6 +1,6 @@
 //! Borrow real and complex components directly. Ordered products must retain
 //! Wishbone's original reduction order even after a library dispatch.
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*, runtime::*};
 
 #[test]
 fn native_products_respect_policy_and_resource_limits() -> Result<()> {
@@ -18,7 +18,7 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
     let m = Matrix::new(a.clone(), a, Values([x, i, z, y]), Property::GENERAL)?;
     let doubled = (&m)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&m, ALIGNED)?
+        .matrix_multiplication(&m, Pairing::ALIGNED)?
         .finish();
     assert!(rt.statistics().events().last().unwrap().faer);
     assert_eq!(doubled.read_component(Flat(1))?, x);
@@ -44,7 +44,7 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
     let before = rt.statistics();
     let out = (&b)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&b, ALIGNED)?
+        .matrix_multiplication(&b, Pairing::ALIGNED)?
         .finish();
     let delta = rt.statistics().since(&before)?;
     assert_eq!(
@@ -65,7 +65,7 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
     })?;
     let ordered = (&b)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&b, ALIGNED)?
+        .matrix_multiplication(&b, Pairing::ALIGNED)?
         .finish();
     assert!(!rt.statistics().events().last().unwrap().faer);
     for p in [1, 35, width * width] {

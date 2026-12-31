@@ -37,7 +37,7 @@ impl<D: Domain, T: DType, const N: usize> Neighborhood<D, T, N> {
 ///
 /// ```compile_fail
 /// use wishbone::prelude::*;
-/// fn mismatch(x: &Tensor<Real, F32, 1>, k: &Scalar<Real, F64>) -> Result<()> {
+/// fn mismatch(x: &Tensor<Real, F32, 1>, k: &Scalar<Real, F64>) -> wishbone::Result<()> {
 ///     x.result_in(NEW_OBJ).map(|v| v.scalar_addition(k))?.finish();
 ///     Ok(())
 /// }

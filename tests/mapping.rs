@@ -1,5 +1,11 @@
 //! Mathematical indices remain meaningful through selection, reshape and independent copies.
-use wishbone::*;
+use wishbone::{
+    Reason, Result,
+    indexing::mapping::{Indexer, Mapped, Mapping},
+    prelude::*,
+    runtime::*,
+    serialization::*,
+};
 #[test]
 fn composed_positions_and_original_identities() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;

@@ -1,5 +1,5 @@
 //! Local overrides never leak to other calculations or alter destination identity.
-use wishbone::prelude::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*};
 
 #[test]
 fn startup_and_admission() -> Result<()> {
@@ -36,7 +36,7 @@ fn startup_and_admission() -> Result<()> {
                 let y = x
                     .result_in(NEW_OBJ)
                     .execute_on(CPU)
-                    .componentwise_addition(x, ALIGNED)
+                    .componentwise_addition(x, Pairing::ALIGNED)
                     .unwrap()
                     .scalar_multiplication(&a)
                     .unwrap()

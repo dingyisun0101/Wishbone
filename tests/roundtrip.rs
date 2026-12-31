@@ -1,5 +1,12 @@
 //! Independent byte round trips for the component table and structural layouts.
-use wishbone::*;
+use wishbone::{
+    Result,
+    prelude::*,
+    runtime::*,
+    serialization::region::ImmutableRegion,
+    serialization::*,
+    storage::{Exceptions, Layout, Storage},
+};
 #[test]
 fn immutable_regions_preserve_bits_and_meaning() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;

@@ -1,7 +1,7 @@
 //! Dense products with other native floating-point formats. The integer
 //! oracle and both native matrices are independent of Wishbone arithmetic.
 use crate::runner::*;
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*};
 use zerocopy::IntoBytes;
 
 // Keep both components small enough for every intermediate to be exactly
@@ -145,7 +145,7 @@ pub fn run(t: &Trial) -> Result<()> {
                         |(a, b)| {
                             Ok((&*a)
                                 .result_in(NEW_OBJ)
-                                .matrix_multiplication(b, ALIGNED)?
+                                .matrix_multiplication(b, Pairing::ALIGNED)?
                                 .finish())
                         },
                         |_, z, _| {

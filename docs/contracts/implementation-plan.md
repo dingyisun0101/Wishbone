@@ -2,7 +2,7 @@
 
 [Specification](README.md) · [Public API](api/README.md) · [Current coverage](#implementation-status) · [Benchmark phases](benchmark-plan.md) · [Release criteria](release.md)
 
-**Start at I1.** The [current Rust crate](#implementation-status) already runs the [two-particle calculation](#first-working-calculation). Preserve that example as a regression check. The next change must address a failure in existing arithmetic before adding new numerical methods. The [import decision](api/imports.md) is settled and awaits implementation.
+**Current work.** Keep the [two-particle calculation](#first-working-calculation), [domain checks](../../tests/domains.rs) and [public import checks](../../tests/imports.rs) as regression tests. See [implementation status](#implementation-status) for remaining work.
 
 | Phase | Deliverable | Depends on |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ Keep this example as a regression check. Repeat it with indexed vector families,
 
 ## Implementation status
 
-This baseline describes the implementation reviewed at `91f3b27`. I1–I8 describe planned work. The prelude still exposes the full root and general adaptive planning remains open. The contract pages describe the target. Run `cargo test --locked --test particles` for the indexed particle calculation. The [CPU review](pip-coverage.md#cpu-checks-after-the-api-review) lists a broader focused selection and separate failures. Publication is disabled during development.
+The crate uses [three import levels](api/imports.md) for implemented operations. External [consumer tests](../../tests/imports.rs) and compile-fail examples check scope and type errors. The [CPU review](pip-coverage.md#cpu-checks-after-the-api-review) records the prior arithmetic failures at `91f3b27`. Run `cargo test --locked --test particles` for the indexed particle calculation. Publication remains disabled during development.
 
 - **Runtime.** Explicit process setup, settings, per-operation totals, interval queries and bounded tracing. The runtime retains per-owner detail for live objects and the last 256 completed owners with observations. It folds older records into process totals. `Statistics::folded()` counts those owners. Independent output blocks can use Rayon. Dense real and complex F32 and F64 entrywise operations and compatible matrix products have explicit SIMD paths. The runtime controls the CPU worker budget, device count, GPU units and numerical RAM and VRAM. Automatic placement considers recent input reuse.
 - **CUDA and placement.** The optional [device backend](api/runtime.md#cuda-execution) handles floating and checked integer arithmetic, dtype conversion, dense and sparse products, and batched operations. The [workload comparison at `93a9c52`](../measurements/93a9c52/workloads/README.md) covers eight cases across the seven release families. Automatic placement considers aligned dense products including families, inner products and eligible scalar and partial reductions on one device. The [mixed example](../../examples/mixed.rs) explicitly assigns successive steps to GPU and CPU. Concurrent required GPU callers can share several admitted devices. Hardware tests used one physical GPU. The [reduction study](../measurements/1a12319/README.md) includes cold transfers and recurring reuse. The cost model is provisional and was measured on one host.

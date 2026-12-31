@@ -1,5 +1,5 @@
 //! Run the same value, identity and failure checks on both placements.
-use wishbone::prelude::*;
+use wishbone::{Category, Reason, Result, discrete::*, prelude::*, runtime::*, serialization::*};
 
 fn axis(n: usize) -> Result<Axis> {
     Axis::new(n, None, None)

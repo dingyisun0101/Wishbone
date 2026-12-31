@@ -2,7 +2,7 @@
 //! sum outside each timed region. The conjugation is on the left.
 use crate::runner::*;
 use rayon::prelude::*;
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*};
 use zerocopy::IntoBytes;
 
 pub fn run(t: &Trial) -> Result<()> {
@@ -123,7 +123,7 @@ pub fn run(t: &Trial) -> Result<()> {
                         |(x, y)| {
                             Ok((&*x)
                                 .result_in(NEW_OBJ)
-                                .inner_product(y, ALIGNED, InnerProduct::LEFT)?
+                                .inner_product(y, Pairing::ALIGNED, InnerProduct::LEFT)?
                                 .finish())
                         },
                         |_, z, _| {

@@ -1,5 +1,12 @@
 //! Edge identities, sparse occurrence reconstruction and typed numerical attributes.
-use wishbone::*;
+use wishbone::{
+    Category, Result,
+    graph::projection::{Adjacency, AdjacencyAxes, Endpoints, LoopCount, Loss, Projection},
+    graph::*,
+    prelude::*,
+    runtime::*,
+    storage::Layout,
+};
 #[test]
 fn graph_round_trips() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;

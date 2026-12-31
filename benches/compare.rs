@@ -23,7 +23,7 @@ mod runner;
 mod transposes;
 
 use runner::{Backend, Case, Profile, Size, Trial};
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*, runtime::*};
 
 fn execute(trial: &Trial) -> Result<()> {
     match trial.case {

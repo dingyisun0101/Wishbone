@@ -1,5 +1,5 @@
 //! The SIMD prefix and scalar tail must follow the same component arithmetic.
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*, runtime::*};
 use zerocopy::IntoBytes;
 
 #[test]
@@ -30,11 +30,14 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
             macro_rules! check {
                 ($pair:ident, $scalar:ident, $simd:expr) => {{
                     let mut inplace = tensor(data)?;
-                    let fresh = (&x).result_in(NEW_OBJ).$pair(&y, ALIGNED)?.finish();
+                    let fresh = (&x)
+                        .result_in(NEW_OBJ)
+                        .$pair(&y, Pairing::ALIGNED)?
+                        .finish();
                     assert_eq!(rt.statistics().events().last().unwrap().simd, $simd);
                     (&mut inplace)
                         .result_in(SAME_OBJ)
-                        .$pair(&y, ALIGNED)?
+                        .$pair(&y, Pairing::ALIGNED)?
                         .finish();
                     assert_eq!(rt.statistics().events().last().unwrap().simd, $simd);
                     let reference = data
@@ -68,14 +71,14 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
             let (product, scaled_once) = serial.install(|| -> Result<_> {
                 Ok((
                     (&x).result_in(NEW_OBJ)
-                        .componentwise_multiplication(&y, ALIGNED)?
+                        .componentwise_multiplication(&y, Pairing::ALIGNED)?
                         .finish(),
                     (&x).result_in(NEW_OBJ).scalar_multiplication(&a)?.finish(),
                 ))
             })?;
             let paired = (&x)
                 .result_in(NEW_OBJ)
-                .componentwise_multiplication(&y, ALIGNED)?
+                .componentwise_multiplication(&y, Pairing::ALIGNED)?
                 .finish();
             let scaled_parallel = (&x).result_in(NEW_OBJ).scalar_multiplication(&a)?.finish();
             rt.configure(policy)?;
@@ -144,7 +147,7 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
                 let result = pool.install(|| -> Result<_> {
                     Ok((&lhs)
                         .result_in(NEW_OBJ)
-                        .matrix_multiplication(&rhs, ALIGNED)?
+                        .matrix_multiplication(&rhs, Pairing::ALIGNED)?
                         .finish())
                 })?;
                 let event = rt.statistics().events().last().unwrap().clone();
@@ -179,7 +182,7 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
             let x = vector([a,b,unit])?;
             let y = vector([b,unit,a])?;
             let evaluate = |p: &rayon::ThreadPool| p.install(|| -> Result<_> {
-                Ok([(&x).result_in(NEW_OBJ).componentwise_multiplication(&y, ALIGNED)?.finish(), (&x).result_in(NEW_OBJ).scalar_multiplication(&b)?.finish()])
+                Ok([(&x).result_in(NEW_OBJ).componentwise_multiplication(&y, Pairing::ALIGNED)?.finish(), (&x).result_in(NEW_OBJ).scalar_multiplication(&b)?.finish()])
             });
             for (left,right) in evaluate(&pools[0])?.into_iter().zip(evaluate(&pools[1])?) {
                 let left = left.into_storage().0;

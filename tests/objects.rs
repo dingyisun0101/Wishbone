@@ -1,5 +1,5 @@
 //! Common entry kernels must give identical mathematics for both receivers.
-use wishbone::*;
+use wishbone::{Category, Result, prelude::*, runtime::*, storage::Exceptions};
 #[test]
 fn matrix_application_and_declarations() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;

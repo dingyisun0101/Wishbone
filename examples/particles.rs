@@ -1,6 +1,6 @@
 //! Advance two particles, with velocity rows in the opposite order from position rows.
 //! Run with `cargo run --example particles`.
-use wishbone::*;
+use wishbone::{Result, prelude::*, runtime::*};
 
 type Field = Family<Vector<Real, F64>>;
 

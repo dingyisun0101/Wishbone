@@ -2,7 +2,7 @@
 use crate::runner::*;
 use ndarray::{Array1, Array2, Array3, s};
 use rayon::prelude::*;
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*};
 use zerocopy::IntoBytes;
 
 pub fn convert(t: &Trial) -> Result<()> {

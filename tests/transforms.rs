@@ -1,5 +1,5 @@
 //! Entry transforms retain dtype and member interpretation until explicit conversion.
-use wishbone::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*};
 #[test]
 fn transformations_and_recovery() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;

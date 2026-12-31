@@ -2,7 +2,7 @@
 
 [Public API](README.md) · [Internal module boundaries](../architecture.md) · [Implementation status](../implementation-plan.md#implementation-status)
 
-**Approved import contract.** Use one prelude for ordinary calculations, add subjects as needed and name specialized items explicitly. This is the target for the public export reorganization. The [current crate](../../../src/lib.rs) still forwards the entire crate root through its prelude. Subject paths on this page describe the target. Some symbols, including `Formula` and random sampling, belong to the [following stage](../implementation-plan.md#replacing-physics-in-parallel).
+**Approved import contract.** Use one prelude for ordinary calculations, add subjects as needed and name specialized items explicitly. The [public modules](../../../src/lib.rs) export each implemented subject separately. Some symbols, including `Formula` and random sampling, belong to the [following stage](../implementation-plan.md#replacing-physics-in-parallel).
 
 ## Ordinary calculations
 
@@ -43,7 +43,7 @@ Use `wishbone::Result<T>` and `wishbone::Error` explicitly. Leave the applicatio
 
 ## Optional subjects
 
-A subject supplies a curated set of names for a recurring class of work. Combine any subjects with the prelude, in any order. Each import brings the traits its ordinary calls need. For example, a stochastic graph calculation can start with
+A subject supplies a curated set of names for a recurring class of work. Combine any subjects with the prelude, in any order. Each import brings the traits its ordinary calls need. For example, once sampling is available a stochastic graph calculation can start with
 
 ```rust
 use wishbone::{prelude::*, graph::*, random::*};
@@ -78,7 +78,8 @@ use wishbone::graph::projection::{LoopCount, Projection};
 | `serialization::region` | `ImmutableRegion` and `Parts` |
 | `runtime::diagnostics` | `Event`, `LayoutChanges` and `GpuUsage` |
 | `indexing::mapping` | `Indexer`, `Mapping` and custom correspondence construction |
-| `storage` | Standalone `Storage`, `Layout` and `StorageInfo` |
+| `storage` | Standalone `Storage`, `Exceptions`, `Layout` and `StorageInfo` |
+| `types` | Generic bounds and named descriptions such as `Domain`, `DType`, `TensorInfo` and `MatrixInfo` |
 
 Keep specialist names out of the prelude and subject wildcard exports. Explicit imports are the documented convention. Rust callers can still choose how to import items from a public submodule. Storage access remains [logical and typed](values.md#standalone-storage). Raw buffers, device handles internal to a kernel and backend library types stay private.
 

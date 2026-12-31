@@ -1,5 +1,10 @@
 //! Compressed representations and refusal of partial updates.
-use wishbone::*;
+use wishbone::{
+    Reason, Result,
+    prelude::*,
+    runtime::*,
+    storage::{Exceptions, Layout, Storage},
+};
 #[test]
 fn storage_and_tensor_errors() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;

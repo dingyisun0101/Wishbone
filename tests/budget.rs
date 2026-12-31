@@ -1,5 +1,11 @@
 //! Budget checks use tiny allocations. Never wait for a caller to release a snapshot.
-use wishbone::*;
+use wishbone::{
+    Category, Result,
+    prelude::*,
+    runtime::*,
+    serialization::*,
+    storage::{Exceptions, Layout, Storage},
+};
 #[test]
 fn retained_payloads_and_sparse_work() -> Result<()> {
     let rt = Runtime::setup(RuntimeConfig {

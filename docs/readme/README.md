@@ -8,7 +8,7 @@ These memos explain design choices through examples from the [0.0.1 API](../cont
 
 Start with `use wishbone::prelude::*;` for ordinary calculations. Start the runtime once in your application with `Runtime::DEFAULT.start()?;`. Libraries can use the objects directly. Write `wishbone::Result<T>` for a fallible function so your own `Result` stays available.
 
-The [import contract](../contracts/api/imports.md) describes the planned split. Today the prelude still exposes the whole crate root. Once the split lands, a module that traverses graphs can use
+Use the [import contract](../contracts/api/imports.md) to choose additional subjects. A module that traverses graphs can use
 
 ```rust
 use wishbone::{prelude::*, graph::*};

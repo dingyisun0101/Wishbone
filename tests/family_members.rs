@@ -1,5 +1,5 @@
 //! Distinguish per-particle observables from a matrix of pairwise products.
-use wishbone::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*};
 
 #[test]
 fn sharing_selection_and_observables() -> Result<()> {

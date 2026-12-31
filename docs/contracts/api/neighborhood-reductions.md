@@ -2,7 +2,7 @@
 
 [Pair selection](distance-pairs.md#result-type) · [Graph traversal](graphs.md#records-and-queries) · [Family arithmetic](objects.md#member-arithmetic)
 
-[Target imports](imports.md) · Use `wishbone::geometry::*` for distance pairs or `wishbone::graph::*` for graph traversal.
+[Imports](imports.md) · Use `wishbone::geometry::*` for distance pairs or `wishbone::graph::*` for graph traversal.
 
 **Next-stage design.** Update a family with a [general recurrence](#update-formula) in a specified visit order. Apply [normalization](#normalization) as a separate operation. The current crate does not yet implement ordered neighborhood reductions.
 

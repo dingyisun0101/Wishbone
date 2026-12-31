@@ -1,5 +1,5 @@
 //! Mathematical operations keep their public names in results, errors and traces.
-use wishbone::prelude::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*};
 
 #[test]
 fn arithmetic_distinguishes_scalar_componentwise_and_matrix_operations() -> Result<()> {
@@ -26,16 +26,16 @@ fn arithmetic_distinguishes_scalar_componentwise_and_matrix_operations() -> Resu
 
     let b = (&a)
         .result_in(NEW_OBJ)
-        .componentwise_addition(&a, ALIGNED)?
-        .componentwise_subtraction(&a, ALIGNED)?
-        .componentwise_multiplication(&a, ALIGNED)?
+        .componentwise_addition(&a, Pairing::ALIGNED)?
+        .componentwise_subtraction(&a, Pairing::ALIGNED)?
+        .componentwise_multiplication(&a, Pairing::ALIGNED)?
         .finish();
     let c = (&b)
         .result_in(NEW_OBJ)
-        .componentwise_division(&a, ALIGNED)?
+        .componentwise_division(&a, Pairing::ALIGNED)?
         .scalar_multiplication(&two)?
         .scalar_division(&two)?
-        .matrix_multiplication(&a, ALIGNED)?
+        .matrix_multiplication(&a, Pairing::ALIGNED)?
         .finish();
 
     let names = runtime
@@ -72,7 +72,7 @@ fn arithmetic_distinguishes_scalar_componentwise_and_matrix_operations() -> Resu
     let increment = Tensor::new([Axis::new(2, None, None)?], Fill(one))?;
     let err = (&mut x)
         .result_in(SAME_OBJ)
-        .componentwise_addition(&increment, ALIGNED)
+        .componentwise_addition(&increment, Pairing::ALIGNED)
         .unwrap_err();
     assert_eq!(err.operation, "componentwise_addition");
     assert_eq!(err.reason, Reason::Overflow);

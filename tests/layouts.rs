@@ -1,5 +1,10 @@
 //! A change in physical representation belongs to the triggering operation.
-use wishbone::*;
+use wishbone::{
+    Category, Result,
+    prelude::*,
+    runtime::*,
+    storage::{Exceptions, Layout, Storage},
+};
 
 #[test]
 fn observed_layouts_are_committed_and_costs_are_separate() -> Result<()> {

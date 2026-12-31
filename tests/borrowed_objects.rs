@@ -1,5 +1,5 @@
 //! Arithmetic on a borrowed member must only affect that member.
-use wishbone::*;
+use wishbone::{Result, prelude::*, runtime::*};
 
 #[test]
 fn update_borrowed_members_and_compute_independent_results() -> Result<()> {

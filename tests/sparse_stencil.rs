@@ -1,6 +1,6 @@
 //! Mixed boundary rows, cancellation, a partial SIMD group, both orientations
 //! and changing a single coefficient in a previously reusable row pattern.
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*, runtime::*, storage::Exceptions};
 use zerocopy::IntoBytes;
 
 #[test]
@@ -65,7 +65,7 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
                     let a = Matrix::borrow(m.as_tensor(), roles, Property::GENERAL)?;
                     let y = (&a)
                         .result_in(NEW_OBJ)
-                        .matrix_multiplication(&v, ALIGNED)?
+                        .matrix_multiplication(&v, Pairing::ALIGNED)?
                         .finish();
                     assert_eq!(rt.statistics().events().last().unwrap().simd, !edited);
                     let mut expected = vec![0.0 as $native; n];
@@ -122,7 +122,7 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
         )?;
         let y = (&a)
             .result_in(NEW_OBJ)
-            .matrix_multiplication(&x, ALIGNED)?
+            .matrix_multiplication(&x, Pairing::ALIGNED)?
             .finish();
         assert_eq!(rt.statistics().events().last().unwrap().simd, shift == 0);
         for i in 0..m {

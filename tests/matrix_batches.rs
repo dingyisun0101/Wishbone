@@ -1,6 +1,6 @@
 //! A family can share matrices across one axis and reorder a second axis.
 //! Matrix kernels must respect the same correspondence as scalar evaluation.
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*, runtime::*};
 
 #[test]
 fn indexed_matrix_pairs() -> Result<()> {
@@ -60,7 +60,7 @@ fn indexed_matrix_pairs() -> Result<()> {
                     rt.configure(config.bitwise(bitwise))?;
                     let z: Family<Matrix<$domain, $dtype>, 4> = (&x)
                         .result_in(NEW_OBJ)
-                        .matrix_multiplication(&y, ALIGNED)?
+                        .matrix_multiplication(&y, Pairing::ALIGNED)?
                         .finish();
                     let event = rt.statistics().events().last().unwrap().clone();
                     assert_eq!(event.faer, !bitwise && rows > 4 && (cols > 1 || k > 12));

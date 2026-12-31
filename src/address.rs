@@ -42,7 +42,7 @@ pub struct Mapped<'a, const N: usize, const S: usize>(pub &'a Indexer<N, S>, pub
 ///
 /// ```compile_fail
 /// use wishbone::prelude::*;
-/// fn ambiguous(m: &Matrix<Real,F64>) -> Result<Scalar<Real,F64>> {
+/// fn ambiguous(m: &Matrix<Real,F64>) -> wishbone::Result<Scalar<Real,F64>> {
 ///     m.read_component([1,2])
 /// }
 /// ```

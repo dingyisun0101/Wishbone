@@ -1,5 +1,5 @@
 //! Free and contracted axes have different destination and alignment rules.
-use wishbone::*;
+use wishbone::{Result, prelude::*, runtime::*};
 #[test]
 fn contract_permuted_and_rotated_inputs() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;

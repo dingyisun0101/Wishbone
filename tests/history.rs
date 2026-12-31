@@ -1,5 +1,5 @@
 //! Retiring a temporary owner preserves every operation in process and interval totals.
-use wishbone::*;
+use wishbone::{Result, prelude::*, runtime::*, storage::Storage};
 #[test]
 fn only_recent_completed_owners_keep_detail() -> Result<()> {
     let rt = Runtime::setup(RuntimeConfig::default())?;

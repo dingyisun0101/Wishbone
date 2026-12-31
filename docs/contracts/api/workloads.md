@@ -2,7 +2,7 @@
 
 [Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
-[Target imports](imports.md) · Start with the [prelude](imports.md). Add `discrete::*` for boundary rules, `graph::*` for graph computation, `serialization::*` for checkpoints and `runtime::*` for policy controls. Each path starts at `wishbone`.
+[Imports](imports.md) · Start with the [prelude](imports.md). Add `discrete::*` for boundary rules, `graph::*` for graph computation, `serialization::*` for checkpoints and `runtime::*` for policy controls. Each path starts at `wishbone`.
 
 These examples give the calls and expected results for the [seven release workloads](../backends.md#representative-workloads). See [implementation status](../implementation-plan.md#implementation-status) for the cases already covered by focused tests.
 

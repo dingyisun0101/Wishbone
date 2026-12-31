@@ -2,7 +2,7 @@
 
 [Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
-[Target imports](imports.md) · Add `wishbone::graph::*` for graph types and traversal. For conversions, name the [projection items](imports.md#explicit-specialist-imports) you use explicitly.
+[Imports](imports.md) · Add `wishbone::graph::*` for graph types and traversal. For conversions, name the [projection items](imports.md#explicit-specialist-imports) you use explicitly.
 
 `Graph` uses the same identities and typed numerical data as the other objects. The [graph contract](../graphs.md) defines connectivity and the information needed for reconstruction.
 

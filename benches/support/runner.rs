@@ -2,7 +2,7 @@
 //! work have disjoint timing boundaries. Correctness gates all emitted samples.
 use serde_json::json;
 use std::{hint::black_box, time::Instant};
-use wishbone::{Axis, Collection, F64, Real, Result, Runtime, Scalar, Tensor, scalar};
+use wishbone::{Result, prelude::*, runtime::Collection};
 use zerocopy::IntoBytes;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

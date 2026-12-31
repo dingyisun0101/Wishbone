@@ -2,7 +2,7 @@
 //! so a shared-matrix call cannot accidentally pass as a batched product.
 use crate::runner::*;
 use rayon::prelude::*;
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*};
 use zerocopy::IntoBytes;
 
 pub fn run(t: &Trial) -> Result<()> {
@@ -152,7 +152,7 @@ pub fn run(t: &Trial) -> Result<()> {
                     |(a, b)| {
                         Ok((&*a)
                             .result_in(NEW_OBJ)
-                            .matrix_multiplication::<_, 2, 2>(b, ALIGNED)?
+                            .matrix_multiplication::<_, 2, 2>(b, Pairing::ALIGNED)?
                             .finish())
                     },
                     |_, out, _| {
@@ -174,7 +174,7 @@ pub fn run(t: &Trial) -> Result<()> {
                 |(a, b)| {
                     Ok((&*a)
                         .result_in(NEW_OBJ)
-                        .matrix_multiplication::<_, 3, 3>(b, ALIGNED)?
+                        .matrix_multiplication::<_, 3, 3>(b, Pairing::ALIGNED)?
                         .finish())
                 },
                 |_, out, _| {

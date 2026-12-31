@@ -1,5 +1,5 @@
 //! Per-method rounding, special values and reporting of actual software kernels.
-use wishbone::*;
+use wishbone::{Result, prelude::*, runtime::*};
 #[test]
 fn short_component_arithmetic() -> Result<()> {
     let rt = Runtime::setup(RuntimeConfig {

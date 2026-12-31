@@ -1,6 +1,6 @@
 //! Index both orientations without changing numerical storage or retaining
 //! auxiliary memory after a mutation or under pressure.
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*, runtime::*, storage::Exceptions};
 
 #[test]
 fn sparse_index_obeys_budget_and_owner_lifetime() -> Result<()> {
@@ -41,7 +41,7 @@ fn sparse_index_obeys_budget_and_owner_lifetime() -> Result<()> {
         };
         let a = m
             .result_in(NEW_OBJ)
-            .matrix_multiplication(&v, ALIGNED)?
+            .matrix_multiplication(&v, Pairing::ALIGNED)?
             .finish();
         assert_eq!(a.read_component(Flat(1))?, first);
         assert_eq!(a.read_component(Flat(n))?, zero);
@@ -49,7 +49,7 @@ fn sparse_index_obeys_budget_and_owner_lifetime() -> Result<()> {
         let t = Matrix::borrow(m.as_tensor(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
         let b = (&t)
             .result_in(NEW_OBJ)
-            .matrix_multiplication(&v, ALIGNED)?
+            .matrix_multiplication(&v, Pairing::ALIGNED)?
             .finish();
         assert_eq!(b.read_component(Flat(1))?, if edited { zero } else { one });
         assert_eq!(b.read_component(Flat(2))?, three);

@@ -1,5 +1,5 @@
 //! Shared axes, independent values and all-or-nothing membership changes.
-use wishbone::*;
+use wishbone::{Category, Result, prelude::*, runtime::*, types::Change};
 #[test]
 fn grouped_edits_and_shared_matrices() -> Result<()> {
     let runtime = Runtime::setup(RuntimeConfig::default())?;

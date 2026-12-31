@@ -1,5 +1,5 @@
 //! A structural change and its numerical consequences form one graph edit.
-use wishbone::*;
+use wishbone::{Category, Result, graph::*, prelude::*, runtime::*, serialization::*};
 
 #[test]
 fn graph_changes_preserve_surviving_identities() -> Result<()> {

@@ -2,7 +2,7 @@
 //! row-major result. Complex adjoints check the sign bit of zero as well.
 use crate::runner::*;
 use rayon::prelude::*;
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*};
 use zerocopy::IntoBytes;
 
 pub fn run(t: &Trial) -> Result<()> {

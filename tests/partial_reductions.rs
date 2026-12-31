@@ -1,6 +1,6 @@
 //! Check dense reductions against one forward scan, independent of how
 //! retained and reduced axes alternate or which axis order was requested.
-use wishbone::prelude::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*};
 use zerocopy::IntoBytes;
 
 fn axis(n: usize) -> Result<Axis> {

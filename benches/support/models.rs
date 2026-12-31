@@ -3,7 +3,7 @@
 use crate::runner::*;
 use ndarray::{Array1, Array2, Axis as NdAxis, s};
 use rayon::prelude::*;
-use wishbone::*;
+use wishbone::{Result, discrete::*, graph::*, prelude::*, runtime::*, serialization::*};
 
 type Particles = Family<Vector<Real, F64>>;
 

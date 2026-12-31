@@ -56,8 +56,6 @@ pub const DISABLED: Collection = Collection::DISABLED;
 pub const SUMMARY: Collection = Collection::SUMMARY;
 /// Aggregate statistics and bounded events.
 pub const TRACE: Collection = Collection::TRACE;
-/// Match entries by their mathematical identity.
-pub const ALIGNED: crate::Pairing = crate::Pairing::ALIGNED;
 
 macro_rules! resource {
     ($kind:ident,$key:ident,$doc:literal) => {
@@ -236,7 +234,7 @@ impl RuntimeConfig {
     }
     /// Set a hard resource ceiling. A later setting for the same quantity replaces it.
     /// ```compile_fail
-    /// use wishbone::prelude::*;
+    /// use wishbone::{prelude::*,runtime::*};
     /// let _ = Runtime::DEFAULT.limit(RAM, threads(4));
     /// ```
     pub fn limit<R>(mut self, _: R, value: impl Limit<R>) -> Self {

@@ -1,5 +1,5 @@
 //! Exact component conversion limits, checked arithmetic and object recovery.
-use wishbone::*;
+use wishbone::{Category, Reason, Result, prelude::*, runtime::*};
 #[test]
 fn scalar_contract() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;

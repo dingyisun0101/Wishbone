@@ -460,10 +460,21 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                         crate::cpu::dense(values, right, op, |i, e| {
                             e.at(coords(&self.axes, i).to_vec())
                         })?;
+                    } else if let crate::storage::Buffer::Uniform(right) = &rhs.storage.buffer {
+                        crate::cpu::dense(values, std::slice::from_ref(right), op, |i, e| {
+                            e.at(coords(&self.axes, i).to_vec())
+                        })?;
                     } else if matches!(op, Op::Multiply | Op::Divide) {
-                        // A permutation or sparse mapping can fail after several
-                        // valid values. Stage this result in logical order.
-                        *self = self.binary(rhs, pairing, op, true)?;
+                        // Validate the mapped pairs before the first store. The
+                        // borrowed right operand cannot change between passes.
+                        let at = |i| rhs.storage.get(align.offset(&self.axes, axes, i));
+                        for (i, x) in values.iter().enumerate() {
+                            x.check_binary(op, &at(i))
+                                .map_err(|e| e.at(coords(&self.axes, i).to_vec()))?;
+                        }
+                        for (i, x) in values.iter_mut().enumerate() {
+                            *x = x.binary(op, at(i)).expect("validated floating-point pair");
+                        }
                     } else if let Some(map) = align.leading()
                         && !values.is_empty()
                         && let crate::storage::Buffer::Dense(right) = &rhs.storage.buffer

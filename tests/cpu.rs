@@ -1,6 +1,6 @@
 //! Check worker independence, path reporting and atomicity without timing assertions.
 use rayon::ThreadPoolBuilder;
-use wishbone::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*, serialization::*};
 
 fn bytes(x: &dyn Capture) -> Result<Vec<u8>> {
     Ok(Dataset::new([("x", x)], Metadata::new())?

@@ -1,5 +1,5 @@
 //! Dense transposes preserve bits, identities and complete member axes.
-use wishbone::prelude::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*};
 use zerocopy::IntoBytes;
 
 #[test]

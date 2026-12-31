@@ -1,5 +1,5 @@
 //! Nonzero coordinates can jump across many empty rows or output blocks.
-use wishbone::prelude::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*, storage::Exceptions};
 #[test]
 fn sparse_gaps_and_complex_transpose() -> Result<()> {
     let workers = std::thread::available_parallelism().unwrap().get().min(4);
@@ -34,7 +34,7 @@ fn sparse_gaps_and_complex_transpose() -> Result<()> {
     let x = Vector::new(c, Values([a, i, b]))?;
     let y = (&m)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&x, ALIGNED)?
+        .matrix_multiplication(&x, Pairing::ALIGNED)?
         .finish();
     let event = rt.statistics().events().last().unwrap().clone();
     assert_eq!(event.parallel, workers > 1);
@@ -50,7 +50,7 @@ fn sparse_gaps_and_complex_transpose() -> Result<()> {
     let ones = Vector::new(r, Values(vec![a; n]))?;
     let v = (&t)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&ones, ALIGNED)?
+        .matrix_multiplication(&ones, Pairing::ALIGNED)?
         .finish();
     assert_eq!(v.read_component(Flat(1))?, scalar!(Complex, F64, 3.0, 1.0)?);
     assert_eq!(v.read_component(Flat(2))?, scalar!(Complex, F64, 2.0, 2.0)?);
@@ -76,7 +76,7 @@ fn check_empty_operator() -> Result<()> {
     for op in [&matrix, &empty] {
         let y = op
             .result_in(NEW_OBJ)
-            .matrix_multiplication(&x, ALIGNED)?
+            .matrix_multiplication(&x, Pairing::ALIGNED)?
             .finish();
         assert_eq!(y.read_component(Flat(n))?, zero);
     }
@@ -103,7 +103,7 @@ fn check_implicit_zero() -> Result<()> {
         for _ in 0..2 {
             let result = (&m)
                 .result_in(NEW_OBJ)
-                .matrix_multiplication(&vector, ALIGNED);
+                .matrix_multiplication(&vector, Pairing::ALIGNED);
             if second == infinity {
                 let e = result.unwrap_err();
                 assert_eq!(e.reason, Reason::UndefinedProduct);
@@ -122,7 +122,7 @@ fn check_implicit_zero() -> Result<()> {
         let part = Vector::borrow(window, [Role::COMPONENT])?;
         let result = (&m)
             .result_in(NEW_OBJ)
-            .matrix_multiplication(&part, ALIGNED);
+            .matrix_multiplication(&part, Pairing::ALIGNED);
         if start == 2 {
             assert_eq!(result.unwrap_err().reason, Reason::UndefinedProduct);
         } else {
@@ -139,7 +139,7 @@ fn check_implicit_zero() -> Result<()> {
     )?;
     let e = (&wide)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&whole, ALIGNED)
+        .matrix_multiplication(&whole, Pairing::ALIGNED)
         .unwrap_err();
     assert_eq!(e.reason, Reason::UndefinedProduct);
     assert_eq!(e.coordinate, [1, 3]);

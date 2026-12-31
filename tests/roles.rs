@@ -1,5 +1,10 @@
 //! A role determines the mathematical axes independently of the input's axis order.
-use wishbone::*;
+use wishbone::{
+    Reason, Result,
+    prelude::*,
+    runtime::*,
+    storage::{Exceptions, Layout},
+};
 #[test]
 fn named_axes_and_reordered_roles() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;

@@ -702,3 +702,11 @@ impl<D: Direction, A: Arity> GraphForm<D, A, Fidelity> for Occurrences {
         )
     }
 }
+
+/// Conversion policies and representations for graph matrices.
+pub mod projection {
+    pub use crate::adjacency::{
+        Adjacency, AdjacencyAxes, EdgeIds, LoopCount, Loss, ProjectedMatrix, Projection,
+    };
+    pub use crate::incidence::{EndpointMatrices, Endpoints, IncidenceForm, IncidenceMatrix};
+}

@@ -12,7 +12,7 @@ On a CUDA host, run `cargo run --release --features cuda --example mixed`. The [
 
 The [implementation plan](docs/contracts/implementation-plan.md) and [benchmark plan](docs/contracts/benchmark-plan.md) separate 0.0.1 from the [Physics-in-Parallel replacement](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). That next stage adds [formula initialization](docs/contracts/api/initialization.md), [reproducible random generation](docs/contracts/api/randomness.md) and the other [reviewed capabilities](docs/contracts/pip-coverage.md).
 
-Start with [choosing imports](docs/readme/README.md#choosing-imports) and [choosing a destination](docs/readme/result-in.md). The [public reference](docs/contracts/api/README.md) defines the target. The [walkthroughs](docs/contracts/api/workloads.md) apply it to seven workloads. Today `use wishbone::prelude::*;` exposes the entire crate root. The [approved split](docs/contracts/api/imports.md) keeps ordinary calculations in the prelude and separates subject and specialist imports.
+Start with [choosing imports](docs/readme/README.md#choosing-imports) and [choosing a destination](docs/readme/result-in.md). The [public reference](docs/contracts/api/README.md) defines the target. The [walkthroughs](docs/contracts/api/workloads.md) apply it to seven workloads. Use `wishbone::prelude::*` for ordinary calculations. The [import guide](docs/contracts/api/imports.md) lists optional subjects and specialist paths.
 
 **No implicit casts.** The [mathematical contract](docs/contracts/scalar.md#explicit-types-and-mathematical-domains) requires explicit conversions and direct errors for invalid arguments.
 

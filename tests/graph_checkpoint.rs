@@ -1,5 +1,8 @@
 //! Restore declared graph types, isolated identities and heterogeneous edge attributes.
-use wishbone::*;
+use wishbone::{
+    Category, Result, graph::*, prelude::*, runtime::*, serialization::region::ImmutableRegion,
+    serialization::*,
+};
 #[test]
 fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;

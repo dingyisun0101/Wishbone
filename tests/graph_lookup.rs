@@ -1,5 +1,5 @@
 //! Query accelerators must agree with a record scan after every valid edit.
-use wishbone::*;
+use wishbone::{Reason, Result, graph::*, prelude::*, serialization::*};
 
 fn compare(graph: &Graph<Directed, Binary>) -> Result<()> {
     let data = graph.records();

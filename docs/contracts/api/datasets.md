@@ -2,7 +2,7 @@
 
 [Wishbone 0.0.1](../README.md) · [Public API](README.md)
 
-[Target imports](imports.md) · Add `wishbone::serialization::*`. Name [integrity and region types](imports.md#explicit-specialist-imports) explicitly when exchanging parts. Check [current encoding limits](../serialization.md#current-implementation) before relying on the target options below.
+[Imports](imports.md) · Add `wishbone::serialization::*`. Name [integrity and region types](imports.md#explicit-specialist-imports) explicitly when exchanging parts. Check [current encoding limits](../serialization.md#current-implementation) before relying on the target options below.
 
 A `Dataset` names related objects. Serializing it produces an immutable `Snapshot`, the [native representation](../serialization.md) of one consistent state. Deserialization reconstructs objects from supplied data. Both operations work entirely in memory.
 

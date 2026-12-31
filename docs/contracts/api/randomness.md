@@ -2,7 +2,7 @@
 
 [Public API](README.md) · [Replay and execution](../randomness.md) · [Coverage and acceptance tests](../randomness-checks.md)
 
-[Target imports](imports.md) · Add `wishbone::random::*` for ordinary sampling. Import `wishbone::random::generator::Generator` explicitly when choosing a generator.
+[Imports](imports.md) · Add `wishbone::random::*` for ordinary sampling. Import `wishbone::random::generator::Generator` explicitly when choosing a generator.
 
 **Next-stage contract.** These examples specify the intended API. The current Wishbone crate does not yet implement it. The caller supplies the seed policy, parameters and checkpoint schedule. Wishbone generates the requested values, tracks its stream state and serializes that state in memory.
 

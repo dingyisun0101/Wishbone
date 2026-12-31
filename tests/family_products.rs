@@ -1,5 +1,5 @@
 //! Component order, matrix reuse and matrix choice must be independent of the team size.
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*};
 
 #[test]
 fn shared_and_member_transforms() -> Result<()> {
@@ -46,22 +46,26 @@ fn shared_and_member_transforms() -> Result<()> {
                 let (same, different, reverse, dots, cross) = pool.install(|| -> Result<_> {
                     Ok((
                         (&v).result_in(NEW_OBJ)
-                            .matrix_vector_product(&shared, ALIGNED)?
+                            .matrix_vector_product(&shared, Pairing::ALIGNED)?
                             .finish(),
                         (&v).result_in(NEW_OBJ)
-                            .matrix_vector_product(&each, ALIGNED)?
+                            .matrix_vector_product(&each, Pairing::ALIGNED)?
                             .finish(),
                         (&each)
                             .result_in(NEW_OBJ)
-                            .matrix_multiplication::<_, 2, 2>(&v, ALIGNED)?
+                            .matrix_multiplication::<_, 2, 2>(&v, Pairing::ALIGNED)?
                             .finish(),
                         (&v).result_in(NEW_OBJ)
-                            .inner_product::<_, 1>(&other, ALIGNED, InnerProduct::EUCLIDEAN)?
+                            .inner_product::<_, 1>(
+                                &other,
+                                Pairing::ALIGNED,
+                                InnerProduct::EUCLIDEAN,
+                            )?
                             .finish(),
                         if n == 3 {
                             Some(
                                 (&v).result_in(NEW_OBJ)
-                                    .cross_product(&other, ALIGNED)?
+                                    .cross_product(&other, Pairing::ALIGNED)?
                                     .finish(),
                             )
                         } else {

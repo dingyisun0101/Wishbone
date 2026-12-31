@@ -1,5 +1,5 @@
 //! Long reductions use fixed partitions in component order.
-use wishbone::prelude::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*};
 use zerocopy::IntoBytes;
 #[test]
 fn long_norms() -> Result<()> {

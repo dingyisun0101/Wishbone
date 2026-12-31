@@ -1,5 +1,5 @@
 //! Typed component access follows visible axes and preserves the identity of the owner.
-use wishbone::prelude::*;
+use wishbone::{Reason, Result, indexing::mapping::Mapped, prelude::*, runtime::*};
 
 #[test]
 fn addresses_borrows_and_independent_slices() -> Result<()> {

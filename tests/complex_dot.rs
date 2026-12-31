@@ -1,5 +1,5 @@
 //! Conjugation, index pairing and scheduling must survive library dispatch.
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*, runtime::*};
 use zerocopy::IntoBytes;
 
 #[test]
@@ -50,10 +50,10 @@ fn conjugated_vectors() -> Result<()> {
                         Ok((
                             (&lhs)
                                 .result_in(NEW_OBJ)
-                                .inner_product(&rhs, ALIGNED, side)?
+                                .inner_product(&rhs, Pairing::ALIGNED, side)?
                                 .finish(),
                             (&u).result_in(NEW_OBJ)
-                                .inner_product(&v, ALIGNED, side)?
+                                .inner_product(&v, Pairing::ALIGNED, side)?
                                 .finish(),
                         ))
                     })?;
@@ -88,11 +88,11 @@ fn conjugated_vectors() -> Result<()> {
             let reordered = Vector::new(reverse, Values(ys.into_iter().rev().collect::<Vec<_>>()))?;
             let expected = (&lhs)
                 .result_in(NEW_OBJ)
-                .inner_product(&rhs, ALIGNED, InnerProduct::RIGHT)?
+                .inner_product(&rhs, Pairing::ALIGNED, InnerProduct::RIGHT)?
                 .finish();
             let actual = (&lhs)
                 .result_in(NEW_OBJ)
-                .inner_product(&reordered, ALIGNED, InnerProduct::RIGHT)?
+                .inner_product(&reordered, Pairing::ALIGNED, InnerProduct::RIGHT)?
                 .finish();
             assert_eq!(actual.as_bytes(), expected.as_bytes());
         }};

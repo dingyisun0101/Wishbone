@@ -2,7 +2,12 @@
 //! views and dot products. Every backend returns the complete numerical output.
 use crate::runner::*;
 use ndarray::{Array1, Array2, Array3, s};
-use wishbone::*;
+use wishbone::{
+    Result,
+    prelude::*,
+    serialization::*,
+    storage::{Exceptions, Layout},
+};
 
 /// In-place F32 addition with independent lanes and an uneven final block.
 pub fn add(t: &Trial) -> Result<()> {
@@ -467,7 +472,7 @@ pub fn member_products<const W: usize>(t: &Trial) -> Result<()> {
                     |(x, y)| {
                         Ok((&*x)
                             .result_in(NEW_OBJ)
-                            .inner_product::<_, 1>(y, ALIGNED, InnerProduct::EUCLIDEAN)?
+                            .inner_product::<_, 1>(y, Pairing::ALIGNED, InnerProduct::EUCLIDEAN)?
                             .finish())
                     },
                     |_, out, _| {
@@ -479,7 +484,12 @@ pub fn member_products<const W: usize>(t: &Trial) -> Result<()> {
                 t.run(
                     &shape,
                     init,
-                    |(x, y)| Ok((&*x).result_in(NEW_OBJ).cross_product(y, ALIGNED)?.finish()),
+                    |(x, y)| {
+                        Ok((&*x)
+                            .result_in(NEW_OBJ)
+                            .cross_product(y, Pairing::ALIGNED)?
+                            .finish())
+                    },
                     |_, out, _| {
                         verify(out.into_tensor(), &expected);
                         Ok(())
@@ -687,7 +697,7 @@ pub fn multiply(t: &Trial) -> Result<()> {
             |(v, mat)| {
                 Ok((&*v)
                     .result_in(NEW_OBJ)
-                    .matrix_vector_product(mat, ALIGNED)?
+                    .matrix_vector_product(mat, Pairing::ALIGNED)?
                     .finish())
             },
             |_, out, _| {

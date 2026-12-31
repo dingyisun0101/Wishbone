@@ -1,5 +1,5 @@
 //! A fresh process exercises the complete startup transition.
-use wishbone::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*};
 #[test]
 fn setup_once_and_measure_only_actual_calls() -> Result<()> {
     assert_eq!(

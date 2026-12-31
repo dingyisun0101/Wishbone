@@ -1,5 +1,5 @@
 //! Checked scalar selections and noncontiguous owner/view arithmetic.
-use wishbone::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*, types::EntryMut};
 #[test]
 fn fixed_entries_and_strided_calculations() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;

@@ -1,5 +1,5 @@
 //! A fixed grouping across worker counts also applies to complex components.
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*, runtime::*};
 use zerocopy::IntoBytes;
 
 #[test]

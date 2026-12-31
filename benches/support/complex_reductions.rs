@@ -2,7 +2,7 @@
 //! keep every partial product bounded and exactly representable.
 use crate::runner::*;
 use rayon::prelude::*;
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*};
 use zerocopy::IntoBytes;
 
 pub fn run(t: &Trial) -> Result<()> {

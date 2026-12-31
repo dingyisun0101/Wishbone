@@ -1,5 +1,12 @@
 //! Recover the connectivity conveyed by counts without inferring any lost identity.
-use wishbone::*;
+use wishbone::{
+    Category, Result,
+    graph::projection::{Adjacency, AdjacencyAxes, EdgeIds, LoopCount, Loss, Projection},
+    graph::*,
+    prelude::*,
+    runtime::*,
+    storage::Exceptions,
+};
 
 #[test]
 fn directed_and_undirected_count_imports() -> Result<()> {

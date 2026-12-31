@@ -1,5 +1,5 @@
 //! Fixed row and column order, pivoting, checked intermediates and empty products.
-use wishbone::*;
+use wishbone::{Category, Reason, Result, prelude::*, runtime::*};
 
 #[test]
 fn ordered_determinants() -> Result<()> {

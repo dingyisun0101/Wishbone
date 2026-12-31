@@ -1,5 +1,5 @@
 //! Hand-checked particle calculation. A wrong correspondence also yields the same totals.
-use wishbone::*;
+use wishbone::{Category, Result, indexing::mapping::Mapped, prelude::*, runtime::*};
 #[test]
 fn reordered_and_aligned_particle_steps() -> Result<()> {
     let rt = Runtime::setup(RuntimeConfig::default())?;

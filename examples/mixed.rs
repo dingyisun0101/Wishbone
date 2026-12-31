@@ -1,6 +1,6 @@
 //! Rotate a family of vectors on the GPU, then multiply by one half on the CPU.
 //! Run with `cargo run --release --features cuda --example mixed`.
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*, runtime::*};
 
 fn main() -> Result<()> {
     let runtime = Runtime::DEFAULT
@@ -44,7 +44,7 @@ fn main() -> Result<()> {
         let rotated = (&vectors)
             .result_in(NEW_OBJ)
             .execute_on(GPU)
-            .matrix_vector_product(&rotation, ALIGNED)?
+            .matrix_vector_product(&rotation, Pairing::ALIGNED)?
             .execute_on(CPU)
             .scalar_multiplication(&half)?
             .finish();

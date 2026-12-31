@@ -1,6 +1,6 @@
 //! Equal data and two names for a single object have different ownership semantics.
 use sha2::{Digest, Sha256};
-use wishbone::*;
+use wishbone::{Category, Result, prelude::*, runtime::*, serialization::*};
 
 #[test]
 fn repeated_roots_share_one_checked_binding() -> Result<()> {

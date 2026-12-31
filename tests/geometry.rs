@@ -1,5 +1,10 @@
 //! Hand-derived component order, diagonal identities and stable real-valued norms.
-use wishbone::*;
+use wishbone::{
+    Category, Result,
+    prelude::*,
+    runtime::*,
+    storage::{Exceptions, Layout},
+};
 
 #[test]
 fn vectors_and_matrices_follow_logical_axes() -> Result<()> {

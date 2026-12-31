@@ -1,5 +1,5 @@
 //! Contiguous runs of free indices keep the original order on every output.
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*, runtime::*};
 
 #[test]
 fn middle_axes_and_affine_steps() -> Result<()> {

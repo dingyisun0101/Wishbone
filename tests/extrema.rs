@@ -1,5 +1,5 @@
 //! Reductions preserve canonical comparisons, even when a view needs gathering.
-use wishbone::prelude::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*};
 use zerocopy::IntoBytes;
 
 #[test]

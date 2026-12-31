@@ -1,6 +1,12 @@
 //! Real hardware qualification. The ordinary suite remains usable on CPU hosts.
 #![cfg(feature = "cuda")]
-use wishbone::prelude::*;
+use wishbone::{
+    Category, Reason, Result,
+    prelude::*,
+    runtime::*,
+    serialization::*,
+    storage::{Exceptions, Layout},
+};
 #[test]
 #[ignore = "requires CUDA hardware and driver"]
 fn cuda_conformance() -> Result<()> {
@@ -72,22 +78,22 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(failure.owner_coordinate, [1, 2]);
     let mut chained = (&source)
         .result_in(NEW_OBJ)
-        .componentwise_addition(&source, ALIGNED)?
+        .componentwise_addition(&source, Pairing::ALIGNED)?
         .scalar_multiplication(&two)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 8);
     assert_eq!(chained.read_component(Flat(3))?, scalar!(Real, F64, 8.0)?);
     (&mut chained)
         .result_in(SAME_OBJ)
-        .componentwise_addition(&source, ALIGNED)?
-        .componentwise_addition(&source, ALIGNED)?
+        .componentwise_addition(&source, Pairing::ALIGNED)?
+        .componentwise_addition(&source, Pairing::ALIGNED)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(chained.read_component(Flat(3))?, scalar!(Real, F64, 12.0)?);
     chained.write_component(Flat(3), one)?;
     (&mut chained)
         .result_in(SAME_OBJ)
-        .componentwise_addition(&source, ALIGNED)?
+        .componentwise_addition(&source, Pairing::ALIGNED)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 48);
     assert_eq!(chained.read_component(Flat(3))?, three);
@@ -120,7 +126,7 @@ fn cuda_conformance() -> Result<()> {
     let before = rt.statistics();
     let result = (&m)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&m, ALIGNED)?
+        .matrix_multiplication(&m, Pairing::ALIGNED)?
         .finish();
     let last = rt
         .statistics()
@@ -137,13 +143,13 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(result.read_component(Flat(4))?, scalar!(Real, F64, 22.0)?);
     let repeated = (&m)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&m, ALIGNED)?
+        .matrix_multiplication(&m, Pairing::ALIGNED)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(repeated.read_component(Flat(4))?, scalar!(Real, F64, 22.0)?);
     let cube = (&repeated)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&m, ALIGNED)?
+        .matrix_multiplication(&m, Pairing::ALIGNED)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(cube.read_component(Flat(4))?, scalar!(Real, F64, 118.0)?);
@@ -152,9 +158,12 @@ fn cuda_conformance() -> Result<()> {
         .transpose(Transpose::PLAIN)?
         .finish();
     assert_eq!(t.read_component(Flat(2))?, three);
-    let d = (&m).result_in(NEW_OBJ).diagonal(ALIGNED)?.finish();
+    let d = (&m).result_in(NEW_OBJ).diagonal(Pairing::ALIGNED)?.finish();
     assert_eq!(d.read_component(Flat(2))?, four);
-    assert_eq!((&m).result_in(NEW_OBJ).trace(ALIGNED)?.finish(), five);
+    assert_eq!(
+        (&m).result_in(NEW_OBJ).trace(Pairing::ALIGNED)?.finish(),
+        five
+    );
     // A longer inner dimension with a modest number of output entries
     // still calls cuBLAS. Check residency and full result delivery there too.
     let side = Axis::new(32, None, None)?;
@@ -169,7 +178,7 @@ fn cuda_conformance() -> Result<()> {
     for expected_upload in [2 * 32 * 1024 * 8, 0] {
         let result = (&left)
             .result_in(NEW_OBJ)
-            .matrix_multiplication(&right, ALIGNED)?
+            .matrix_multiplication(&right, Pairing::ALIGNED)?
             .finish();
         let event = rt.statistics().events().last().unwrap().clone();
         assert!(
@@ -189,7 +198,7 @@ fn cuda_conformance() -> Result<()> {
     let mut mutable = Vector::new(a.clone(), Values([one, two]))?;
     let dot = |x: &Vector<Real, F64>| -> Result<_> {
         Ok(x.result_in(NEW_OBJ)
-            .inner_product(&v, ALIGNED, InnerProduct::EUCLIDEAN)?
+            .inner_product(&v, Pairing::ALIGNED, InnerProduct::EUCLIDEAN)?
             .finish())
     };
     assert_eq!(dot(&mutable)?, scalar!(Real, F64, 11.0)?);
@@ -209,7 +218,7 @@ fn cuda_conformance() -> Result<()> {
     let w = (&v)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
-        .componentwise_addition(&v, ALIGNED)?
+        .componentwise_addition(&v, Pairing::ALIGNED)?
         .scalar_multiplication(&two)?
         .finish();
     let stats = rt.statistics().since(&start)?;
@@ -218,7 +227,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(w.read_component(Flat(2))?, scalar!(Real, F64, 16.0)?);
     let w = (&v)
         .result_in(NEW_OBJ)
-        .componentwise_addition(&v, ALIGNED)?
+        .componentwise_addition(&v, Pairing::ALIGNED)?
         .scalar_multiplication(&two)?
         .finish();
     assert_eq!(
@@ -233,7 +242,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!((&v).result_in(NEW_OBJ).euclidean_norm()?.finish(), five);
     let ip = (&v)
         .result_in(NEW_OBJ)
-        .inner_product(&v, ALIGNED, InnerProduct::EUCLIDEAN)?
+        .inner_product(&v, Pairing::ALIGNED, InnerProduct::EUCLIDEAN)?
         .finish();
     assert_eq!(ip, scalar!(Real, F64, 25.0)?);
     let op = (&v)
@@ -243,7 +252,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(op.read_component(Flat(2))?, scalar!(Real, F64, 12.0)?);
     (&mut v)
         .result_in(SAME_OBJ)
-        .matrix_vector_product(&m, ALIGNED)?
+        .matrix_vector_product(&m, Pairing::ALIGNED)?
         .finish();
     assert_eq!(v.read_component(Flat(1))?, scalar!(Real, F64, 11.0)?);
     let mut f: Family<Vector<Real, F64>> =
@@ -256,12 +265,12 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(f.read_component(Flat(1))?, three);
     let dots: Family<Scalar<Real, F64>, 1> = (&f)
         .result_in(NEW_OBJ)
-        .inner_product(&f, ALIGNED, InnerProduct::EUCLIDEAN)?
+        .inner_product(&f, Pairing::ALIGNED, InnerProduct::EUCLIDEAN)?
         .finish();
     assert_eq!(dots.read_component(Flat(1))?, ip);
     (&mut f)
         .result_in(SAME_OBJ)
-        .matrix_vector_product(&m, ALIGNED)?
+        .matrix_vector_product(&m, Pairing::ALIGNED)?
         .finish();
     let transform = rt.statistics().events().last().unwrap().clone();
     assert!(transform.device.is_some() && !transform.blas);
@@ -300,11 +309,11 @@ fn cuda_conformance() -> Result<()> {
         let reference = (&x)
             .result_in(NEW_OBJ)
             .execute_on(CPU)
-            .inner_product(&y, ALIGNED, side)?
+            .inner_product(&y, Pairing::ALIGNED, side)?
             .finish();
         let device = (&x)
             .result_in(NEW_OBJ)
-            .inner_product(&y, ALIGNED, side)?
+            .inner_product(&y, Pairing::ALIGNED, side)?
             .finish();
         assert!(rt.statistics().events().last().unwrap().blas);
         assert_eq!(device, reference);
@@ -312,7 +321,7 @@ fn cuda_conformance() -> Result<()> {
     let b = Matrix::new(axis.clone(), axis, Values([e, c, i, e]), Property::GENERAL)?;
     let device = (&b)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&b, ALIGNED)?
+        .matrix_multiplication(&b, Pairing::ALIGNED)?
         .finish();
     let event = rt.statistics().events().last().unwrap().clone();
     assert!(event.device.is_some() && !event.blas);
@@ -324,7 +333,7 @@ fn cuda_conformance() -> Result<()> {
     let reference = (&b)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
-        .matrix_multiplication(&b, ALIGNED)?
+        .matrix_multiplication(&b, Pairing::ALIGNED)?
         .finish();
     for i in 1..=4 {
         assert_eq!(
@@ -496,7 +505,7 @@ fn cuda_conformance() -> Result<()> {
     let left = Vector::new(r, Values([two, four]))?;
     let y = (&sparse)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&right, ALIGNED)?
+        .matrix_multiplication(&right, Pairing::ALIGNED)?
         .finish();
     assert_eq!(y.read_component(Flat(1))?, scalar!(Real, F64, 7.0)?);
     assert_eq!(y.read_component(Flat(2))?, scalar!(Real, F64, 6.0)?);
@@ -507,7 +516,7 @@ fn cuda_conformance() -> Result<()> {
     )?;
     let z = (&tr)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&left, ALIGNED)?
+        .matrix_multiplication(&left, Pairing::ALIGNED)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
     assert_eq!(z.read_component(Flat(1))?, two);
@@ -515,7 +524,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(z.read_component(Flat(3))?, four);
     let again = (&tr)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&left, ALIGNED)?
+        .matrix_multiplication(&left, Pairing::ALIGNED)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
     assert_eq!(again.read_component(Flat(2))?, scalar!(Real, F64, 12.0)?);
@@ -523,7 +532,7 @@ fn cuda_conformance() -> Result<()> {
     left.write_component(Flat(1), one)?;
     let next = (&tr)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&left, ALIGNED)?
+        .matrix_multiplication(&left, Pairing::ALIGNED)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
     assert_eq!(next.read_component(Flat(3))?, two);
@@ -542,7 +551,7 @@ fn cuda_conformance() -> Result<()> {
         let r = (&large)
             .result_in(NEW_OBJ)
             .execute_on(AUTOMATIC)
-            .inner_product(&large, ALIGNED, InnerProduct::EUCLIDEAN)?
+            .inner_product(&large, Pairing::ALIGNED, InnerProduct::EUCLIDEAN)?
             .finish();
         assert_eq!(r, scalar!(Real, F64, 1048576.0)?);
     }
@@ -661,7 +670,7 @@ fn check_overlapping_views(rt: &Runtime) -> Result<()> {
         let b: View<_, _, 1> = x.borrow_slice(range(3), Access::READ)?;
         let out = (&b)
             .result_in(NEW_OBJ)
-            .componentwise_division(&a, ALIGNED)?
+            .componentwise_division(&a, Pairing::ALIGNED)?
             .finish();
         let last = rt.statistics().events().last().unwrap().clone();
         assert_eq!((last.upload_bytes, last.download_bytes), (8, 6));
@@ -672,13 +681,13 @@ fn check_overlapping_views(rt: &Runtime) -> Result<()> {
         assert_eq!(out.read_component(Flat(3))?, two);
         let sub = (&a)
             .result_in(NEW_OBJ)
-            .componentwise_subtraction(&b, ALIGNED)?
+            .componentwise_subtraction(&b, Pairing::ALIGNED)?
             .finish();
         assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 0);
         assert_eq!(sub.read_component(Flat(3))?, scalar!(Real, I16, -4)?);
         let square = (&a)
             .result_in(NEW_OBJ)
-            .componentwise_multiplication(&a, ALIGNED)?
+            .componentwise_multiplication(&a, Pairing::ALIGNED)?
             .finish();
         assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 6);
         assert_eq!(square.read_component(Flat(3))?, scalar!(Real, I16, 16)?);
@@ -689,7 +698,7 @@ fn check_overlapping_views(rt: &Runtime) -> Result<()> {
     let right: View<_, _, 1> = x.borrow_slice(range(2), Access::READ)?;
     let failure = (&left)
         .result_in(NEW_OBJ)
-        .componentwise_division(&right, ALIGNED)
+        .componentwise_division(&right, Pairing::ALIGNED)
         .unwrap_err();
     assert_eq!(failure.reason, Reason::DivisionByZero);
     assert_eq!(failure.coordinate, [3]);
@@ -716,7 +725,7 @@ fn check_window_assignment(rt: &Runtime) -> Result<()> {
         let b: View<_, _, 1> = x.borrow_slice(range(3), Access::READ)?;
         let sum = (&a)
             .result_in(NEW_OBJ)
-            .componentwise_addition(&b, ALIGNED)?;
+            .componentwise_addition(&b, Pairing::ALIGNED)?;
         let bytes = rt.statistics().events().last().unwrap().upload_bytes;
         assert_eq!(
             bytes,
@@ -863,11 +872,11 @@ fn check_short(rt: &Runtime) -> Result<()> {
     let mut b = Tensor::new([axis], Values(right))?;
     macro_rules! check {
         ($op:ident) => {{
-            let x = (&a).result_in(NEW_OBJ).$op(&b, ALIGNED)?.finish();
+            let x = (&a).result_in(NEW_OBJ).$op(&b, Pairing::ALIGNED)?.finish();
             let y = (&a)
                 .result_in(NEW_OBJ)
                 .execute_on(CPU)
-                .$op(&b, ALIGNED)?
+                .$op(&b, Pairing::ALIGNED)?
                 .finish();
             for i in 1..=n {
                 let gpu = x.read_component(Flat(i))?;
@@ -915,7 +924,7 @@ fn check_zero_operator(rt: &Runtime) -> Result<()> {
     for matrix in [&edited, &blank] {
         let y = matrix
             .result_in(NEW_OBJ)
-            .matrix_multiplication(&v, ALIGNED)?
+            .matrix_multiplication(&v, Pairing::ALIGNED)?
             .finish();
         let event = rt.statistics().events().last().unwrap().clone();
         assert!(event.device.is_some());
@@ -1040,7 +1049,7 @@ fn check_mixed_sparse(rt: &Runtime) -> Result<()> {
         let direct = (&m)
             .result_in(NEW_OBJ)
             .execute_on(target)
-            .matrix_multiplication(&v, ALIGNED)?
+            .matrix_multiplication(&v, Pairing::ALIGNED)?
             .finish();
         assert_eq!(direct.read_component(Flat(n))?, two);
         assert_eq!(direct.read_component(Flat(2))?, z);
@@ -1048,7 +1057,7 @@ fn check_mixed_sparse(rt: &Runtime) -> Result<()> {
         let reverse = (&t)
             .result_in(NEW_OBJ)
             .execute_on(target)
-            .matrix_multiplication(&v, ALIGNED)?
+            .matrix_multiplication(&v, Pairing::ALIGNED)?
             .finish();
         assert_eq!(reverse.read_component(Flat(n))?, z);
         assert_eq!(reverse.read_component(Flat(2))?, two);
@@ -1090,7 +1099,7 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
     let v = Vector::new(c.clone(), Values([x, i, i]))?;
     let y = (&m)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&v, ALIGNED)?
+        .matrix_multiplication(&v, Pairing::ALIGNED)?
         .finish();
     assert!(rt.statistics().events().last().unwrap().blas);
     assert_eq!(
@@ -1105,7 +1114,7 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
     let t = Matrix::borrow(m.as_tensor(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
     let y = (&t)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&v, ALIGNED)?
+        .matrix_multiplication(&v, Pairing::ALIGNED)?
         .finish();
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 32);
     let ordinary = rt.statistics().config();
@@ -1115,7 +1124,7 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
     })?;
     let ordered = (&t)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&v, ALIGNED)?
+        .matrix_multiplication(&v, Pairing::ALIGNED)?
         .finish();
     assert!(!rt.statistics().events().last().unwrap().blas);
     for j in 1..=3 {
@@ -1127,7 +1136,7 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
     for _ in 0..3 {
         let direct = (&m)
             .result_in(NEW_OBJ)
-            .matrix_multiplication(&right, ALIGNED)?
+            .matrix_multiplication(&right, Pairing::ALIGNED)?
             .finish();
         assert_eq!(
             direct.read_component(Flat(1))?,
@@ -1135,7 +1144,7 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
         );
         let back = (&t)
             .result_in(NEW_OBJ)
-            .matrix_multiplication(&v, ALIGNED)?
+            .matrix_multiplication(&v, Pairing::ALIGNED)?
             .finish();
         assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 32);
         assert_eq!(back.read_component(Flat(3))?, y.read_component(Flat(3))?);
@@ -1155,7 +1164,7 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
     let v = Vector::new(r, Values([one, one]))?;
     let err = (&t)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&v, ALIGNED)
+        .matrix_multiplication(&v, Pairing::ALIGNED)
         .unwrap_err();
     assert_eq!((err.reason, err.coordinate), (Reason::Overflow, vec![1, 2]));
     // More than 2^31 logical entries and only two stored coefficients. A
@@ -1171,7 +1180,7 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
     let v = Vector::new(axis, Values(vec![two; n]))?;
     let result = (&huge)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&v, ALIGNED)?
+        .matrix_multiplication(&v, Pairing::ALIGNED)?
         .finish();
     assert!(rt.statistics().events().last().unwrap().upload_bytes < 1_000_000);
     assert_eq!(result.read_component(Flat(1))?, scalar!(Real, I8, 4)?);
@@ -1421,13 +1430,13 @@ fn check_contraction_locations() -> Result<()> {
         let e = (&trace)
             .result_in(NEW_OBJ)
             .execute_on(target)
-            .trace(ALIGNED)
+            .trace(Pairing::ALIGNED)
             .unwrap_err();
         assert_eq!((e.reason, e.coordinate), (Reason::Overflow, vec![2, 2]));
         let e = (&input)
             .result_in(NEW_OBJ)
             .execute_on(target)
-            .matrix_multiplication::<_, 3, 3>(&other, ALIGNED)
+            .matrix_multiplication::<_, 3, 3>(&other, Pairing::ALIGNED)
             .unwrap_err();
         assert_eq!((e.reason, e.coordinate), (Reason::Overflow, vec![2, 2, 2]));
     }
@@ -1489,7 +1498,10 @@ fn check_storage_encodings() -> Result<()> {
         .result_in(NEW_OBJ)
         .transpose(Transpose::CONJUGATE)?
         .finish();
-    let diagonal = (&adjoint).result_in(NEW_OBJ).diagonal(ALIGNED)?.finish();
+    let diagonal = (&adjoint)
+        .result_in(NEW_OBJ)
+        .diagonal(Pairing::ALIGNED)?
+        .finish();
     let expected = (&z)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
@@ -1558,7 +1570,7 @@ fn check_shared_matrix(rt: &Runtime) -> Result<()> {
     let reference = (&vectors)
         .result_in(NEW_OBJ)
         .execute_on(CPU)
-        .matrix_vector_product(&a, ALIGNED)?
+        .matrix_vector_product(&a, Pairing::ALIGNED)?
         .finish();
     let config = rt.statistics().config();
     for ordered in [false, true] {
@@ -1566,7 +1578,7 @@ fn check_shared_matrix(rt: &Runtime) -> Result<()> {
         let actual = (&vectors)
             .result_in(NEW_OBJ)
             .execute_on(GPU)
-            .matrix_vector_product(&a, ALIGNED)?
+            .matrix_vector_product(&a, Pairing::ALIGNED)?
             .finish();
         let event = rt.statistics().events().last().unwrap().clone();
         assert_eq!(event.blas, !ordered);
@@ -1591,7 +1603,7 @@ fn check_shared_matrix(rt: &Runtime) -> Result<()> {
         Family::new(pair.clone(), pair, Values([hi, zero, zero, hi]))?;
     let failure = (&mut vectors)
         .result_in(SAME_OBJ)
-        .matrix_vector_product(&a, ALIGNED)
+        .matrix_vector_product(&a, Pairing::ALIGNED)
         .unwrap_err();
     assert_eq!(
         (failure.reason, failure.coordinate),
@@ -1693,7 +1705,7 @@ fn check_member_readback(rt: &Runtime) -> Result<()> {
     let id = x.describe().storage.id;
     (&mut x)
         .result_in(SAME_OBJ)
-        .cross_product(&y, ALIGNED)?
+        .cross_product(&y, Pairing::ALIGNED)?
         .finish();
     assert_eq!(x.read_component(Flat(3 * n))?, two);
     (&mut x)
@@ -1739,7 +1751,7 @@ fn check_member_products(rt: &Runtime) -> Result<()> {
         }
         let dots: Family<Scalar<Real, F64>, 1> = (&a)
             .result_in(NEW_OBJ)
-            .inner_product(&b, ALIGNED, InnerProduct::EUCLIDEAN)?
+            .inner_product(&b, Pairing::ALIGNED, InnerProduct::EUCLIDEAN)?
             .finish();
         assert_eq!(upload(), [96, 0, 48][pass]);
         assert_eq!(
@@ -1747,7 +1759,10 @@ fn check_member_products(rt: &Runtime) -> Result<()> {
             if pass == 2 { three } else { one }
         );
         assert_eq!(dots.read_component(Flat(2))?, z);
-        let cross = (&a).result_in(NEW_OBJ).cross_product(&b, ALIGNED)?.finish();
+        let cross = (&a)
+            .result_in(NEW_OBJ)
+            .cross_product(&b, Pairing::ALIGNED)?
+            .finish();
         assert_eq!(upload(), 0);
         assert_eq!(cross.read_component(Flat(3))?, two);
         assert_eq!(cross.read_component(Flat(4))?, three);
@@ -1761,7 +1776,7 @@ fn check_member_products(rt: &Runtime) -> Result<()> {
             for _ in 0..2 {
                 let product: Family<Vector<Real, F64>> = (&outer)
                     .result_in(NEW_OBJ)
-                    .matrix_multiplication(&b, ALIGNED)?
+                    .matrix_multiplication(&b, Pairing::ALIGNED)?
                     .finish();
                 assert_eq!(upload(), 0);
                 assert_eq!(
@@ -1790,7 +1805,7 @@ fn check_member_products(rt: &Runtime) -> Result<()> {
         let dots: Family<Scalar<Real, F64>, 2> = (&rows)
             .result_in(NEW_OBJ)
             .execute_on(placement)
-            .inner_product(&alternate, ALIGNED, InnerProduct::EUCLIDEAN)?
+            .inner_product(&alternate, Pairing::ALIGNED, InnerProduct::EUCLIDEAN)?
             .finish();
         for (i, x) in [two, three, one, z].into_iter().enumerate() {
             assert_eq!(dots.read_component(Flat(i + 1))?, x);
@@ -1798,7 +1813,7 @@ fn check_member_products(rt: &Runtime) -> Result<()> {
         let cross = (&rows)
             .result_in(NEW_OBJ)
             .execute_on(placement)
-            .cross_product(&alternate, ALIGNED)?
+            .cross_product(&alternate, Pairing::ALIGNED)?
             .finish();
         assert_eq!(cross.read_component(Canonical([2, 1, 2]))?, two);
         assert_eq!(cross.read_component(Canonical([2, 2, 3]))?, three);
@@ -1985,7 +2000,7 @@ fn check_complex_dot_placement(rt: &Runtime) -> Result<()> {
     let dot = |x: &Vector<Complex, F64>, side| -> Result<_> {
         Ok(x.result_in(NEW_OBJ)
             .execute_on(AUTOMATIC)
-            .inner_product(&y, ALIGNED, side)?
+            .inner_product(&y, Pairing::ALIGNED, side)?
             .finish())
     };
     let mut moved = false;
@@ -2056,12 +2071,12 @@ fn check_vector_reuse(rt: &Runtime) -> Result<()> {
         let z = if i % 2 == 0 {
             (&x).result_in(NEW_OBJ)
                 .execute_on(AUTOMATIC)
-                .matrix_multiplication::<_, 2, 2>(&y, ALIGNED)?
+                .matrix_multiplication::<_, 2, 2>(&y, Pairing::ALIGNED)?
                 .finish()
         } else {
             (&y).result_in(NEW_OBJ)
                 .execute_on(AUTOMATIC)
-                .matrix_vector_product(&x, ALIGNED)?
+                .matrix_vector_product(&x, Pairing::ALIGNED)?
                 .finish()
         };
         let event = rt.statistics().events().last().unwrap().clone();
@@ -2110,12 +2125,12 @@ fn check_matrix_vectors(rt: &Runtime) -> Result<()> {
         let reference = (&x)
             .result_in(NEW_OBJ)
             .execute_on(CPU)
-            .matrix_multiplication::<_, 2, 2>(&y, ALIGNED)?
+            .matrix_multiplication::<_, 2, 2>(&y, Pairing::ALIGNED)?
             .finish();
         let product = (&x)
             .result_in(NEW_OBJ)
             .execute_on(GPU)
-            .matrix_multiplication::<_, 2, 2>(&y, ALIGNED)?
+            .matrix_multiplication::<_, 2, 2>(&y, Pairing::ALIGNED)?
             .finish();
         let event = rt.statistics().events().last().unwrap().clone();
         assert!(event.device.is_some() && event.blas == blas);
@@ -2123,7 +2138,7 @@ fn check_matrix_vectors(rt: &Runtime) -> Result<()> {
         let reverse = (&y)
             .result_in(NEW_OBJ)
             .execute_on(GPU)
-            .matrix_vector_product(&x, ALIGNED)?
+            .matrix_vector_product(&x, Pairing::ALIGNED)?
             .finish();
         let second = rt.statistics().events().last().unwrap().clone();
         assert_eq!(second.upload_bytes, 0);
@@ -2157,7 +2172,7 @@ fn check_batched_placement(rt: &Runtime) -> Result<()> {
         let z: Family<Matrix<Complex, F32>, 3> = (&x)
             .result_in(NEW_OBJ)
             .execute_on(AUTOMATIC)
-            .matrix_multiplication(&y, ALIGNED)?
+            .matrix_multiplication(&y, Pairing::ALIGNED)?
             .finish();
         let event = rt.statistics().events().last().unwrap().clone();
         let expected = scalar!(Complex, F32, 0.0, 485.0)?;
@@ -2210,7 +2225,7 @@ fn check_complex_matrix(rt: &Runtime) -> Result<()> {
     for upload in [2 * 128 * 129 * 8, 0] {
         let product = (&left)
             .result_in(NEW_OBJ)
-            .matrix_multiplication(&right, ALIGNED)?
+            .matrix_multiplication(&right, Pairing::ALIGNED)?
             .finish();
         let event = rt.statistics().events().last().unwrap().clone();
         assert!(event.device.is_some() && event.blas);
@@ -2230,7 +2245,7 @@ fn check_complex_matrix(rt: &Runtime) -> Result<()> {
         Ok(matrix
             .result_in(NEW_OBJ)
             .execute_on(AUTOMATIC)
-            .matrix_multiplication(&right, ALIGNED)?
+            .matrix_multiplication(&right, Pairing::ALIGNED)?
             .finish())
     };
     // Both inputs are resident after the explicit calls above.

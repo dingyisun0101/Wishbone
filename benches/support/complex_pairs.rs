@@ -2,7 +2,7 @@
 //! transformations that each produce a fresh dense tensor.
 use crate::runner::*;
 use rayon::prelude::*;
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*, serialization::*};
 use zerocopy::IntoBytes;
 
 pub fn run(t: &Trial) -> Result<()> {
@@ -151,7 +151,7 @@ pub fn run(t: &Trial) -> Result<()> {
                     |(x, y)| {
                         (&mut *x)
                             .result_in(SAME_OBJ)
-                            .componentwise_addition(y, ALIGNED)?
+                            .componentwise_addition(y, Pairing::ALIGNED)?
                             .finish();
                         Ok(())
                     },
@@ -199,7 +199,7 @@ pub fn run(t: &Trial) -> Result<()> {
                     |(x, y)| {
                         Ok((&*x)
                             .result_in(NEW_OBJ)
-                            .componentwise_multiplication(y, ALIGNED)?
+                            .componentwise_multiplication(y, Pairing::ALIGNED)?
                             .finish())
                     },
                     |_, out, step| verify(out, step),

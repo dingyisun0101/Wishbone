@@ -1,5 +1,8 @@
 //! In-memory restart using shared dense regions and caller-supplied byte copies.
-use wishbone::*;
+use wishbone::{
+    Category, Result, prelude::*, runtime::*, serialization::region::ImmutableRegion,
+    serialization::*,
+};
 type Positions = Family<Vector<Real, F64>>;
 fn step(r: &mut Positions, v: &Positions, dt: &Scalar<Real, F64>) -> Result<()> {
     let dr = v.result_in(NEW_OBJ).scalar_multiplication(dt)?.finish();

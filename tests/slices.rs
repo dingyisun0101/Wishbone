@@ -1,5 +1,5 @@
 //! Typed slices preserve mathematical axes, ownership, and proven declarations.
-use wishbone::prelude::*;
+use wishbone::{Reason, Result, prelude::*, runtime::*};
 
 #[test]
 fn typed_slices() -> Result<()> {
@@ -27,7 +27,7 @@ fn typed_slices() -> Result<()> {
     assert_eq!(row.read_component(Canonical([1, 3]))?, one);
     let dot = (&row)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&col, ALIGNED)?
+        .matrix_multiplication(&col, Pairing::ALIGNED)?
         .finish();
     assert_eq!(dot.describe().tensor.shape, [1, 1]);
     assert_eq!(dot.read_component(Flat(1))?, scalar!(Real, I16, 14)?);

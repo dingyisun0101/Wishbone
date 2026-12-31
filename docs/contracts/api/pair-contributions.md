@@ -2,7 +2,7 @@
 
 [Ordered neighborhood reductions](neighborhood-reductions.md#update-formula) · [Unordered pairs](distance-pairs.md#result-type) · [Binary graphs](graphs.md#records-and-queries)
 
-[Target imports](imports.md) · Use `wishbone::graph::*` for graph edges and `wishbone::geometry::*` for distance pairs.
+[Imports](imports.md) · Use `wishbone::graph::*` for graph edges and `wishbone::geometry::*` for distance pairs.
 
 **Next-stage design.** Compute a contribution [inside an ordered reduction](#inline-contributions) when only the updated totals are needed. Use [`map_edges`](#independent-edge-results) to obtain an independent family of values indexed by edge. Both forms use the same endpoint positions. Neither operation is implemented in the current crate.
 

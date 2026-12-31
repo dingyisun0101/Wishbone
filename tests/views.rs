@@ -1,5 +1,5 @@
 //! Structural owner and borrow checks, plus the five-site recurrence.
-use wishbone::*;
+use wishbone::{Category, Reason, Result, prelude::*, runtime::*};
 #[test]
 fn views_and_field_evolution() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;

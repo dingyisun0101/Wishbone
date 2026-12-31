@@ -334,24 +334,24 @@ native!(
 /// Construct a checked numerical literal. Use the bits form for explicit encodings.
 ///
 /// ```
-/// # use wishbone::*;
+/// # use wishbone::prelude::*;
 /// # fn main()->wishbone::Result<()> {
-/// Runtime::setup(RuntimeConfig::default())?;
+/// Runtime::DEFAULT.start()?;
 /// let a = scalar!(Real, F64, 0.5)?;
 /// let z = scalar!(Complex, F32, 3.0, 4.0)?;
 /// let h = scalar!(Real, F16, bits 0x3c00)?;
 /// # Ok(()) }
 /// ```
 /// ```compile_fail
-/// use wishbone::*;
+/// use wishbone::prelude::*;
 /// let a = scalar!(Real, F32, 1.0).unwrap();
 /// let b = scalar!(Real, F64, 1.0).unwrap();
 /// let _ = (&a).result_in(NEW_OBJ).scalar_addition(&b);
 /// ```
 #[macro_export]
 macro_rules! scalar{
-    ($d:ty,$t:ty,bits $($n:literal),+ $(,)?)=>{ $crate::Scalar::<$d,$t>::__bits([$($n),+]) };
-    ($d:ty,$t:ty,$($n:literal),+ $(,)?)=>{ $crate::Scalar::<$d,$t>::__literal([$($n),+]) };
+    ($d:ty,$t:ty,bits $($n:literal),+ $(,)?)=>{ $crate::prelude::Scalar::<$d,$t>::__bits([$($n),+]) };
+    ($d:ty,$t:ty,$($n:literal),+ $(,)?)=>{ $crate::prelude::Scalar::<$d,$t>::__literal([$($n),+]) };
 }
 impl<D: Domain, T: DType> ResultIn<SameObject> for Scalar<D, T> {
     type Chain = Calculation<Self, Transfer<Self>>;

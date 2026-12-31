@@ -1,5 +1,5 @@
 //! The logical partition must survive changes to layout, workers and scratch space.
-use wishbone::prelude::*;
+use wishbone::{Result, prelude::*, runtime::*};
 use zerocopy::IntoBytes;
 
 #[test]
@@ -69,11 +69,11 @@ fn fixed_partitions() -> Result<()> {
             let inner = InnerProduct::EUCLIDEAN;
             let a = (&x)
                 .result_in(NEW_OBJ)
-                .inner_product(&y, ALIGNED, inner)?
+                .inner_product(&y, Pairing::ALIGNED, inner)?
                 .finish();
             let b = (&x)
                 .result_in(NEW_OBJ)
-                .inner_product(&column, ALIGNED, inner)?
+                .inner_product(&column, Pairing::ALIGNED, inner)?
                 .finish();
             let map = Pairing::correspondence(vec![(1, (1..=n).rev().collect())]);
             let c = (&x)
