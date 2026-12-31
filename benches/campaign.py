@@ -8,13 +8,15 @@ import argparse
 import json
 import statistics
 import subprocess
-import sys
+import time
 from pathlib import Path
 
 # Use the same step count across all profiles within a case.
 STEPS = dict(dense=53, strided=53, sparse=101, particles=101, field=401,
              graph=501, contract=151, checkpoint=31,
-             map=401, stencil=401, convolution=401, sum=101)
+             map=401, stencil=401, convolution=401, sum=101,
+             densef32=53, batchf64=53, batchmvf64=101, family=53, add=101,
+             dot=101, norm=101, complexf64=53, transpose=101)
 
 
 def profiles(case, workers):
@@ -36,10 +38,28 @@ def profiles(case, workers):
         yield "faer", workers, "disabled"
         yield "cusparse", 1, "disabled"
         yield "cusparse-pinned", 1, "disabled"
-    if case in ("dense", "strided", "contract"):
+    if case in ("dense", "densef32", "batchf64", "strided", "contract",
+                "family", "complexf64", "norm"):
         yield "faer", workers, "disabled"
+    if case in ("dense", "densef32", "batchf64", "batchmvf64", "strided",
+                "contract", "family", "complexf64", "norm", "dot"):
         yield "cublas-reuse", 1, "disabled"
         yield "cublas-pinned", 1, "disabled"
+
+    if case == "transpose":
+        yield "transpose", 1, "disabled"
+
+
+def schedule(args):
+    for block in range(args.blocks):
+        for size in args.sizes:
+            for case in args.cases:
+                entries = list(profiles(case, args.workers))
+                if block % 2:
+                    entries.reverse()
+                for backend, count, stats in entries:
+                    yield block, ["--measure", case, size, backend, str(count),
+                                  str(STEPS[case]), str(args.samples), stats]
 
 
 def main():
@@ -49,31 +69,48 @@ def main():
     parser.add_argument("--workers", required=True, type=int)
     parser.add_argument("--cases", choices=STEPS, nargs="+", default=list(STEPS))
     parser.add_argument("--samples", type=int, default=11)
+    parser.add_argument("--sizes", choices=("small", "medium", "large"),
+                        nargs="+", default=["large"])
+    parser.add_argument("--blocks", type=int, default=1)
     args = parser.parse_args()
+    if args.blocks < 1:
+        parser.error("use at least one block")
     if args.workers < 1 or not 3 <= args.samples <= 101:
         parser.error("use at least one worker and 3 to 101 samples")
     program = args.program.resolve(strict=True)
+    manifest = list(schedule(args))
+    with args.output.with_suffix(".manifest.json").open("x") as f:
+        json.dump(manifest, f, indent=1)
     subprocess.run([program, "--check"], check=True, timeout=180, stdout=subprocess.DEVNULL)
+    failures = 0
     with args.output.open("x") as out:
-        for case in args.cases:
-            for backend, count, stats in profiles(case, args.workers):
-                cmd = ["--measure", case, "large", backend, str(count),
-                       str(STEPS[case]), str(args.samples), stats]
+        for block, cmd in manifest:
+            _, case, size, backend, count, steps, _, stats = cmd
+            start = time.monotonic_ns()
+            try:
                 result = subprocess.run([program, *cmd], check=True, timeout=600,
-                                        stdout=subprocess.PIPE, text=True)
+                                        capture_output=True, text=True)
+                elapsed = time.monotonic_ns() - start
                 data = json.loads(result.stdout)
                 samples = data["samples"]
                 times = [s["recurring_ns"] for s in samples]
-                if (data["case"].lower() != case or data["workers"] != count
+                if (data["case"].lower() != case or data["workers"] != int(count)
                         or data["collection"].lower() != stats
-                        or data["steps"] != STEPS[case] or len(times) != args.samples
+                        or data["steps"] != int(steps) or len(times) != args.samples
                         or statistics.median(times) != data["median_recurring_ns"]
                         or data["debug_assertions"]):
-                    sys.exit(f"Inconsistent sample for {cmd}")
-                data["arguments"] = cmd
-                print(json.dumps(data, separators=(",", ":")), file=out, flush=True)
-                print(case, backend, count, stats, f"{statistics.median(times)/STEPS[case]/1000:.2f} µs",
-                      flush=True)
+                    raise ValueError("Inconsistent sample")
+                data["process_ns"] = elapsed
+                status = f"{statistics.median(times)/int(steps)/1000:.2f} µs"
+            except (subprocess.SubprocessError, ValueError, KeyError) as exc:
+                failures += 1
+                data = {"error": str(exc), "detail": str(getattr(exc, "stderr", ""))[-1000:]}
+                status = "FAILED"
+            data.update(arguments=cmd, block=block)
+            print(json.dumps(data, separators=(",", ":")), file=out, flush=True)
+            print(block, case, size, backend, count, stats, status, flush=True)
+    if failures:
+        raise SystemExit(f"{failures} configurations failed, see {args.output}")
 
 
 if __name__ == "__main__":
