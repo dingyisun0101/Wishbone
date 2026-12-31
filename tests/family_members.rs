@@ -3,7 +3,7 @@ use wishbone::{Reason, Result, prelude::*, runtime::*};
 
 #[test]
 fn sharing_selection_and_observables() -> Result<()> {
-    let runtime = Runtime::setup(RuntimeConfig::default())?;
+    let runtime = Runtime::setup(RuntimeConfig::default().log_from(NORMAL))?;
     let particles = IndexSet::new(["A", "B"])?;
     let a = particles.index("A")?;
     let b = particles.index("B")?;

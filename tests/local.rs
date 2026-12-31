@@ -289,6 +289,7 @@ fn packets_and_edges() -> Result<()> {
 #[test]
 fn local_cpu() -> Result<()> {
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .limit(CPU, threads(2))
         .execute_on(CPU)
         .collect(TRACE)
@@ -338,6 +339,7 @@ fn local_cpu() -> Result<()> {
 #[ignore = "requires CUDA hardware and driver"]
 fn local_cuda() -> Result<()> {
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .limit(CPU, threads(4))
         .limit(GPU, devices(1))
         .limit(GPU, percent(70))

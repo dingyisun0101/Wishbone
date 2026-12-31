@@ -65,6 +65,7 @@ fn scan<const F: usize>(
 #[test]
 fn alternating_axes_preserve_group_order_ties_and_error_positions() -> Result<()> {
     let runtime = Runtime::DEFAULT
+        .log_from(NORMAL)
         .execute_on(CPU)
         .bitwise(true)
         .collect(TRACE)

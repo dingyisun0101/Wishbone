@@ -8,7 +8,10 @@ use super::{
 use crate::{Category, Error, Reason, Result};
 use std::{
     collections::{BTreeMap, VecDeque},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
     time::Instant,
 };
 
@@ -32,7 +35,7 @@ impl Statistics {
     }
     /// True when some operations might have gone unobserved.
     pub fn incomplete(&self) -> bool {
-        self.gaps > 0 || self.config.collection == Collection::DISABLED
+        self.gaps > 0 || self.config.restricted()
     }
     /// Number of trace records evicted from this interval.
     pub fn dropped(&self) -> u64 {
@@ -68,7 +71,7 @@ impl Statistics {
         let mut result = self.clone();
         result.start = earlier.sequence;
         result.gaps -= earlier.gaps;
-        if earlier.config.collection == Collection::DISABLED {
+        if earlier.config.restricted() {
             result.gaps += 1;
         }
         result.trace.retain(|e| e.sequence > earlier.sequence);
@@ -159,17 +162,21 @@ impl Collector {
 pub(super) struct Observer {
     origin: Instant,
     history: Mutex<Collector>,
+    // Owners have monotone IDs. An owner above this bound never published
+    // any record and cannot need retirement, even after a policy change.
+    highest_recorded: AtomicU64,
 }
 impl Observer {
     pub(super) fn new(config: RuntimeConfig) -> Self {
         Self {
             origin: Instant::now(),
+            highest_recorded: AtomicU64::new(0),
             history: Mutex::new(Collector {
                 completed: VecDeque::new(),
                 live: Statistics {
                     sequence: 1,
                     start: 0,
-                    gaps: u64::from(config.collection == Collection::DISABLED),
+                    gaps: u64::from(config.restricted()),
                     config,
                     trace: VecDeque::new(),
                     totals: BTreeMap::new(),
@@ -182,7 +189,7 @@ impl Observer {
     pub(super) fn configure(&self, config: RuntimeConfig) {
         let s = &mut self.history.lock().unwrap().live;
         s.sequence += 1;
-        s.gaps += u64::from(config.collection == Collection::DISABLED);
+        s.gaps += u64::from(config.restricted());
         s.config = config;
         s.trim();
     }
@@ -190,7 +197,9 @@ impl Observer {
         self.history.lock().unwrap().snapshot()
     }
     pub(super) fn retire(&self, id: ObjectId) {
-        if let Ok(mut state) = self.history.lock() {
+        if id.0 <= self.highest_recorded.load(Relaxed)
+            && let Ok(mut state) = self.history.lock()
+        {
             state.retire(id);
         }
     }
@@ -200,6 +209,7 @@ impl Observer {
         entries: usize,
         collection: Collection,
         sample: Sample,
+        severity: super::Severity,
         failure: Option<Reason>,
     ) {
         let Sample {
@@ -213,6 +223,13 @@ impl Observer {
         let layouts = layouts.filter(|_| failure.is_none());
         let s = &mut self.history.lock().unwrap().live;
         s.sequence += 1;
+        if let Some(id) = object
+            && id.0 > self.highest_recorded.load(Relaxed)
+        {
+            // All publishers hold the history lock. A later final drop of
+            // this owner is synchronized by its Arc lifetime.
+            self.highest_recorded.store(id.0, Relaxed);
+        }
         let totals = s.totals.entry((object, operation, dtype)).or_default();
         let Path {
             trials,
@@ -238,6 +255,7 @@ impl Observer {
         totals.calls += 1;
         totals.trials += trials;
         totals.trial_cost += trial_cost;
+        totals.important += u64::from(severity == super::IMPORTANT);
         totals.failures += u64::from(failure.is_some());
         totals.entries += entries as u128;
         totals.elapsed += elapsed;
@@ -252,6 +270,7 @@ impl Observer {
         if collection == Collection::TRACE {
             let sequence = s.sequence;
             s.trace.push_back(Event {
+                severity,
                 trials,
                 trial_cost,
                 object,

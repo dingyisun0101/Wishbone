@@ -81,7 +81,11 @@ fn check<T: DType>(
 
 #[test]
 fn centered_updates_are_simultaneous() -> Result<()> {
-    let rt = Runtime::DEFAULT.execute_on(CPU).bitwise(true).start()?;
+    let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
+        .execute_on(CPU)
+        .bitwise(true)
+        .start()?;
     macro_rules! exercise {
         ($t:ident, $n:expr) => {
             check(rt, $n, [

@@ -94,6 +94,7 @@ impl Event {
             trials: self.trials,
             trial_cost: self.trial_cost,
             calls: 1,
+            important: (self.severity == super::IMPORTANT).into(),
             failures: self.failure.is_some().into(),
             elapsed: self.elapsed,
             entries: self.entries as u128,

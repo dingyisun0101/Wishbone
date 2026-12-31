@@ -3,7 +3,11 @@ use zerocopy::IntoBytes;
 
 #[test]
 fn explicit_changes_match_scalar_bits_and_preserve_the_first_failure() -> Result<()> {
-    let rt = Runtime::DEFAULT.execute_on(CPU).collect(TRACE).start()?;
+    let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
+        .execute_on(CPU)
+        .collect(TRACE)
+        .start()?;
     let cases = [
         scalar!(Real, F64, 16777217.0)?,
         scalar!(Real, F64, -0.0)?,

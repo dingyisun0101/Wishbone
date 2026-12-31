@@ -2,7 +2,7 @@
 use wishbone::{Result, prelude::*, runtime::*, storage::Storage};
 #[test]
 fn only_recent_completed_owners_keep_detail() -> Result<()> {
-    let rt = Runtime::setup(RuntimeConfig::default())?;
+    let rt = Runtime::setup(RuntimeConfig::default().log_from(NORMAL))?;
     let x = scalar!(Real, I32, 1)?;
     let mut live = Tensor::new([Axis::new(1, None, None)?], Fill(x))?;
     let live_id = live.describe().storage.id;

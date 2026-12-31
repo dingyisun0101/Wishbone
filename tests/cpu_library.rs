@@ -6,6 +6,7 @@ use wishbone::{Result, prelude::*, runtime::*};
 fn native_products_respect_policy_and_resource_limits() -> Result<()> {
     let workers = std::thread::available_parallelism().unwrap().get().min(3);
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .execute_on(CPU)
         .limit(CPU, threads(workers))
         .collect(TRACE)

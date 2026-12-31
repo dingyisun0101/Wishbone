@@ -10,7 +10,7 @@ use wishbone::{
 fn retained_payloads_and_sparse_work() -> Result<()> {
     let rt = Runtime::setup(RuntimeConfig {
         memory_budget: 64,
-        ..Default::default()
+        ..Runtime::DEFAULT.log_from(NORMAL)
     })?;
     let x = scalar!(Real, F64, 2.0)?;
     let mut t = Tensor::new([Axis::new(8, None, None)?], Values([x; 8]))?;
@@ -36,7 +36,7 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
     assert!(
         rt.configure(RuntimeConfig {
             memory_budget: 63,
-            ..Default::default()
+            ..Runtime::DEFAULT.log_from(NORMAL)
         })
         .is_err()
     );
@@ -65,7 +65,7 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
     // allocation would exceed the budget even though the actual result fits.
     rt.configure(RuntimeConfig {
         memory_budget: 80,
-        ..Default::default()
+        ..Runtime::DEFAULT.log_from(NORMAL)
     })?;
     {
         let odd = Tensor::new([Axis::new(5, None, None)?], Values([x; 5]))?;
@@ -78,7 +78,7 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
     }
     rt.configure(RuntimeConfig {
         memory_budget: 64,
-        ..Default::default()
+        ..Runtime::DEFAULT.log_from(NORMAL)
     })?;
     let large = Axis::new(4096, None, None)?;
     let zero = scalar!(Real, F64, 0.0)?;

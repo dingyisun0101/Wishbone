@@ -28,7 +28,12 @@ pub(crate) struct Workers {
     available: Condvar,
 }
 
-thread_local! { static ACTIVE: Cell<bool> = const {Cell::new(false)}; }
+thread_local! {
+    static ACTIVE: Cell<bool> = const {Cell::new(false)};
+    // Only threads of these two private pools are already admitted.
+    // A caller in an unrelated Rayon pool still needs a permit.
+    static PRIVATE_WORKER: Cell<bool> = const {Cell::new(false)};
+}
 pub(crate) struct Permit<'a> {
     owner: &'a Workers,
     amount: usize,
@@ -58,6 +63,7 @@ impl Workers {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(n)
             .thread_name(|i| format!("wishbone-{i}"))
+            .start_handler(|_| PRIVATE_WORKER.set(true))
             .build()
             .map_err(|_| Error::capacity("threads"))?;
         Ok(Self {
@@ -92,14 +98,7 @@ impl Workers {
         self.waiting.fetch_sub(1, SeqCst);
     }
     pub(crate) fn enter(&self) -> Option<Permit<'_>> {
-        if ACTIVE.get()
-            || self.pool.current_thread_index().is_some()
-            || self
-                .compact
-                .get()
-                .and_then(Option::as_ref)
-                .is_some_and(|pool| pool.current_thread_index().is_some())
-        {
+        if ACTIVE.get() || PRIVATE_WORKER.get() {
             return None;
         }
         if !self.take(1, Relaxed) {
@@ -133,7 +132,12 @@ impl Workers {
         // permit. A compact team can avoid waiting on many cores for hot data.
         let pool = if compact && self.count() > STREAM_THREADS {
             self.compact
-                .get_or_init(|| stream_builder().build().ok())
+                .get_or_init(|| {
+                    // The first streaming request can arrive on an individually
+                    // pinned thread. Create the team from the runtime pool so
+                    // it inherits the CPU set admitted at setup.
+                    self.pool.install(|| stream_builder().build().ok())
+                })
                 .as_ref()?
         } else {
             &self.pool
@@ -149,12 +153,13 @@ fn stream_builder() -> rayon::ThreadPoolBuilder {
     #[cfg(target_os = "linux")]
     if let Some(mask) = fast_cpus() {
         return pool.start_handler(move |_| {
+            PRIVATE_WORKER.set(true);
             // A system may deny affinity requests. The inherited mask is
             // always a valid placement for this optional schedule.
             let _ = rustix::thread::sched_setaffinity(None, &mask);
         });
     }
-    pool
+    pool.start_handler(|_| PRIVATE_WORKER.set(true))
 }
 
 #[cfg(target_os = "linux")]
@@ -188,6 +193,39 @@ fn fast_cpus() -> Option<rustix::thread::CpuSet> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn lazy_workers_inherit_the_runtime_mask_when_the_caller_is_pinned() {
+        use rustix::thread::{CpuSet, sched_getaffinity, sched_setaffinity};
+        let n = STREAM_THREADS + 1;
+        if std::thread::available_parallelism().unwrap().get() < n {
+            return;
+        }
+        let workers = Workers::new(Quota::Count(n)).unwrap();
+        let allowed = sched_getaffinity(None).unwrap();
+        let core = (0..CpuSet::MAX_CPU).find(|&i| allowed.is_set(i)).unwrap();
+        let mut mask = CpuSet::new();
+        mask.set(core);
+        // A separate thread leaves the test runner's affinity intact.
+        std::thread::spawn(move || {
+            sched_setaffinity(None, &mask).unwrap();
+            let _caller = workers.enter().unwrap();
+            workers
+                .team(true, |pool| {
+                    pool.broadcast(|_| {
+                        let worker = sched_getaffinity(None).unwrap();
+                        assert!((0..CpuSet::MAX_CPU).any(|i| i != core && worker.is_set(i)));
+                        assert!(
+                            (0..CpuSet::MAX_CPU).all(|i| !worker.is_set(i) || allowed.is_set(i))
+                        );
+                    });
+                })
+                .unwrap();
+        })
+        .join()
+        .unwrap();
+    }
+
     #[test]
     fn both_teams_share_one_budget() {
         let n = std::thread::available_parallelism().unwrap().get().min(12);

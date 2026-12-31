@@ -9,6 +9,7 @@ One completed request. Timestamps are relative to runtime setup.
 
 ```text
 pub struct Event {
+    pub severity: Severity,
     pub trials: u64,
     pub trial_cost: Duration,
     pub object: Option<ObjectId>,
@@ -34,6 +35,7 @@ pub struct Event {
 }
 ```
 
+- `severity` — Severity assigned at completion, before applying the log threshold.
 - `trials` — Requests assigned to an alternative schedule for measurement.
 - `trial_cost` — Measured excess over the baseline, included in elapsed time.
 - `object` — Logical owner for collection operations.

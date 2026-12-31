@@ -10,7 +10,7 @@ use wishbone::{
 fn observed_layouts_are_committed_and_costs_are_separate() -> Result<()> {
     let config = RuntimeConfig {
         collection: Collection::TRACE,
-        ..Default::default()
+        ..Runtime::DEFAULT.log_from(NORMAL)
     };
     let rt = Runtime::setup(config)?;
     let zero = scalar!(Real, F64, 0.0)?;

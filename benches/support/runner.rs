@@ -2,9 +2,64 @@
 //! work have disjoint timing boundaries. Correctness gates all emitted samples.
 use serde_json::json;
 use std::{hint::black_box, time::Instant};
-use wishbone::{Result, prelude::*, runtime::Collection};
+use wishbone::{
+    Result,
+    prelude::*,
+    runtime::{CRITICAL, Collection},
+};
 use zerocopy::IntoBytes;
 pub static STARTUP: std::sync::OnceLock<(u128, u128)> = std::sync::OnceLock::new();
+// Choose the same permitted core across fresh processes on heterogeneous
+// Linux hosts. Missing frequency information leaves scheduling unchanged.
+#[derive(Default)]
+struct Caller {
+    cpu: Option<usize>,
+    #[cfg(target_os = "linux")]
+    prior: Option<rustix::thread::CpuSet>,
+}
+impl Caller {
+    fn place() -> Self {
+        #[cfg(target_os = "linux")]
+        if let Some(p) = Self::linux() {
+            return p;
+        }
+        Self::default()
+    }
+    #[cfg(target_os = "linux")]
+    fn linux() -> Option<Self> {
+        use rustix::thread::{CpuSet, sched_getaffinity, sched_setaffinity};
+        let prior = sched_getaffinity(None).ok()?;
+        let mut fastest = None;
+        for id in (0..CpuSet::MAX_CPU).filter(|&i| prior.is_set(i)) {
+            let path = format!("/sys/devices/system/cpu/cpu{id}/cpufreq/cpuinfo_max_freq");
+            let clock = std::fs::read_to_string(path)
+                .ok()?
+                .trim()
+                .parse::<u64>()
+                .ok()?;
+            if fastest.is_none_or(|(peak, _)| clock > peak) {
+                fastest = Some((clock, id));
+            }
+        }
+        let (_, id) = fastest?;
+        let mut mask = CpuSet::new();
+        mask.set(id);
+        sched_setaffinity(None, &mask).ok()?;
+        Some(Self {
+            cpu: Some(id),
+            prior: Some(prior),
+        })
+    }
+}
+#[cfg(target_os = "linux")]
+impl Drop for Caller {
+    fn drop(&mut self) {
+        if let Some(mask) = &self.prior {
+            rustix::thread::sched_setaffinity(None, mask)
+                .expect("restore benchmark caller affinity");
+        }
+    }
+}
 fn rss_peak() -> Option<u64> {
     std::fs::read_to_string("/proc/self/status")
         .ok()?
@@ -317,6 +372,8 @@ impl Trial {
         let audit_memory = std::env::var_os("WISHBONE_MEMORY_AUDIT").is_some();
         let mut results = Vec::new();
         let mut durations = Vec::new();
+        let mut placement = None;
+        let mut warmup_ns = 0;
         for _ in 0..samples {
             let previous_trials = total_trials(&rt.statistics());
             let start = Instant::now();
@@ -326,6 +383,21 @@ impl Trial {
             let first = step(black_box(&mut state))?;
             let first_ns = start.elapsed().as_nanos();
             check(&state, first, 1)?;
+            // Let every backend build its team with the full inherited mask.
+            // Only the submitting thread is placed for sustained work.
+            placement.get_or_insert_with(|| {
+                let caller = Caller::place();
+                // A short process can finish a whole series at the idle CPU
+                // frequency. Warm the caller without executing any model step.
+                let tick = Instant::now();
+                while tick.elapsed() < std::time::Duration::from_millis(15) {
+                    for _ in 0..128 {
+                        std::hint::spin_loop();
+                    }
+                }
+                warmup_ns = tick.elapsed().as_nanos();
+                caller
+            });
             let before = rt.statistics();
             let (initial_count, initial_cost) = total_trials(&before);
             #[cfg(wishbone_measure)]
@@ -345,7 +417,11 @@ impl Trial {
             let stats = rt.statistics().since(&before)?;
             // Validate the resulting trajectory outside the timed interval.
             check(&state, last, steps + 1)?;
-            let details = if stats.config().collection == Collection::DISABLED {
+            let details = if stats.config().minimum_severity == CRITICAL {
+                // A checked, successful series has no critical messages.
+                assert!(stats.operations().next().is_none());
+                None
+            } else if stats.config().collection == Collection::DISABLED {
                 None
             } else {
                 // Read the existing runtime counters after the timed interval.
@@ -493,6 +569,9 @@ impl Trial {
                 "control":control,"audit":plan,"peak_rss_bytes":rss_peak(),
                 "entry_to_setup_ns":STARTUP.get().unwrap().0,"runtime_init_ns":STARTUP.get().unwrap().1,
                 "size":size,"dtype":dtype,"workers":rt.cpu_threads(),
+                "caller_warmup_ns":warmup_ns,
+                "caller_cpu":placement.as_ref().and_then(|p|p.cpu),
+                "minimum_severity":format!("{:?}",rt.statistics().config().minimum_severity),
                 "collection":format!("{:?}",rt.statistics().config().collection),"wishbone_bitwise":wishbone.then_some(rt.statistics().config().bitwise),
                 "steps":steps,"samples":results,"median_recurring_ns":median,
                 "min_recurring_ns":durations[0],"max_recurring_ns":durations[samples-1],

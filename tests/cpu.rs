@@ -15,7 +15,7 @@ fn ordered_kernels_across_pools() -> Result<()> {
     let runtime = Runtime::setup(RuntimeConfig {
         bitwise: true,
         collection: Collection::TRACE,
-        ..Default::default()
+        ..Runtime::DEFAULT.log_from(NORMAL)
     })?;
     let n = 32_771;
     let axis = Axis::new(n, None, None)?;

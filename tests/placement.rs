@@ -14,6 +14,7 @@ fn startup_and_admission() -> Result<()> {
     }
     let workers = std::thread::available_parallelism().unwrap().get().min(2);
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .execute_on(AUTOMATIC)
         .collect(TRACE)
         .bitwise(true)

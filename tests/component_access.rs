@@ -3,7 +3,27 @@ use wishbone::{Reason, Result, indexing::mapping::Mapped, prelude::*, runtime::*
 
 #[test]
 fn addresses_borrows_and_independent_slices() -> Result<()> {
-    let rt = Runtime::DEFAULT.collect(TRACE).start()?;
+    let rt = Runtime::DEFAULT.log_from(NORMAL).collect(TRACE).start()?;
+    // Integer labels need not be positions. A displacement can overflow,
+    // hit the wrong member, or hit the same key in an unrelated set.
+    for keys in [[-3_i64, -2, -1], [0, 2, 1], [i64::MIN, 1, i64::MAX]] {
+        let labels = IndexSet::new(keys)?;
+        let axis = Axis::new(3, Some((&labels, labels.members().to_vec())), None)?;
+        let values = [
+            scalar!(Real, I32, 1)?,
+            scalar!(Real, I32, 2)?,
+            scalar!(Real, I32, 3)?,
+        ];
+        let data = Tensor::new([axis], Values(values))?;
+        for (id, expected) in labels.members().iter().zip(values) {
+            assert_eq!(data.read_component(ByIndex([id]))?, expected);
+        }
+        let foreign = IndexSet::new(keys)?;
+        assert!(
+            data.read_component(ByIndex([&foreign.members()[1]]))
+                .is_err()
+        );
+    }
     let ids = IndexSet::new(["A", "B", "C"])?;
     let (a, b, c) = (ids.index("A")?, ids.index("B")?, ids.index("C")?);
     let other = IndexSet::new(["B"])?.index("B")?;

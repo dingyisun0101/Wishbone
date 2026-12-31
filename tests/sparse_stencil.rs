@@ -6,6 +6,7 @@ use zerocopy::IntoBytes;
 #[test]
 fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .limit(
             CPU,
             threads(std::thread::available_parallelism().unwrap().get().min(4)),

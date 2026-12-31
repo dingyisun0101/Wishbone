@@ -4,6 +4,7 @@ use wishbone::{Reason, Result, prelude::*, runtime::*, storage::Exceptions};
 fn sparse_gaps_and_complex_transpose() -> Result<()> {
     let workers = std::thread::available_parallelism().unwrap().get().min(4);
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .execute_on(CPU)
         .limit(CPU, threads(workers))
         .collect(TRACE)

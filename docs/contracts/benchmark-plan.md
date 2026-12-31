@@ -63,9 +63,11 @@ Use the [campaign script](../../benches/campaign.py) with `--matched --sizes sma
 
 | Release comparison | Numerator | Denominator | Limit |
 | --- | --- | --- | ---: |
-| Overall | Automatic Wishbone with summary collection | Fastest eligible fixed reference running the **entire** workload | 1.10 |
+| Overall | Automatic Wishbone with `SUMMARY` at `NORMAL` | Fastest eligible fixed reference running the **entire** workload | 1.10 |
 | Dispatch | Fixed-plan Wishbone with collection disabled | Same kernels and layouts invoked directly | 1.05 |
-| Collection | Fixed plan with summary collection | Identical fixed plan with collection disabled | 1.02 |
+| Collection | Fixed plan with `SUMMARY` at `NORMAL` | Identical fixed plan with collection disabled | 1.02 |
+
+The matched schedule also runs the shipping `CRITICAL` threshold on automatic and fixed CPU placement. Report these ratios separately against the same fixed references. Leave operation timings absent when a successful request has no retained diagnostic. Record the paired differences in nanoseconds within each block to distinguish fixed costs from speedups under sustained load.
 
 The [release criteria](release.md#sustained-performance) own these limits. Use the ratio of the two median times for equal work. Never assemble the denominator from different winners for individual operations. Fixed plans are internal controls, with the same settings across both overhead comparisons. A trace run is separate.
 

@@ -5,6 +5,7 @@ use zerocopy::IntoBytes;
 #[test]
 fn conjugated_vectors() -> Result<()> {
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .execute_on(CPU)
         .bitwise(true)
         .collect(TRACE)

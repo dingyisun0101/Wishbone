@@ -41,18 +41,29 @@ pub(crate) fn run<T>(
     }
     let rt = Runtime::current().map_err(|e| e.during(operation))?;
     let _admission = rt.workers.as_ref().and_then(crate::workers::Workers::enter);
-    let collection = rt.policy().collection;
+    let policy = rt.policy();
+    let collection = policy.collection;
     if collection == Collection::DISABLED {
         return work().map_err(|e| e.during(operation));
     }
     let scope = tracking::Scope::start();
     let result = work().map_err(|e| e.during(operation));
-    rt.observations.complete(
-        (object, operation, dtype),
-        entries,
-        collection,
-        scope.finish(),
-        result.as_ref().err().map(|e| e.reason),
-    );
+    // A successful default request never needs a closing clock read,
+    // an aggregate lookup, or the history lock. Scope still restores the
+    // parent and planning can learn independently of the log threshold.
+    if result.is_err() || policy.minimum_severity != super::CRITICAL {
+        let sample = scope.finish();
+        let severity = sample.severity(result.is_err());
+        if severity >= policy.minimum_severity {
+            rt.observations.complete(
+                (object, operation, dtype),
+                entries,
+                collection,
+                sample,
+                severity,
+                result.as_ref().err().map(|e| e.reason),
+            );
+        }
+    }
     result
 }

@@ -174,11 +174,21 @@ fn estimate(
             (false, true, false) => 315.,
             (false, false, false) => 236.,
         };
+        // A modest single real F64 product submits fewer host tiles. Use
+        // the estimated active workers for its dispatch cost, capped at
+        // the full-team estimate. Readback still costs every output byte.
+        let handoff = if workers <= 1 {
+            0.
+        } else if !single && !format.complex && batches == 1 {
+            (4000. + active * 1000.).min(14000.)
+        } else {
+            14000.
+        };
         (
             work / (76. * precision * effective)
                 // Independent members write many shorter rows.
                 + output / if batches > 1 { 26. } else { 48. }
-                + if workers > 1 { 14000. } else { 0. },
+                + handoff,
             work / (peak * lanes),
         )
     };
@@ -803,6 +813,21 @@ mod tests {
         assert_eq!(work(2), 1.);
         assert_eq!(work(2), 16.);
         assert_eq!(work(3), 1.);
+    }
+    #[test]
+    fn modest_real_products_include_the_cost_of_returning_the_result() {
+        let shape = [128, 129, 131, 1];
+        assert!(!estimate(shape, REAL64, false, 12, 88, 256., [true; 2]));
+        assert!(estimate(shape, REAL64, false, 1, 88, 256., [true; 2]));
+        assert!(estimate(
+            [384, 385, 387, 1],
+            REAL64,
+            true,
+            12,
+            88,
+            256.,
+            [true; 2]
+        ));
     }
     #[test]
     fn transfers_and_capacity_change_the_preference() {

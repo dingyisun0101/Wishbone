@@ -4,7 +4,11 @@ use zerocopy::IntoBytes;
 
 #[test]
 fn ties_unordered_terms_and_grouped_products() -> Result<()> {
-    let runtime = Runtime::DEFAULT.bitwise(true).collect(TRACE).start()?;
+    let runtime = Runtime::DEFAULT
+        .log_from(NORMAL)
+        .bitwise(true)
+        .collect(TRACE)
+        .start()?;
     let config = runtime.statistics().config();
     let n = 65_539;
     let axis = Axis::new(n, None, None)?;

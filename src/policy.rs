@@ -267,9 +267,10 @@ impl RuntimeConfig {
     }
 }
 impl Runtime {
-    /// Uninstalled policy with automatic placement and summary collection.
+    /// Uninstalled policy with automatic placement and critical-only summaries.
     pub const DEFAULT: RuntimeConfig = RuntimeConfig {
         collection: SUMMARY,
+        minimum_severity: crate::runtime::CRITICAL,
         trace_capacity: 1024,
         memory_budget: usize::MAX,
         bitwise: false,

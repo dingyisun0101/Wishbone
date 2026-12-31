@@ -14,7 +14,7 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
-from campaign import STEPS, schedule
+from campaign import STEPS, schedule, matches_mode
 from diagnostics import commands
 from matched import audit, main as recompute
 from retention import commands as retention_commands
@@ -71,7 +71,7 @@ def verify_run(run, command, *, fixed=False, cpu_only=False, ram=11 << 30,
     require(run["control"] == control and not run["debug_assertions"]
             and run["case"].lower() == case and run["size"].lower() == size
             and run["workers"] == int(workers) and run["steps"] == int(steps)
-            and run["collection"].lower() == stats and run["shape"]
+            and matches_mode(run, stats) and run["shape"]
             and run["dtype"] and run["package"] == "0.0.1", f"wrong control {where}")
     if control:
         log = run["audit"]
@@ -97,7 +97,7 @@ def verify_run(run, command, *, fixed=False, cpu_only=False, ram=11 << 30,
             and median(times) == run["median_recurring_ns"], f"bad sample {where}")
     for s in run["samples"]:
         ops = s["operations"]
-        require((ops is None) == (stats == "disabled"), f"collection {where}")
+        require((ops is None) == (stats in ("disabled", "critical")), f"collection {where}")
         if ops is not None:
             require(ops["calls"] > 0 and 0 <= ops["trials"] <= ops["calls"]
                     and 0 <= ops["overrun_ns"] <= ops["trial_cost_ns"]

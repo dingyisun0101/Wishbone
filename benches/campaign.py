@@ -25,10 +25,21 @@ FIELD = ("field", "stencil", "convolution", "map")
 SIZES = ("small", "medium", "large")
 
 
-def plan(cases, sizes, workers, cpu_only, diagnostics):
-    return dict(cases=list(cases), sizes=list(sizes), workers=workers, cpu_only=cpu_only,
+def plan(cases, sizes, workers, cpu_only, diagnostics, *, paired_logging=True):
+    settings = dict(cases=list(cases), sizes=list(sizes), workers=workers, cpu_only=cpu_only,
                 diagnostics=diagnostics, matched=True, samples=11, blocks=4,
                 checkpoint_reference=True)
+    if paired_logging:
+        settings["paired_logging"] = True
+    return settings
+
+
+def matches_mode(row, mode):
+    """The critical control uses SUMMARY with the shipping threshold."""
+    actual = row["collection"].lower()
+    if mode == "critical":
+        return actual == "summary" and row.get("minimum_severity") == "Critical"
+    return actual == mode and row.get("minimum_severity", "Normal") == "Normal"
 
 
 def matched_schedule(settings):
@@ -113,11 +124,24 @@ def schedule(args):
                     entries = [(("fixed" if b == "cpu" and w == args.workers else b),w,c)
                                for b,w,c in entries]
                     entries.append(("direct",args.workers,"disabled"))
+                steps = STEPS[case]
+                if getattr(args, "paired_logging", False):
+                    # Keep overhead controls adjacent and reverse the whole
+                    # sequence on odd blocks to balance order effects.
+                    controls = [("direct", args.workers, "disabled"),
+                                ("fixed", args.workers, "disabled"),
+                                ("fixed", args.workers, "critical"),
+                                ("fixed", args.workers, "summary"),
+                                ("automatic", args.workers, "critical"),
+                                ("automatic", args.workers, "summary")]
+                    entries = controls + [e for e in entries if e not in controls]
+                    if size == "small":
+                        steps = max(steps, 1001)
                 if block % 2:
                     entries.reverse()
                 for backend, count, stats in entries:
                     yield block, ["--measure", case, size, backend, str(count),
-                                  str(STEPS[case]), str(args.samples), stats]
+                                  str(steps), str(args.samples), stats]
 
 
 def main():
@@ -172,7 +196,7 @@ def run(program, output, manifest):
                 samples = data["samples"]
                 times = [s["recurring_ns"] for s in samples]
                 if (data["case"].lower() != case or data["workers"] != int(count)
-                        or data["collection"].lower() != stats
+                        or not matches_mode(data, stats)
                         or data["steps"] != int(steps) or len(times) != int(samples_arg)
                         or statistics.median(times) != data["median_recurring_ns"]
                         or data["debug_assertions"]):

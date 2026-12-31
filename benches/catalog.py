@@ -90,10 +90,12 @@ def contract(entries):
 
 
 # Review changed signatures and fixture coverage before updating this digest.
-REVIEWED = "35fdbd204ca7b0b7ced4997fbbcb1e19de79be915875c94ebcabf871a2fa0f3e"
+REVIEWED = "dbe98b33ae19c9fbf9d240b849e532adbd1aff3bee2c1bbe97b895fe4fd9e77a"
+# Replay may use the pinned pre-threshold inventory for its original plan only.
+ARCHIVED = "35fdbd204ca7b0b7ced4997fbbcb1e19de79be915875c94ebcabf871a2fa0f3e"
 
 
-def validate(data, timed, hardware):
+def validate(data, timed, hardware, *, archived=False):
     if data["timed"] is not timed or data["hardware"] is not hardware:
         raise ValueError("wrong catalog profile")
     expected = index(data["entries"])
@@ -121,7 +123,7 @@ def validate(data, timed, hardware):
         raise ValueError(f"catalog coverage mismatch, missing {sorted(missing)}, "
                          f"unexpected {sorted(extra)}, unknown device entries {sorted(deferred - expected)}")
     signature = contract(data["entries"])
-    if signature != REVIEWED:
+    if signature != (ARCHIVED if archived else REVIEWED):
         raise ValueError(f"catalog declaration changes need fixture review, found {signature}")
     return active
 
@@ -133,8 +135,8 @@ def save_csv(path, rows):
         writer.writerows(rows)
 
 
-def describe(data, out, timed, hardware):
-    active = validate(data, timed, hardware)
+def describe(data, out, timed, hardware, *, archived=False):
+    active = validate(data, timed, hardware, archived=archived)
     cases = []
     for case in data["cases"]:
         ns = case["ns"]
@@ -168,7 +170,7 @@ def describe(data, out, timed, hardware):
     return dict(entries=len(rows), groups=groups,
                 declarations=sum(r["status"] == "declaration" for r in rows),
                 checked=len(active), timed=len(active) if timed else 0, scenarios=len(cases),
-                pending=sorted(index(data["entries"]) - active.keys()), contract=REVIEWED,
+                pending=sorted(index(data["entries"]) - active.keys()), contract=ARCHIVED if archived else REVIEWED,
                 hardware=hardware, kinds=dict(Counter(e["kind"] for e in data["entries"])))
 
 

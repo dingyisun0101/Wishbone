@@ -34,7 +34,7 @@ def load(directory):
             and len(set(cases)) == len(cases) and len(set(sizes)) == len(sizes)
             and workers == environment["limits"]["workers"] and workers >= 1
             and settings == plan(cases, sizes, workers, not environment["cuda"],
-                                 settings["diagnostics"]), "inconsistent plan")
+                                 settings["diagnostics"], paired_logging="paired_logging" in settings), "inconsistent plan")
     checks = (directory / "checks.txt").read_text().splitlines()
     require(environment["finished"] and len(checks) == environment["checks"] > 0
             and all(line.startswith("checked ") for line in checks)
@@ -53,7 +53,13 @@ def load(directory):
 
 def checked(directory, name, expected, settings, env):
     ram = env["limits"]["ram_bytes"] or float("inf")
+    callers = set()
     for (block, cmd), row in zip(expected, records(directory, name), strict=True):
+        if settings.get("paired_logging"):
+            callers.add(row.get("caller_cpu"))
+            require(len(callers) == 1 and "caller_cpu" in row, "inconsistent caller placement")
+            require("minimum_severity" in row, "missing severity control")
+            require(row.get("caller_warmup_ns", 0) >= 15_000_000, "missing caller warmup")
         require(row["block"] == block, f"unexpected {name} block order")
         verify_run(row, cmd, cpu_only=settings["cpu_only"], historical=False, ram=ram)
         for sample in row["samples"]:
@@ -98,16 +104,19 @@ def spread(runs):
 def summarize(directory, out):
     settings, env, schedules = load(directory)
     evidence = catalog.read(directory)
-    coverage = catalog.describe(evidence, out, timed=True, hardware=env["cuda"])
+    coverage = catalog.describe(evidence, out, timed=True, hardware=env["cuda"],
+                                archived="paired_logging" not in settings)
     require(coverage == env["catalog"], "catalog summary mismatch")
     automatic = defaultdict(list)
     operations = defaultdict(list)
     runs = defaultdict(list)
+    row_caller = None
     for row in checked(directory, "results", schedules["results"], settings, env):
+        row_caller = row.get("caller_cpu")
         _, case, size, backend, workers, steps, _, mode = row["arguments"]
         runs[case, size, backend, workers, mode].append(
             [s["recurring_ns"] / (int(steps) * 1000) for s in row["samples"]])
-        if backend == "automatic":
+        if backend == "automatic" and mode == "summary":
             for sample in row["samples"]:
                 ops = sample["operations"]
                 automatic[case, size].append(ops)
@@ -144,9 +153,16 @@ def summarize(directory, out):
                           status=m[k + "_status"])
         rows.append(row)
     counts = {k: dict(Counter(r[k]["status"] for r in rows)) for k in METRICS}
-    return dict(revision=env["revision"], clean=env["changes"] == "", settings=settings,
+    result = dict(revision=env["revision"], clean=env["changes"] == "", settings=settings,
                 checks=env["checks"], processes=len(schedules["results"]), counts=counts,
                 diagnostics=len(diagnostic), rows=rows, catalog=coverage)
+    if settings.get("paired_logging"):
+        critical = table(out / "critical.csv")
+        result["critical_counts"] = {
+            k:dict(Counter(r[k+"_status"] for r in critical)) for k in METRICS
+        }
+        result["caller_cpu"] = row_caller
+    return result
 
 
 def markdown(summary):
@@ -171,6 +187,19 @@ def markdown(summary):
         c = summary["counts"][k]
         lines.append(f"| {k.title()} | {limit:.2f} | {c.get('passed', 0)} | "
                      f"{c.get('failed', 0)} | {c.get('unverified', 0)} |")
+    if "critical_counts" in summary:
+        cpu = summary["caller_cpu"]
+        lines.extend(["", "The table above keeps full operation summaries for comparison with earlier runs. "
+                     "The shipping default records critical requests only. Both use the same fixed references "
+                     "and limits. See [critical-only ratios](critical.csv) and [paired differences in ns](paired.csv).",
+                     "", "The caller used " + (f"CPU {cpu}." if cpu is not None else "the inherited processor mask."),
+                     "", "| Default criterion | Maximum ratio | Passed | Failed | Unverified |",
+                     "| --- | ---: | ---: | ---: | ---: |"])
+        for k, limit in zip(METRICS, (1.10, 1.05, 1.02), strict=True):
+            c = summary["critical_counts"][k]
+            lines.append(f"| {k.title()} | {limit:.2f} | {c.get('passed',0)} | "
+                         f"{c.get('failed',0)} | {c.get('unverified',0)} |")
+        lines.extend(["", "The workload table below uses full operation summaries."])
     lines.extend(["", "Overall compares automatic execution with summary collection against "
                   "the fastest eligible fixed implementation, including fixed Wishbone. "
                   "The independent column excludes Wishbone. A ratio below one favors automatic "

@@ -24,6 +24,7 @@ The internal modules have separate responsibilities.
 
 - [Management](../../src/runtime/management.rs) installs the process policy, resources and worker pool. A policy change updates the observer before publishing a new revision. Reading the usual cached policy never acquires the history lock.
 - [Execution](../../src/runtime/execution.rs) admits the request, invokes the selected operation once and returns its result or error. Disabling observation leaves resource admission in place.
+- [Logging](../../src/runtime/logging.rs) classifies each outcome and filters it before publication. The threshold does not disable learning or change error propagation.
 - [Tracking](../../src/runtime/tracking.rs) collects kernel flags, timing and layout changes on the executing thread. Nested requests restore the surrounding context even during unwinding. [Statistics](../../src/runtime/statistics.rs) publishes completed observations and provides consistent snapshots. [Reports](../../src/runtime/report.rs) read those snapshots.
 - [Identity](../../src/runtime/identity.rs) retains the active owner's [schedule profiles](../../src/runtime/exploration.rs) and retires its observations when the last owner disappears.
 
@@ -43,17 +44,23 @@ The runtime charges these optional plans to numerical workspace. Preparation req
 
 A [serialization request](api/datasets.md#serialization) can wait for workspace held by an independently progressing operation. After it returns, buffers retained by the caller remain live. The runtime cannot rely on a file write completing, a remote service responding or the caller dropping a snapshot to meet a memory reservation.
 
-In `Collection::SUMMARY` and `Collection::TRACE`, report aggregate memory wait time by operation, including waits that end in failure. `Collection::TRACE` also records individual waits. Include that time once in elapsed time. Exclude capacity waits from kernel timing comparisons. `Collection::DISABLED` keeps the same waiting and failure behavior without recording timings.
+For requests meeting the threshold in `Collection::SUMMARY` and `Collection::TRACE`, report aggregate memory wait time by operation, including waits that end in failure. `Collection::TRACE` also records individual waits. Include that time once in elapsed time. Exclude capacity waits from kernel timing comparisons. `Collection::DISABLED` keeps the same waiting and failure behavior without recording timings.
 
 The runtime can retain up to two reusable vectors from completed dense outputs. Its bytes stay live while any owner or snapshot refers to the data. When the last reference goes away, the runtime can transfer that charge to reclaimable workspace. The next compatible output of the same scalar type and length must overwrite every entry before publication. Reuse starts with fresh finiteness and device generation metadata. Memory pressure can release both vectors immediately.
 
+The runtime starts the compact worker team on demand from the main worker pool. A caller pinned to one core after setup therefore cannot confine the entire team to its current core. Both teams share the same admission budget.
+
 ## Collection modes
+
+[Severity](api/runtime.md#logging-threshold) determines which completed requests enter the log. Collection determines the form of retained data. Both settings are read at admission. Successful requests below the minimum contribute no calls, elapsed time, bytes or trace events. An error on an observed request is always critical and propagates directly, even with logging off. No diagnostic changes the mathematical result, the memory limit or the choice of a legal kernel.
+
+`CRITICAL` is the default. Use `IMPORTANT` when debugging waits, conversions, trials and emulation. Use `NORMAL` to retain all requests for profiling and the complete accounting checks below. Internal observations for layout and placement remain available at every severity when collection is enabled. Changing severity leaves earlier observations intact.
 
 | Mode | What the runtime collects |
 | --- | --- |
 | `Collection::DISABLED` | No operation timings, counters or trace events. |
 | `Collection::SUMMARY` (default) | Aggregate operation counts, elapsed times, failures, allocations, memory use, data movement, emulation and layout changes. |
-| `Collection::TRACE` | Aggregate statistics plus individual events with timestamps, operation dependencies, shapes, dtypes and execution details. |
+| `Collection::TRACE` | Aggregate statistics plus bounded, severity-labelled events with timing, object, dtype and execution details. |
 
 Count a bulk operation once. Adding two tensors of one million elements each counts as one addition over one million elements. Timing each scalar addition inside that operation would distort the measurement.
 
@@ -152,7 +159,7 @@ In a fresh process, try `Runtime::current()` and object creation before setup. B
 
 In another fresh process, race two valid setup calls with different statistics modes. Exactly one must succeed. Check that callers see the winner's complete configuration. Drop all handles and retrieve the same runtime again.
 
-After setup, have two workers call through different libraries. Both must observe the same runtime and policy. Under `Collection::SUMMARY`, one update from each worker must produce two updates in the process totals. Each target must reflect exactly one update. Dropping one caller's handle must leave the other caller's observations intact.
+After setup, have two workers call through different libraries. Both must observe the same runtime and policy. Under `Collection::SUMMARY` with `NORMAL`, one update from each worker must produce two updates in the process totals. Each target must reflect exactly one update. Dropping one caller's handle must leave the other caller's observations intact.
 
 ### Checking temporary memory pressure
 
@@ -196,7 +203,7 @@ Repeat this check from both interleaved and separate-column storage. Once the ru
 | Layout changes | 0 |
 | Bytes moved for layout conversion | 0 |
 
-Check that both starting layouts produce results consistent with the same numerical contract. Record any initial conversion separately. Repeated full-tensor repacking is a layout selection defect even if the backend discards the copy after every call. Use `Collection::TRACE` to identify the operation that triggered it.
+Check that both starting layouts produce results consistent with the same numerical contract. Record any initial conversion separately. Repeated full-tensor repacking is a layout selection defect even if the backend discards the copy after every call. Use `Collection::TRACE` with `IMPORTANT` or `NORMAL` to identify the operation that triggered it.
 
 ### Checking symmetry changes
 

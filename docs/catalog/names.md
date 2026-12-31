@@ -145,6 +145,8 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Cpu` | [`Execution`](runtime.md#execution) · [`wishbone::runtime::Cpu`](runtime.md#cpu) |
 | `CPU` | [`wishbone::runtime::CPU`](runtime.md#cpu-constant) |
 | `cpu_threads` | [`Runtime`](runtime.md#runtime) |
+| `CRITICAL` | [`wishbone::runtime::CRITICAL`](runtime.md#critical) |
+| `Critical` | [`Severity`](runtime.md#severity) |
 | `cross_product` | [`Family calculation`](calculate-family.md#cross_product) · [`Vector calculation`](calculate-vector.md#cross_product) |
 | `current` | [`Replacement`](statistics.md#replacement) · [`Runtime`](runtime.md#runtime) |
 | `cursor` | [`StreamInfo`](random.md#streaminfo) |
@@ -312,6 +314,9 @@ Search by public name. A calculation link starts from the named receiver after `
 | `IDENTITY` | [`Outcome`](random.md#outcome) |
 | `identity` | [`SnapshotInfo`](serialization.md#snapshotinfo) |
 | `ImmutableRegion` | [`wishbone::serialization::region::ImmutableRegion`](serialization-region.md#immutableregion) |
+| `IMPORTANT` | [`wishbone::runtime::IMPORTANT`](runtime.md#important) |
+| `important` | [`Record`](runtime.md#record) |
+| `Important` | [`Severity`](runtime.md#severity) |
 | `Incidence` | [`wishbone::graph::Incidence`](graph.md#incidence) |
 | `INCIDENCE` | [`Interpretation`](graph.md#interpretation) |
 | `IncidenceForm` | [`wishbone::graph::projection::IncidenceForm`](graph-projection.md#incidenceform) |
@@ -369,6 +374,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `limit` | [`RuntimeConfig`](runtime.md#runtimeconfig) |
 | `Limits` | [`wishbone::runtime::Limits`](runtime.md#limits) |
 | `limits` | [`RuntimeConfig`](runtime.md#runtimeconfig) |
+| `log_from` | [`RuntimeConfig`](runtime.md#runtimeconfig) |
 | `LOGICAL` | [`ReportOrder`](runtime.md#reportorder) |
 | `LogNormal` | [`wishbone::random::LogNormal`](random.md#lognormal) |
 | `LoopCount` | [`wishbone::graph::projection::LoopCount`](graph-projection.md#loopcount) |
@@ -411,6 +417,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `mib` | [`wishbone::runtime::mib`](runtime.md#mib) |
 | `minimum` | [`Expression`](discrete.md#expression) · [`Scalar calculation`](calculate-scalar.md#minimum) |
 | `MINIMUM` | [`Reduction`](prelude.md#reduction) |
+| `minimum_severity` | [`RuntimeConfig`](runtime.md#runtimeconfig) |
 | `Mismatch` | [`Reason`](root.md#reason) |
 | `Missing` | [`Reason`](root.md#reason) |
 | `Mixed` | [`wishbone::graph::Mixed`](graph.md#mixed) |
@@ -438,7 +445,8 @@ Search by public name. A calculation link starts from the named receiver after `
 | `next_up` | [`Expression`](discrete.md#expression) · [`Scalar calculation`](calculate-scalar.md#next_up) |
 | `NoKernel` | [`Reason`](root.md#reason) |
 | `NonIntegral` | [`Reason`](root.md#reason) |
-| `Normal` | [`wishbone::random::Normal`](random.md#normal) |
+| `Normal` | [`Severity`](runtime.md#severity) · [`wishbone::random::Normal`](random.md#normal) |
+| `NORMAL` | [`wishbone::runtime::NORMAL`](runtime.md#normal) |
 | `NotInitialized` | [`Reason`](root.md#reason) |
 | `Numeric` | [`Namespace`](random.md#namespace) |
 | `Object` | [`ReportFilter`](runtime.md#reportfilter) |
@@ -593,6 +601,8 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Set` | [`ObjectForm`](serialization.md#objectform) |
 | `set_attribute` | [`GraphRecords`](graph.md#graphrecords) |
 | `setup` | [`Runtime`](runtime.md#runtime) |
+| `Severity` | [`wishbone::runtime::Severity`](runtime.md#severity) |
+| `severity` | [`Event`](runtime-diagnostics.md#event) |
 | `Shape` | [`Category`](root.md#category) |
 | `shape` | [`RootInfo`](serialization.md#rootinfo) · [`TensorInfo`](types.md#tensorinfo) |
 | `shares_storage` | [`ImmutableRegion`](serialization-region.md#immutableregion) |

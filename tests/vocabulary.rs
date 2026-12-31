@@ -3,7 +3,7 @@ use wishbone::{Reason, Result, prelude::*, runtime::*};
 
 #[test]
 fn arithmetic_distinguishes_scalar_componentwise_and_matrix_operations() -> Result<()> {
-    let runtime = Runtime::DEFAULT.collect(TRACE).start()?;
+    let runtime = Runtime::DEFAULT.log_from(NORMAL).collect(TRACE).start()?;
     let one = scalar!(Real, I8, 1)?;
     let two = scalar!(Real, I8, 2)?;
     let four = scalar!(Real, I8, 4)?;

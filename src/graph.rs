@@ -623,11 +623,17 @@ impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize> AttributeA
         key: AttributeKey<'_, D, T, N>,
         _: Read,
     ) -> Result<Self::Output> {
-        let value = self
-            .records
-            .attributes
-            .get(&(entity, key.name.to_owned()))
-            .ok_or_else(|| problem(Reason::Missing, key.name))?;
+        // A short attribute list fits in one tree node. Compare borrowed
+        // names directly instead of allocating a String for each query.
+        let attributes = &self.records.attributes;
+        let value = if attributes.len() <= 8 {
+            attributes.iter().find_map(|((owner, name), value)| {
+                (*owner == entity && name == key.name).then_some(value)
+            })
+        } else {
+            attributes.get(&(entity, key.name.to_owned()))
+        }
+        .ok_or_else(|| problem(Reason::Missing, key.name))?;
         if let Some(field) =
             (value.as_ref() as &dyn Any).downcast_ref::<crate::snapshot::EncodedField>()
         {

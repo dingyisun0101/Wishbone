@@ -134,7 +134,7 @@ Wishbone selects an implementation for each operation at the requested computati
 
 For example, a machine may store `F128` values but lack native `F128` multiplication. Wishbone uses a compatible software multiplier if available. Substituting `F64` multiplication and widening the result would violate this contract.
 
-The runtime checks support as each operation arrives. `Collection::SUMMARY` and `Collection::TRACE` identify emulated operations and their computation dtypes. When comparing backends, measure one-time setup separately from sustained throughput with emulation active.
+The runtime checks support as each operation arrives. At `IMPORTANT` or `NORMAL`, `SUMMARY` and `TRACE` identify emulated operations and their computation dtypes. When comparing backends, measure one-time setup separately from sustained throughput with emulation active.
 
 ## Logical values and layout
 
@@ -218,9 +218,17 @@ A [snapshot](docs/contracts/serialization.md) contains a manifest and immutable 
 
 **Set up Wishbone once at application startup.** Call `Runtime::DEFAULT.start()?` for the defaults or `Runtime::setup(config)?` for an explicit policy before creating numerical objects, computing or serializing data. Libraries and workers automatically share that process-wide runtime across all four layers. Ordinary calculations require no runtime argument.
 
-Use the returned handle or retrieve it with [`Runtime::current()?`](docs/contracts/api/runtime.md#runtime-access). The default `Collection::SUMMARY` mode records operation totals. Compare [snapshots](docs/contracts/api/runtime.md#statistics) with `since` and inspect `operations()` for the interval. The target [exploration policy](docs/contracts/runtime.md#bounded-active-exploration) permits trials only on actual requests. The runtime must never replay an update to measure it.
+Use the returned handle or retrieve it with [`Runtime::current()?`](docs/contracts/api/runtime.md#runtime-access). By default, Wishbone records **critical failures only** in `SUMMARY`. Errors always return directly to the caller. For debugging, choose an inclusive [severity threshold](docs/contracts/api/runtime.md#logging-threshold) and a collection mode at startup.
 
-Calculations and serialization share a [numerical memory budget](docs/contracts/runtime.md#temporary-memory-pressure). Some temporary allocations and external regions remain outside the accounting. Limit the whole process separately when needed. Wishbone [waits for memory](docs/contracts/api/runtime.md#waiting-for-memory) when outstanding work can independently free enough space. If the request cannot fit and no such release is assured, Wishbone returns `Resources` immediately. `Collection::SUMMARY` reports total wait time by operation. `Collection::TRACE` also shows individual waits.
+```rust
+use wishbone::{prelude::*, runtime::*};
+
+let runtime = Runtime::DEFAULT.log_from(IMPORTANT).collect(TRACE).start()?;
+```
+
+`IMPORTANT` includes failures, layout changes, memory waits, kernel trials and emulated arithmetic. Use `NORMAL` to measure every observed request. Compare [snapshots](docs/contracts/api/runtime.md#statistics) with `since` and inspect `operations()` for the interval. The target [exploration policy](docs/contracts/runtime.md#bounded-active-exploration) permits trials only on actual requests. The runtime must never replay an update to measure it.
+
+Calculations and serialization share a [numerical memory budget](docs/contracts/runtime.md#temporary-memory-pressure). Some temporary allocations and external regions remain outside the accounting. Limit the whole process separately when needed. Wishbone [waits for memory](docs/contracts/api/runtime.md#waiting-for-memory) when outstanding work can independently free enough space. If the request cannot fit and no such release is assured, Wishbone returns `Resources` immediately. At `IMPORTANT` or `NORMAL`, `Collection::SUMMARY` reports total wait time by operation. `Collection::TRACE` also shows individual waits.
 
 Enable [bitwise reproducibility](docs/contracts/api/runtime.md#configuration) to repeat a calculation with a different number of worker threads and obtain identical result bits on the same hardware and software build. Keep the logical inputs and numerical settings fixed. By default, Wishbone optimizes for sustained performance within the numerical contract.
 
@@ -245,6 +253,6 @@ The [backend comparison](docs/contracts/backends.md) covers native Rust, ndarray
 
 ## Release criteria
 
-For 0.0.1, each representative sustained workload must finish in **at most 110% of the time of its fastest eligible fixed reference**. Measure automatic layout selection with `Collection::SUMMARY` enabled. Apply the limit separately to each workload. Faster results elsewhere cannot offset a failure.
+For 0.0.1, each representative sustained workload must finish in **at most 110% of the time of its fastest eligible fixed reference**. Measure automatic layout selection with full `SUMMARY` logging at `NORMAL` and report the shipping `CRITICAL` threshold separately. Apply the limit separately to each workload. Faster results elsewhere cannot offset a failure.
 
 See [release criteria](docs/contracts/release.md) for the correctness requirements, overhead limits and evidence needed to evaluate a release.

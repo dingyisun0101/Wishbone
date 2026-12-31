@@ -237,6 +237,6 @@ In a separate fixture, supply a copy with a changed particle chunk and the origi
 
 ## Observing any workload
 
-Use the handle from setup or retrieve the [shared runtime](runtime.md) with `Runtime::current()?`. To measure an interval, take `runtime.statistics()` snapshots before and after the calculation. Apply `since` to the later snapshot with the earlier one. Filter by tensor identity if other simulations run in the same process.
+Use the handle from setup or retrieve the [shared runtime](runtime.md) with `Runtime::current()?`. To measure every operation in an interval, enable `.log_from(NORMAL)` and take `runtime.statistics()` snapshots before and after the calculation. Apply `since` to the later snapshot with the earlier one. Filter by tensor identity if other simulations run in the same process.
 
 For the particle example, use [`operations()`](runtime.md#statistics) after the first update to identify the computation dtype and any emulation. The first update must put $A$ at $(2,2,2)$. Observation must leave it there until the application requests the next step. Once the workload stabilizes, measure the next interval separately. When the filtered reports are implemented, request `Report::LAYOUTS` ordered by total time, `Report::WORKSPACE` for packing costs and `Report::SERIALIZATION` for encoding and decoding costs.

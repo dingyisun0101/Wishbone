@@ -4,7 +4,7 @@ use wishbone::{Result, prelude::*, runtime::*};
 fn short_component_arithmetic() -> Result<()> {
     let rt = Runtime::setup(RuntimeConfig {
         collection: Collection::TRACE,
-        ..Default::default()
+        ..Runtime::DEFAULT.log_from(NORMAL)
     })?;
     let one = scalar!(Real,F16,bits 0x3c00)?;
     let half_ulp = scalar!(Real,F16,bits 0x1000)?;

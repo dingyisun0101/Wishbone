@@ -3,7 +3,11 @@ use wishbone::{Reason, Result, prelude::*, runtime::*};
 use zerocopy::IntoBytes;
 #[test]
 fn long_norms() -> Result<()> {
-    let rt = Runtime::DEFAULT.collect(TRACE).bitwise(true).start()?;
+    let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
+        .collect(TRACE)
+        .bitwise(true)
+        .start()?;
     let n = 65_539;
     let shape = || Axis::new(n, None, None);
     let z = scalar!(Real, F64, 0.0)?;

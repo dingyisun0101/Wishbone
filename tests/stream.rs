@@ -14,6 +14,7 @@ fn bytes(x: &dyn Capture) -> Result<Vec<u8>> {
 fn contiguous_results_survive_reuse_and_overlap() -> Result<()> {
     let threads_available = std::thread::available_parallelism().unwrap().get().min(12);
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .limit(CPU, threads(threads_available))
         .execute_on(CPU)
         .collect(TRACE)

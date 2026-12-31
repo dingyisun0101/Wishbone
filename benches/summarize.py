@@ -12,6 +12,8 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import median
 
+from campaign import matches_mode
+
 
 def read(path):
     if path.suffix == ".gz":
@@ -56,7 +58,7 @@ def summarize(raw, manifest, directory):
                 or median(times) != row["median_recurring_ns"]
                 or row["case"].lower() != case or row["size"].lower() != size
                 or row["workers"] != int(workers)
-                or row["collection"].lower() != stats or row["debug_assertions"]):
+                or not matches_mode(row, stats) or row["debug_assertions"]):
             raise ValueError(f"inconsistent {unique}")
         samples[key].append(row)
     profiles, comparisons = [], []
@@ -94,7 +96,7 @@ def summarize(raw, manifest, directory):
         ))
         grouped[case, size][backend, workers, stats] = (recurring, times)
     for (case, size), group in grouped.items():
-        auto = [v for k, v in group.items() if k[0]=="automatic"]
+        auto = [v for k, v in group.items() if k[0]=="automatic" and k[2]=="summary"]
         refs = {k:v for k,v in group.items() if k[2]=="disabled" and k[0]!="direct"}
         if len(auto)!=1 or not refs:
             continue
@@ -111,7 +113,7 @@ def summarize(raw, manifest, directory):
             data = samples[case, size, *key]
             return median(s["setup_ns"] + s["first_ns"]
                           for r in data for s in r["samples"]) / 1000
-        cold = startup(next(k for k in group if k[0] == "automatic")) - startup(fastest)
+        cold = startup(next(k for k in group if k[0] == "automatic" and k[2] == "summary")) - startup(fastest)
         saving = ref - t
         comparisons.append(dict(
             case=case, size=size, automatic_us=t, fastest=fastest[0],

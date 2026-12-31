@@ -3,7 +3,7 @@ use wishbone::{Reason, Result, prelude::*, runtime::*};
 
 #[test]
 fn typed_slices() -> Result<()> {
-    let rt = Runtime::DEFAULT.collect(TRACE).start()?;
+    let rt = Runtime::DEFAULT.log_from(NORMAL).collect(TRACE).start()?;
     let (z, one, two, three) = (
         scalar!(Real, I16, 0)?,
         scalar!(Real, I16, 1)?,

@@ -4,6 +4,7 @@ use wishbone::{Result, prelude::*, runtime::*};
 #[test]
 fn middle_axes_and_affine_steps() -> Result<()> {
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .collect(TRACE)
         .bitwise(true)
         .execute_on(CPU)

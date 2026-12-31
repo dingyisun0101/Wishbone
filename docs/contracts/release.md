@@ -29,15 +29,17 @@ Apply all three limits independently to each representative sustained case in th
 
 | Measure | Timed configuration | Comparison | Maximum time ratio |
 | --- | --- | --- | ---: |
-| Overall execution | Automatic Wishbone with `Collection::SUMMARY` enabled | Fastest eligible manually configured reference for the complete workload | 1.10 |
+| Overall execution | Automatic Wishbone with `SUMMARY` at `NORMAL` | Fastest eligible manually configured reference for the complete workload | 1.10 |
 | Runtime dispatch and management | Wishbone executing a fixed plan with `Collection::DISABLED` | Direct execution of the same kernels on the same layout | 1.05 |
-| Statistics collection | Fixed plan with `Collection::SUMMARY` enabled | Identical fixed plan with `Collection::DISABLED` | 1.02 |
+| Statistics collection | Fixed plan with `SUMMARY` at `NORMAL` | Identical fixed plan with `Collection::DISABLED` | 1.02 |
 
 Compare direct custom Rust, direct ndarray where applicable, fixed-plan Wishbone and automatic Wishbone. Select the fastest eligible fixed reference that runs the **entire** workload under the same numerical, reproducibility, hardware, worker and memory constraints. A sum of the best times from separately tuned operations is ineligible. For serialization, match the representation, verification requirements and reconstructed result.
 
 Measure [encoding and decoding](runtime.md#serialization-costs) on in-memory data. Include validation, hashing and any copies needed for a stable representation. Record peak live memory for retained snapshots and report the first calculation after deserialization separately. External transfer and durability costs are outside the release comparison.
 
 Include [exploration](runtime.md#bounded-active-exploration) in automatic execution. Report the trial limits, observed costs and any overruns. Separate initial trials from sustained work. Charge every recurring trial to the measured interval. The overall performance limit includes these costs.
+
+Report the same comparisons for the default `CRITICAL` threshold separately. Keep the full summaries in the acceptance test so filtering cannot hide collection overhead.
 
 Fixed plans are internal benchmark controls. The [public runtime](api/runtime.md#runtime-access) manages its plans automatically. Hold the kernels, layout and operation sequence fixed when isolating overhead. This prevents a different plan chosen with `Collection::DISABLED` from distorting the cost attributed to statistics. Measure `Collection::TRACE` separately for diagnostics.
 

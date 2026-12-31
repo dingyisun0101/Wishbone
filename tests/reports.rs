@@ -4,7 +4,7 @@ fn observations_keep_their_coverage() -> Result<()> {
     let config = RuntimeConfig {
         collection: TRACE,
         trace_capacity: 8,
-        ..Default::default()
+        ..Runtime::DEFAULT.log_from(NORMAL)
     };
     let rt = Runtime::setup(config)?;
     let x = scalar!(Real, I8, 4)?;

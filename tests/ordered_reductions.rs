@@ -4,7 +4,11 @@ use zerocopy::IntoBytes;
 
 #[test]
 fn fixed_partitions() -> Result<()> {
-    let rt = Runtime::DEFAULT.bitwise(true).collect(TRACE).start()?;
+    let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
+        .bitwise(true)
+        .collect(TRACE)
+        .start()?;
     let n = 131_075;
     let z = scalar!(Real, F32, -0.0)?;
     let p = scalar!(Real, F32, 0.1)?;

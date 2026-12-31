@@ -93,6 +93,14 @@ Host numerical workers.
 pub const CPU: Cpu;
 ```
 
+## CRITICAL
+
+Include failures only. This is the default.
+
+```text
+pub const CRITICAL: Severity;
+```
+
 ## Device
 
 A visible accelerator. Handles are valid only in the current process.
@@ -227,6 +235,14 @@ GPU execution resources.
 pub const GPU: Gpu;
 ```
 
+## IMPORTANT
+
+Include significant runtime activity and failures.
+
+```text
+pub const IMPORTANT: Severity;
+```
+
 ## Limit
 
 A typed resource limit. Resource and quantity must match.
@@ -261,6 +277,14 @@ Memory limit in binary mebibytes.
 
 ```text
 pub const fn mib(n: usize) -> Bytes
+```
+
+## NORMAL
+
+Include all operation diagnostics.
+
+```text
+pub const NORMAL: Severity;
 ```
 
 ## ObjectId
@@ -378,6 +402,7 @@ pub struct Record {
     pub blas: u64,
     pub upload_bytes: u128,
     pub download_bytes: u128,
+    pub important: u64,
     pub failures: u64,
     pub entries: u128,
     pub elapsed: Duration,
@@ -401,7 +426,8 @@ pub struct Record {
 - `blas` — Requests using cuBLAS or cuSPARSE under the current numerical policy.
 - `upload_bytes` — Bytes of numerical data and index tables sent from the host.
 - `download_bytes` — Numerical payload returned to the host.
-- `failures` — Requests that returned errors.
+- `important` — Successful requests classified as important, counted once per request.
+- `failures` — Critical requests. Normal requests equal calls minus important and failures.
 - `entries` — Logical elements presented to the operation.
 - `elapsed` — Total time spent inside the operation.
 - `memory_wait` — Time inside capacity waits for independent workspace.
@@ -553,7 +579,7 @@ impl Runtime
 ```
 
 - `pub fn gpu_usage(&self) -> Result<Vec<GpuUsage>>` — Inspect the admitted devices and their effective resource allocations.
-- `pub const DEFAULT: RuntimeConfig` — Uninstalled policy with automatic placement and summary collection.
+- `pub const DEFAULT: RuntimeConfig` — Uninstalled policy with automatic placement and critical-only summaries.
 - `pub fn devices() -> Result<Vec<Device>>` — Discover visible accelerators without installing a process runtime.
 - `pub fn cpu_threads(&self) -> usize` — Maximum worker count for the active pool.
 - `pub fn setup(config: RuntimeConfig) -> Result<&'static Self>` — Atomically install one validated policy. Invalid setup can be retried.
@@ -577,6 +603,7 @@ pub struct RuntimeConfig {
     pub execution: Execution,
     pub limits: Limits,
     pub collection: Collection,
+    pub minimum_severity: Severity,
     pub trace_capacity: usize,
     pub memory_budget: usize,
     pub bitwise: bool,
@@ -586,6 +613,7 @@ pub struct RuntimeConfig {
 - `execution` — Default numerical placement.
 - `limits` — Hard resource ceilings set at process initialization.
 - `collection` — Level of observation.
+- `minimum_severity` — Minimum severity included in aggregate and individual observations.
 - `trace_capacity` — Maximum number of retained trace events.
 - `memory_budget` — Budget for numerical buffers in bytes.
 - `bitwise` — Require thread-independent result bits on this build and hardware.
@@ -600,6 +628,7 @@ impl RuntimeConfig
 - `pub const fn trace_capacity(self, n: usize) -> Self` — Set the maximum retained trace length.
 - `pub fn limit<R>(self, _: R, value: impl Limit<R>) -> Self` — Set a hard resource ceiling. A later setting for the same quantity replaces it.
 - `pub fn start(self) -> Result<&'static Runtime>` — Validate and install this policy exactly once. On failure setup is retryable.
+- `pub const fn log_from(self, minimum: Severity) -> Self` — Record only requests at or above this severity. This applies to both summaries and traces. Disabled collection still records nothing.
 
 Direct trait implementations
 
@@ -611,6 +640,36 @@ impl Default for RuntimeConfig
 impl Eq for RuntimeConfig
 impl PartialEq for RuntimeConfig
 impl StructuralPartialEq for RuntimeConfig
+```
+
+## Severity
+
+Increasing severity of a runtime observation.
+
+```text
+pub enum Severity {
+    Normal,
+    Important,
+    Critical,
+}
+```
+
+- `Normal` — A successful request with no exceptional runtime activity.
+- `Important` — A successful layout change, memory wait, kernel trial or emulated operation.
+- `Critical` — A request returned an error.
+
+Direct trait implementations
+
+```text
+impl Clone for Severity
+impl Copy for Severity
+impl Debug for Severity
+impl Default for Severity
+impl Eq for Severity
+impl Ord for Severity
+impl PartialEq for Severity
+impl PartialOrd for Severity
+impl StructuralPartialEq for Severity
 ```
 
 ## Statistics
@@ -625,6 +684,7 @@ pub struct Statistics { /* private fields */ }
 impl Statistics
 ```
 
+- `pub fn report(&self, subject: Report, filters: &[ReportFilter<'_>], order: ReportOrder) -> Result<ReportRows<'_>>` — Apply filters after selecting an interval with Statistics::since. Outcome filters and maxima need individual observations. Partial traces remain available as events with explicit coverage information.
 - `pub fn config(&self) -> RuntimeConfig` — Settings at the observation point.
 - `pub fn incomplete(&self) -> bool` — True when some operations might have gone unobserved.
 - `pub fn dropped(&self) -> u64` — Number of trace records evicted from this interval.
@@ -632,7 +692,6 @@ impl Statistics
 - `pub fn folded(&self) -> u64` — Number of completed owner profiles folded into process totals.
 - `pub fn operations(&self) -> impl Iterator<Item = (Option<ObjectId>, &'static str, &'static str, &Record)>` — Per-owner aggregates. A missing owner denotes scalar and process operations or earlier completed owners whose detail was folded into process totals.
 - `pub fn since(&self, earlier: &Self) -> Result<Self>` — Subtract a previous cumulative snapshot without resetting shared counters.
-- `pub fn report(&self, subject: Report, filters: &[ReportFilter<'_>], order: ReportOrder) -> Result<ReportRows<'_>>` — Apply filters after selecting an interval with Statistics::since. Outcome filters and maxima need individual observations. Partial traces remain available as events with explicit coverage information.
 
 Direct trait implementations
 

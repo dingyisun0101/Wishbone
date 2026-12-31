@@ -19,7 +19,7 @@ fn setup_once_and_measure_only_actual_calls() -> Result<()> {
         Reason::InvalidPolicy
     );
     let workers = std::thread::available_parallelism().unwrap().get();
-    let policy = Runtime::DEFAULT.limit(CPU, threads(1));
+    let policy = Runtime::DEFAULT.log_from(NORMAL).limit(CPU, threads(1));
     assert_eq!(
         policy
             .limit(CPU, threads(workers + 1))

@@ -5,6 +5,7 @@ use zerocopy::IntoBytes;
 #[test]
 fn native_complex_entries_and_ordered_rows() -> Result<()> {
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .execute_on(CPU)
         .bitwise(true)
         .collect(TRACE)

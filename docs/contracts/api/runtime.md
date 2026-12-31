@@ -23,11 +23,37 @@ Wishbone manages planning, reuse and shutdown. In `Collection::SUMMARY` and `Col
 
 ### Configuration
 
-The defaults are automatic selection and `Collection::SUMMARY`. Choose `Collection::DISABLED` to turn off statistics or `Collection::TRACE` for a bounded history of events. Configuration also covers the memory budget and numerical reproducibility.
+The defaults are automatic selection, `Collection::SUMMARY` and a minimum severity of `CRITICAL`. Choose `Collection::DISABLED` to turn off statistics or `Collection::TRACE` for a bounded history of events. Configuration also covers the memory budget and numerical reproducibility.
 
 Bitwise reproducibility is opt-in. By default Wishbone optimizes for sustained performance within the requested numerical contract. With [thread-independent bitwise reproducibility](../backends.md#thread-independent-bitwise-reproducibility) enabled, identical logical inputs and operations under the same numerical settings, hardware and software build must produce identical result bits even when the worker count or schedule changes. If the operation cannot meet that policy, it returns `Unsupported` before modifying the destination.
 
 The application supplies its initial policy in `RuntimeConfig`. For a later change, start from `runtime.statistics().config()` and pass the updated configuration to `runtime.configure(...)`. The [current implementation](../../../src/runtime/management.rs) fixes the CPU and GPU allocations and the per-device VRAM ceiling at startup. Changing those limits fails. The numerical RAM budget can change subject to outstanding reservations. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
+
+### Logging threshold
+
+`RuntimeConfig::log_from` sets the minimum severity. Both summaries and traces include the selected level and every higher level. Choose the threshold independently of how much detail to retain.
+
+| Minimum | Requests recorded | Typical use |
+| --- | --- | --- |
+| `CRITICAL` (default) | Requests that return an error | Ordinary workloads |
+| `IMPORTANT` | Critical requests plus successful layout changes, memory waits, kernel trials and emulated arithmetic | Investigate conversions, resource pressure and backend behavior |
+| `NORMAL` | All observed requests | Count operations or profile elapsed time |
+
+The setting is available as `RuntimeConfig::minimum_severity`. For each summary, `Record::important` counts important requests and `Record::failures` counts critical ones. Subtract both from `Record::calls` to obtain the normal count. Each retained trace event has a `severity` of type `Severity`. A failed request has one critical outcome even if it also waited for memory. The caller still receives its error when collection is disabled. Selecting `TRACE` keeps the current threshold. Selecting `DISABLED` suppresses every observation.
+
+```rust
+use wishbone::{prelude::*, runtime::*};
+
+let runtime = Runtime::DEFAULT.log_from(IMPORTANT).collect(TRACE).start()?;
+let policy = runtime.statistics().config();
+runtime.configure(policy.log_from(NORMAL))?;
+let start = runtime.statistics();
+// Run the workload here.
+let interval = runtime.statistics().since(&start)?;
+runtime.configure(policy.log_from(CRITICAL))?;
+```
+
+A restricted threshold makes `Statistics::incomplete()` true for the affected interval. Filtered calls never consume trace capacity or increment `dropped()`. A later change cannot recover omitted calls. To obtain a complete interval, select `NORMAL` before taking its first snapshot.
 
 ### Placement and limits
 
@@ -64,6 +90,7 @@ let rt = Runtime::DEFAULT
     .limit(VRAM, per_device(gib(8)))
     .limit(RAM, gib(8))
     .collect(TRACE)
+    .log_from(NORMAL)
     .start()?;
 let devices = rt.gpu_usage()?;
 let product = (&a)
@@ -131,6 +158,8 @@ If no compatible plan fits now, the request waits automatically when work alread
 The runtime budgets memory and measures [conversion between Rust objects and serialized data](datasets.md). A call reports its own errors directly. A returned snapshot can keep shared buffers alive. The runtime cannot assume that an external component will release them. It has no role in choosing a source or destination, scheduling transfers or reporting their outcomes.
 
 ## Statistics
+
+The examples below assume `.log_from(NORMAL)` before the first snapshot. Choose `TRACE` as well for event details.
 
 Use `operations()` for cumulative totals and `events()` for the bounded trace. Select an interval with `since` before requesting a report. Check `dropped()`, `folded()` and `incomplete()` before attributing totals to individual owners.
 

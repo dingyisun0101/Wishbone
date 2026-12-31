@@ -36,7 +36,7 @@ Omit `--cuda` for the portable subset. Without hardware, five entries stay expli
 2. Compile and run a downstream Rust program using only the public API. Treat each method overload, trait method, free function, macro path, public tuple or unit constructor, payload variant constructor and constant as a separate exercise. Some share a fixture, such as a projection followed by reconstruction. Check numerical answers, identity, error behavior or deterministic replay as appropriate. The two runtime installation paths require separate processes.
 3. Join each exercise to exactly one successful scenario. A missing, repeated or unexpected exercise fails the procedure. Inspect `catalog/catalog.csv` for the complete ledger, `catalog/scenarios.csv` for the checked groups and `catalog/summary.json` for totals and pending entries. Static declarations such as trait implementation headers and fields undergo a signature check. They have no independent execution time.
 
-The hardware run currently checks 817 executable entries in 463 scenarios plus 1,345 static declarations. A test run records no durations. A benchmark uses the release profile with one warmup and eleven observations in the same process. It reports the median, median absolute deviation and range of each complete scenario in nanoseconds. Each runtime installation has one cold observation. Scenario times include local fixture construction and validation. Use them to investigate regressions in the same sequence. For sustained throughput or a comparison with native code, use the matched workloads below.
+The hardware run currently checks 821 executable entries in 464 scenarios plus 1,361 static declarations. A test run records no durations. A benchmark uses the release profile with one warmup and eleven observations in the same process. It reports the median, median absolute deviation and range of each complete scenario in nanoseconds. Each runtime installation has one cold observation. Scenario times include local fixture construction and validation. Use them to investigate regressions in the same sequence. For sustained throughput or a comparison with native code, use the matched workloads below.
 
 When an API changes, update the [catalog](../docs/catalog/README.md#regenerate-and-check-the-catalog) and fixtures together. Run `python3 tools/api_catalog.py --check --inventory target/catalog.json` after rustdoc. Inspect the inventory and the changed [exercise mapping](catalog.py). Update the reviewed digest only after checking the declaration changes and the exercised receivers. Re-run both standard procedures. An unmatched call, an ambiguous overload, a stale digest or an incomplete sample series blocks a complete report.
 
@@ -54,13 +54,17 @@ For the complete set of 21 workloads, including the independent checkpoint refer
 python3 benches/benchmark.py --suite all --cuda --diagnostics --output target/full-device
 ```
 
-The matched campaign has 2,436 fresh processes with more than one CPU worker and CUDA enabled. The 172 diagnostic processes are separate. The schedule shrinks when only one CPU worker is available or CUDA is omitted. A run with fewer eligible profiles applies only to those profiles.
+The matched campaign has 2,940 fresh processes with more than one CPU worker and CUDA enabled. The 172 diagnostic processes are separate. The schedule shrinks when only one CPU worker is available or CUDA is omitted. A run with fewer eligible profiles applies only to those profiles.
 
 For a focused measurement use `--cases` and `--sizes`. For example, the following compares the explicit slice calculation and the local expression under load.
 
 ```sh
 python3 benches/benchmark.py --cases field stencil --sizes large --diagnostics
 ```
+
+The standard matched campaign measures two logging thresholds. `summary` and `trace` select `NORMAL` for full diagnostic coverage. `critical` uses `SUMMARY` at the default `CRITICAL` threshold. The two additional controls run both fixed CPU and automatic placement at that threshold. Successful critical-only series have no operation counters to report. Empty cells are intentional. The original three acceptance ratios still use full summaries.
+
+Keep dispatch and logging controls adjacent in each block. Reverse profile order on alternating blocks. Small workloads use at least 1,001 timed steps to reduce sensitivity to timer and scheduler noise. On Linux with readable frequency data, the driver selects the first allowed CPU with the highest maximum frequency for the submitting thread after the first validated step. A 15 ms warmup on the submitting thread reduces sensitivity to CPU frequency scaling. It executes no workload steps and its duration appears separately as `caller_warmup_ns`. Workers retain their own scheduling policies. The recorded `caller_cpu` is null when placement is unavailable. Replay checks that caller placement is consistent.
 
 Each timed profile runs in a fresh process. The same fixed number of steps runs for all profiles of a case. The four blocks alternate profile order. Every process retains 11 samples, including slow first series. Each sample starts with fresh inputs, measures setup and a first step, checks the result, measures the complete recurring loop, then checks the final result. Read the [driver](support/runner.rs), [schedule](campaign.py) and [benchmark protocol](../docs/contracts/benchmark-plan.md#prospective-matched-campaign) for details.
 
@@ -81,6 +85,8 @@ Open `report/README.md` in the results directory. Lower time ratios are better. 
 | `spread.csv` | Inclusive 5th, 25th, 50th, 75th and 95th percentiles, median absolute deviation, first and later series, and four block medians |
 | `comparisons.csv` | Fastest fixed and independent implementations, startup differences and recovery steps |
 | `matched.csv` | All three timing ratios, resampling intervals and fixed-plan fingerprints |
+| `critical.csv` | The same ratios and intervals for the default logging threshold |
+| `paired.csv` | Signed differences between the matching control medians in each block, in ns per step |
 | `margins.csv` | Remaining time budget in nanoseconds per step. Negative values exceed the limit. |
 | `operations.csv` | Median elapsed time per named operation per step with automatic execution. Nested times can overlap. |
 | `trials.csv` | Initial and recurring exploration counts, excess time, overruns and memory waits |

@@ -35,6 +35,19 @@ pub struct Index {
     key: Arc<Key>,
 }
 impl Index {
+    // Consecutive integer labels are common for vertices and components.
+    // Treat the displacement only as a hint. Verify the complete identity
+    // against the actual active order before bypassing the general map.
+    #[inline]
+    fn consecutive_position(&self, members: &[Index]) -> Option<usize> {
+        let (Key::Integer(start), Key::Integer(value)) =
+            (members.first()?.key.as_ref(), self.key.as_ref())
+        else {
+            return None;
+        };
+        let offset = usize::try_from(value.checked_sub(*start)?).ok()?;
+        (members.get(offset)? == self).then_some(offset)
+    }
     /// Set identity and key. Both participate in equality.
     pub fn describe(&self) -> (ObjectId, &Key) {
         (self.set, &self.key)
@@ -97,9 +110,11 @@ impl IndexSet {
     }
     pub(crate) fn position(&self, i: &Index) -> Result<usize> {
         if i.set == self.id
-            && let Some(p) = self.keys.get(&i.key)
+            && let Some(p) = i
+                .consecutive_position(&self.indices)
+                .or_else(|| self.keys.get(&i.key).copied())
         {
-            return Ok(*p);
+            return Ok(p);
         }
         Err(problem(Reason::Missing, format!("index outside set {i:?}")))
     }
@@ -226,8 +241,11 @@ impl Axis {
     pub(crate) fn position(&self, index: &Index) -> Result<usize> {
         self.members
             .as_ref()
-            .and_then(|m| m.lookup.get(index))
-            .copied()
+            .and_then(|m| {
+                index
+                    .consecutive_position(&m.indices)
+                    .or_else(|| m.lookup.get(index).copied())
+            })
             .ok_or_else(|| {
                 problem(
                     Reason::Missing,

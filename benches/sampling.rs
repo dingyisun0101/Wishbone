@@ -45,6 +45,7 @@ fn main() -> Result<()> {
     assert!((1..=12).contains(&workers));
     let start = Instant::now();
     let config = Runtime::DEFAULT
+        .log_from(NORMAL)
         .limit(CPU, threads(workers))
         .limit(RAM, gib(8))
         .collect(SUMMARY);

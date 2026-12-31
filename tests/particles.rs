@@ -2,7 +2,7 @@
 use wishbone::{Category, Result, indexing::mapping::Mapped, prelude::*, runtime::*};
 #[test]
 fn reordered_and_aligned_particle_steps() -> Result<()> {
-    let rt = Runtime::setup(RuntimeConfig::default())?;
+    let rt = Runtime::setup(RuntimeConfig::default().log_from(NORMAL))?;
     let particles = IndexSet::new(["A", "B", "C"])?;
     let components = IndexSet::new(["x", "y", "z"])?;
     let a = particles.index("A")?;

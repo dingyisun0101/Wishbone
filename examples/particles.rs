@@ -5,7 +5,7 @@ use wishbone::{Result, prelude::*, runtime::*};
 type Field = Family<Vector<Real, F64>>;
 
 fn main() -> Result<()> {
-    let runtime = Runtime::setup(RuntimeConfig::default())?;
+    let runtime = Runtime::setup(RuntimeConfig::default().log_from(NORMAL))?;
     let particles = IndexSet::new(["A", "B"])?;
     let a = particles.index("A")?;
     let b = particles.index("B")?;

@@ -29,6 +29,8 @@ pub struct RuntimeConfig {
     pub limits: crate::Limits,
     /// Level of observation.
     pub collection: Collection,
+    /// Minimum severity included in aggregate and individual observations.
+    pub minimum_severity: super::Severity,
     /// Maximum number of retained trace events.
     pub trace_capacity: usize,
     /// Budget for numerical buffers in bytes.

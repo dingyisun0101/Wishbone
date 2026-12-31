@@ -6,6 +6,7 @@ use wishbone::{Result, prelude::*, runtime::*, storage::Exceptions};
 fn sparse_index_obeys_budget_and_owner_lifetime() -> Result<()> {
     let workers = std::thread::available_parallelism().unwrap().get().min(4);
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .limit(CPU, threads(workers))
         .execute_on(CPU)
         .bitwise(true)

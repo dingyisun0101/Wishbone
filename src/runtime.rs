@@ -2,6 +2,7 @@
 mod execution;
 pub(crate) mod exploration;
 mod identity;
+mod logging;
 mod management;
 mod record;
 mod report;
@@ -15,6 +16,7 @@ pub use crate::policy::{
 pub(crate) use execution::run;
 pub use identity::ObjectId;
 pub(crate) use identity::Owner;
+pub use logging::{CRITICAL, IMPORTANT, NORMAL, Severity};
 pub use management::{Collection, Runtime, RuntimeConfig};
 pub use record::Record;
 pub use report::{Report, ReportFilter, ReportOrder, ReportRows, SummaryRow};

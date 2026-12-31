@@ -5,6 +5,7 @@ use zerocopy::IntoBytes;
 #[test]
 fn transposes_preserve_logical_order_and_component_bits() -> Result<()> {
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .execute_on(CPU)
         .collect(TRACE)
         .bitwise(true)

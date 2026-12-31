@@ -6,6 +6,7 @@ use wishbone::{
 
 pub fn config() -> RuntimeConfig {
     let cpu = Runtime::DEFAULT
+        .log_from(NORMAL)
         .execute_on(CPU)
         .limit(CPU, threads(1))
         .limit(RAM, mib(128));
@@ -23,6 +24,14 @@ fn limited(cfg: RuntimeConfig) -> RuntimeConfig {
 }
 
 fn policy() {
+    case!("RuntimeConfig.log_from NORMAL IMPORTANT CRITICAL", {
+        assert_eq!(Runtime::DEFAULT.minimum_severity, Severity::Critical);
+        assert_eq!(CRITICAL, Severity::Critical);
+        assert_eq!(IMPORTANT, Severity::Important);
+        assert_eq!(NORMAL, Severity::Normal);
+        assert_eq!(config().log_from(IMPORTANT).minimum_severity, IMPORTANT);
+        assert!(black_box(NORMAL) < IMPORTANT && black_box(IMPORTANT) < CRITICAL);
+    });
     case!(
         concat!(
             "Runtime.DEFAULT Runtime.current Runtime.configure Runtime.cpu_threads ",
@@ -116,7 +125,12 @@ fn statistics() {
             assert!(!after.incomplete());
             assert_eq!(after.dropped(), 0);
             assert_eq!(after.folded(), 0);
-            assert!(after.events().count() > 0);
+            assert_eq!(after.events().next().unwrap().severity, NORMAL);
+            assert!(
+                after
+                    .operations()
+                    .all(|(_, _, _, record)| record.important == 0 && record.failures == 0)
+            );
             assert!(after.operations().count() > 0);
             let filters = [
                 ReportFilter::Object(info.id),

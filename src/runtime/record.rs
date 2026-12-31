@@ -46,7 +46,9 @@ pub struct Record {
     pub upload_bytes: u128,
     /// Numerical payload returned to the host.
     pub download_bytes: u128,
-    /// Requests that returned errors.
+    /// Successful requests classified as important, counted once per request.
+    pub important: u64,
+    /// Critical requests. Normal requests equal calls minus important and failures.
     pub failures: u64,
     /// Logical elements presented to the operation.
     pub entries: u128,
@@ -78,6 +80,7 @@ impl Record {
         self.blas += other.blas;
         self.upload_bytes += other.upload_bytes;
         self.download_bytes += other.download_bytes;
+        self.important += other.important;
         self.failures += other.failures;
         self.entries += other.entries;
         self.elapsed += other.elapsed;
@@ -100,6 +103,7 @@ impl Record {
         self.blas -= other.blas;
         self.upload_bytes -= other.upload_bytes;
         self.download_bytes -= other.download_bytes;
+        self.important -= other.important;
         self.failures -= other.failures;
         self.entries -= other.entries;
         self.elapsed -= other.elapsed;
@@ -114,6 +118,8 @@ impl Record {
 /// One completed request. Timestamps are relative to runtime setup.
 #[derive(Debug, Clone)]
 pub struct Event {
+    /// Severity assigned at completion, before applying the log threshold.
+    pub severity: super::Severity,
     /// Requests assigned to an alternative schedule for measurement.
     pub trials: u64,
     /// Measured excess over the baseline, included in elapsed time.

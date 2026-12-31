@@ -5,6 +5,7 @@ use zerocopy::IntoBytes;
 #[test]
 fn complex_sum_and_product() -> Result<()> {
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .execute_on(CPU)
         .bitwise(true)
         .collect(TRACE)

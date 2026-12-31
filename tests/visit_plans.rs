@@ -5,7 +5,7 @@ type Field = Family<Scalar<Real, I32>, 1>;
 
 #[test]
 fn directions_edits_and_eviction_share_only_the_current_topology() -> Result<()> {
-    let rt = Runtime::DEFAULT.execute_on(CPU).start()?;
+    let rt = Runtime::DEFAULT.log_from(NORMAL).execute_on(CPU).start()?;
     let policy = rt.statistics().config();
     let nodes = IndexSet::new(0..3)?;
     let e = IndexSet::new(0..4)?;

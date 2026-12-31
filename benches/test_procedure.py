@@ -28,10 +28,12 @@ def run_record(block, cmd):
                elapsed_by_operation_ns={"stencil": duration})
     return dict(block=block, arguments=cmd, profile=profile, backend=backend, control=control,
                 debug_assertions=False, case=case, size=size, workers=int(workers),
-                steps=int(steps), devices=[], collection=stats, shape=[9], dtype="real f64",
+                steps=int(steps), devices=[], collection="summary" if stats == "critical" else stats,
+                minimum_severity="Critical" if stats == "critical" else "Normal",
+                caller_cpu=0, caller_warmup_ns=15_000_000, shape=[9], dtype="real f64",
                 package="0.0.1", peak_rss_bytes=2000, wishbone_peak_payload_bytes=1000,
                 audit=dict(workers=1, requests=["stencil"], kernels={"cpu": 1}) if control else None,
-                samples=[dict(operations=ops if stats != "disabled" else None,
+                samples=[dict(operations=ops if stats not in ("disabled","critical") else None,
                               first_ns=500, setup_ns=250, recurring_ns=duration,
                               payload_live_bytes=700, payload_after_drop_bytes=0)
                          for _ in range(int(count))],
@@ -128,7 +130,7 @@ class ProcedureChecks(unittest.TestCase):
 
     def test_whole_schedule(self):
         full = plan(STEPS, SIZES, 12, False, True)
-        self.assertEqual(len(matched_schedule(full)), 2436)
+        self.assertEqual(len(matched_schedule(full)), 2940)
         self.assertEqual(len(list(diagnostics(full))), 21 * 8 + 4)
         for cpu in (True, False):
             for width in (1, 3, 12):
@@ -154,6 +156,8 @@ class ProcedureChecks(unittest.TestCase):
         self.assertEqual(row["automatic_us"], 11.5)
         self.assertEqual(row["overall"]["status"], "passed")
         self.assertEqual(row["overall"]["ratio"], 1)
+        self.assertEqual(result["critical_counts"]["overall"],{"passed":1})
+        self.assertTrue((self.root / "a" / "paired.csv").is_file())
         with self.assertRaises(FileExistsError):
             generate(self.root, self.root / "a")
 
@@ -171,8 +175,19 @@ class ProcedureChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "order"):
             list(checked(self.root, "results", self.schedule[::-1], self.settings, self.environment))
 
+    def test_critical_requires_the_actual_threshold_and_no_invented_counters(self):
+        row = run_record(*next(r for r in self.schedule if r[1][-1] == "critical"))
+        verify_run(row,row["arguments"],historical=False,cpu_only=True)
+        row["minimum_severity"] = "Normal"
+        with self.assertRaisesRegex(ValueError, "control"):
+            verify_run(row,row["arguments"],historical=False,cpu_only=True)
+        row["minimum_severity"] = "Critical"
+        row["samples"][0]["operations"] = {}
+        with self.assertRaisesRegex(ValueError, "collection"):
+            verify_run(row,row["arguments"],historical=False,cpu_only=True)
+
     def test_real_device_budget(self):
-        row = run_record(*self.schedule[0])
+        row = run_record(*next(r for r in self.schedule if r[1][3] == "automatic"))
         with self.assertRaisesRegex(ValueError, "device selection"):
             verify_run(row, row["arguments"], historical=False)
         row["devices"] = [dict(device=0, units=56, physical_units=80,

@@ -4,7 +4,7 @@ use wishbone::{Result, prelude::*, runtime::*};
 fn one_execution_and_independent_profiles() -> Result<()> {
     let config = RuntimeConfig {
         collection: TRACE,
-        ..Runtime::DEFAULT.limit(CPU, threads(2))
+        ..Runtime::DEFAULT.log_from(NORMAL).limit(CPU, threads(2))
     };
     let rt = Runtime::setup(config)?;
     let x = scalar!(Real, F64, 3.)?;

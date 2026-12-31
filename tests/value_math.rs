@@ -4,6 +4,7 @@ use wishbone::{Category, Reason, Result, prelude::*, runtime::*, serialization::
 #[test]
 fn roots_intervals_and_formulas() -> Result<()> {
     Runtime::DEFAULT
+        .log_from(NORMAL)
         .limit(CPU, threads(2))
         .execute_on(CPU)
         .start()?;
@@ -192,6 +193,7 @@ fn roots_intervals_and_formulas() -> Result<()> {
 #[ignore = "requires an admitted CUDA partition"]
 fn device_functions_and_recovery() -> Result<()> {
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .limit(CPU, threads(4))
         .limit(GPU, devices(1))
         .limit(GPU, percent(70))

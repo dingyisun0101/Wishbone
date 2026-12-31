@@ -79,7 +79,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .filter(|a| a != "--bench" && a != "--test")
         .collect();
     let options = args.iter().map(String::as_str).collect::<Vec<_>>();
-    let (trials, workers, collection) = match options.as_slice() {
+    let (trials, workers, collection, minimum) = match options.as_slice() {
         [] | ["--check"] => {
             let trials = Case::ALL
                 .into_iter()
@@ -133,7 +133,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     measure: None,
                 }))
                 .collect::<Vec<_>>();
-            (trials, 2, Collection::SUMMARY)
+            (trials, 2, Collection::SUMMARY, NORMAL)
         }
         [
             "--measure",
@@ -332,13 +332,14 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             if backend != Backend::Wishbone && !partitioned && workers != 1 {
                 return Err("this direct reference is single-threaded".into());
             }
-            let collection = match *stats {
-                "summary" if backend == Backend::Wishbone => Collection::SUMMARY,
-                "trace" if backend == Backend::Wishbone => Collection::TRACE,
-                "disabled" => Collection::DISABLED,
+            let (collection, minimum) = match *stats {
+                "summary" if backend == Backend::Wishbone => (SUMMARY, NORMAL),
+                "critical" if backend == Backend::Wishbone => (SUMMARY, CRITICAL),
+                "trace" if backend == Backend::Wishbone => (TRACE, NORMAL),
+                "disabled" => (DISABLED, NORMAL),
                 _ => {
                     return Err(
-                        "use summary, trace or disabled for Wishbone and disabled for references"
+                        "use critical, summary, trace or disabled for Wishbone and disabled for references"
                             .into(),
                     );
                 }
@@ -353,6 +354,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 }],
                 workers,
                 collection,
+                minimum,
             )
         }
         _ => {
@@ -367,6 +369,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let initializing = std::time::Instant::now();
     let config = Runtime::DEFAULT
         .collect(collection)
+        .log_from(minimum)
         .bitwise(matches!(profile, Profile::Ordered | Profile::GpuOrdered));
     let bounded = matches!(
         profile,

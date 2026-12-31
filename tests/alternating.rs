@@ -3,6 +3,7 @@ use wishbone::{Result, prelude::*, runtime::*};
 #[test]
 fn stable_working_set() -> Result<()> {
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .limit(CPU, threads(2))
         .execute_on(CPU)
         .start()?;

@@ -4,7 +4,11 @@ use wishbone::{Result, prelude::*, runtime::*};
 
 #[test]
 fn indexed_matrix_pairs() -> Result<()> {
-    let rt = Runtime::DEFAULT.execute_on(CPU).collect(TRACE).start()?;
+    let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
+        .execute_on(CPU)
+        .collect(TRACE)
+        .start()?;
     let config = rt.statistics().config();
     let sites = IndexSet::new(["A", "B"])?;
     let site = Axis::new(2, Some((&sites, sites.members().to_vec())), Some("site"))?;

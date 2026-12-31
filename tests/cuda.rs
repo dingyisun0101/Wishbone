@@ -13,6 +13,7 @@ fn cuda_conformance() -> Result<()> {
     let devices_list = Runtime::devices()?;
     assert!(!devices_list.is_empty());
     let rt = Runtime::DEFAULT
+        .log_from(NORMAL)
         .limit(CPU, threads(4))
         .limit(GPU, devices(1))
         .limit(GPU, percent(70))

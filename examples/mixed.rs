@@ -4,6 +4,7 @@ use wishbone::{Result, prelude::*, runtime::*};
 
 fn main() -> Result<()> {
     let runtime = Runtime::DEFAULT
+        .log_from(NORMAL)
         .execute_on(AUTOMATIC)
         .limit(CPU, threads(4))
         .limit(RAM, gib(2))
