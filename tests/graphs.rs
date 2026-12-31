@@ -146,7 +146,7 @@ fn graph_round_trips() -> Result<()> {
         .result_in(NEW_OBJ)
         .represent(weights(), spec(allowed.clone()))
         .unwrap_err();
-    assert_eq!(err.category, Category::Constraint);
+    assert_eq!(err.category, Category::InformationLoss);
     assert!(err.detail.contains("Connectivity"));
     allowed.push(Loss::Connectivity);
     let projection = (&graph)

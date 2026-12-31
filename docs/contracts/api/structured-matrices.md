@@ -2,7 +2,7 @@
 
 [Matrix declarations](objects.md#declaring-matrix-properties) · [Editing a matrix](objects.md#editing-a-matrix) · [Coverage inventory](../pip-coverage.md#scalars-arrays-and-linear-algebra)
 
-**Next-stage design.** Use `Property::SKEW_SYMMETRIC` for skew symmetry. For a strict triangle, declare ordinary triangularity together with `Property::ZERO_DIAGONAL`. The [two declarations survive edits independently](#strict-triangles-after-an-edit). The current crate does not yet implement the two new constants or their checkpoint support.
+Use `Property::SKEW_SYMMETRIC` for skew symmetry. For a strict triangle, declare ordinary triangularity together with `Property::ZERO_DIAGONAL`. The [two declarations survive edits independently](#strict-triangles-after-an-edit).
 
 ## Paired entries
 

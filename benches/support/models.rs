@@ -196,7 +196,7 @@ pub fn field(t: &Trial) -> Result<()> {
                 if t.case == Case::Stencil {
                     (&mut *x)
                         .result_in(SAME_OBJ)
-                        .stencil(Boundary::PRESERVE, |x| {
+                        .stencil([Boundary::PRESERVE], |x| {
                             x.offset([-1])
                                 .scalar_addition(x.offset([1]))
                                 .scalar_multiplication(&*half)
@@ -207,7 +207,7 @@ pub fn field(t: &Trial) -> Result<()> {
                 if let Some(k) = kernel {
                     (&mut *x)
                         .result_in(SAME_OBJ)
-                        .convolution(k, [1], Boundary::PRESERVE)?
+                        .convolution(k, [(1, Boundary::PRESERVE)])?
                         .finish();
                     return Ok(());
                 }

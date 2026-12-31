@@ -128,7 +128,27 @@ The runtime budgets memory and measures [conversion between Rust objects and ser
 
 ## Statistics
 
-**Available today.** Inspect `operations()` on a statistics snapshot or an interval returned by `since`. Use `events()` for the bounded trace and check `dropped()`, `folded()` and `incomplete()` before attributing totals to individual objects. The filtered `report` method and `Report` subjects below are release targets. The [implementation status](../implementation-plan.md#implementation-status) also identifies limits on layout learning and memory accounting.
+Use `operations()` for cumulative totals and `events()` for the bounded trace. Select an interval with `since` before requesting a report. Check `dropped()`, `folded()` and `incomplete()` before attributing totals to individual owners.
+
+```rust
+use wishbone::runtime::{Report, ReportFilter, ReportOrder, ReportRows};
+
+let interval = runtime.statistics().since(&start)?;
+let divisions = interval.report(
+    Report::OPERATIONS,
+    &[ReportFilter::Operation("scalar_division")],
+    ReportOrder::TOTAL,
+)?;
+if let ReportRows::Summary(rows) = divisions {
+    for row in rows {
+        println!("{} calls, {} failures", row.record.calls, row.record.failures);
+    }
+}
+```
+
+An empty filter slice selects every row. Combine `Object`, `Operation` and `DType` to narrow the selection. `Failed` and `Succeeded` require individual outcomes. Aggregation by outcome and sorting by `MAXIMUM` require a complete trace for the interval. An incomplete trace gives `Statistics` for those queries. To inspect retained events, request `Report::EVENTS` with `ReportOrder::COMPLETION`. The result includes the number dropped before filtering and a coverage flag.
+
+The subject table describes the target scope. Currently `LAYOUTS` selects committed changes, `WORKSPACE` selects reservations and memory waits, and `SERIALIZATION` groups serialize, deserialize and verify calls. Packing costs, access-pattern filters, dependencies and separate hashing times remain unmeasured.
 
 | Operation on Statistics | Arguments | Result |
 | --- | --- | --- |

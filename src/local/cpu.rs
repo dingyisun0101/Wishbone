@@ -145,9 +145,10 @@ pub(super) fn evaluate<D: Domain, T: DType, const N: usize>(
             }
             let dest = &mut chunk[j];
             j += 1;
-            if p.boundary == Boundary::PRESERVE
-                && (0..N).any(|d| c[d] <= p.before[d] || axes[d].len - c[d] < p.after[d])
-            {
+            if (0..N).any(|d| {
+                p.boundary[d] == Boundary::PRESERVE
+                    && (c[d] <= p.before[d] || axes[d].len - c[d] < p.after[d])
+            }) {
                 *dest = v.get(i);
                 continue;
             }
@@ -164,11 +165,7 @@ pub(super) fn evaluate<D: Domain, T: DType, const N: usize>(
                         for d in 0..N {
                             let n = axes[d].len;
                             let a = (c[d] - 1) as i128 + delta[d] as i128;
-                            let k = if (0..n as i128).contains(&a) {
-                                a as usize
-                            } else if p.boundary == Boundary::PERIODIC {
-                                a.rem_euclid(n as i128) as usize
-                            } else {
+                            let Some(k) = p.boundary[d].position(a, n) else {
                                 valid = false;
                                 break;
                             };
@@ -213,7 +210,7 @@ macro_rules! native_formulas {
             let n = x.len();
             let (left, right) = if p.before == [0; N] && p.after == [0; N] {
                 (0, 0)
-            } else if N == 1 && p.boundary == Boundary::PRESERVE {
+            } else if N == 1 && p.boundary[0] == Boundary::PRESERVE {
                 (p.before[0], p.after[0])
             } else {
                 return Ok(false);

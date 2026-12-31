@@ -209,7 +209,7 @@ impl<G: BinaryDirection, D: Domain, T: DType> GraphForm<G, Binary, Projection>
                 if let Some(missing) = losses.difference(&policy.permitted).next() {
                     return Err(Error::new(
                         "represent",
-                        Category::Constraint,
+                        Category::InformationLoss,
                         Reason::Mismatch,
                         format!("unapproved loss of {missing:?}"),
                     ));

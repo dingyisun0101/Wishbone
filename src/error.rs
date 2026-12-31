@@ -29,6 +29,8 @@ pub enum Category {
     Statistics,
     /// Invalid mathematical declaration.
     Constraint,
+    /// A projection would discard information without explicit permission.
+    InformationLoss,
     /// Incompatible static and recorded types.
     Type,
     /// Malformed serialized data.

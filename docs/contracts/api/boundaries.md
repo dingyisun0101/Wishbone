@@ -4,7 +4,7 @@
 
 [Imports](imports.md) · Use `wishbone::discrete::*` for stencil and convolution boundaries. Continuous interval conventions belong to `wishbone::geometry::*`.
 
-**Next-stage design.** The [reflection](#reflection-at-an-exact-endpoint) and [periodic rounding](#rounding-at-a-periodic-endpoint) rules are settled. Implementation of the per-axis calls and real interval operations remains open. The current crate accepts a single `Boundary` for a stencil or convolution and implements `PRESERVE`, `PERIODIC` and `ZERO`.
+Discrete boundaries use one rule per participating axis. The [real interval operations](#real-intervals) below remain planned.
 
 ## Discrete boundaries
 

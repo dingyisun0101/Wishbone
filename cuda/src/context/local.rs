@@ -16,10 +16,12 @@ pub enum Border {
     Preserve,
     Periodic,
     Zero,
+    Clamp,
+    Reflect,
+    Repeat,
 }
 pub struct Formula<'a> {
-    pub axes: &'a [(usize, usize, usize)],
-    pub boundary: Border,
+    pub axes: &'a [(usize, usize, usize, Border)],
     pub steps: &'a [Instruction<'a>],
 }
 impl Formula<'_> {
@@ -35,16 +37,25 @@ impl Formula<'_> {
         let narrow = |x: usize| u32::try_from(x).map_err(|_| Failure::Invalid);
         let mut code = vec![
             narrow(self.axes.len())?,
-            self.boundary as u32,
+            u32::from(
+                self.axes
+                    .iter()
+                    .any(|a| a.3 == Border::Preserve && (a.1 > 0 || a.2 > 0)),
+            ),
             narrow(self.steps.len())?,
         ];
         let mut n = 1usize;
-        for &(size, lo, hi) in self.axes {
+        for &(size, lo, hi, border) in self.axes {
             if size == 0 || size > plan.rows {
                 return Err(Failure::Invalid);
             }
             n = n.checked_mul(size).ok_or(Failure::Invalid)?;
-            code.extend([narrow(size)?, narrow(lo.min(size))?, narrow(hi.min(size))?]);
+            code.extend([
+                narrow(size)?,
+                narrow(lo.min(size))?,
+                narrow(hi.min(size))?,
+                border as u32,
+            ]);
         }
         if n != plan.rows {
             return Err(Failure::Invalid);
@@ -54,12 +65,19 @@ impl Formula<'_> {
             match s {
                 Instruction::Sample(delta) if delta.len() == self.axes.len() => {
                     code.push(6);
-                    for (&d, &(size, _, _)) in delta.iter().zip(self.axes) {
+                    for (&d, &(size, _, _, border)) in delta.iter().zip(self.axes) {
                         let bound = size as isize;
-                        let offset = if self.boundary == Border::Periodic {
-                            d % bound
-                        } else {
-                            d.clamp(-bound, bound)
+                        let offset = match border {
+                            Border::Periodic => d % bound,
+                            Border::Reflect if size == 1 => 0,
+                            Border::Repeat | Border::Reflect => {
+                                // Center a potentially 32-bit unsigned period
+                                // so the displacement fits one signed word.
+                                let half = size as i64 - i64::from(border == Border::Reflect);
+                                let r = (d as i64).rem_euclid(2 * half);
+                                (if r > half { r - 2 * half } else { r }) as isize
+                            }
+                            _ => d.clamp(-bound, bound),
                         };
                         code.push(offset as i32 as u32);
                     }
@@ -147,8 +165,7 @@ mod tests {
         use Instruction::*;
         let check = |steps: &[Instruction<'_>]| {
             Formula {
-                axes: &[(5, 1, 1)],
-                boundary: Border::Periodic,
+                axes: &[(5, 1, 1, Border::Periodic)],
                 steps,
             }
             .encode(plan)
@@ -162,8 +179,7 @@ mod tests {
         assert!(check(&[Sample(&[0]); 2]).is_err());
         assert!(matches!(check(&[Sample(&[0]); 17]), Err(Failure::Capacity)));
         let formula = Formula {
-            axes: &[(4, 0, 0)],
-            boundary: Border::Zero,
+            axes: &[(4, 0, 0, Border::Zero)],
             steps: &[Sample(&[0])],
         };
         assert!(formula.encode(plan).is_err());

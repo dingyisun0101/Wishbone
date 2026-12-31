@@ -177,8 +177,8 @@ The methods below use [explicit index pairing](../tensor-arithmetic.md#pairing-e
 | `tensor_contraction` | Other tensor, ordered pairs of axes and any needed correspondence | `NEW_OBJ` or [`SAME_OBJ` when the result preserves the receiver's axes](#contraction-destinations). Sum over exactly those pairs. Keep unpaired left axes followed by unpaired right axes. |
 | `trace` | Pair of axes, correspondence | `NEW_OBJ` only. Sum the aligned diagonal within one tensor. Keep other axes in their original order. |
 | `map` | Scalar formula | Evaluate at each position |
-| `stencil` | Boundary, neighborhood formula | Evaluate signed displacements from each position |
-| `convolution` | Kernel, axes, boundary | Apply centered weights along selected axes |
+| `stencil` | Rules in visible axis order, neighborhood formula | Evaluate signed displacements from each position |
+| `convolution` | Kernel, pairs of input axis and rule | Apply centered weights along selected axes |
 | `reduce` | Reduction, selected axes | `NEW_OBJ` only. Apply `Reduction::SUM`, `Reduction::PRODUCT`, `Reduction::MINIMUM` or `Reduction::MAXIMUM` over those axes. Keep the remaining axes in order. |
 
 For a contraction, each pair can be written as `("component", "input")` for aligned members or `("component", "input", pairing)` for an explicit correspondence. Resolve each name against its own operand.
@@ -203,7 +203,7 @@ let shifted_squares = (&field)
 
 (&mut field)
     .result_in(SAME_OBJ)
-    .stencil(Boundary::PERIODIC, |x| {
+    .stencil([Boundary::PERIODIC], |x| {
         x.offset([-1]).scalar_multiplication(x.offset([1]))
             .scalar_subtraction(x.offset([0]))
     })?
@@ -217,10 +217,13 @@ All reads within a step use the input as it stood at the start of that step. A f
 | `Boundary::PRESERVE` | Keep the original entry without evaluating the formula there |
 | `Boundary::PERIODIC` | Wrap each displaced position along its axis, including offsets larger than one period |
 | `Boundary::ZERO` | Use a typed zero for that sample and evaluate the formula |
+| `Boundary::CLAMP` | Read the nearest endpoint |
+| `Boundary::REFLECT_WITHOUT_REPEATING_ENDPOINTS` | Reflect about each endpoint |
+| `Boundary::REFLECT_WITH_REPEATED_ENDPOINTS` | Reflect about the half-steps outside the endpoints |
 
-The [next-stage design](boundaries.md#discrete-boundaries) specifies a separate boundary rule for each participating axis. The examples here use the current single-rule API.
+Supply [one rule per participating axis](boundaries.md#discrete-boundaries). A `PRESERVE` crossing takes priority over any other rule.
 
-`convolution` accepts a kernel tensor or view and one distinct input axis per kernel axis. Give one-based positions or role names in kernel order. Each extent must be positive and odd. The middle position is displacement zero. Unselected axes index independent slices. In two dimensions, `convolution(&kernel, [2, 1], Boundary::ZERO)` maps the first kernel axis to the second input axis and the second kernel axis to the first input axis.
+`convolution` accepts a kernel tensor or view and one distinct input axis per kernel axis. Give one-based positions or role names in kernel order. Each extent must be positive and odd. The middle position is displacement zero. Unselected axes index independent slices. In two dimensions, `convolution(&kernel, [(2, Boundary::ZERO), (1, Boundary::ZERO)])` maps the first kernel axis to the second input axis and the second kernel axis to the first input axis.
 
 For displacement $j$, the term is $x_{i-j} h_j$. Visit the weights in canonical kernel order without conjugation. Skip zero weights, take the first product as the initial sum and add each later product in turn. All-zero weights give zero where the convolution is evaluated. The full declared extent determines the preserved border even when its outer weights vanish. See [field evolution](workloads.md#field-evolution) for the rounding consequences.
 

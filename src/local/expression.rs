@@ -10,6 +10,9 @@ pub(super) enum Policy {
     Preserve,
     Periodic,
     Zero,
+    Clamp,
+    Reflect,
+    Repeat,
 }
 
 impl Boundary {
@@ -19,6 +22,36 @@ impl Boundary {
     pub const PERIODIC: Self = Self(Policy::Periodic);
     /// Supply a typed zero for every sample outside the input.
     pub const ZERO: Self = Self(Policy::Zero);
+    /// Extend by the nearest endpoint.
+    pub const CLAMP: Self = Self(Policy::Clamp);
+    /// Mirror about the endpoints, with period 2(n-1) for n > 1.
+    pub const REFLECT_WITHOUT_REPEATING_ENDPOINTS: Self = Self(Policy::Reflect);
+    /// Mirror about the two exterior half-steps, with period 2n.
+    pub const REFLECT_WITH_REPEATED_ENDPOINTS: Self = Self(Policy::Repeat);
+
+    /// Zero-based position on a nonempty visible axis. Use wide arithmetic
+    /// before reducing even when the displacement is isize::MIN.
+    pub(super) fn position(self, a: i128, len: usize) -> Option<usize> {
+        let n = len as i128;
+        if (0..n).contains(&a) {
+            return Some(a as usize);
+        }
+        Some(match self.0 {
+            Policy::Preserve | Policy::Zero => return None,
+            Policy::Periodic => a.rem_euclid(n),
+            Policy::Clamp => a.clamp(0, n - 1),
+            Policy::Reflect if n == 1 => 0,
+            Policy::Reflect => {
+                let period = 2 * (n - 1);
+                let r = a.rem_euclid(period);
+                r.min(period - r)
+            }
+            Policy::Repeat => {
+                let r = a.rem_euclid(2 * n);
+                r.min(2 * n - 1 - r)
+            }
+        } as usize)
+    }
 }
 
 /// A symbolic neighborhood in the receiver's visible axis order.

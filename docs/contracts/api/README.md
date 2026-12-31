@@ -149,7 +149,7 @@ For example, if the second `scalar_multiplication` overflows, it returns `Err` w
 | `Statistics` | Incompatible snapshots or unavailable measurement |
 | `Format`, `Integrity` | Snapshot, object and part when known, and the failed encoding or validation step |
 
-The table specifies the target diagnostics. For an unapproved loss, the [adjacency implementation](../../../src/adjacency.rs) currently returns `Constraint` with reason `Mismatch`. The distinct `InformationLoss` category remains pending.
+For an unapproved loss the [adjacency implementation](../../../src/adjacency.rs) returns `InformationLoss`. The error identifies the missing permission.
 
 One [grouped membership edit](objects.md#independent-and-grouped-edits) is a single operation. On failure, every participant retains its state from before the call. The error identifies the affected family and index when known. Separate calls have separate outcomes.
 

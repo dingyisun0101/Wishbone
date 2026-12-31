@@ -18,10 +18,10 @@ pub(crate) struct Program<D: Domain, T: DType, const N: usize> {
     pub(crate) code: Vec<Step<D, T, N>>,
     pub(crate) before: [usize; N],
     pub(crate) after: [usize; N],
-    pub(crate) boundary: Boundary,
+    pub(crate) boundary: [Boundary; N],
 }
 impl<D: Domain, T: DType, const N: usize> Program<D, T, N> {
-    fn empty(boundary: Boundary) -> Self {
+    fn empty(boundary: [Boundary; N]) -> Self {
         Self {
             code: Vec::new(),
             before: [0; N],
@@ -30,7 +30,7 @@ impl<D: Domain, T: DType, const N: usize> Program<D, T, N> {
         }
     }
     pub(crate) fn map(build: impl FnOnce(Expression<D, T, 0>) -> Expression<D, T, 0>) -> Self {
-        let mut p = Self::empty(Boundary::PRESERVE);
+        let mut p = Self::empty([Boundary::PRESERVE; N]);
         p.code = build(Expression(vec![Step::Sample([])]))
             .0
             .into_iter()
@@ -45,7 +45,7 @@ impl<D: Domain, T: DType, const N: usize> Program<D, T, N> {
         p
     }
     pub(crate) fn stencil(
-        boundary: Boundary,
+        boundary: [Boundary; N],
         build: impl FnOnce(Neighborhood<D, T, N>) -> Expression<D, T, N>,
     ) -> Self {
         let mut p = Self::empty(boundary);
@@ -66,11 +66,10 @@ impl<D: Domain, T: DType, const N: usize> Program<D, T, N> {
     pub(crate) fn convolution<const K: usize>(
         shape: &[Axis; N],
         kernel: &impl TensorSource<D, T, K>,
-        axes: [impl Into<AxisRef>; K],
-        boundary: Boundary,
+        axes: [(impl Into<AxisRef>, Boundary); K],
     ) -> Result<Self> {
         let k = kernel.as_view();
-        let mut p = Self::empty(boundary);
+        let mut p = Self::empty([Boundary::PRESERVE; N]);
         let mut order = [0; K];
         let mut seen = [false; N];
         if K == 0 {
@@ -81,7 +80,7 @@ impl<D: Domain, T: DType, const N: usize> Program<D, T, N> {
                 "expected at least one kernel axis",
             ));
         }
-        for (j, axis) in axes.into_iter().enumerate() {
+        for (j, (axis, boundary)) in axes.into_iter().enumerate() {
             let d = axis.into().find(shape)?;
             if std::mem::replace(&mut seen[d], true) {
                 return Err(Error::new(
@@ -92,6 +91,7 @@ impl<D: Domain, T: DType, const N: usize> Program<D, T, N> {
                 ));
             }
             order[j] = d;
+            p.boundary[d] = boundary;
             let n = k.plan.axes[j].len;
             if n.is_multiple_of(2) {
                 return Err(Error::new(
@@ -222,7 +222,7 @@ macro_rules! methods {
         /// Evaluate a possibly nonlinear formula on signed offsets in visible axis order.
         pub fn stencil(
             self,
-            boundary: crate::Boundary,
+            boundary: [crate::Boundary; $n],
             build: impl FnOnce(crate::Neighborhood<$d, $t, $n>) -> crate::Expression<$d, $t, $n>,
         ) -> $result {
             let p = crate::local::Program::stencil(boundary, build);
@@ -233,11 +233,10 @@ macro_rules! methods {
         pub fn convolution<const K: usize>(
             self,
             kernel: &impl crate::TensorSource<$d, $t, K>,
-            axes: [impl Into<crate::AxisRef>; K],
-            boundary: crate::Boundary,
+            axes: [(impl Into<crate::AxisRef>, crate::Boundary); K],
         ) -> $result {
             self.local("convolution", move |shape| {
-                crate::local::Program::convolution(shape, kernel, axes, boundary)
+                crate::local::Program::convolution(shape, kernel, axes)
             })
         }
     };

@@ -55,7 +55,8 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
         ObjectForm::Graph {
             directed: true,
             undirected: true,
-            binary: false
+            binary: false,
+            comparison: None
         }
     );
     assert_eq!(info.shape, [3, 3, 6]);

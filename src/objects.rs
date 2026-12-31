@@ -42,6 +42,17 @@ impl Property {
     pub const SYMMETRIC: Self = Self(8);
     /// Equal entries under conjugate transposition.
     pub const HERMITIAN: Self = Self(16);
+    /// Every paired diagonal component equals zero.
+    pub const ZERO_DIAGONAL: Self = Self(32);
+    /// Ordinary transpose equals the additive inverse, including for complex entries.
+    pub const SKEW_SYMMETRIC: Self = Self(64);
+    pub(crate) const KNOWN: u8 = Self::DIAGONAL.0
+        | Self::UPPER_TRIANGULAR.0
+        | Self::LOWER_TRIANGULAR.0
+        | Self::SYMMETRIC.0
+        | Self::HERMITIAN.0
+        | Self::ZERO_DIAGONAL.0
+        | Self::SKEW_SYMMETRIC.0;
     /// Transposing reverses triangularity. A different ordering of the two
     /// index sets can invalidate this implication, so recheck it on the result.
     fn transposed(self) -> Self {
@@ -70,6 +81,14 @@ impl Property {
             } else {
                 Property::LOWER_TRIANGULAR.0
             };
+        }
+        if i == j {
+            if !x.is_zero_value() {
+                failed |= Self::ZERO_DIAGONAL.0 | Self::SKEW_SYMMETRIC.0;
+            }
+        } else if self.contains(Self::SKEW_SYMMETRIC) && y.negated().ok() != Some(x) {
+            // An unrepresentable opposite (including signed MIN) cannot satisfy a pair.
+            failed |= Self::SKEW_SYMMETRIC.0;
         }
         if x != y {
             failed |= Property::SYMMETRIC.0;

@@ -348,12 +348,17 @@ pub(crate) fn local<D: Domain, T: DType, const N: usize>(
         return Allocation::from_vec(Vec::new());
     }
     let input = values(v)?;
-    let axes: [_; N] = std::array::from_fn(|i| (v.plan.axes[i].len, p.before[i], p.after[i]));
-    let boundary = match p.boundary {
-        Boundary::PRESERVE => Border::Preserve,
-        Boundary::PERIODIC => Border::Periodic,
-        Boundary::ZERO => Border::Zero,
-    };
+    let axes: [_; N] = std::array::from_fn(|i| {
+        let border = match p.boundary[i] {
+            Boundary::PRESERVE => Border::Preserve,
+            Boundary::PERIODIC => Border::Periodic,
+            Boundary::ZERO => Border::Zero,
+            Boundary::CLAMP => Border::Clamp,
+            Boundary::REFLECT_WITHOUT_REPEATING_ENDPOINTS => Border::Reflect,
+            Boundary::REFLECT_WITH_REPEATED_ENDPOINTS => Border::Repeat,
+        };
+        (v.plan.axes[i].len, p.before[i], p.after[i], border)
+    });
     let steps: Vec<_> = p
         .code
         .iter()
@@ -375,7 +380,6 @@ pub(crate) fn local<D: Domain, T: DType, const N: usize>(
             key(v),
             Formula {
                 axes: &axes,
-                boundary,
                 steps: &steps,
             },
         )

@@ -17,13 +17,76 @@ fn exercise() -> Result<()> {
     let ten = scalar!(Real, I8, 10)?;
     let mut x = Tensor::new([axis(4)?], Values([a, b, c, d]))?;
     let k = Tensor::new([axis(3)?], Values([a, z, b]))?;
+    for (boundary, period) in [
+        (
+            Boundary::REFLECT_WITHOUT_REPEATING_ENDPOINTS,
+            &[a, b, c, d, c, b][..],
+        ),
+        (
+            Boundary::REFLECT_WITH_REPEATED_ENDPOINTS,
+            &[a, b, c, d, d, c, b, a][..],
+        ),
+        (Boundary::PERIODIC, &[a, b, c, d][..]),
+    ] {
+        for delta in [isize::MIN, -13, -2, -1, 0, 1, 2, 13, isize::MAX] {
+            let y = (&x)
+                .result_in(NEW_OBJ)
+                .stencil([boundary], |v| v.offset([delta]))?
+                .finish();
+            for j in 0..4 {
+                let index = (j as i128 + delta as i128).rem_euclid(period.len() as i128);
+                assert_eq!(y.read_component(Flat(j + 1))?, period[index as usize]);
+            }
+        }
+    }
+    let field = Tensor::new([axis(2)?, axis(3)?], Values([a, b, c, d, five, six]))?;
+    let mixed = (&field)
+        .result_in(NEW_OBJ)
+        .stencil([Boundary::PERIODIC, Boundary::CLAMP], |v| v.offset([-1, 1]))?
+        .finish();
+    assert_eq!(mixed.read_component(Canonical([1, 3]))?, six);
+    let impulse = Tensor::new([axis(3)?, axis(3)?], Values([z, z, a, z, z, z, z, z, z]))?;
+    let convolved = (&field)
+        .result_in(NEW_OBJ)
+        .convolution(&impulse, [(2, Boundary::CLAMP), (1, Boundary::PERIODIC)])?
+        .finish();
+    for k in 1..=6 {
+        assert_eq!(
+            convolved.read_component(Flat(k))?,
+            mixed.read_component(Flat(k))?
+        );
+    }
+    let preserved = (&field)
+        .result_in(NEW_OBJ)
+        .stencil([Boundary::PRESERVE, Boundary::ZERO], |v| v.offset([-1, -1]))?
+        .finish();
+    assert_eq!(preserved.read_component(Flat(1))?, a);
+    assert_eq!(preserved.read_component(Flat(4))?, z);
+    let singleton = Tensor::new([axis(1)?], Values([a]))?;
+    for rule in [
+        Boundary::REFLECT_WITHOUT_REPEATING_ENDPOINTS,
+        Boundary::REFLECT_WITH_REPEATED_ENDPOINTS,
+        Boundary::CLAMP,
+    ] {
+        assert_eq!(
+            (&singleton)
+                .result_in(NEW_OBJ)
+                .stencil([rule], |v| v.offset([isize::MIN]))?
+                .finish()
+                .read_component(Flat(1))?,
+            a
+        );
+    }
     // (k*x)[i] = x[i+1] + 2*x[i-1]. Correlation reverses the terms.
     for (edge, expected) in [
         (Boundary::PERIODIC, [ten, five, eight, seven]),
         (Boundary::PRESERVE, [a, five, eight, d]),
         (Boundary::ZERO, [b, five, eight, six]),
     ] {
-        let y = (&x).result_in(NEW_OBJ).convolution(&k, [1], edge)?.finish();
+        let y = (&x)
+            .result_in(NEW_OBJ)
+            .convolution(&k, [(1, edge)])?
+            .finish();
         assert_ne!(y.describe().storage.id, x.describe().storage.id);
         for (i, value) in expected.into_iter().enumerate() {
             assert_eq!(y.read_component(Flat(i + 1))?, value);
@@ -33,7 +96,7 @@ fn exercise() -> Result<()> {
     let mut builds = 0;
     (&mut x)
         .result_in(SAME_OBJ)
-        .stencil(Boundary::PERIODIC, |n| {
+        .stencil([Boundary::PERIODIC], |n| {
             builds += 1;
             n.offset([-5])
                 .scalar_multiplication(n.offset([5]))
@@ -52,24 +115,24 @@ fn exercise() -> Result<()> {
     )?;
     let y = (&grid)
         .result_in(NEW_OBJ)
-        .convolution(&k, ["space"], Boundary::ZERO)?
+        .convolution(&k, [("space", Boundary::ZERO)])?
         .finish();
     assert_eq!(y.read_component(Flat(5))?, scalar!(Real, I8, 8)?);
     let corner = Tensor::new([axis(3)?, axis(3)?], Values([z, z, z, z, z, z, z, a, z]))?;
     let corner_out = (&grid)
         .result_in(NEW_OBJ)
-        .convolution(&corner, [2, 1], Boundary::PERIODIC)?
+        .convolution(&corner, [(2, Boundary::PERIODIC), (1, Boundary::PERIODIC)])?
         .finish();
     assert_eq!(corner_out.read_component(Flat(1))?, c);
     let err = (&mut grid)
         .result_in(SAME_OBJ)
-        .convolution(&corner, [2, 2], Boundary::ZERO)
+        .convolution(&corner, [(2, Boundary::ZERO), (2, Boundary::ZERO)])
         .unwrap_err();
     assert_eq!(err.reason, Reason::Duplicate);
     let even = Tensor::new([axis(2)?], Values([z, a]))?;
     let err = (&mut grid)
         .result_in(SAME_OBJ)
-        .convolution(&even, [1], Boundary::ZERO)
+        .convolution(&even, [(1, Boundary::ZERO)])
         .unwrap_err();
     assert_eq!(err.reason, Reason::Mismatch);
     let mut col: ViewMut<_, _, 1> = (&mut grid).borrow_slice(
@@ -88,7 +151,7 @@ fn exercise() -> Result<()> {
     assert_eq!(col.read_component(Flat(1))?, b);
     (&mut col)
         .result_in(SAME_OBJ)
-        .stencil(Boundary::PERIODIC, |n| n.offset([1]))?
+        .stencil([Boundary::PERIODIC], |n| n.offset([1]))?
         .finish();
     assert_eq!(grid.read_component(Flat(2))?, c);
     assert_eq!(grid.read_component(Flat(5))?, b);
@@ -106,7 +169,7 @@ fn exercise() -> Result<()> {
         Family::new(axis(2)?, axis(3)?, Values([a, b, c, b, c, d]))?;
     (&mut family)
         .result_in(SAME_OBJ)
-        .convolution(&k, [2], Boundary::PERIODIC)?
+        .convolution(&k, [(2, Boundary::PERIODIC)])?
         .finish();
     assert_eq!(family.read_component(Canonical([1, 1]))?, eight);
     assert_eq!(
@@ -122,18 +185,18 @@ fn exercise() -> Result<()> {
     let empty = Tensor::new([axis(0)?], Fill(a))?;
     let empty = (&empty)
         .result_in(NEW_OBJ)
-        .stencil(Boundary::PERIODIC, |n| n.offset([isize::MIN]))?
+        .stencil([Boundary::PERIODIC], |n| n.offset([isize::MIN]))?
         .finish();
     assert_eq!(empty.describe().shape, [0]);
     let uniform = Tensor::new([axis(3)?], Fill(a))?;
     let outside = (&uniform)
         .result_in(NEW_OBJ)
-        .stencil(Boundary::ZERO, |n| n.offset([isize::MIN]))?
+        .stencil([Boundary::ZERO], |n| n.offset([isize::MIN]))?
         .finish();
     assert_eq!(outside.read_component(Flat(2))?, z);
     let preserved = (&uniform)
         .result_in(NEW_OBJ)
-        .stencil(Boundary::PRESERVE, |n| {
+        .stencil([Boundary::PRESERVE], |n| {
             n.offset([isize::MAX]).scalar_division(&z)
         })?
         .finish();
@@ -155,7 +218,7 @@ fn exercise() -> Result<()> {
     let weights = Tensor::new([axis(3)?], Values([half, zero, half]))?;
     let sum = (&values)
         .result_in(NEW_OBJ)
-        .stencil(Boundary::PRESERVE, |n| {
+        .stencil([Boundary::PRESERVE], |n| {
             n.offset([-1])
                 .scalar_addition(n.offset([1]))
                 .scalar_multiplication(&half)
@@ -163,7 +226,7 @@ fn exercise() -> Result<()> {
         .finish();
     let weighted = (&values)
         .result_in(NEW_OBJ)
-        .convolution(&weights, [1], Boundary::PRESERVE)?
+        .convolution(&weights, [(1, Boundary::PRESERVE)])?
         .finish();
     for i in 2..=6 {
         assert_ne!(sum.read_component(Flat(i))?, huge);
@@ -199,7 +262,7 @@ fn packets_and_edges() -> Result<()> {
     let t = Tensor::new([axis(rows)?, axis(width)?], Values(values))?;
     let out = (&t)
         .result_in(NEW_OBJ)
-        .stencil(Boundary::PERIODIC, |x| {
+        .stencil([Boundary::PERIODIC; 2], |x| {
             x.offset([-1, 2])
                 .scalar_addition(x.offset([1, -1]))
                 .scalar_multiplication(x.offset([0, 0]))
@@ -264,7 +327,7 @@ fn local_cpu() -> Result<()> {
         .finish();
     let err = (&mut t)
         .result_in(SAME_OBJ)
-        .stencil(Boundary::ZERO, |n| n.offset([1]))
+        .stencil([Boundary::ZERO], |n| n.offset([1]))
         .unwrap_err();
     assert_eq!(err.category, Category::Resources);
     assert_eq!(t.read_component(Flat(4))?, scalar!(Real, F64, 9.0)?);

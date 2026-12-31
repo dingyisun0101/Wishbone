@@ -6,17 +6,17 @@ extern "C" __global__ void local_formula(const Value* x,const U* code,Value* out
 #if INTEGER
     Arithmetic ar;
 #endif
-    const U rank=code[0],boundary=code[1],steps=code[2];
+    const U rank=code[0],preserve=code[1],steps=code[2];
     const U* dims=code+3;
-    if(boundary==0){
+    if(preserve){
         U q=i;
         for(U d=rank;d-->0;){
-            const U extent=dims[3*d],pos=q%extent;
-            if(pos<dims[3*d+1] || pos>=extent-dims[3*d+2]){out[i]=x[i];return;}
+            const U extent=dims[4*d],pos=q%extent;
+            if(dims[4*d+3]==0 && (pos<dims[4*d+1] || pos>=extent-dims[4*d+2])){out[i]=x[i];return;}
             q/=extent;
         }
     }
-    const U* pc=dims+3*rank;
+    const U* pc=dims+4*rank;
     Value stack[16];
     U top=0;
     for(U step=0;step<steps;++step){
@@ -25,11 +25,15 @@ extern "C" __global__ void local_formula(const Value* x,const U* code,Value* out
             U index=0,stride=1,q=i;
             bool valid=true;
             for(U d=rank;d-->0;){
-                const U extent=dims[3*d];
+                const U extent=dims[4*d];
                 long long pos=(long long)(q%extent)+(int)pc[d];
                 if(pos<0 || pos>=extent){
-                    if(boundary!=1){valid=false;break;}
-                    pos+=pos<0?(long long)extent:-(long long)extent;
+                    const U border=dims[4*d+3];
+                    if(border==1) pos+=pos<0?(long long)extent:-(long long)extent;
+                    else if(border==3) pos=pos<0?0:extent-1;
+                    else if(border==4) pos=pos<0?-pos:2LL*extent-2-pos;
+                    else if(border==5) pos=pos<0?-1-pos:2LL*extent-1-pos;
+                    else {valid=false;break;}
                 }
                 index+=U(pos)*stride;
                 stride*=extent;

@@ -164,7 +164,7 @@ pub struct Record {
     pub layout_elapsed: Duration,
 }
 impl Record {
-    fn accumulate(&mut self, other: &Self) {
+    pub(super) fn accumulate(&mut self, other: &Self) {
         self.calls += other.calls;
         self.emulated += other.emulated;
         self.parallel += other.parallel;
@@ -242,6 +242,8 @@ pub struct Event {
     pub download_bytes: u128,
     /// Changes committed by this operation, if any.
     pub layouts: Option<LayoutChanges>,
+    /// Bytes reserved for numerical payloads during this request.
+    pub reserved_bytes: u128,
     /// Checked failure when applicable.
     pub failure: Option<Reason>,
     sequence: u64,
@@ -674,6 +676,7 @@ pub(crate) fn run<T>(
             upload_bytes,
             download_bytes,
             layouts,
+            reserved_bytes: reserved_after - reserved_before,
             failure: result.as_ref().err().map(|e| e.reason),
             sequence,
         });

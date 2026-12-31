@@ -17,7 +17,7 @@ fn subjects_coexist() -> wishbone::Result<()> {
     let a = Tensor::new([Axis::new(2, None, None)?], Fill(x))?;
     let b = (&a)
         .result_in(NEW_OBJ)
-        .stencil(Boundary::PERIODIC, |n| n.offset([1]))?
+        .stencil([Boundary::PERIODIC], |n| n.offset([1]))?
         .finish();
     assert_eq!(b.read_component(Flat(1))?, x);
     Ok(())

@@ -1,4 +1,5 @@
 //! Indexed graph records and reversible sparse occurrence tensors.
+mod endpoints;
 mod lookup;
 use crate::{
     Calculation, Category, DType, Domain, Error, Exceptions, Index, IndexSet, Real, Reason, Result,
@@ -11,6 +12,7 @@ use crate::{
     storage::buffer,
     view::{Read, Write},
 };
+pub use endpoints::{EndpointMap, EndpointOrder};
 use lookup::Lookup;
 use std::{
     any::{Any, type_name},
@@ -66,7 +68,9 @@ impl Arity for Hyper {
 }
 
 /// Incidence orientation within an edge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum Endpoint {
     /// Source of a directed edge.
     Tail,
@@ -197,6 +201,21 @@ fn wrong_kind<X>(actual: &str) -> Error {
         Reason::Mismatch,
         format!("requested {}, stored {actual}", type_name::<X>()),
     )
+}
+
+fn validate_roles<D: Direction, A: Arity>([tail, head, plain]: [usize; 3]) -> Result<()> {
+    let n = tail + head + plain;
+    if n == 0
+        || !D::allows(plain == 0)
+        || plain != 0 && plain != n
+        || plain == 0 && (tail == 0 || head == 0)
+        || A::BINARY && n != 2
+    {
+        return Err(constraint(
+            "edge kind, roles or endpoint count incompatible with graph",
+        ));
+    }
+    Ok(())
 }
 
 /// Complete logical records, including isolated vertices and attributes.
@@ -340,16 +359,7 @@ impl GraphRecords {
         }
         for (i, [tail, head, plain]) in counts.into_iter().enumerate() {
             let n = tail + head + plain;
-            if n == 0
-                || !D::allows(plain == 0)
-                || plain != 0 && plain != n
-                || plain == 0 && (tail == 0 || head == 0)
-                || A::BINARY && n != 2
-            {
-                return Err(constraint(
-                    "edge kind, roles or endpoint count incompatible with graph",
-                ));
-            }
+            validate_roles::<D, A>([tail, head, plain])?;
             if !(1..=n).all(|p| positions.contains(&(i, p))) {
                 return Err(constraint("nonconsecutive endpoint positions"));
             }

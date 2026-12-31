@@ -64,7 +64,7 @@ Inside `graph.edit`, use `records.insert_edge(edge)?` to append a directed or un
 
 For directed binary edges, `Traversal::OUTGOING` follows tail to head and `Traversal::INCOMING` follows head to tail. `Traversal::EITHER` includes both directions and undirected edges. For a hyperedge, inspect `incidences` directly or explicitly provide the rule for making pairs as part of the traversal request. Reject a traversal that would require an unspecified projection.
 
-The next-stage [`edges_with_endpoints`](edge-lookup.md#all-matching-edges) query returns every matching edge in logical edge order. Use [`EndpointMap`](edge-lookup.md#unique-matches) to enforce at most one match under a fixed ordered or unordered comparison.
+The [`edges_with_endpoints`](edge-lookup.md#all-matching-edges) query returns every matching edge in logical edge order. Use [`EndpointMap`](edge-lookup.md#unique-matches) to enforce at most one match under a fixed ordered or unordered comparison.
 
 The next-stage [ordered neighborhood reduction](neighborhood-reductions.md#order-and-ownership) follows this same traversal, including parallel edges and both incidences of an undirected loop.
 

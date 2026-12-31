@@ -122,6 +122,9 @@ pub enum Form {
         undirected: bool,
         /// Every edge must have exactly two incidences.
         binary: bool,
+        /// None for a graph, otherwise the comparison of its owning endpoint map.
+        #[serde(deserialize_with = "Deserialize::deserialize")]
+        comparison: Option<crate::graph::EndpointOrder>,
     },
     /// Standalone index.
     Index,
@@ -511,6 +514,7 @@ fn graph_form<D: crate::graph::Direction, A: crate::graph::Arity>() -> Form {
         directed: D::allows(true),
         undirected: D::allows(false),
         binary: A::BINARY,
+        comparison: None,
     }
 }
 impl<D: crate::graph::Direction, A: crate::graph::Arity> Capture for crate::Graph<D, A> {
@@ -630,6 +634,7 @@ impl Snapshot {
             directed,
             undirected,
             binary,
+            comparison,
         } = spec.form
         {
             let vertices = axis_set(&axes[0])?;
@@ -685,6 +690,9 @@ impl Snapshot {
                 (true, true, false) => records.validate::<crate::Mixed, crate::Hyper>()?,
                 _ => return Err(format_error("invalid graph direction")),
             }
+            if let Some(order) = comparison {
+                order.unique(&records)?;
+            }
             Some(records)
         } else {
             None
@@ -714,6 +722,48 @@ impl<
             .ok_or_else(|| format_error("missing graph records"))?
             .duplicate()?;
         Self::new(records, crate::Interpretation::RECORDS)
+    }
+}
+
+impl<D: crate::graph::Direction, A: crate::graph::Arity> Capture
+    for crate::graph::EndpointMap<D, A>
+{
+    fn capture(&self) -> Result<Captured> {
+        let mut captured = self.graph().capture()?;
+        if let Form::Graph { comparison, .. } = &mut captured.spec.form {
+            *comparison = Some(self.order());
+        }
+        Ok(captured)
+    }
+}
+
+impl<
+    D: crate::graph::Direction + Send + Sync + 'static,
+    A: crate::graph::Arity + Send + Sync + 'static,
+> Decode for crate::graph::EndpointMap<D, A>
+{
+    fn decode(entry: &Entry) -> Result<Self> {
+        let Form::Graph {
+            directed,
+            undirected,
+            binary,
+            comparison: Some(order),
+        } = entry.spec.form
+        else {
+            return Err(type_error("endpoint map comparison"));
+        };
+        if (directed, undirected, binary) != (D::allows(true), D::allows(false), A::BINARY) {
+            return Err(type_error("endpoint map directionality or arity"));
+        }
+        let records = entry
+            .graph
+            .as_ref()
+            .ok_or_else(|| format_error("missing graph records"))?
+            .duplicate()?;
+        Ok(Self::new(
+            crate::Graph::new(records, crate::Interpretation::RECORDS)?,
+            order,
+        )?)
     }
 }
 
@@ -1023,7 +1073,10 @@ impl Spec {
             Form::Matrices => order >= 3,
             _ => false,
         };
-        if !valid || self.properties > 31 || self.form != Form::Matrix && self.properties != 0 {
+        if !valid
+            || self.properties & !Property::KNOWN != 0
+            || self.form != Form::Matrix && self.properties != 0
+        {
             return Err(format_error("invalid object form or properties"));
         }
         let mut count = if self.axes.iter().any(|a| a.extent == 0) {
