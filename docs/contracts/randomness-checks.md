@@ -2,7 +2,7 @@
 
 [Public API](api/randomness.md) · [Replay and execution](randomness.md) · [Implementation plan](implementation-plan.md#replacing-physics-in-parallel)
 
-**Status.** The reference checks below ran on Physics-in-Parallel (PiP). Wishbone implementation, comparison runs and performance measurements are pending. No Wishbone parity claim follows from these reference results.
+**Status.** The [scalar panel](../measurements/38f88cd/README.md) and [device checks](../measurements/9f71fa8/README.md) cover selected Wishbone paths. The PiP reference results below establish independent comparisons only for the specified calculations.
 
 The target is to reproduce at least the mathematical capabilities and replay guarantees of PiP. The names and model formulas here identify reference cases. The [general operation rule](architecture.md#general-mathematical-operations) keeps them out of the public interface. Exact sequences are required where a generator mapping is explicitly selected and versioned. For different engines compare the declared probability laws and reproducibility properties. Changing a seed alone cannot translate one engine's sequence into another's.
 
@@ -79,6 +79,22 @@ Use seed 731, branch `qualification`, 131,072 independent positional addresses p
 | 19 | Standard normal on an independent draw | signs agree with draw 1 |
 
 Use doubled smaller exact binomial tails capped at one, Holm adjustment across all 21 events and familywise level 0.01. Report simultaneous Clopper–Pearson intervals at the Bonferroni level and the minimum exact rejection probability at deviations of ±0.01 in each event probability. Compute power at the strictest Holm threshold 0.01/21. Require at least 0.90 for both directions. Reuse of the normal vector makes these tests dependent, which Holm permits. Retain all draws and any failed test. Separate deterministic checks cover generator words, joint transformations and recovery.
+
+## Prospective joint sampling experiment
+
+Use 131,072 independent indexed groups per draw with seed 731 and branch `joint-qualification`. Require identical output bytes on CPU with one, six and twelve workers. Use F64 and one-based positions. Fix the ten tests below before drawing. The Gaussian sign formula is $1/2+\arcsin(\rho)/\pi$. The circular squared magnitude divided by two is exponential with unit mean. On a three-dimensional unit sphere the last component is uniform on $[-1,1]$.
+
+| Draw | Parameters | Events and probabilities |
+| --- | --- | --- |
+| 0 | Centered bivariate Gaussian with unit variances and covariance $1/2$ | Matching signs $2/3$, first component above one $1-\Phi(1)$ |
+| 1 | Centered Gaussian with factor rows $(1,0)$ and $(-1,1)$ | Matching signs $1/4$ |
+| 2 | Circular Gaussian at zero with variance two | Squared radius above two $e^{-1}$, both components positive $1/4$ |
+| 3 | Uniform direction in three dimensions | Third component above $1/2$ with probability $1/4$. Also check each squared length within $2\times10^{-15}$ of one. |
+| 4 | Atoms at $-1$ and $1$ with masses $1/4$ and $3/4$ | Negative value $1/4$ |
+| 5 | First masses $(1/4,3/4)$ and conditional first-column masses $(3/4,1/2)$ | Pair $(1,1)$ with probability $3/16$ and pair $(2,2)$ with probability $3/8$ |
+| 6 | Period two with increments one and zero having masses $1/4$ and $3/4$ | Unequal positions $1/4$ |
+
+Use the same two-sided binomial analysis as the scalar panel in a separate family of ten. Control the familywise error rate at 0.01 by Holm correction and report simultaneous exact intervals. Require minimum power 0.90 for shifts of 0.01 in either direction at the strictest threshold. Report empirical covariance as a diagnostic. All seeds and failures stay in the record.
 
 ## Evidence required from Wishbone
 
