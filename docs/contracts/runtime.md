@@ -20,6 +20,13 @@ Release an object's active optimization state when its lifetime ends. Keep cumul
 
 One process runtime coordinates numerical work, storage changes and serialization under a shared memory budget. The [planner](#planner-module-contract) supplies eligible plans and their resource needs. The runtime checks capacity before starting work and accounts for reservations across concurrent calls.
 
+The internal modules have separate responsibilities.
+
+- [Management](../../src/runtime/management.rs) installs the process policy, resources and worker pool. A policy change updates the observer before publishing a new revision. Reading the usual cached policy never acquires the history lock.
+- [Execution](../../src/runtime/execution.rs) admits the request, invokes the selected operation once and returns its result or error. Disabling observation leaves resource admission in place.
+- [Tracking](../../src/runtime/tracking.rs) collects kernel flags, timing and layout changes on the executing thread. Nested requests restore the surrounding context even during unwinding. [Statistics](../../src/runtime/statistics.rs) publishes completed observations and provides consistent snapshots. [Reports](../../src/runtime/report.rs) read those snapshots.
+- [Identity](../../src/runtime/identity.rs) retains the active owner's [schedule profiles](../../src/runtime/exploration.rs) and retires its observations when the last owner disappears.
+
 ### Temporary memory pressure
 
 Compare the request's peak additional memory with the budget remaining after live allocations and existing reservations. Include the result, workspace, overlapping buffers during conversion and any private copies needed to protect snapshots. Count shared allocations once. A buffer still needed by another owner stays live even after an operation releases its reference.
