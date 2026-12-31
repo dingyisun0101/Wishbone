@@ -48,3 +48,7 @@ harness = false
 [[bench]]
 name = "pairs"
 harness = false
+
+[[bench]]
+name = "qualification"
+harness = false

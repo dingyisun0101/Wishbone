@@ -53,7 +53,12 @@ pub(super) fn count<T: DType>(n: u128) -> Result<Scalar<Real, T>> {
         _ => return Err(invalid("integer output required")),
     };
     if n.checked_shr(bits).unwrap_or_default() != 0 {
-        return Err(Error::capacity("sample count"));
+        return Err(Error::new(
+            "sample",
+            Category::Arithmetic,
+            Reason::Overflow,
+            "sample count exceeds output dtype",
+        ));
     }
     Ok(Scalar {
         parts: [T::decode(n)],
