@@ -214,7 +214,7 @@ All reads within a step use the input as it stood at the start of that step. A f
 | `Boundary::PERIODIC` | Wrap each displaced position along its axis, including offsets larger than one period |
 | `Boundary::ZERO` | Use a typed zero for that sample and evaluate the formula |
 
-The [next-stage proposal](boundaries.md#discrete-boundaries) specifies a separate boundary rule for each participating axis. The examples here use the current single-rule API.
+The [next-stage design](boundaries.md#discrete-boundaries) specifies a separate boundary rule for each participating axis. The examples here use the current single-rule API.
 
 `convolution` accepts a kernel tensor or view and one distinct input axis per kernel axis. Give one-based positions or role names in kernel order. Each extent must be positive and odd. The middle position is displacement zero. Unselected axes index independent slices. In two dimensions, `convolution(&kernel, [2, 1], Boundary::ZERO)` maps the first kernel axis to the second input axis and the second kernel axis to the first input axis.
 

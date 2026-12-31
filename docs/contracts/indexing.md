@@ -72,7 +72,7 @@ For $n=1$ every map below gives 1. For $n>1$ use the nonnegative remainder. In t
 
 Compute the map using exact integer arithmetic even if forming the displaced position or period directly would overflow a machine word. An empty axis has no image. If any axis is empty, the product domain has no entries to evaluate. A request to resolve an actual position on an empty axis fails.
 
-Apply these definitions independently along each declared axis for [joint sampling](api/randomness.md#joint-laws-on-finite-sets) and the [proposed local operations](api/boundaries.md#discrete-boundaries). Each consumer retains its own rules for repeated images. For example, two offsets can refer to one member and still contribute two terms to a sum.
+Apply these definitions independently along each declared axis for [joint sampling](api/randomness.md#joint-laws-on-finite-sets) and the [next-stage local operations](api/boundaries.md#discrete-boundaries). Each consumer retains its own rules for repeated images. For example, two offsets can refer to one member and still contribute two terms to a sum.
 
 ## Point selection
 

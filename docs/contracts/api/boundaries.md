@@ -2,7 +2,7 @@
 
 [Position maps](../indexing.md#extending-an-axis) · [Point selection](../indexing.md#point-selection) · [Current local arithmetic](tensors.md#local-arithmetic)
 
-**Next-stage proposal.** The current crate accepts a single `Boundary` for a stencil or convolution. It implements `PRESERVE`, `PERIODIC` and `ZERO`. The per-axis calls and interval operations below describe the proposed API. [Strict crossings](#reflection-at-an-exact-endpoint) determine reflection parity. Only [periodic rounding](#rounding-at-a-periodic-endpoint) remains under review.
+**Next-stage design.** The [reflection](#reflection-at-an-exact-endpoint) and [periodic rounding](#rounding-at-a-periodic-endpoint) rules are settled. Implementation of the per-axis calls and real interval operations remains open. The current crate accepts a single `Boundary` for a stencil or convolution and implements `PRESERVE`, `PERIODIC` and `ZERO`.
 
 ## Discrete boundaries
 
@@ -50,7 +50,7 @@ For $L=b-a$, write $t\bmod p=t-p\lfloor t/p\rfloor$ over the exact represented i
 | Operation on $x$ | Result |
 | --- | --- |
 | `clamp(&a, &b)` | $\min(b,\max(a,x))$ in $[a,b]$ |
-| `periodic_representative(&a, &b)` | $a+((x-a)\bmod L)$ in $[a,b)$ |
+| `periodic_representative(&a, &b)` | $a+((x-a)\bmod L)$ in $[a,b)$ with [periodic rounding](#rounding-at-a-periodic-endpoint) |
 | `reflection_into_interval(&a, &b)` | $a+\min(r,2L-r)$ in $[a,b]$, where $r=(x-a)\bmod 2L$ |
 | `has_odd_reflection_count(&a, &b)` | True exactly when the original coordinate has an odd number of [strict crossings](#reflection-at-an-exact-endpoint). |
 
@@ -61,11 +61,11 @@ let odd = x.has_odd_reflection_count(&a, &b)?;
 let y = (&x).result_in(NEW_OBJ).reflection_into_interval(&a, &b)?.finish();
 ```
 
-For wrapping and reflection, return an in-range coordinate unchanged, including the sign of zero. In periodic mode $b$ is outside and maps to $a$. Determine the interval and reflection parity exactly before rounding the result once to nearest with ties to even, subject to the [periodic endpoint rule under review](#rounding-at-a-periodic-endpoint). Avoid intermediate overflow in $x-a$ or $2L$ and never infer parity from a rounded quotient. Reject nonfinite operands and invalid intervals with `Arithmetic`. Follow the [atomic failure rules](../scalar.md#explicit-types-and-mathematical-domains). A backend that cannot meet the rules must report `Unsupported`.
+For wrapping and reflection, return an in-range coordinate unchanged, including the sign of zero. In periodic mode $b$ is outside and maps to $a$. Determine the interval and reflection parity exactly before rounding the result once to nearest with ties to even, subject to the [periodic endpoint rule](#rounding-at-a-periodic-endpoint). Avoid intermediate overflow in $x-a$ or $2L$ and never infer parity from a rounded quotient. Reject nonfinite operands and invalid intervals with `Arithmetic`. Follow the [atomic failure rules](../scalar.md#explicit-types-and-mathematical-domains). A backend that cannot meet the rules must report `Unsupported`.
 
 ## Reflection at an exact endpoint
 
-**Decision 1/2 settled.** Count only boundaries strictly crossed. Landing exactly on a boundary adds no reflection. In unfolded coordinates, count the points $a+kL$ for integer $k$ strictly between any interior point of $(a,b)$ and $x$. The choice of interior point makes no difference. This matches [PiP's reflection convention](https://github.com/dingyisun0101/Physics-in-Parallel/blob/9108e4af6d1eae5f574e8ef6dcd98f3716cc5f2e/src/space/continuous/boundary.rs#L445-L464).
+**Count only boundaries strictly crossed.** Landing exactly on a boundary adds no reflection. In unfolded coordinates, count the points $a+kL$ for integer $k$ strictly between any interior point of $(a,b)$ and $x$. The choice of interior point makes no difference. This matches [PiP's reflection convention](https://github.com/dingyisun0101/Physics-in-Parallel/blob/9108e4af6d1eae5f574e8ef6dcd98f3716cc5f2e/src/space/continuous/boundary.rs#L445-L464).
 
 Equivalently, let $d=\max(a-x,0,x-b)$ be the distance outside the interval. The count is $C=\lceil d/L\rceil$. Evaluate its parity on the exact represented inputs, even if $C$ exceeds the largest machine integer. Every $x$ in $[a,b]$, including both endpoints, has count zero.
 
@@ -82,4 +82,21 @@ For example, from 1 to 4 the unfolded segment crosses 2 and ends at 4. A caller 
 
 ## Rounding at a periodic endpoint
 
-**Decision 2/2 open.** On $[0,1)$, the `F32` input $-2^{-26}$ wraps exactly to $1-2^{-26}$. Its nearest `F32` value is 1, outside the chosen interval. Returning 0 preserves periodic proximity. Returning $1-2^{-24}$ minimizes the ordinary absolute error among values inside the interval. Rejecting the result makes the rounding conflict explicit. This decision affects only rounding onto the excluded endpoint. An exact integral number of periods always maps to the lower endpoint.
+**If rounding reaches the excluded upper endpoint, return the lower endpoint.** The two endpoints represent the same point under periodicity. The result stays in $[a,b)$ and retains the input dtype.
+
+1. Return any input already in $[a,b)$ unchanged, including signed zero.
+2. Otherwise take the exact representative $y=a+((x-a)\bmod L)$ of the represented operands. If $y=a$, return the supplied lower endpoint. This includes $x=b$ and offsets by whole periods.
+3. Round $y$ once to the declared dtype, breaking ties to even. If the rounded value equals $b$, return the supplied $a$. Otherwise return the rounded value. Use exact equality here. No tolerance or implicit conversion applies.
+
+For `F32` on $[0,1)$, the largest representable value below 1 is $1-2^{-24}$. The midpoint between that value and 1 is $1-2^{-25}$.
+
+| Input $x$ | Exact representative $y$ | Nearest `F32` | Returned `F32` |
+| --- | --- | --- | --- |
+| $-2^{-26}$ | $1-2^{-26}$ | $1$ | $0$ |
+| $-2^{-25}$ | $1-2^{-25}$ | $1$ (even) | $0$ |
+| $-3\cdot 2^{-26}$ | $1-3\cdot 2^{-26}$ | $1-2^{-24}$ | $1-2^{-24}$ |
+| $1$ | $0$ | $0$ | $0$ |
+
+A midpoint can also round inward. On $[0,1+2^{-23})$, the `F32` input $-2^{-24}$ gives $y=1+2^{-24}$. The even neighbor is 1, so return 1. On $[2,3)$, the `F32` input $2-2^{-23}$ gives $y=3-2^{-23}$, which rounds to 3 and returns 2.
+
+Check both tie directions, the adjacent inputs on either side, exact periods and intervals with a nonzero lower bound. Reapplying the map must preserve the returned bits. Apply these rules equally to standalone scalars and expressions on all eligible backends.
