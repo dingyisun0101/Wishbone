@@ -2,12 +2,14 @@
 
 Wishbone 0.0.1 must support correct, reproducible scientific calculations through a coherent public API and deliver competitive performance under sustained load. The [benchmark plan](benchmark-plan.md) defines how to collect the evidence.
 
-**Hold 0.0.1.** Applying the rule below to the [archived default-logging results](../measurements/dd0da9c/report/critical.csv) gives 19 passes, one failure and one inconclusive result. This [retrospective assessment](../../benches/README.md#read-and-reproduce-the-report) identifies work for the next candidate. The [original campaign](../measurements/dd0da9c/README.md) used different acceptance criteria.
+**The [verified candidate at `882c1a0`](../measurements/882c1a0/README.md) passed all 21 sustained performance comparisons.** Verification covered every catalog entry and all 174 workload checks. [Packaging](#packaging) remains open. The measurements apply to the recorded machine, numerical settings and working sets.
 
-| Large workload | Fastest independent reference | Median time ratio | Resampling interval | Outcome |
+| Previously unresolved workload | Fastest independent reference | Median time ratio | Resampling interval | Outcome |
 | --- | --- | ---: | ---: | --- |
-| Dot product (`dot`) | cuBLAS with pinned memory | 1.1167 | [1.1027, 2.1177] | Failed |
-| Explicit field update (`field`) | Rust, 12 workers | 0.8031 | [0.7807, 1.3390] | Unverified |
+| Dot product (`dot`) | cuBLAS with pinned memory | 0.8805 | [0.8315, 0.8823] | Passed |
+| Explicit field update (`field`) | Rust, 12 workers | 0.7547 | [0.7524, 0.7563] | Passed |
+
+The [earlier results](../measurements/dd0da9c/README.md) predate this rule. Their [retrospective assessment](../../benches/README.md#read-and-reproduce-the-report) had 19 passes, one failure and one inconclusive result. All four blocks for the new candidate were measured together under a [predeclared plan](../measurements/882c1a0/plan.json).
 
 | Milestone | Objective |
 | --- | --- |

@@ -14,9 +14,9 @@ Both standard procedures require the [catalog checks](../../benches/README.md#co
 
 | Phase | Available evidence | Remaining work |
 | --- | --- | --- |
-| B1–B2 | [Verification and complete API coverage](../measurements/dd0da9c/README.md#catalog-and-checks), [2,940 matched runs](../measurements/dd0da9c/report/README.md) and [two-way compatibility](../../tests/checkpoint_reference.rs) | Graph queries and checkpoints run on the host. The independent codec covers only the dense F64 fixture. |
-| B3–B4 | [Per-profile costs](../measurements/dd0da9c/report/profiles.csv), [default logging](../measurements/dd0da9c/report/critical.csv) and [optimization targets](../measurements/dd0da9c/report/matched.csv) | The [retrospective assessment](release.md) shows 19 large workloads passed. The dot product failed and the explicit field update remains inconclusive. |
-| B5 | [Worker counts and stability](../measurements/dd0da9c/report/diagnostics.csv) cover all 21 workloads | Hold 0.0.1 until a clean candidate passes the full procedure under the new criteria. |
+| B1–B2 | [Verification and complete API coverage](../measurements/882c1a0/README.md#verification), [2,940 matched runs](../measurements/882c1a0/report/README.md) and [two-way compatibility](../../tests/checkpoint_reference.rs) | Graph queries and checkpoints run on the host. The independent codec covers only the dense F64 fixture. |
+| B3–B4 | [All 21 large workloads passed](../measurements/882c1a0/report/README.md#sustained-performance-for-001) under the [predeclared plan](../measurements/882c1a0/plan.json) | Continue tracking [optimization targets](../measurements/882c1a0/report/README.md#optimization-targets) at all three sizes. |
+| B5 | [Worker counts and stability](../measurements/882c1a0/report/diagnostics.csv) cover all 21 workloads | Repeat verification and qualification for changes to the candidate. See [packaging](release.md#packaging) before publication. |
 | B6 | [Repeated replay and interval costs](../measurements/0e1635f/README.md), [all 24 inventory outcomes](../measurements/63c87f8/README.md#downstream-coverage), [independent trajectories](../measurements/52894fd/replacement/README.md) and [two prospective panels](../measurements/63c87f8/README.md#random-sampling) | Coverage and speed limits are listed by workload. No complete replacement claim. |
 
 ## B1 Freeze the comparison

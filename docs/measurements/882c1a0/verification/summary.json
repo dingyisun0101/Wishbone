@@ -1,0 +1,84 @@
+{
+  "catalog": {
+    "checked": 821,
+    "contract": "dbe98b33ae19c9fbf9d240b849e532adbd1aff3bee2c1bbe97b895fe4fd9e77a",
+    "declarations": 1361,
+    "entries": 2182,
+    "groups": [
+      {
+        "checked": 626,
+        "entries": 626,
+        "group": "Methods",
+        "timed": 0
+      },
+      {
+        "checked": 9,
+        "entries": 9,
+        "group": "Functions",
+        "timed": 0
+      },
+      {
+        "checked": 2,
+        "entries": 2,
+        "group": "Macros",
+        "timed": 0
+      },
+      {
+        "checked": 129,
+        "entries": 129,
+        "group": "Constructors and markers",
+        "timed": 0
+      },
+      {
+        "checked": 55,
+        "entries": 55,
+        "group": "Constants",
+        "timed": 0
+      }
+    ],
+    "hardware": true,
+    "kinds": {
+      "associatedconstant": 42,
+      "associatedtype": 10,
+      "constant": 13,
+      "enum": 45,
+      "fn": 9,
+      "impl": 805,
+      "macro": 2,
+      "method": 626,
+      "reexport": 7,
+      "struct": 187,
+      "structfield": 239,
+      "trait": 19,
+      "type": 3,
+      "variant": 175
+    },
+    "pending": [],
+    "scenarios": 464,
+    "timed": 0
+  },
+  "comparison_checks": 174,
+  "hardware": true,
+  "suites": {
+    "cpu": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 104
+    },
+    "cuda-hidden": {
+      "failed": 0,
+      "ignored": 18,
+      "passed": 129
+    },
+    "hardware": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 8
+    },
+    "probes": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 10
+    }
+  }
+}

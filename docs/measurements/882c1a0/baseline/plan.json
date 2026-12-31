@@ -1,0 +1,23 @@
+{
+  "blocks": 4,
+  "cases": [
+    "dot",
+    "field"
+  ],
+  "checkpoint_reference": true,
+  "cpu_only": false,
+  "diagnostics": false,
+  "matched": true,
+  "paired_logging": true,
+  "samples": 11,
+  "sizes": [
+    "large"
+  ],
+  "sustained": {
+    "limit": 1.1,
+    "mode": "critical",
+    "reference": "independent",
+    "size": "large"
+  },
+  "workers": 12
+}
