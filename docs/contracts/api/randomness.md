@@ -8,7 +8,7 @@
 
 **CUDA coverage.** On an admitted device the [indexed kernel](../../../cuda/src/sampling.cu) supports real signed and unsigned 32- and 64-bit integer uniform draws, unit-interval F32 and F64 uniform draws from positive zero to one with either endpoint convention, and Bernoulli on those six dtypes for exact thresholds requiring at most 64 bits. F32 and F64 normal draws are available under the ordinary numerical policy. A bitwise request excludes the GPU normal transform. A required unsupported placement returns an error with the destination and cursor intact.
 
-**Remaining contract.** Examples beyond this subset describe future work. Other generators, additional laws, joint and conditional sampling, view updates and wider device coverage remain open. See the [qualification limits](../randomness.md).
+**Additional CPU profiles.** Indexed [SplitMix64 and the six native generators](../../../tests/generators.rs) have reference tests. [Discrete and continuous laws](../../../src/random/distributions.rs) have a [statistical panel](../../measurements/38f88cd/README.md). [Finite sampling](../../../tests/finite.rs) covers exact masses, categorical identities and choices. [Joint checks](../../../tests/joint.rs) cover vector composition, weighted subsets, conditional Gaussian fields, factors, covariances, mixtures and writable tensor views. The native profile requires a 64-bit target. The extended continuous transforms use F32 or F64. Count distributions take F32 or F64 means and probabilities, with up to 64-bit trial parameters. General conditional kernels, other parameter fields and device qualification beyond the listed kernels are separate requirements below.
 
 ## One request, one draw
 

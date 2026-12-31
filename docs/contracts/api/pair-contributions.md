@@ -4,7 +4,7 @@
 
 [Imports](imports.md) · Use `wishbone::graph::*` for graph edges and `wishbone::geometry::*` for distance pairs.
 
-**Next-stage design.** Compute a contribution [inside an ordered reduction](#inline-contributions) when only the updated totals are needed. Use [`map_edges`](#independent-edge-results) to obtain an independent family of values indexed by edge. Both forms use the same endpoint positions. Neither operation is implemented in the current crate.
+Compute a contribution [inside an ordered reduction](#inline-contributions) when only the updated totals are needed. Use [`map_edges`](#independent-edge-results) to obtain an independent family of values indexed by edge. Both forms use the same endpoint positions.
 
 ## Endpoint positions and visit order
 
@@ -15,7 +15,7 @@ For a pair with endpoints $i,j$ in positions 1 and 2, let $y=c(x_i-x_j)$. A call
 | `UnorderedPairs` | The two members in the retained axis order $i<j$. A later reordering of a field leaves these positions unchanged. |
 | Binary `Graph` | The declared endpoint positions on this edge. Each incidence keeps its position even when the vertices coincide. Directional roles still determine which visits a traversal includes. |
 
-Use `visit.endpoint_value(Position(1), &values)` or `Position(2)` for a fixed endpoint. Use `visit.receiver_endpoint_position()` for the occurrence receiving this update. The [planned `receiver_value` and `neighbor_value`](neighborhood-reductions.md#shared-formula-rules) follow the visit and can therefore exchange places. Validate positions, field identities, axes and numerical types before evaluation, even on an empty relation.
+Use `visit.endpoint_value(Position(1), &values)` or `Position(2)` for a fixed endpoint. Use `visit.receiver_endpoint_position()` for the occurrence receiving this update. The [`receiver_value` and `neighbor_value`](neighborhood-reductions.md#shared-formula-rules) follow the visit and can therefore exchange places. Validate positions, field identities, axes and numerical types before evaluation, even on an empty relation.
 
 Endpoint positions determine the arguments of the formula. The [visit order](neighborhood-reductions.md#order-and-ownership) still determines when each accumulator changes. An undirected loop gives two visits under `Traversal::EITHER`. Parallel edges keep their own terms. Neither a loop nor two opposite updates may be cancelled in advance.
 

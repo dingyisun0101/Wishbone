@@ -36,6 +36,7 @@ mod initialization;
 mod local;
 mod mapping;
 mod memory;
+mod neighborhood;
 mod norm;
 mod objects;
 mod policy;
@@ -88,6 +89,7 @@ pub mod types {
     pub use crate::encoding::Format;
     pub use crate::family::{Change, FamilyBacking, FamilyContents};
     pub use crate::initialization::{Equality, FormulaValue, IndexFormula, Operand, Symbol};
+    pub use crate::neighborhood::{Predicate, Relation, Side, Term, Visit};
     pub use crate::objects::MatrixInfo;
     pub use crate::scalar::Domain;
     pub use crate::tensor::TensorInfo;

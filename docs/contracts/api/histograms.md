@@ -4,7 +4,7 @@
 
 [Imports](imports.md) · Use `wishbone::statistics::*` for counted assignments. Drawing the assignments from a distribution also uses `wishbone::random::*`.
 
-**Next-stage design.** A `CountedAssignment` owns a family of category assignments and maintains exact histograms. Choose the count dtype and the [axes to count over](#grouping-across-axes) at construction. The current crate does not yet implement identity-valued families or maintained histograms.
+A `CountedAssignment` owns a family of category assignments and maintains exact histograms. Choose the count dtype and the [axes to count over](#grouping-across-axes) at construction.
 
 ## Assignments and counts
 
