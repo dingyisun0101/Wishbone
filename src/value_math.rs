@@ -11,6 +11,8 @@ use crate::{
 use num_bigint::{BigInt, BigUint, Sign};
 use std::cmp::Ordering;
 mod elementary;
+#[cfg(test)]
+mod fp8;
 
 fn invalid(reason: Reason) -> Error {
     Error::new(

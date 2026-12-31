@@ -4,6 +4,12 @@
 
 **Status.** The [accuracy test](../../tests/accuracy.rs) checks the published vectors on CPU and the native F32 and F64 vectors on CUDA. The high-precision backend and reference calculation both use MPFR. Treat the test as a check of encoding, dispatch and rounding on these points. It does not give an independent worst-case proof.
 
+## Exhaustive FP8 checks
+
+The [CPU tests](../../src/value_math/fp8.rs) compare every finite encoding, including both signed zeros, to independently generated tables for [E4M3FN](../../tests/fixtures/e4m3fn.u8) and [E5M2](../../tests/fixtures/e5m2.u8). There are 254 and 248 inputs respectively. Each has seven real checks for the exponential, logarithm, sine, cosine, square root, magnitude and squared magnitude. All 126,020 ordered pairs exercise real power, hypotenuse, complex magnitude, complex squared magnitude and both components of the principal square root. The check compares encodings, domain errors and overflow.
+
+Run `python3 tests/fixtures/fp8.py` to regenerate the [tables](../../tests/fixtures/fp8.py). The script uses mpmath with the Python backend at 192 and 384 bits. It compares against exact midpoints of adjacent target values with ties to even and requires both passes to agree. Codes `ff` and `7f` represent invalid input and overflow errors in these tables. Run `cargo test --locked --lib value_math::fp8` to check them. Agreement at two precisions is empirical evidence. It does not certify other functions, wider formats or devices.
+
 ## Interpreting the limits
 
 The two eight-bit formats have very coarse spacing, so require correct rounding. Allow one adjacent step for binary16 and bfloat16. Allow a larger margin for selected binary32 and binary64 functions to leave room for vector and device kernels. Keep the binary128 limits tight and report missing support explicitly. For a complex function, compare each final component directly to the mathematical reference on the specified branch. The limits constrain the function's observable output, leaving internal numerical techniques to the backend.
