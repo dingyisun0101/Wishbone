@@ -62,7 +62,7 @@ pub(crate) fn product<D: Domain, T: DType>(
     [count, rows, k, cols]: [usize; 4],
     member: impl Fn(usize) -> usize + Sync,
 ) -> Result<Option<Vec<Scalar<D, T>>>> {
-    if !T::INFALLIBLE || count == 0 || rows == 0 || cols == 0 || k == 0 {
+    if !T::NATIVE_FLOAT || count == 0 || rows == 0 || cols == 0 || k == 0 {
         return Ok(None);
     }
     let len = rows

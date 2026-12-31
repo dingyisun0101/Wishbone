@@ -144,7 +144,7 @@ pub(crate) fn partial<D: Domain, T: DType, const N: usize>(
     outputs: usize,
     reduction: Reduction,
 ) -> Result<Option<Vec<Scalar<D, T>>>> {
-    if !T::INFALLIBLE || outputs < 2 {
+    if !T::NATIVE_FLOAT || outputs < 2 {
         return Ok(None);
     }
     let Some(input) = view.dense() else {

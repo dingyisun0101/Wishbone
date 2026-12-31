@@ -128,7 +128,7 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     [m, k, n, batches]: [usize; 4],
 ) -> bool {
     if crate::policy::selection() != Some(AUTOMATIC)
-        || !T::INFALLIBLE
+        || !T::NATIVE_FLOAT
         || batches == 0
         || k == 0
         || m == 0
@@ -315,7 +315,7 @@ pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
 ) -> bool {
     if crate::policy::selection() != Some(AUTOMATIC)
         || (D::COUNT != 1 && outputs != 1)
-        || !T::INFALLIBLE
+        || !T::NATIVE_FLOAT
         || !(262144..=i32::MAX as usize).contains(&len)
         || x.dense().is_none()
     {

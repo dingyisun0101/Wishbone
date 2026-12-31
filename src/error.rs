@@ -52,8 +52,10 @@ pub enum Reason {
     InvalidPolicy,
     /// Integer result outside the declared range.
     Overflow,
-    /// Zero integer divisor.
+    /// A real or complex divisor is zero, including either sign of zero.
     DivisionByZero,
+    /// An evaluated arithmetic operation has no value for these operands.
+    UndefinedProduct,
     /// Integer division would truncate a remainder.
     NonIntegral,
     /// The input is outside the target range.

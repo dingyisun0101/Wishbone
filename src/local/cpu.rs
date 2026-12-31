@@ -29,6 +29,9 @@ pub(super) fn map_in_place<D: Domain, T: DType, const N: usize>(
     else {
         return Ok(false);
     };
+    if !k.finite() || k.is_zero_value() {
+        return Ok(false);
+    }
     macro_rules! affine {
         ($float:ty,$lanes:literal,$packet:ty) => {{
             let k = <$float>::read_from_bytes(k.as_bytes()).unwrap();
@@ -70,7 +73,15 @@ pub(super) fn evaluate<D: Domain, T: DType, const N: usize>(
     p: &Program<D, T, N>,
     out: &mut [Scalar<D, T>],
 ) -> Result<()> {
-    if D::COUNT == 1
+    // Only multiply by a finite nonzero literal on unchecked packet paths.
+    // All other products and divisions use the checked expression evaluator.
+    let checked=p.code.iter().enumerate().any(|(i, step)|match step {
+        Step::Binary(Op::Divide)=>true,
+        Step::Binary(Op::Multiply)=>!matches!(p.code.get(i.wrapping_sub(1)),Some(Step::Constant(k)) if k.finite() && !k.is_zero_value()),
+        _=>false
+    });
+    if !checked
+        && D::COUNT == 1
         && let Some(input) = v.dense()
     {
         macro_rules! native {
@@ -105,7 +116,7 @@ pub(super) fn evaluate<D: Domain, T: DType, const N: usize>(
     }
     debug_assert_eq!(depth, 1);
     let axes = &v.plan.axes;
-    let vector = if peak <= 8 && D::COUNT == 1 && matches!(T::NAME, "F64" | "F32") {
+    let vector = if !checked && peak <= 8 && D::COUNT == 1 && matches!(T::NAME, "F64" | "F32") {
         v.dense()
             .and_then(|src| packets::strides(p, axes).map(|strides| (src, strides)))
     } else {

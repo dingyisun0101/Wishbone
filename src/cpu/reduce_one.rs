@@ -127,7 +127,7 @@ pub(crate) fn single<D: Domain, T: DType, const N: usize>(
     reduction: Reduction,
     locate: impl Fn(Error, usize) -> Error,
 ) -> Result<Option<Scalar<D, T>>> {
-    if entries < 256 || !T::INFALLIBLE {
+    if entries < 256 || !T::NATIVE_FLOAT {
         return Ok(None);
     }
     if D::COUNT == 2 {

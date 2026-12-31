@@ -443,7 +443,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                     *self = self.binary(rhs, pairing, op, true)?;
                     return Ok(());
                 }
-                if T::INFALLIBLE
+                if T::NATIVE_FLOAT
                     && let crate::storage::Buffer::Dense(data) = &mut self.storage.buffer
                     && let Some(values) = std::sync::Arc::get_mut(data)
                 {
@@ -453,13 +453,17 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                         .as_slice()
                         .try_into()
                         .map_err(|_| mismatch("operand order"))?;
-                    let align = Alignment::new(&self.axes, axes, pairing)?;
+                    let align = Alignment::new(&self.axes, axes, pairing.clone())?;
                     if align.direct
                         && let crate::storage::Buffer::Dense(right) = &rhs.storage.buffer
                     {
                         crate::cpu::dense(values, right, op, |i, e| {
                             e.at(coords(&self.axes, i).to_vec())
                         })?;
+                    } else if matches!(op, Op::Multiply | Op::Divide) {
+                        // A permutation or sparse mapping can fail after several
+                        // valid values. Stage this result in logical order.
+                        *self = self.binary(rhs, pairing, op, true)?;
                     } else if let Some(map) = align.leading()
                         && !values.is_empty()
                         && let crate::storage::Buffer::Dense(right) = &rhs.storage.buffer
@@ -515,7 +519,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                     *self = self.transformed(op, true)?;
                     return Ok(());
                 }
-                if T::INFALLIBLE
+                if T::NATIVE_FLOAT
                     && let crate::storage::Buffer::Dense(data) = &mut self.storage.buffer
                     && let Some(values) = std::sync::Arc::get_mut(data)
                 {

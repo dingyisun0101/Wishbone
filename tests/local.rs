@@ -277,7 +277,7 @@ fn local_cuda() -> Result<()> {
     let rt = Runtime::DEFAULT
         .limit(CPU, threads(4))
         .limit(GPU, devices(1))
-        .limit(GPU, percent(40))
+        .limit(GPU, percent(70))
         .limit(VRAM, per_device(gib(8)))
         .limit(RAM, gib(8))
         .execute_on(GPU)

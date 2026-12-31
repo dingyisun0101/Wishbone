@@ -53,14 +53,14 @@ With several admitted GPUs, simultaneous calls that require `GPU` use the device
 
 ### CUDA execution
 
-Enable the `cuda` feature for NVIDIA devices. The backend loads the driver at run time. Make NVRTC available for compiled kernels, cuBLAS for dense products and cuSPARSE for sparse matrix–vector products. The CUDA libraries and their dependencies must be discoverable through the system loader. To qualify a host, run `cargo test --locked --features cuda --test cuda --test cuda_driver --test local -- --ignored`. These tests need a device that supports a partition of at most 40% of its streaming multiprocessors.
+Enable the `cuda` feature for NVIDIA devices. The backend loads the driver at run time. Make NVRTC available for compiled kernels, cuBLAS for dense products and cuSPARSE for sparse matrix–vector products. The CUDA libraries and their dependencies must be discoverable through the system loader. To qualify a host, run `cargo test --locked --features cuda --test cuda --test cuda_driver --test local -- --ignored`. These tests need a device that supports a partition of at most 70% of its streaming multiprocessors.
 
 ```rust
 let rt = Runtime::DEFAULT
     .execute_on(GPU)
     .limit(CPU, threads(4))
     .limit(GPU, devices(1))
-    .limit(GPU, percent(40))
+    .limit(GPU, percent(70))
     .limit(VRAM, per_device(gib(8)))
     .limit(RAM, gib(8))
     .collect(TRACE)

@@ -963,7 +963,7 @@ fn library(
     use wishbone_cuda::{Engine, Format, InputId, Op, Plan, Precision, devices};
     use zerocopy::IntoBytes;
     let units = devices().unwrap()[0].units;
-    let engine = std::cell::RefCell::new(Engine::new(0, units * 2 / 5, 8 << 30).unwrap());
+    let engine = std::cell::RefCell::new(Engine::new(0, units * 7 / 10, 8 << 30).unwrap());
     let plan = Plan {
         op: if t.case == Case::Norm {
             Op::Norm

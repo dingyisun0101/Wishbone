@@ -73,7 +73,7 @@ fn complex_dot<D: Domain, T: DType>(
 ) -> Result<Option<Scalar<D, T>>> {
     use faer::{ColRef, Conj, RowRef};
     let n = a.plan.axes[0].len;
-    if n < 64 || !T::INFALLIBLE {
+    if n < 64 || !T::NATIVE_FLOAT {
         return Ok(None);
     }
     let (left, right) = match convention {
@@ -189,7 +189,7 @@ pub(crate) fn column_sum<D: Domain, T: DType, const N: usize>(
     entries: usize,
 ) -> Result<Option<Vec<Scalar<D, T>>>> {
     const COLUMNS: usize = 256;
-    if !T::INFALLIBLE || entries == 0 {
+    if !T::NATIVE_FLOAT || entries == 0 {
         return Ok(None);
     }
     let data = view.dense();

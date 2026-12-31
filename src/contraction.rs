@@ -121,11 +121,11 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
         _ => return Ok(None),
     };
     if matches!(T::FORMAT, crate::Format::Binary { .. }) {
-        if !T::INFALLIBLE && !matches!(T::NAME, "F16" | "F8E5M2" | "BF16") {
+        if !T::NATIVE_FLOAT && !matches!(T::NAME, "F16" | "F8E5M2" | "BF16") {
             return Ok(None);
         }
-        // An implicit zero still contributes a NaN when multiplied by
-        // infinity or NaN. Cache only a complete contiguous owner.
+        // The sparse shortcut may omit products only for finite inputs.
+        // Cache only a complete contiguous owner.
         let finite = if let Buffer::Uniform(value) = &b.storage.buffer {
             value.finite()
         } else if let Buffer::Dense(values) = &b.storage.buffer
@@ -159,7 +159,7 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
     }
     if n > 0
         && k > 0
-        && T::INFALLIBLE
+        && T::NATIVE_FLOAT
         && pair.map.direct
         && let Some(x) = b.dense()
         && let Some(plan) = entries.index(n, k, transposed)
@@ -173,7 +173,7 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
     if n == 0 || k == 0 {
         return wrap(values).map(Some);
     }
-    if T::INFALLIBLE
+    if T::NATIVE_FLOAT
         && pair.map.direct
         && let Some(x) = b.dense()
     {
@@ -362,6 +362,24 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
     }
     let n = length(&free)?;
     let k = length(&sum_axes)?;
+    // A library kernel can skip structural zeros. Validate exceptional
+    // inputs in logical order, including implicit terms, before dispatch.
+    if n != 0
+        && k != 0
+        && matches!(T::FORMAT, crate::Format::Binary { .. })
+        && !(left.storage.all_finite() && right.storage.all_finite())
+    {
+        let columns = length(b)? / k;
+        for result in 0..n {
+            for term in 0..k {
+                let i = operand_offset(a, &used_a, &contracted, false, result / columns, term);
+                let j = operand_offset(b, &used_b, &contracted, true, result % columns, term);
+                left.get(i)
+                    .check_binary(Op::Multiply, &right.get(j))
+                    .map_err(|e| e.at(coords(a, i).to_vec()))?;
+            }
+        }
+    }
     if L == 2
         && R == 1
         && let [pair] = contracted.as_slice()
@@ -444,7 +462,7 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
     if !tensor_product
         && n > 0
         && k > 0
-        && T::INFALLIBLE
+        && T::NATIVE_FLOAT
         && (D::COUNT == 1 || !crate::Runtime::current()?.bitwise_policy())
         && matches!(left.storage.buffer, crate::storage::Buffer::Dense(_))
         && matches!(right.storage.buffer, crate::storage::Buffer::Dense(_))
@@ -477,13 +495,13 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
         && pair.j == 0
     {
         if R == 2
-            && T::INFALLIBLE
+            && T::NATIVE_FLOAT
             && let Some(data) = right.dense()
         {
             return O::assemble(free, dense_rows(left, data, pair, b[1].len, n)?);
         }
         if R == 2
-            && T::INFALLIBLE
+            && T::NATIVE_FLOAT
             && D::COUNT == 1
             && matches!(right.storage.buffer, crate::storage::Buffer::Dense(_))
         {

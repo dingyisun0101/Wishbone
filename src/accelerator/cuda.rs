@@ -34,9 +34,14 @@ fn error(f: Failure) -> Error {
                 2 => Reason::DivisionByZero,
                 3 => Reason::NonIntegral,
                 5 => Reason::OutOfRange,
+                6 => Reason::UndefinedProduct,
                 _ => Reason::Overflow,
             },
-            "device arithmetic failure",
+            match code {
+                2 => "divisor must be nonzero",
+                6 => "zero times infinity",
+                _ => "device arithmetic failure",
+            },
         )
         .at(vec![index + 1]),
     }

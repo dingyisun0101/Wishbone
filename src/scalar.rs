@@ -242,8 +242,55 @@ impl<D: Domain, T: DType> Scalar<D, T> {
             "unordered components",
         ))
     }
+    /// Test stored components directly. Squaring a nonzero divisor can underflow.
+    #[inline]
+    pub(crate) fn is_zero_value(&self) -> bool {
+        let mask = match T::FORMAT {
+            crate::Format::Binary { .. } => (1u128 << (T::FORMAT.bits() - 1)) - 1,
+            _ => u128::MAX,
+        };
+        self.bits().all(|v| v & mask == 0)
+    }
+    /// An infinite factor has no product with a zero component. A complex
+    /// product evaluates every pairing of real and imaginary components.
+    #[inline]
+    pub(crate) fn invalid_product(&self, rhs: &Self) -> bool {
+        let crate::Format::Binary {
+            exponent,
+            fraction,
+            finite_only: false,
+        } = T::FORMAT
+        else {
+            return false;
+        };
+        let inf = ((1u128 << exponent) - 1) << fraction;
+        let mask = (1u128 << (exponent + fraction)) - 1;
+        let zero = |x: &Self| x.bits().any(|v| v & mask == 0);
+        let infinite = |x: &Self| x.bits().any(|v| v & mask == inf);
+        (infinite(self) && zero(rhs)) || (infinite(rhs) && zero(self))
+    }
+    /// Fast preflight shared with kernels that subsequently write without rollback.
+    #[inline]
+    pub(crate) fn check_binary(&self, op: Op, rhs: &Self) -> Result<()> {
+        let (reason, detail) = match op {
+            Op::Divide if rhs.is_zero_value() => {
+                (Reason::DivisionByZero, "divisor must be nonzero")
+            }
+            Op::Multiply if self.invalid_product(rhs) => {
+                (Reason::UndefinedProduct, "zero times infinity")
+            }
+            _ => return Ok(()),
+        };
+        Err(Error::new(
+            op.name(),
+            Category::Arithmetic,
+            reason,
+            format!("{} {detail}", T::NAME),
+        ))
+    }
     /// Scalar kernel with no runtime lookup. The calling bulk operation supplies coordinates.
     pub(crate) fn binary(self, op: Op, rhs: Self) -> Result<Self> {
+        self.check_binary(op, &rhs)?;
         let (x, y) = (self.parts.as_ref(), rhs.parts.as_ref());
         let mut value = Self::zero();
         let out = value.parts.as_mut();

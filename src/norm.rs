@@ -16,7 +16,7 @@ fn norms<D: Domain, T: DType, const N: usize>(
     members: usize,
 ) -> Result<Vec<Scalar<Real, T>>> {
     // Check eligibility even for an empty family or a zero-component vector.
-    if !T::INFALLIBLE {
+    if !T::NATIVE_FLOAT {
         return Err(Error::new(
             "norm",
             Category::Unsupported,
@@ -60,7 +60,7 @@ fn member_norms<D: Domain, T: DType, const N: usize>(
     members: usize,
 ) -> Result<Storage<Real, T>> {
     #[cfg(feature = "cuda")]
-    if crate::accelerator::required() && T::INFALLIBLE {
+    if crate::accelerator::required() && T::NATIVE_FLOAT {
         use crate::accelerator as gpu;
         let width = length(&v.plan.axes[members..])?;
         if width > 0 {
@@ -96,7 +96,7 @@ fn normalized<D: Domain, T: DType, const N: usize>(
 ) -> Result<crate::memory::Allocation<Scalar<D, T>>> {
     let width = length(&v.plan.axes[members..])?;
     #[cfg(feature = "cuda")]
-    if crate::accelerator::required() && width > 0 && T::INFALLIBLE {
+    if crate::accelerator::required() && width > 0 && T::NATIVE_FLOAT {
         use crate::accelerator::{self as gpu, Op};
         let count = length(&v.plan.axes[..members])?;
         return gpu::retained(

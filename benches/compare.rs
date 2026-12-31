@@ -367,7 +367,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         config
             .limit(CPU, threads(workers))
             .limit(GPU, devices(1))
-            .limit(GPU, percent(40))
+            .limit(GPU, percent(70))
             .limit(RAM, gib(8))
             .limit(VRAM, per_device(gib(8)))
             .execute_on(if matches!(profile, Profile::Automatic) {

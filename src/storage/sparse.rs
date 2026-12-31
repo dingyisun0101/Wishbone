@@ -12,6 +12,7 @@ use std::{
 #[derive(Debug)]
 pub(crate) struct Entries<V> {
     data: Allocation<(usize, V)>,
+    finite: OnceLock<bool>,
     rows: [OnceLock<Arc<PlanSlot<Rows<V>>>>; 2],
 }
 
@@ -67,11 +68,20 @@ impl<D: crate::Domain, T: crate::DType> Rows<crate::Scalar<D, T>> {
     }
 }
 
+impl<D: crate::Domain, T: crate::DType> Entries<crate::Scalar<D, T>> {
+    /// A cached certificate for kernels which omit logical zeros.
+    pub(crate) fn all_finite(&self) -> bool {
+        *self
+            .finite
+            .get_or_init(|| self.iter().all(|(_, x)| x.finite()))
+    }
+}
 impl<V> Entries<V> {
     pub(crate) fn new(data: Vec<(usize, V)>) -> Result<Self> {
         Ok(Self {
             data: Allocation::from_vec(data)?,
             rows: Default::default(),
+            finite: OnceLock::new(),
         })
     }
 
@@ -174,6 +184,7 @@ impl<V> Deref for Entries<V> {
 impl<V> DerefMut for Entries<V> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         self.rows = Default::default();
+        self.finite.take();
         &mut self.data
     }
 }

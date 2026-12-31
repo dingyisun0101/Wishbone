@@ -16,7 +16,7 @@ Start with [choosing imports](docs/readme/README.md#choosing-imports) and [choos
 
 **No implicit casts.** The [mathematical contract](docs/contracts/scalar.md#explicit-types-and-mathematical-domains) requires explicit conversions and direct errors for invalid arguments.
 
-**Known issue.** [Floating-point division by zero](docs/contracts/pip-coverage.md#cpu-checks-after-the-api-review) can still return infinity and overwrite an in-place result on the CPU.
+The [arithmetic regressions](tests/domains.rs) cover signed-zero divisors, zero times infinity and rollback on CPU and CUDA. See the [original failing cases](docs/contracts/pip-coverage.md#cpu-checks-after-the-api-review) for the inputs and expected error positions.
 
 **No silent failures.** Each operation must [return its own error directly](docs/contracts/api/README.md#failure-information), even when statistics are disabled. A failed update must preserve the last successful state.
 

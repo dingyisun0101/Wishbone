@@ -19,7 +19,7 @@ pub(crate) fn sparse_vector<D: Domain, T: DType>(
     if component.storage_only() {
         return Err(unsupported("no arithmetic kernel for this encoding"));
     }
-    let library = T::INFALLIBLE && !rt.bitwise_policy();
+    let library = T::NATIVE_FLOAT && !rt.bitwise_policy();
     let mode = if transpose && !library {
         SparseMode::OrderedTranspose
     } else if !library {

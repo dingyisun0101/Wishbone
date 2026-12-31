@@ -341,7 +341,7 @@ fn products<
             }
             if (cols > 1 || !align.direct(members.len()))
                 && paired.direct
-                && T::INFALLIBLE
+                && T::NATIVE_FLOAT
                 && let (Some(x), Some(y)) = (a.dense(), b.dense())
             {
                 let direct = align.direct(members.len());

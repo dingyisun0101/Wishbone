@@ -184,6 +184,32 @@ pub(crate) fn groups_with_cost<V: Send, const W: usize>(
     Ok(Some(out.into_flattened()))
 }
 
+fn validate_dense<D: Domain, T: DType>(
+    x: &[Scalar<D, T>],
+    y: &[Scalar<D, T>],
+    op: Op,
+    locate: &impl Fn(usize, crate::Error) -> crate::Error,
+) -> Result<()> {
+    if x.is_empty() || !T::NATIVE_FLOAT {
+        return Ok(());
+    }
+    match op {
+        Op::Add | Op::Subtract => return Ok(()),
+        Op::Divide if y.len() == 1 => {
+            return x[0].check_binary(op, &y[0]).map_err(|e| locate(0, e));
+        }
+        Op::Multiply if D::COUNT == 1 && y.len() == 1 && y[0].finite() && !y[0].is_zero_value() => {
+            return Ok(());
+        }
+        _ => {}
+    }
+    for (i, a) in x.iter().enumerate() {
+        a.check_binary(op, &y[if y.len() == 1 { 0 } else { i }])
+            .map_err(|e| locate(i, e))?;
+    }
+    Ok(())
+}
+
 pub(crate) fn dense_output<D: Domain, T: DType>(
     left: &[Scalar<D, T>],
     right: &[Scalar<D, T>],
@@ -191,6 +217,7 @@ pub(crate) fn dense_output<D: Domain, T: DType>(
     locate: impl Fn(usize, crate::Error) -> crate::Error + Sync,
 ) -> Result<Vec<Scalar<D, T>>> {
     debug_assert!(right.len() == 1 || left.len() == right.len());
+    validate_dense(left, right, op, &locate)?;
     if let Some(mut out) = T::fresh(left, right, op)? {
         for i in out.len()..left.len() {
             out.push(
@@ -203,13 +230,23 @@ pub(crate) fn dense_output<D: Domain, T: DType>(
     }
     let mut out = buffer(left.len())?;
     out.extend_from_slice(left);
-    dense(&mut out, right, op, locate)?;
+    dense_validated(&mut out, right, op, locate)?;
     Ok(out)
 }
 
 /// The right input is a scalar or a dense slice in matching logical order.
 /// Fallible operations identify the exact entry before returning the error.
 pub(crate) fn dense<D: Domain, T: DType>(
+    dst: &mut [Scalar<D, T>],
+    rhs: &[Scalar<D, T>],
+    op: Op,
+    locate: impl Fn(usize, crate::Error) -> crate::Error + Sync,
+) -> Result<()> {
+    validate_dense(dst, rhs, op, &locate)?;
+    dense_validated(dst, rhs, op, locate)
+}
+
+fn dense_validated<D: Domain, T: DType>(
     dst: &mut [Scalar<D, T>],
     rhs: &[Scalar<D, T>],
     op: Op,

@@ -120,7 +120,7 @@ pub(crate) fn apply<D: Domain, T: DType>(
     shared: bool,
     [batch, rows, cols]: [usize; 3],
 ) -> Result<Option<Vec<Scalar<D, T>>>> {
-    if batch == 0 || rows == 0 || cols == 0 || !T::INFALLIBLE {
+    if batch == 0 || rows == 0 || cols == 0 || !T::NATIVE_FLOAT {
         return Ok(None);
     }
     if D::COUNT == 1 || !shared {

@@ -173,7 +173,7 @@ pub fn cuda(t: &Trial, shape: &[usize], expected: &[f64], dual: &[f64]) -> Resul
     let n = shape[0];
     use crate::runner::Readback;
     let engine = std::cell::RefCell::new(
-        Engine::new(0, devices().unwrap()[0].units * 2 / 5, 8 << 30).unwrap(),
+        Engine::new(0, devices().unwrap()[0].units * 7 / 10, 8 << 30).unwrap(),
     );
     let id = || InputId {
         generation: std::sync::Arc::new(()),

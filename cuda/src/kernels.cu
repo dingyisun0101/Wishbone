@@ -50,6 +50,29 @@ __device__ Value scalar(W real) {
 #if INTEGER
 #include "integer.cu"
 #else
+// Match host arithmetic failures before a result can be returned.
+__device__ bool infinite_component(W x) {
+#if EXPONENT
+    return (x.raw & (sign_bit - 1)) == infinity;
+#else
+    return isinf(x);
+#endif
+}
+__device__ U domain_failure(U op, Value a, Value b) {
+    if (op == 3 && b.re == W(0)
+#if COMPLEX
+        && b.im == W(0)
+#endif
+    ) return 2;
+    if (op != 2) return 0;
+    bool az = a.re == W(0), bz = b.re == W(0);
+    bool ai = infinite_component(a.re), bi = infinite_component(b.re);
+#if COMPLEX
+    az |= a.im == W(0); bz |= b.im == W(0);
+    ai |= infinite_component(a.im); bi |= infinite_component(b.im);
+#endif
+    return (az && bi) || (bz && ai) ? 6 : 0;
+}
 // Sign-only transforms preserve every payload bit, even for a
 // signaling NaN. A floating negation can canonicalize a NaN.
 #if EXPONENT
@@ -150,6 +173,10 @@ extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error
         U j=ny==1?0:i;
         if(width)j=U(row_map[i/width])*width+(i%width);
         Value x=a[i],y=b[j];
+#if !INTEGER
+        U code=domain_failure(op,x,y);
+        if(code){atomicMin(fail,(Error(i)<<8)|code);return;}
+#endif
         out[i]=op==0?add(x,y):op==1?sub(x,y):op==2?mul(x,y):divide(x,y);
     }else if(op<=6) {
         out[i]=op==4?neg(a[i]):op==5?conjv(a[i]):a[i];

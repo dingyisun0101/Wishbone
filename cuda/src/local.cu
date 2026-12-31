@@ -48,6 +48,10 @@ extern "C" __global__ void local_formula(const Value* x,const U* code,Value* out
             stack[top-1]=op==4?neg(v):conjv(v);
         }else{
             Value b=stack[--top],a=stack[top-1];
+#if !INTEGER
+            U reason=domain_failure(op,a,b);
+            if(reason){atomicMin(fail,(Error(i)<<8)|reason);return;}
+#endif
             stack[top-1]=op==0?add(a,b):op==1?sub(a,b):op==2?mul(a,b):divide(a,b);
         }
 #if INTEGER

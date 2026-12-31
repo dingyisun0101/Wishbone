@@ -102,6 +102,15 @@ pub(crate) fn buffer<V>(n: usize) -> Result<Vec<V>> {
 }
 
 impl<D: Domain, T: DType> Storage<D, T> {
+    /// A negative result may reflect an invisible entry. Validate only
+    /// the participating pairs before rejecting a calculation on a view.
+    pub(crate) fn all_finite(&self) -> bool {
+        match &self.buffer {
+            Buffer::Uniform(v) => v.finite(),
+            Buffer::Dense(v) => v.all_finite(),
+            Buffer::Sparse(bg, v) => bg.finite() && v.all_finite(),
+        }
+    }
     /// Validate the logical length and initial values. No implicit numeric casts.
     pub fn new(length: usize, initial: impl Into<Initial<D, T>>) -> Result<Self> {
         run("storage.new", None, T::NAME, length, || {

@@ -238,7 +238,7 @@ where
     };
     let reuse = matches!(t.profile, Profile::CuBlasReuse | Profile::CuBlasPinned);
     let engine = std::cell::RefCell::new(
-        Engine::new(0, devices().unwrap()[0].units * 2 / 5, 8 << 30).unwrap(),
+        Engine::new(0, devices().unwrap()[0].units * 7 / 10, 8 << 30).unwrap(),
     );
     t.run(
         shape,

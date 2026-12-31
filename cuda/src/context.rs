@@ -751,7 +751,8 @@ impl Engine {
                 total.checked_add(align(len)?).ok_or(Failure::Capacity)
             })?;
         let extra = 4 * 1024 * 1024;
-        let checked = matches!(plan.format.component, Precision::Integer { .. });
+        let checked = matches!(plan.format.component, Precision::Integer { .. })
+            || matches!(plan.op, Op::Multiply | Op::Divide | Op::Local);
         let reduction = if plan.op == Op::Product && plan.rows == 1 && plan.cols == 1 {
             Op::Inner
         } else {

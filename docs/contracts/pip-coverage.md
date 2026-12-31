@@ -115,6 +115,8 @@ cargo test --locked --offline -j1 \
 
 ### CPU checks after the API review
 
+These observations predate the [domain regression tests](../../tests/domains.rs). The expected errors and preserved inputs now have CPU and CUDA checks.
+
 At [Wishbone 0d34e77](https://github.com/dingyisun0101/Wishbone/tree/0d34e772a2a4ff5cf01909ce6d6e41ef09a0439c), all 21 focused CPU tests passed. To repeat the run, add `--test cpu --test cpu_library --test budget --test runtime --test placement` before the final `--` in the Wishbone command above. The following separate checks used CPU execution with a limit of two workers and bitwise reproducibility enabled.
 
 | Division case | Observed | Required by the [domain contract](scalar.md#explicit-types-and-mathematical-domains) |

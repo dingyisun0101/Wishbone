@@ -34,8 +34,8 @@ pub trait Kernel {
         + zerocopy::Immutable
         + 'static;
     const ONE: Self::Word;
-    // Only these kernels can commit each component without a rollback buffer.
-    const INFALLIBLE: bool = false;
+    // Native floating kernels can use SIMD after validating the operand domain.
+    const NATIVE_FLOAT: bool = false;
     fn bits(v: Self::Word) -> u128;
     fn decode(v: u128) -> Self::Word;
     fn apply(op: Op, x: Self::Word, y: Self::Word) -> Result<Self::Word>;
@@ -145,7 +145,7 @@ macro_rules! floating {
         impl Kernel for $name {
             type Word = $word;
             const ONE: $word = 1.0;
-            const INFALLIBLE: bool = true;
+            const NATIVE_FLOAT: bool = true;
             fn hypot(a:$word,b:$word)->Result<$word>{Ok(a.hypot(b))}
             fn complex_quotient(a:$word,b:$word,c:$word,d:$word)->Option<[$word;2]>{
                 let scale=c.abs().max(d.abs());

@@ -9,7 +9,7 @@ fn cuda_conformance() -> Result<()> {
     let rt = Runtime::DEFAULT
         .limit(CPU, threads(4))
         .limit(GPU, devices(1))
-        .limit(GPU, percent(40))
+        .limit(GPU, percent(70))
         .limit(VRAM, per_device(gib(8)))
         .limit(RAM, gib(8))
         .collect(TRACE)
@@ -18,7 +18,7 @@ fn cuda_conformance() -> Result<()> {
     let usage = rt.gpu_usage()?;
     eprintln!("admitted {usage:?}");
     assert_eq!(usage.len(), 1);
-    assert!(usage[0].units > 0 && usage[0].units * 100 <= devices_list[0].units() * 40);
+    assert!(usage[0].units > 0 && usage[0].units * 100 <= devices_list[0].units() * 70);
     assert_eq!(usage[0].capacity, 8 << 30);
     let (z, one, two, three, four, five) = (
         scalar!(Real, F64, 0.0)?,
@@ -860,7 +860,7 @@ fn check_short(rt: &Runtime) -> Result<()> {
     let n = left.len();
     let axis = Axis::new(n, None, None)?;
     let a = Tensor::new([axis.clone()], Values(left))?;
-    let b = Tensor::new([axis], Values(right))?;
+    let mut b = Tensor::new([axis], Values(right))?;
     macro_rules! check {
         ($op:ident) => {{
             let x = (&a).result_in(NEW_OBJ).$op(&b, ALIGNED)?.finish();
@@ -879,6 +879,21 @@ fn check_short(rt: &Runtime) -> Result<()> {
     check!(componentwise_addition);
     check!(componentwise_subtraction);
     check!(componentwise_multiplication);
+    // Both signs of zero remain covered by the other operations. For
+    // division check the first invalid pair and compare all valid pairs.
+    for placement in [Execution::from(CPU), Execution::from(GPU)] {
+        let e = (&a)
+            .result_in(NEW_OBJ)
+            .execute_on(placement)
+            .componentwise_division(&b, Pairing::ALIGNED)
+            .unwrap_err();
+        assert_eq!((e.reason, e.coordinate), (Reason::DivisionByZero, vec![1]));
+    }
+    for i in 1..=n {
+        if matches!(b.read_component(Flat(i))?.as_bytes(), [0] | [128]) {
+            b.write_component(Flat(i), scalar!(Real,F8E5M2,bits 0x3c)?)?;
+        }
+    }
     check!(componentwise_division);
     Ok(())
 }

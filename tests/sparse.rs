@@ -1,6 +1,5 @@
 //! Nonzero coordinates can jump across many empty rows or output blocks.
 use wishbone::prelude::*;
-use zerocopy::IntoBytes;
 #[test]
 fn sparse_gaps_and_complex_transpose() -> Result<()> {
     let workers = std::thread::available_parallelism().unwrap().get().min(4);
@@ -98,20 +97,19 @@ fn check_implicit_zero() -> Result<()> {
         Exceptions(z, vec![(1, one)]),
         Property::GENERAL,
     )?;
-    let nan = |v: Scalar<Real, F64>| f64::from_ne_bytes(v.as_bytes().try_into().unwrap()).is_nan();
     let mut vector = Vector::new(pair, Values([one, one]))?;
     for second in [one, infinity, one] {
         vector.write_component(Flat(2), second)?;
         for _ in 0..2 {
-            let y = (&m)
+            let result = (&m)
                 .result_in(NEW_OBJ)
-                .matrix_multiplication(&vector, ALIGNED)?
-                .finish();
-            let value = y.read_component(Flat(1))?;
+                .matrix_multiplication(&vector, ALIGNED);
             if second == infinity {
-                assert!(nan(value));
+                let e = result.unwrap_err();
+                assert_eq!(e.reason, Reason::UndefinedProduct);
+                assert_eq!(e.coordinate, [1, 2]);
             } else {
-                assert_eq!(value, one);
+                assert_eq!(result?.finish().read_component(Flat(1))?, one);
             }
         }
     }
@@ -122,11 +120,14 @@ fn check_implicit_zero() -> Result<()> {
             Access::READ,
         )?;
         let part = Vector::borrow(window, [Role::COMPONENT])?;
-        let y = (&m)
+        let result = (&m)
             .result_in(NEW_OBJ)
-            .matrix_multiplication(&part, ALIGNED)?
-            .finish();
-        assert_eq!(nan(y.read_component(Flat(1))?), start == 2);
+            .matrix_multiplication(&part, ALIGNED);
+        if start == 2 {
+            assert_eq!(result.unwrap_err().reason, Reason::UndefinedProduct);
+        } else {
+            assert_eq!(result?.finish().read_component(Flat(1))?, one);
+        }
     }
     let view: View<_, _, 1> = data.borrow_slice(Selection([AxisSelection::ALL]), Access::READ)?;
     let whole = Vector::borrow(view, [Role::COMPONENT])?;
@@ -136,10 +137,11 @@ fn check_implicit_zero() -> Result<()> {
         Exceptions(z, vec![(1, one)]),
         Property::GENERAL,
     )?;
-    let y = (&wide)
+    let e = (&wide)
         .result_in(NEW_OBJ)
-        .matrix_multiplication(&whole, ALIGNED)?
-        .finish();
-    assert!(nan(y.read_component(Flat(1))?));
+        .matrix_multiplication(&whole, ALIGNED)
+        .unwrap_err();
+    assert_eq!(e.reason, Reason::UndefinedProduct);
+    assert_eq!(e.coordinate, [1, 3]);
     Ok(())
 }
