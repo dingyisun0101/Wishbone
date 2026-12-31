@@ -12,19 +12,62 @@ fn digest(x: &dyn Capture) -> Result<String> {
     Ok(format!("{:x}", Sha256::digest(parts.regions["x"].bytes())))
 }
 
+// Replay from the CPU after timing. The normal transform is the only
+// numerical law in this panel. All other result bytes must agree exactly.
+fn compare(name: &str, x: &dyn Capture, y: &dyn Capture) -> Result<f64> {
+    let parts = Dataset::new([("x", x), ("y", y)], Metadata::new())?
+        .serialize(Purpose::ARCHIVE)?
+        .parts();
+    let a = parts.regions["x"].bytes();
+    let b = parts.regions["y"].bytes();
+    if name != "normal" {
+        assert!(a == b);
+        return Ok(0.);
+    }
+    assert_eq!((a.len(), b.len()), (N * 8, N * 8));
+    let mut max = 0.0_f64;
+    for (a, b) in a.as_chunks::<8>().0.iter().zip(b.as_chunks::<8>().0) {
+        let delta = (f64::from_le_bytes(*a) - f64::from_le_bytes(*b)).abs();
+        assert!(delta <= 1e-13);
+        max = max.max(delta);
+    }
+    Ok(max)
+}
+
 fn main() -> Result<()> {
-    let workers = std::env::args().nth(1).unwrap().parse::<usize>().unwrap();
+    let mode = std::env::args().nth(1).unwrap();
+    let gpu = matches!(mode.as_str(), "gpu" | "automatic");
+    let workers = if gpu {
+        12
+    } else {
+        mode.parse::<usize>().unwrap()
+    };
     assert!((1..=12).contains(&workers));
     let start = Instant::now();
-    let rt = Runtime::DEFAULT
+    let config = Runtime::DEFAULT
         .limit(CPU, threads(workers))
         .limit(RAM, gib(8))
-        .execute_on(CPU)
-        .collect(SUMMARY)
-        .start()?;
+        .collect(SUMMARY);
+    let rt = if gpu {
+        config
+            .limit(GPU, devices(1))
+            .limit(GPU, percent(70))
+            .limit(VRAM, per_device(gib(8)))
+            .execute_on(if mode == "gpu" {
+                Execution::Gpu
+            } else {
+                AUTOMATIC
+            })
+    } else {
+        config.execute_on(CPU)
+    }
+    .start()?;
     let setup = start.elapsed().as_nanos();
     assert_eq!(rt.cpu_threads(), workers);
-    println!("{workers},setup,0,{setup},-");
+    if gpu {
+        eprintln!("GPU allocation {:?}", rt.gpu_usage()?);
+    }
+    println!("{mode},setup,0,{setup},-,0");
     let axis = Axis::new(N, None, None)?;
     let root = RandomStream::new(Seed::fixed(731))?;
     let zero = scalar!(Real, F64, 0.)?;
@@ -32,12 +75,22 @@ fn main() -> Result<()> {
     macro_rules! measure {
         ($name:literal, $ty:ty, $law:expr) => {{
             let mut stream = root.branch($name)?;
+            let before = rt.statistics();
             let law = $law;
             let start = Instant::now();
             let mut v: Vector<Real, $ty> =
                 Vector::new(axis.clone(), Random(&mut stream, Draw::NEXT, law))?;
             let ns = start.elapsed().as_nanos();
-            println!("{workers},{},0,{ns},{}", $name, digest(&v)?);
+            let check = |v: &Vector<Real, $ty>, stream: &RandomStream, draw| -> Result<f64> {
+                let reference = v
+                    .result_in(NEW_OBJ)
+                    .execute_on(CPU)
+                    .sample_from(Random(stream, Draw::at(draw), law))?
+                    .finish();
+                compare($name, v, &reference)
+            };
+            let error = check(&v, &stream, 0)?;
+            println!("{mode},{},0,{ns},{},{error}", $name, digest(&v)?);
             let id = v.describe().storage.id;
             for draw in 1..=11 {
                 let start = Instant::now();
@@ -53,7 +106,17 @@ fn main() -> Result<()> {
                 let replay: Vector<Real, $ty> =
                     Vector::new(axis.clone(), Random(&stream, Draw::at(draw), law))?;
                 assert_eq!(hash, digest(&replay)?);
-                println!("{workers},{},{draw},{ns},{hash}", $name);
+                let error = check(&v, &stream, draw)?;
+                println!("{mode},{},{draw},{ns},{hash},{error}", $name);
+            }
+            let stats = rt.statistics().since(&before)?;
+            let devices = stats.operations().map(|(_, _, _, r)| r.gpu).sum::<u64>();
+            eprintln!("{mode} {} GPU calls including replay {devices}", $name);
+            if mode == "gpu" {
+                assert!(devices >= 12);
+            }
+            if !gpu {
+                assert_eq!(devices, 0);
             }
         }};
     }

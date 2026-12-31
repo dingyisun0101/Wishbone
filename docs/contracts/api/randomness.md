@@ -6,7 +6,9 @@
 
 **Available now.** The [CPU implementation](../../../src/random.rs) provides indexed Philox4x32-10, named branches, explicit and sequential draws, positional origins, labelled coordinates and in-memory stream checkpoints. Use `Uniform` on finite real scalar bounds of the requested dtype, `Bernoulli` for zero or one, and `Normal` on real F32 or F64 with a standard deviation or variance. Constructors accept `Random`. Tensor, vector, matrix and family owners also accept `sample_from`. [Replay tests](../../../tests/random.rs) cover repartitioning, reordered labels, failed edits and restart.
 
-**Remaining contract.** Examples beyond this subset describe future work. Other generators, additional laws, joint and conditional sampling, view updates and GPU sampling remain open. Requiring a GPU for these CPU samplers returns an error without advancing the stream. See the [qualification limits](../randomness.md).
+**CUDA coverage.** On an admitted device the [indexed kernel](../../../cuda/src/sampling.cu) supports real signed and unsigned 32- and 64-bit integer uniform draws, unit-interval F32 and F64 uniform draws from positive zero to one with either endpoint convention, and Bernoulli on those six dtypes for exact thresholds requiring at most 64 bits. F32 and F64 normal draws are available under the ordinary numerical policy. A bitwise request excludes the GPU normal transform. A required unsupported placement returns an error with the destination and cursor intact.
+
+**Remaining contract.** Examples beyond this subset describe future work. Other generators, additional laws, joint and conditional sampling, view updates and wider device coverage remain open. See the [qualification limits](../randomness.md).
 
 ## One request, one draw
 

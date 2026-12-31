@@ -21,6 +21,7 @@ struct CounterPlan {
     axes: Vec<Axis>,
     origin: Vec<usize>,
     counters: Vec<[u32; 3]>,
+    generation: Arc<()>,
 }
 
 fn invalid(detail: &'static str) -> Error {
@@ -194,7 +195,28 @@ impl RandomStream {
         };
         validate(&self.axes()?)?;
         let prefix = Prefix::new(self.info.seed, &self.info.path, draw.index, N);
-        let mut data = Allocation::output(n)?;
+        #[cfg(feature = "cuda")]
+        let device = {
+            let replay = Runtime::current()?.bitwise_policy();
+            let eligible = sample.device.filter(|&[law, _, _]| {
+                D::COUNT == 1
+                    && (T::NATIVE_FLOAT
+                        || matches!(
+                            T::FORMAT,
+                            crate::Format::Unsigned(32 | 64) | crate::Format::Signed(32 | 64)
+                        ))
+                    && (law != 3 || !replay)
+            });
+            if crate::accelerator::required() {
+                Some(eligible.ok_or_else(|| {
+                    crate::policy::unsupported(
+                        "no eligible GPU sampler for this law, dtype or replay policy",
+                    )
+                })?)
+            } else {
+                eligible.filter(|_| crate::accelerator::prefer_sampling::<T>(n))
+            }
+        };
         // The key contains the draw, but coordinate prefixes are reusable
         // until the visible axes or the partition origin change.
         let slot = {
@@ -210,20 +232,29 @@ impl RandomStream {
             }
             slot.clone()
         };
-        let fill = |data: &mut [Scalar<D, T>], counters: &[[u32; 3]]| {
-            crate::cpu::blocks(data, crate::cpu::GRAIN, 32, |start, chunk| {
+        let fill = |counters: &[[u32; 3]],
+                    _generation: &Arc<()>|
+         -> Result<Allocation<Scalar<D, T>>> {
+            #[cfg(feature = "cuda")]
+            if let Some(spec) = device {
+                return crate::accelerator::sample(counters, _generation.clone(), prefix.key, spec)
+                    .map_err(|e| crate::accelerator::result_position(e, &[], axes));
+            }
+            let mut data = Allocation::output(n)?;
+            crate::cpu::blocks(&mut data, crate::cpu::GRAIN, 32, |start, chunk| {
                 for (i, x) in chunk.iter_mut().enumerate() {
-                    *x = sample(&mut prefix.words(counters[start + i]))
+                    *x = (sample.host)(&mut prefix.words(counters[start + i]))
                         .map_err(|e| e.at(coords(axes, start + i).to_vec()))?;
                 }
                 Ok(())
-            })
+            })?;
+            Ok(data)
         };
-        if let Some(plan) = slot
+        let data = if let Some(plan) = slot
             .current()
             .filter(|p| p.data.axes == axes.as_slice() && p.data.origin == origin)
         {
-            fill(&mut data, &plan.data.counters)?;
+            fill(&plan.data.counters, &plan.data.generation)?
         } else if n != 0 {
             let _workspace = Claim::workspace::<[[u32; 3]; 2]>(n)?;
             let mut counters = crate::storage::buffer(n)?;
@@ -241,7 +272,8 @@ impl RandomStream {
                 return Err(invalid("distinct entries share a generator counter"));
             }
             drop(sorted);
-            fill(&mut data, &counters)?;
+            let generation = Arc::new(());
+            let data = fill(&counters, &generation)?;
             if n >= 32 {
                 // A recoverable plan can be evicted under memory pressure.
                 let bytes = std::mem::size_of_val(counters.as_slice());
@@ -250,10 +282,14 @@ impl RandomStream {
                         axes: axes.to_vec(),
                         origin: origin.to_vec(),
                         counters,
+                        generation,
                     })
                 });
             }
-        }
+            data
+        } else {
+            Allocation::output(0)?
+        };
         // Calls with explicit draws can overlap. Check the binding again
         // under the publication lock in case another request committed first.
         let mut bound = self

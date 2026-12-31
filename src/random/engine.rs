@@ -30,7 +30,7 @@ fn key(h: &mut Sha256, k: &crate::Key) {
     }
 }
 pub(super) struct Prefix {
-    key: [u32; 2],
+    pub(super) key: [u32; 2],
     address: Sha256,
 }
 impl Prefix {

@@ -222,6 +222,65 @@ pub(crate) fn zero_output<D: Domain, T: DType>(n: usize) -> Result<Storage<D, T>
     Ok(Storage::allocated(Owner::fresh(), output))
 }
 
+// The calibration panel has 65,539 independent entries and host-visible
+// outputs. Avoid opening a device for a small or unconfigured request.
+// Keep the choice independent of instantaneous queue load and cache hits.
+pub(crate) fn prefer_sampling<T: DType>(n: usize) -> bool {
+    if crate::policy::selection() != Some(AUTOMATIC) || !(65536..=i32::MAX as usize).contains(&n) {
+        return false;
+    }
+    let Ok(rt) = Runtime::current() else {
+        return false;
+    };
+    if !rt.ceilings.gpu_requested() {
+        return false;
+    }
+    let Some(card) = rt.fleet().ok().and_then(|f| f.cards.first()) else {
+        return false;
+    };
+    let Ok(engine) = card.lock() else {
+        return false;
+    };
+    let bytes = n
+        .saturating_mul(12 + size_of::<T::Word>())
+        .saturating_add(4096);
+    engine.units() >= 32 && engine.capacity() >= bytes && Engine::has_compiler()
+}
+
+pub(crate) fn sample<D: Domain, T: DType>(
+    counters: &[[u32; 3]],
+    generation: std::sync::Arc<()>,
+    key: [u32; 2],
+    descriptor: [u64; 3],
+) -> Result<Allocation<Scalar<D, T>>> {
+    let n = counters.len();
+    if n == 0 {
+        return Allocation::output(0);
+    }
+    let (card, plan) = request::<D, T>(Op::Sample, [n, 1, 1, 1])?;
+    let mut output = card.download(n)?;
+    let [kind, a, b] = descriptor;
+    let params = [u64::from(key[0]) | u64::from(key[1]) << 32, kind, a, b];
+    let input = wishbone_cuda::InputId {
+        generation,
+        region: [0; 4],
+    };
+    let (_, upload, result) = card
+        .lock()?
+        .run_aligned(
+            plan,
+            counters.as_bytes(),
+            params.as_bytes(),
+            output.destination(n),
+            [Some(input), None],
+            None,
+        )
+        .map_err(error)?;
+    output.received(result.generation);
+    crate::runtime::used_gpu(card.info, false, upload, size_of_val(&output[..]));
+    Ok(output)
+}
+
 pub(crate) fn dispatch<D: Domain, T: DType, O: Domain>(
     op: Op,
     dimensions: [usize; 4],

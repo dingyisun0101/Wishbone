@@ -105,6 +105,8 @@ pub enum Op {
     SharedMatrix,
     /// Host-validated local expression with packed operands.
     Local,
+    /// Indexed Philox with a 96-bit prefix per output and a fixed descriptor.
+    Sample,
 }
 #[derive(Debug, Clone, Copy)]
 pub struct Plan {
@@ -259,6 +261,18 @@ impl Plan {
         let (len_x, len_y, len_out) = match self.op {
             Add | Subtract | Multiply | Divide => (left, if y == width { 1 } else { left }, left),
             Local if k == 1 && b == 1 => (r, c, r),
+            Sample
+                if k == 1
+                    && b == 1
+                    && c == 1
+                    && !self.format.complex
+                    && matches!(
+                        self.format.component,
+                        Precision::F32 | Precision::F64 | Precision::Integer { bits: 32 | 64, .. }
+                    ) =>
+            {
+                (r, 1, r)
+            }
             Copy | Negate | Conjugate => (left, 0, left),
             Product => (left, mul(mul(b, k)?, c)?, mul(group, c)?),
             SharedMatrix if c == 1 => (left, mul(b, k)?, group),
@@ -281,8 +295,13 @@ impl Plan {
         } else {
             width
         };
-        if len_x.checked_mul(width) != Some(x)
-            || len_y.checked_mul(width) != Some(y)
+        let (left_width, right_width) = if self.op == Sample {
+            (12, 32)
+        } else {
+            (width, width)
+        };
+        if len_x.checked_mul(left_width) != Some(x)
+            || len_y.checked_mul(right_width) != Some(y)
             || len_out.checked_mul(output_width) != Some(out)
         {
             return Err(Failure::Invalid);
@@ -300,6 +319,33 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sampler_rejects_truncated_counters_and_parameters() {
+        let p = Plan {
+            format: Format {
+                component: Precision::F64,
+                complex: false,
+            },
+            op: Op::Sample,
+            rows: 17,
+            inner: 1,
+            cols: 1,
+            batches: 1,
+            library: false,
+        };
+        assert!(p.check(17 * 12, 32, 17 * 8).is_ok());
+        for (x, y, z) in [
+            (17 * 12 - 1, 32, 17 * 8),
+            (17 * 12, 31, 17 * 8),
+            (17 * 12, 32, 17 * 8 - 1),
+        ] {
+            assert!(p.check(x, y, z).is_err());
+        }
+        let mut complex = p;
+        complex.format.complex = true;
+        assert!(complex.check(17 * 12, 32, 17 * 16).is_err());
+    }
 
     #[test]
     fn mapped_policy_keeps_bitwise_grouping_fixed() {

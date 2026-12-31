@@ -111,6 +111,7 @@ pub(crate) fn enter(
                 | "frobenius_normalization"
                 | "memberwise_l2_norm"
                 | "memberwise_l2_normalization"
+                | "sample_from"
                 | "map"
                 | "stencil"
                 | "convolution"

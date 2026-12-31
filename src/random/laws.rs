@@ -8,8 +8,16 @@ use crate::{
 use num_bigint::BigInt;
 use std::cmp::Ordering;
 
+pub(super) struct Prepared<F> {
+    pub(super) host: F,
+    #[cfg(feature = "cuda")]
+    pub(super) device: Option<[u64; 3]>,
+}
+
+type Ready<F> = Result<Prepared<F>>;
+
 pub(super) trait Law<D: Domain, T: DType> {
-    fn prepare(self) -> Result<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>;
+    fn prepare(self) -> Ready<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>;
 }
 
 /// Inclusion of an endpoint in the sampling support.
@@ -49,7 +57,7 @@ fn real<T: DType>(x: T::Word) -> Scalar<Real, T> {
 }
 
 impl<T: DType> Law<Real, T> for Uniform<Scalar<Real, T>> {
-    fn prepare(self) -> Result<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
+    fn prepare(self) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
         let (a, include_a) = self.0.split();
         let (b, include_b) = self.1.split();
         let (a, b) = (a.parts[0], b.parts[0]);
@@ -142,12 +150,26 @@ impl<T: DType> Law<Real, T> for Uniform<Scalar<Real, T>> {
         } else {
             (0, integer_width)
         };
-        Ok(move |words: &mut Words| Ok(real::<T>(to_value(low + words.bounded(high - low)?)?)))
+        Ok(Prepared {
+            #[cfg(feature = "cuda")]
+            device: if floating && (T::bits(a) != 0 || b != T::ONE || !T::NATIVE_FLOAT) {
+                None
+            } else {
+                Some([
+                    1,
+                    if floating { low as u64 } else { first as u64 },
+                    (high - low) as u64,
+                ])
+            },
+            host: move |words: &mut Words| {
+                Ok(real::<T>(to_value(low + words.bounded(high - low)?)?))
+            },
+        })
     }
 }
 
 impl<D: Domain, T: DType, P: DType> Law<D, T> for Bernoulli<Scalar<Real, P>> {
-    fn prepare(self) -> Result<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync> {
+    fn prepare(self) -> Ready<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync> {
         let prob = self.0.parts[0];
         if compare::<P>(prob, P::Word::default())?.is_lt() || compare::<P>(prob, P::ONE)?.is_gt() {
             return Err(invalid("probability outside [0,1]"));
@@ -157,27 +179,37 @@ impl<D: Domain, T: DType, P: DType> Law<D, T> for Bernoulli<Scalar<Real, P>> {
         let one = prob == P::ONE;
         let width = (-p).max(0) as u32;
         let threshold = u128::try_from(m).map_err(|_| invalid("invalid probability"))?;
-        Ok(move |words: &mut Words| {
-            if zero {
-                return Ok(Scalar::zero());
-            }
-            if one {
-                return Ok(Scalar::one());
-            }
-            // Preserve arbitrarily small positive binary probabilities.
-            let mut extra = width.saturating_sub(128);
-            while extra > 0 {
-                let n = extra.min(32);
-                if words.bits(n)? != 0 {
+        Ok(Prepared {
+            #[cfg(feature = "cuda")]
+            device: if zero || one {
+                Some([2, u64::from(one), 0])
+            } else if width <= 64 {
+                Some([2, threshold as u64, u64::from(width)])
+            } else {
+                None
+            },
+            host: move |words: &mut Words| {
+                if zero {
                     return Ok(Scalar::zero());
                 }
-                extra -= n;
-            }
-            Ok(if words.bits(width.min(128))? < threshold {
-                Scalar::one()
-            } else {
-                Scalar::zero()
-            })
+                if one {
+                    return Ok(Scalar::one());
+                }
+                // Preserve arbitrarily small positive binary probabilities.
+                let mut extra = width.saturating_sub(128);
+                while extra > 0 {
+                    let n = extra.min(32);
+                    if words.bits(n)? != 0 {
+                        return Ok(Scalar::zero());
+                    }
+                    extra -= n;
+                }
+                Ok(if words.bits(width.min(128))? < threshold {
+                    Scalar::one()
+                } else {
+                    Scalar::zero()
+                })
+            },
         })
     }
 }
@@ -196,7 +228,7 @@ impl<T: DType> Dispersion<T> for Variance<Scalar<Real, T>> {
     }
 }
 impl<T: DType, V: Dispersion<T>> Law<Real, T> for Normal<Scalar<Real, T>, V> {
-    fn prepare(self) -> Result<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
+    fn prepare(self) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
         if !T::NATIVE_FLOAT {
             return Err(unsupported("normal requires F32 or F64"));
         }
@@ -207,33 +239,47 @@ impl<T: DType, V: Dispersion<T>> Law<Real, T> for Normal<Scalar<Real, T>, V> {
                 "normal requires a finite mean and finite nonnegative dispersion",
             ));
         }
-        Ok(move |words: &mut Words| {
-            if spread.is_zero_value() {
-                return Ok(mean);
-            }
-            // Box-Muller with private midpoint grids. No spare value crosses
-            // an address boundary. Both grids are exactly representable.
-            macro_rules! draw {
-                ($float:ident,$n:expr) => {{
-                    let mu = $float::from_bits(T::bits(mean.parts[0]) as _);
-                    let s = $float::from_bits(T::bits(spread.parts[0]) as _);
-                    let sigma = if variance { s.sqrt() } else { s };
-                    let grid = (1u64 << $n) as $float;
-                    let u = (words.bits($n)? as $float + 0.5) / grid;
-                    let v = (words.bits($n)? as $float + 0.5) / grid;
-                    let z = (-2.0 * u.ln()).sqrt() * (std::$float::consts::TAU * v).cos();
-                    let x = mu + sigma * z;
-                    if !x.is_finite() {
-                        return Err(invalid("normal sample out of range"));
-                    }
-                    T::decode(x.to_bits() as u128)
-                }};
-            }
-            Ok(real::<T>(if T::NAME == "F32" {
-                draw!(f32, 23)
-            } else {
-                draw!(f64, 52)
-            }))
+        Ok(Prepared {
+            #[cfg(feature = "cuda")]
+            device: {
+                let bits = T::bits(spread.parts[0]) as u64;
+                let sigma = if !variance {
+                    bits
+                } else if T::NAME == "F32" {
+                    u64::from(f32::from_bits(bits as u32).sqrt().to_bits())
+                } else {
+                    f64::from_bits(bits).sqrt().to_bits()
+                };
+                Some([3, T::bits(mean.parts[0]) as u64, sigma])
+            },
+            host: move |words: &mut Words| {
+                if spread.is_zero_value() {
+                    return Ok(mean);
+                }
+                // Box-Muller with private midpoint grids. No spare value crosses
+                // an address boundary. Both grids are exactly representable.
+                macro_rules! draw {
+                    ($float:ident,$n:expr) => {{
+                        let mu = $float::from_bits(T::bits(mean.parts[0]) as _);
+                        let s = $float::from_bits(T::bits(spread.parts[0]) as _);
+                        let sigma = if variance { s.sqrt() } else { s };
+                        let grid = (1u64 << $n) as $float;
+                        let u = (words.bits($n)? as $float + 0.5) / grid;
+                        let v = (words.bits($n)? as $float + 0.5) / grid;
+                        let z = (-2.0 * u.ln()).sqrt() * (std::$float::consts::TAU * v).cos();
+                        let x = mu + sigma * z;
+                        if !x.is_finite() {
+                            return Err(invalid("normal sample out of range"));
+                        }
+                        T::decode(x.to_bits() as u128)
+                    }};
+                }
+                Ok(real::<T>(if T::NAME == "F32" {
+                    draw!(f32, 23)
+                } else {
+                    draw!(f64, 52)
+                }))
+            },
         })
     }
 }

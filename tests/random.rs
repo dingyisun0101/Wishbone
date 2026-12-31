@@ -217,6 +217,7 @@ fn required_device_does_not_advance_unsupported_draw() -> Result<()> {
         .limit(GPU, percent(70))
         .limit(RAM, gib(8))
         .limit(VRAM, per_device(gib(8)))
+        .bitwise(true)
         .execute_on(GPU)
         .start()?;
     let mut stream = RandomStream::new(Seed::fixed(731))?;
@@ -228,5 +229,56 @@ fn required_device_does_not_advance_unsupported_draw() -> Result<()> {
         Vector::<Real, F64>::new(axis(17)?, Random(&mut stream, Draw::NEXT, law)).unwrap_err();
     assert_eq!(err.category, Category::Unsupported);
     assert_eq!(stream.describe().cursor, Some(0));
+    let zero = scalar!(Real, F64, 0.)?;
+    let one = scalar!(Real, F64, 1.)?;
+    macro_rules! exact {
+        ($ty:ty,$law:expr) => {{
+            let law = $law;
+            let v: Vector<Real, $ty> =
+                Vector::new(axis(65539)?, Random(&mut stream, Draw::NEXT, law))?;
+            let i = stream.describe().cursor.unwrap() - 1;
+            let expected = (&v)
+                .result_in(NEW_OBJ)
+                .execute_on(CPU)
+                .sample_from(Random(&stream, Draw::at(i), law))?
+                .finish();
+            same_bits(&v, &expected)?;
+            let next = (&v)
+                .result_in(NEW_OBJ)
+                .execute_on(GPU)
+                .sample_from(Random(&stream, Draw::at(i + 1), law))?
+                .finish();
+            let expected = (&v)
+                .result_in(NEW_OBJ)
+                .execute_on(CPU)
+                .sample_from(Random(&stream, Draw::at(i + 1), law))?
+                .finish();
+            same_bits(&next, &expected)?;
+        }};
+    }
+    exact!(F64, Uniform(Included(zero), Excluded(one)));
+    exact!(
+        F32,
+        Uniform(
+            Excluded(scalar!(Real, F32, 0.)?),
+            Included(scalar!(Real, F32, 1.)?)
+        )
+    );
+    exact!(
+        I32,
+        Uniform(
+            Included(scalar!(Real, I32, -13)?),
+            Included(scalar!(Real, I32, 53)?)
+        )
+    );
+    exact!(
+        I64,
+        Uniform(
+            Included(scalar!(Real, I64, -9223372036854775808)?),
+            Included(scalar!(Real, I64, 9223372036854775807)?)
+        )
+    );
+    exact!(U32, Bernoulli(scalar!(Real, F64, 0.25)?));
+    exact!(U64, Bernoulli(one));
     Ok(())
 }

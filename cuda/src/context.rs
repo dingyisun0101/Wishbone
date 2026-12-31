@@ -377,6 +377,7 @@ impl Engine {
             let encoded = u32::from(fmt.component.storage_only());
             let body = include_str!("kernels.cu")
                 .replace("#include \"local.cu\"", include_str!("local.cu"))
+                .replace("#include \"sampling.cu\"", include_str!("sampling.cu"))
                 .replace("#include \"transpose.cu\"", include_str!("transpose.cu"))
                 .replace("#include \"product.cu\"", include_str!("product.cu"))
                 .replace("#include \"extrema.cu\"", include_str!("extrema.cu"))
@@ -752,7 +753,7 @@ impl Engine {
             })?;
         let extra = 4 * 1024 * 1024;
         let checked = matches!(plan.format.component, Precision::Integer { .. })
-            || matches!(plan.op, Op::Multiply | Op::Divide | Op::Local);
+            || matches!(plan.op, Op::Multiply | Op::Divide | Op::Local | Op::Sample);
         let reduction = if plan.op == Op::Product && plan.rows == 1 && plan.cols == 1 {
             Op::Inner
         } else {
@@ -1186,7 +1187,7 @@ impl Engine {
                 #[cfg(test)]
                 let shuffle = self.force_scalar_tree.unwrap_or(shuffle);
                 let scalar = shuffle && tree && !extrema && shape.n == 1 && !mapped;
-                if local || tiled || transposed || mapped || scalar {
+                if local || plan.op == Op::Sample || tiled || transposed || mapped || scalar {
                     let module = self
                         .modules
                         .get(&Some(plan.format))
@@ -1195,7 +1196,9 @@ impl Engine {
                     // The specialized kernels take a prefix of calculate's
                     // arguments. A flat scalar reduction needs no axis map.
                     // Plan::check validates all sizes and batch offsets.
-                    let entry = if local {
+                    let entry = if plan.op == Op::Sample {
+                        c"sample_indexed"
+                    } else if local {
                         c"local_formula"
                     } else if transposed {
                         c"transpose_tiles"
