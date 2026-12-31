@@ -208,13 +208,15 @@ impl Lineage {
 #[derive(Debug, Clone)]
 pub(crate) struct Plan<const N: usize> {
     pub(crate) axes: [Axis; N],
-    owner_axes: Arc<[Axis]>,
+    // A root already owns its complete shape. Share a separate copy only
+    // when another plan needs to remember those original coordinates.
+    owner_axes: Option<Arc<[Axis]>>,
     earlier: Option<Arc<Lineage>>,
     route: Option<Arc<Route>>,
 }
-fn strides(axes: &[Axis]) -> Vec<usize> {
+fn strides<const N: usize>(axes: &[Axis; N]) -> [usize; N] {
     let mut stride = 1usize;
-    let mut v = vec![0; axes.len()];
+    let mut v = [0; N];
     for i in (0..axes.len()).rev() {
         v[i] = stride;
         // An empty shape has no addressable offsets, even when another axis is very large.
@@ -226,7 +228,7 @@ impl<const N: usize> Plan<N> {
     pub(crate) fn root(axes: &[Axis; N], earlier: Option<Arc<Lineage>>) -> Self {
         Self {
             axes: axes.clone(),
-            owner_axes: Arc::from(axes.as_slice()),
+            owner_axes: None,
             earlier,
             route: None,
         }
@@ -328,20 +330,29 @@ impl<const N: usize> Plan<N> {
             None
         }
     }
+    fn original(&self) -> &[Axis] {
+        self.owner_axes.as_deref().unwrap_or(&self.axes)
+    }
+    fn shared_original(&self) -> Arc<[Axis]> {
+        self.owner_axes
+            .clone()
+            .unwrap_or_else(|| Arc::from(self.axes.as_slice()))
+    }
     pub(crate) fn owner_coordinate(&self, mut offset: usize) -> Vec<usize> {
-        let mut v = vec![0; self.owner_axes.len()];
+        let axes = self.original();
+        let mut v = vec![0; axes.len()];
         for i in (0..v.len()).rev() {
-            v[i] = offset % self.owner_axes[i].len + 1;
-            offset /= self.owner_axes[i].len;
+            v[i] = offset % axes[i].len + 1;
+            offset /= axes[i].len;
         }
         v
     }
     pub(crate) fn lineage(&self) -> Option<Arc<Lineage>> {
-        if self.route.is_none() && self.owner_axes.as_ref() == self.axes {
+        if self.owner_axes.is_none() || (self.route.is_none() && self.original() == self.axes) {
             return self.earlier.clone();
         }
         Some(Arc::new(Lineage {
-            axes: self.owner_axes.clone(),
+            axes: self.shared_original(),
             route: self.route.clone(),
             earlier: self.earlier.clone(),
         }))
@@ -437,7 +448,7 @@ impl<const N: usize> Plan<N> {
         length(&axes)?;
         Ok(Plan {
             axes,
-            owner_axes: self.owner_axes.clone(),
+            owner_axes: Some(self.shared_original()),
             earlier: self.earlier.clone(),
             route: Some(Arc::new(Route {
                 parent: self.route.clone(),
@@ -566,7 +577,7 @@ impl<const N: usize> Plan<N> {
         }
         Ok(Plan {
             axes,
-            owner_axes: self.owner_axes.clone(),
+            owner_axes: Some(self.shared_original()),
             earlier: self.earlier.clone(),
             route: self.route.clone(),
         })

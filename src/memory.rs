@@ -265,6 +265,9 @@ impl Claim {
 }
 impl Drop for Claim {
     fn drop(&mut self) {
+        if self.bytes == 0 {
+            return;
+        }
         let mut s = self.budget.state.lock().unwrap();
         if self.role == Role::Workspace {
             s.workspace -= self.bytes
@@ -314,8 +317,9 @@ impl<T: Send + 'static> Drop for Allocation<T> {
             data: Box::new(data),
             bytes,
         });
-        // Drop the disarmed claim after releasing the budget lock.
-        drop(s);
+        // A waiting caller may reclaim this vector immediately. The
+        // disarmed claim has no remaining charge and needs no second lock.
+        claim.budget.changed.notify_all();
     }
 }
 impl<T: Send + 'static> Allocation<T> {

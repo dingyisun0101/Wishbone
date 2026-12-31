@@ -106,8 +106,9 @@ impl<D: Domain, T: DType, const N: usize> Program<D, T, N> {
             p.before[d] = n / 2;
             p.after[d] = n / 2;
         }
+        let weights = k.dense();
         for i in 0..length(&k.plan.axes)? {
-            let weight = k.get(i);
+            let weight = weights.map_or_else(|| k.get(i), |values| values[i]);
             if weight == Scalar::zero() {
                 continue;
             }
@@ -119,8 +120,9 @@ impl<D: Domain, T: DType, const N: usize> Program<D, T, N> {
                 delta[d] = ((p.before[d] as i128) + 1 - pos[j] as i128) as isize;
             }
             let first = p.code.is_empty();
+            // A pair of nonzero coefficients takes seven instructions.
             p.code
-                .try_reserve(4)
+                .try_reserve(if first { 7 } else { 4 })
                 .map_err(|_| Error::capacity("convolution"))?;
             p.code.extend([
                 Step::Sample(delta),
@@ -197,14 +199,18 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
                     return Ok(());
                 }
                 let data = p.evaluate(&self.as_view())?;
-                let next = Storage::allocated(self.storage.id.clone(), data);
-                let old = std::mem::replace(&mut self.storage, next);
-                if let Buffer::Dense(data) = old.buffer
-                    && let Ok(a) = Arc::try_unwrap(data)
+                // Commit only a complete update. The private allocation
+                // header can stay in place, but generation metadata must
+                // travel with the payload. Shared snapshots keep their old
+                // allocation and its full reservation.
+                if let Buffer::Dense(current) = &mut self.storage.buffer
+                    && let Some(current) = Arc::get_mut(current)
                 {
-                    a.retire();
+                    std::mem::replace(current, data).retire();
+                } else {
+                    self.storage.buffer = Buffer::Dense(Arc::new(data));
+                    runtime::layout_changed(layout, self.storage.describe(), None);
                 }
-                runtime::layout_changed(layout, self.storage.describe(), None);
                 Ok(())
             },
         )
