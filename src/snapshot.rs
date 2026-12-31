@@ -137,6 +137,15 @@ pub enum Form {
         /// Distinguish pointer-sized counts from fixed-width types.
         native: bool,
     },
+    /// Exact integer measure with an explicit cumulative capacity.
+    IntegerWeights {
+        /// Width of each weight.
+        width: u32,
+        /// Signed dtype with nonnegative values.
+        signed: bool,
+        /// Pointer-sized dtype.
+        native: bool,
+    },
     /// Standalone index.
     Index,
     /// Index set in declared order.
@@ -540,6 +549,92 @@ impl<C: DType, const N: usize> Decode for crate::statistics::CountedAssignment<C
         };
         let (labels, over) = decode_labels(entry, width, C::NAME == "Usize")?;
         Ok(Self::build(labels, over)?)
+    }
+}
+fn weights_form<T: DType>() -> Form {
+    Form::IntegerWeights {
+        width: T::FORMAT.bits(),
+        signed: matches!(T::FORMAT, crate::Format::Signed(_)),
+        native: matches!(T::NAME, "Usize" | "Isize"),
+    }
+}
+impl<T: DType> Capture for crate::random::IntegerWeights<T> {
+    fn capture(&self) -> Result<Captured> {
+        let mut bytes = self.capacity.to_le_bytes().to_vec();
+        for x in self.weights.iter() {
+            bytes.extend_from_slice(&T::bits(x.parts[0]).to_le_bytes()[..size_of::<T::Word>()]);
+        }
+        Ok(capture_metadata(
+            weights_form::<T>(),
+            std::slice::from_ref(&self.axis),
+            bytes,
+        ))
+    }
+}
+fn weight_payload(
+    axes: &[Axis],
+    bytes: &[u8],
+    width: u32,
+    signed: bool,
+    native: bool,
+) -> Result<(u128, Vec<u128>)> {
+    let [axis] = axes else {
+        return Err(format_error("weight axis"));
+    };
+    let (bound, values) = bytes
+        .split_at_checked(16)
+        .ok_or_else(|| format_error("mass capacity"))?;
+    let capacity = u128::from_le_bytes(bound.try_into().unwrap());
+    let step = (width / 8) as usize;
+    if !matches!(width, 8 | 16 | 32 | 64 | 128)
+        || native && !matches!(width, 32 | 64)
+        || axis.len.checked_mul(step) != Some(values.len())
+    {
+        return Err(format_error("mass declaration"));
+    }
+    let mut rest = capacity;
+    let mut table = buffer(axis.len)?;
+    for bytes in values.chunks_exact(step) {
+        let mut word = [0; 16];
+        word[..step].copy_from_slice(bytes);
+        let n = u128::from_le_bytes(word);
+        if signed && n >> (width - 1) != 0 {
+            return Err(format_error("negative mass"));
+        }
+        rest = rest
+            .checked_sub(n)
+            .ok_or_else(|| format_error("mass exceeds capacity"))?;
+        table.push(n)
+    }
+    Ok((capacity, table))
+}
+impl<T: DType> Decode for crate::random::IntegerWeights<T> {
+    fn decode(entry: &Entry) -> Result<Self> {
+        let Form::IntegerWeights {
+            width,
+            signed,
+            native,
+        } = entry.spec.form
+        else {
+            return Err(type_error("integer weights"));
+        };
+        if entry.spec.form != weights_form::<T>()
+            || matches!(T::FORMAT, crate::Format::Binary { .. })
+        {
+            return Err(type_error("weight dtype"));
+        }
+        let (capacity, values) =
+            weight_payload(&entry.axes, entry.region.bytes(), width, signed, native)?;
+        Self::build(
+            entry.axes[0].clone(),
+            values
+                .into_iter()
+                .map(|n| Scalar {
+                    parts: [T::decode(n)],
+                })
+                .collect(),
+            capacity,
+        )
     }
 }
 impl Capture for crate::random::RandomStream {
@@ -1196,6 +1291,7 @@ impl Spec {
                 | Form::UnorderedPairs
                 | Form::RandomStream
                 | Form::Assignments { .. }
+                | Form::IntegerWeights { .. }
                 | Form::Indexer { .. }
         ) {
             if self.width != 0
@@ -1217,6 +1313,18 @@ impl Spec {
                     return Err(format_error("pair declaration"));
                 }
                 restore_pairs(bytes, &axes)?;
+                return Ok(());
+            }
+            if let Form::IntegerWeights {
+                width,
+                signed,
+                native,
+            } = self.form
+            {
+                if self.entries != 0 || !self.history.is_empty() {
+                    return Err(format_error("integer weights declaration"));
+                }
+                weight_payload(&axes, bytes, width, signed, native)?;
                 return Ok(());
             }
             if let Form::Assignments { width, native } = self.form {

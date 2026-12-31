@@ -1,6 +1,7 @@
 //! Reproducible indexed sampling on mathematical axes. Preparations and
 //! commits are separate so an invalid destination cannot consume a draw.
 mod engine;
+mod finite;
 mod laws;
 use crate::memory::{Claim, PlanSlot};
 use crate::{
@@ -8,6 +9,10 @@ use crate::{
     Storage, index::coords, initialization::Contents, memory::Allocation, runtime::Owner,
 };
 use engine::Prefix;
+pub use finite::{
+    Categorical, Choice, IntegerWeights, LargestRemainder, MassInfo, Outcome, RelativeWeights,
+    Weighting,
+};
 use laws::Law;
 pub use laws::{
     Bernoulli, Bound,
