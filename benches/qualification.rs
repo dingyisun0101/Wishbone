@@ -87,7 +87,10 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 }
 
 fn joint(workers: usize, dir: PathBuf) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    // A live stream binds to an axis tuple. Reopen the fixed address space
+    // independently for each rank, keeping all seven distinct draw numbers.
     let stream = RandomStream::new(Seed::fixed(731))?.branch("joint-qualification")?;
+    let members = RandomStream::new(Seed::fixed(731))?.branch("joint-qualification")?;
     let axis = Axis::new(131072, None, None)?;
     let two = Axis::new(2, None, None)?;
     let z = scalar!(Real, F64, 0.)?;
@@ -130,13 +133,14 @@ fn joint(workers: usize, dir: PathBuf) -> std::result::Result<(), Box<dyn std::e
         Ok(())
     };
     macro_rules! group {
-        ($i:literal,$ty:ty,$law:expr, $($axis:expr),+) => {{
+        ($source:ident,$i:literal,$ty:ty,$law:expr, $($axis:expr),+) => {{
             let start = Instant::now();
-            let values = <$ty>::new($($axis,)+ Random(&stream,Draw::at($i),$law))?;
+            let values = <$ty>::new($($axis,)+ Random(&$source,Draw::at($i),$law))?;
             store($i,start,&[&values])?;
         }};
     }
     group!(
+        stream,
         0,
         Family<Vector<Real, F64>>,
         MultivariateNormal(&mean, Covariance(&cov)),
@@ -144,14 +148,16 @@ fn joint(workers: usize, dir: PathBuf) -> std::result::Result<(), Box<dyn std::e
         two.clone()
     );
     group!(
+        stream,
         1,
         Family<Vector<Real, F64>>,
         MultivariateNormal(&mean, Factor(&factor)),
         axis.clone(),
         two.clone()
     );
-    group!(2, Vector<Complex,F64>, CircularNormal(scalar!(Complex,F64,0.,0.)?,Variance(scalar!(Real,F64,2.)?)),axis.clone());
+    group!(members, 2, Vector<Complex,F64>, CircularNormal(scalar!(Complex,F64,0.,0.)?,Variance(scalar!(Real,F64,2.)?)),axis.clone());
     group!(
+        stream,
         3,
         Family<Vector<Real, F64>>,
         UniformDirection,
@@ -160,7 +166,7 @@ fn joint(workers: usize, dir: PathBuf) -> std::result::Result<(), Box<dyn std::e
     );
     let p = Vector::new(two.clone(), Values([q, t]))?;
     let atoms = [Normal(neg, Variance(z)), Normal(a, Variance(z))];
-    group!(4, Vector<Real,F64>, Mixture(&p,&atoms),axis.clone());
+    group!(members, 4, Vector<Real,F64>, Mixture(&p,&atoms),axis.clone());
     let m = Matrix::new(
         two.clone(),
         two.clone(),
@@ -168,7 +174,7 @@ fn joint(workers: usize, dir: PathBuf) -> std::result::Result<(), Box<dyn std::e
         Property::GENERAL,
     )?;
     let start = Instant::now();
-    let (x, y) = Random(&stream, Draw::at(5), Joint(&p, &m))
+    let (x, y) = Random(&members, Draw::at(5), Joint(&p, &m))
         .sample_pair([axis.clone()], Outcome::POSITION)?;
     store(5, start, &[&x, &y])?;
     let steps = Vector::new(
@@ -177,7 +183,7 @@ fn joint(workers: usize, dir: PathBuf) -> std::result::Result<(), Box<dyn std::e
     )?;
     let start = Instant::now();
     let (x, y) = Random(
-        &stream,
+        &members,
         Draw::at(6),
         Joint(&p, Increments(&steps, &p, Boundary::PERIODIC)),
     )
