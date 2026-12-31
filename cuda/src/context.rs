@@ -140,7 +140,7 @@ struct Options<'a> {
     result: Option<&'a crate::InputId>,
 }
 mod local;
-pub use local::{Border, Formula, Instruction};
+pub use local::{Border, Formula, Instruction, RealFunction};
 mod conversion;
 mod download;
 pub use download::{Destination, HostBlock, Pinned, Target};

@@ -8,7 +8,7 @@ fn main() -> Result<()> {
         .limit(CPU, threads(4))
         .limit(RAM, gib(2))
         .limit(GPU, devices(1))
-        .limit(GPU, percent(40))
+        .limit(GPU, percent(70))
         .limit(VRAM, per_device(gib(1)))
         .collect(TRACE)
         .start()?;

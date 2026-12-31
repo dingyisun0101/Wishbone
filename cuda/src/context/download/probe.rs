@@ -16,7 +16,7 @@ impl Drop for Host {
 fn compare_downloads() {
     const MAX: usize = 8 << 20;
     let units = devices().unwrap()[0].units;
-    let mut engine = Engine::new(0, units * 2 / 5, MAX).unwrap();
+    let mut engine = Engine::new(0, units * 7 / 10, MAX).unwrap();
     let context = engine.context.clone();
     let _binding = context.bind().unwrap();
     engine.reserve(MAX).unwrap();

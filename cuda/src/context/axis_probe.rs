@@ -9,7 +9,7 @@ use zerocopy::IntoBytes;
 #[ignore = "requires CUDA hardware and driver"]
 fn measure_axis_reductions() {
     let device = devices().unwrap()[0];
-    let mut engine = Engine::new(0, device.units * 2 / 5, 512 << 20).unwrap();
+    let mut engine = Engine::new(0, device.units * 7 / 10, 512 << 20).unwrap();
     for axes in [
         &[(3, true), (131075, false), (4, true)][..],
         &[(4, true), (65539, false), (7, true)],
@@ -143,7 +143,7 @@ fn measure_axis_reductions() {
 fn compare_axis_schedules() {
     let device = devices().unwrap()[0];
     let mut last = 0;
-    for units in [device.units * 2 / 5, device.units / 5] {
+    for units in [device.units * 7 / 10, device.units / 5] {
         let mut engine = Engine::new(0, units, 512 << 20).unwrap();
         if last == engine.units() {
             continue;

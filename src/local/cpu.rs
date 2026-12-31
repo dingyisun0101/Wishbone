@@ -76,7 +76,7 @@ pub(super) fn evaluate<D: Domain, T: DType, const N: usize>(
     // Only multiply by a finite nonzero literal on unchecked packet paths.
     // All other products and divisions use the checked expression evaluator.
     let checked=p.code.iter().enumerate().any(|(i, step)|match step {
-        Step::Binary(Op::Divide)=>true,
+        Step::Binary(Op::Divide) | Step::Function(_)=>true,
         Step::Binary(Op::Multiply)=>!matches!(p.code.get(i.wrapping_sub(1)),Some(Step::Constant(k)) if k.finite() && !k.is_zero_value()),
         _=>false
     });
@@ -110,6 +110,7 @@ pub(super) fn evaluate<D: Domain, T: DType, const N: usize>(
         match step {
             Step::Sample(_) | Step::Constant(_) => depth += 1,
             Step::Binary(_) => depth -= 1,
+            Step::Function(f) => depth -= f.arity() - 1,
             _ => {}
         }
         peak = peak.max(depth);
@@ -181,6 +182,11 @@ pub(super) fn evaluate<D: Domain, T: DType, const N: usize>(
                     Step::Binary(op) => {
                         top -= 1;
                         stack[top - 1] = stack[top - 1].binary(op, stack[top]).map_err(locate)?;
+                    }
+                    Step::Function(f) => {
+                        let start = top - f.arity();
+                        stack[start] = f.evaluate(&stack[start..top]).map_err(locate)?;
+                        top = start + 1;
                     }
                     Step::Negate => stack[top - 1] = stack[top - 1].negated().map_err(locate)?,
                     Step::Conjugate => {

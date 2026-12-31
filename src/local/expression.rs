@@ -76,12 +76,13 @@ impl<D: Domain, T: DType, const N: usize> Neighborhood<D, T, N> {
 /// }
 /// ```
 #[derive(Clone, Debug)]
-pub struct Expression<D: Domain, T: DType, const N: usize>(pub(super) Vec<Step<D, T, N>>);
+pub struct Expression<D: Domain, T: DType, const N: usize>(pub(crate) Vec<Step<D, T, N>>);
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Step<D: Domain, T: DType, const N: usize> {
     Sample([isize; N]),
     Constant(Scalar<D, T>),
     Binary(Op),
+    Function(crate::value_math::Function),
     Negate,
     Conjugate,
 }

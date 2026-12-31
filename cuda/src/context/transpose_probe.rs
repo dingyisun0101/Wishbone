@@ -8,7 +8,7 @@ use std::{sync::Arc, time::Instant};
 #[ignore = "requires CUDA hardware and driver"]
 fn compare_transposes() {
     let units = devices().unwrap()[0].units;
-    for limit in [units * 2 / 5, units / 5] {
+    for limit in [units * 7 / 10, units / 5] {
         let mut engine = Engine::new(0, limit, 512 << 20).unwrap();
         println!("units,{}", engine.units());
         for (rows, inner, batches) in [

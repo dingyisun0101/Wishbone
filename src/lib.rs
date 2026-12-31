@@ -46,6 +46,7 @@ mod snapshot;
 pub mod storage;
 mod tensor;
 mod unary;
+mod value_math;
 mod view;
 mod workers;
 

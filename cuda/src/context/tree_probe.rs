@@ -9,7 +9,7 @@ use zerocopy::IntoBytes;
 #[ignore = "requires CUDA hardware and driver"]
 fn compare_scalar_trees() {
     let units = devices().unwrap()[0].units;
-    for limit in [units * 2 / 5, units / 5] {
+    for limit in [units * 7 / 10, units / 5] {
         let mut engine = Engine::new(0, limit, 512 << 20).unwrap();
         for component in [Precision::F32, Precision::F64] {
             for complex in [false, true] {

@@ -2,7 +2,7 @@
 
 [Scalar contract](../scalar.md) · [Value API](values.md#scalars) · [Coverage inventory](../pip-coverage.md#scalars-arrays-and-linear-algebra)
 
-**Next-stage design.** The [explicit type and domain rules](../scalar.md#explicit-types-and-mathematical-domains) and [accuracy limits](#accuracy-of-transcendental-functions) are settled. Implementation and backend qualification remain open.
+**Implementation coverage.** [Scalar tests](../../../tests/value_math.rs) exercise real roots, integer floor roots, magnitudes, principal complex roots, interval rules and real ordering. Native real F32 and F64 also support powers and elementary functions on CPU and CUDA. Device functions share the same bytecodes for individual scalars, maps and local formulas. Unsupported combinations return a checked error. Complex magnitude requires an independent real result. Complex-to-real expression maps, complex transcendental functions, conditional formulas and full [accuracy qualification](#accuracy-of-transcendental-functions) remain open.
 
 ## One mathematical meaning
 

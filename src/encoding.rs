@@ -31,7 +31,7 @@ impl Format {
     }
 }
 #[derive(Clone, Copy)]
-enum Magnitude {
+pub(crate) enum Magnitude {
     Finite(u128, i32),
     Infinity,
     Nan,
@@ -39,7 +39,7 @@ enum Magnitude {
 fn mask(bits: u32) -> u128 {
     u128::MAX >> (128 - bits)
 }
-fn split(format: Format, bits: u128) -> (bool, Magnitude) {
+pub(crate) fn split(format: Format, bits: u128) -> (bool, Magnitude) {
     use Magnitude::*;
     let negative = bits >> (format.bits() - 1) != 0;
     match format {

@@ -38,6 +38,7 @@ impl<D: Domain, T: DType, const N: usize> Program<D, T, N> {
                 Step::Sample(_) => Step::Sample([0; N]),
                 Step::Constant(k) => Step::Constant(k),
                 Step::Binary(op) => Step::Binary(op),
+                Step::Function(f) => Step::Function(f),
                 Step::Negate => Step::Negate,
                 Step::Conjugate => Step::Conjugate,
             })

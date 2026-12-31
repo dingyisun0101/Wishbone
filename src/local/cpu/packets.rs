@@ -113,6 +113,9 @@ macro_rules! run {
                             }
                         }
                         Step::Conjugate => {}
+                        Step::Function(_) => {
+                            unreachable!("checked functions use scalar evaluation")
+                        }
                     }
                 }
                 for (v, y) in stack[0].iter().zip(batch.as_chunks_mut::<$width>().0) {

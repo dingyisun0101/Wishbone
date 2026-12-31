@@ -7,7 +7,7 @@ use zerocopy::IntoBytes;
 #[ignore = "requires CUDA hardware and driver"]
 fn driver() {
     let device = devices().unwrap()[0];
-    let mut e = Engine::new(0, device.units * 2 / 5, 512 << 20).unwrap();
+    let mut e = Engine::new(0, device.units * 7 / 10, 512 << 20).unwrap();
     let format = Format {
         component: Precision::F64,
         complex: false,
@@ -292,14 +292,14 @@ fn driver() {
     assert_eq!(extra, check_extrema_and_products(&mut half));
     assert_eq!(norm, check_norms(&mut half));
     drop(half);
-    check_tiny_tree(device.units * 2 / 5);
-    check_windows(device.units * 2 / 5);
-    check_gather_eviction(device.units * 2 / 5, binary, format);
-    check_host_result(device.units * 2 / 5);
-    check_paired_sparse(device.units * 2 / 5, format);
+    check_tiny_tree(device.units * 7 / 10);
+    check_windows(device.units * 7 / 10);
+    check_gather_eviction(device.units * 7 / 10, binary, format);
+    check_host_result(device.units * 7 / 10);
+    check_paired_sparse(device.units * 7 / 10, format);
     // Five 256-byte aligned regions plus one status word fit exactly one
     // orientation of this CSR but cannot retain the other one as well.
-    let mut tiny = Engine::new(0, device.units * 2 / 5, 1288).unwrap();
+    let mut tiny = Engine::new(0, device.units * 7 / 10, 1288).unwrap();
     let id = InputId {
         generation: std::sync::Arc::new(()),
         region: [0; 4],

@@ -47,6 +47,42 @@ extern "C" __global__ void local_formula(const Value* x,const U* code,Value* out
                 reinterpret_cast<unsigned char*>(&v)[j]=reinterpret_cast<const unsigned char*>(pc)[j];
             pc+=(sizeof(Value)+3)/4;
             stack[top++]=v;
+#if !INTEGER && !COMPLEX && !EXPONENT && !ENCODED
+        }else if(op>=8){
+            // RealFunction tags are validated, including arity, on the host.
+            const U args=op==24?3:op>=20?2:1;
+            top-=args;
+            const W a=stack[top].re;
+            const W b=args>=2?stack[top+1].re:W(0);
+            const W c=args==3?stack[top+2].re:W(0);
+            bool invalid=(op==18||op==19||op==21||op==22||op==24)
+                ? (isnan(a)||isnan(b)||isnan(c))
+                : (!isfinite(a)||!isfinite(b));
+            invalid|=(op==8 && a<W(0)) || (op==15 && a<=W(0)) || (op==24 && b>c);
+            invalid|=op==23 && ((a==W(0)&&b<=W(0)) || (a<W(0)&&trunc(b)!=b));
+            if(invalid){atomicMin(fail,(Error(i)<<8)|5);return;}
+            W r;
+            switch(op){
+                case 8:r=sqrt(a);break;
+                case 9:r=fabs(a);break;
+                case 10:r=a*a;break;
+                case 11:r=floor(a);break;
+                case 12:r=ceil(a);break;
+                case 13:r=nearbyint(a);break;
+                case 14:r=exp(a);break;
+                case 15:r=log(a);break;
+                case 16:r=sin(a);break;
+                case 17:r=cos(a);break;
+                case 18:r=nextafter(a,W(__uint_as_float(0x7f800000U)));break;
+                case 19:r=nextafter(a,W(__uint_as_float(0xff800000U)));break;
+                case 20:r=hypot(a,b);break;
+                case 21:r=b<a?b:a;break;
+                case 22:r=b>a?b:a;break;
+                case 23:r=pow(a,b);break;
+                default:r=a<b?b:a>c?c:a;
+            }
+            stack[top++]=scalar(r);
+#endif
         }else if(op>=4){
             Value v=stack[top-1];
             stack[top-1]=op==4?neg(v):conjv(v);

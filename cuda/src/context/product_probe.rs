@@ -9,7 +9,7 @@ use zerocopy::{FromBytes, Immutable, IntoBytes};
 #[ignore = "requires CUDA hardware and driver"]
 fn compare_products() {
     let units = devices().unwrap()[0].units;
-    let mut engine = Engine::new(0, units * 2 / 5, 512 << 20).unwrap();
+    let mut engine = Engine::new(0, units * 7 / 10, 512 << 20).unwrap();
     for rows in [1024, 4099, 16384, 32771, 65536, 65539, 131075] {
         for (cols, widths) in [
             (1, &[1, 4, 12, 16, 32, 64, 128, 256][..]),
@@ -46,7 +46,7 @@ fn compare_products() {
 #[ignore = "requires CUDA hardware and driver"]
 fn compare_ordered_products() {
     let units = devices().unwrap()[0].units;
-    let mut engine = Engine::new(0, units * 2 / 5, 512 << 20).unwrap();
+    let mut engine = Engine::new(0, units * 7 / 10, 512 << 20).unwrap();
     println!("ratio,{}", devices().unwrap()[0].fp32_to_fp64);
     for (rows, inner, cols) in [
         (2, 2, 2),
@@ -124,7 +124,7 @@ fn compare_ordered_products() {
 #[ignore = "requires CUDA hardware and driver"]
 fn compare_complex_products() {
     let units = devices().unwrap()[0].units;
-    for limit in [units * 2 / 5, units / 5] {
+    for limit in [units * 7 / 10, units / 5] {
         let mut engine = Engine::new(0, limit, 512 << 20).unwrap();
         println!("units,{}", engine.units());
         let shapes = [
@@ -245,7 +245,7 @@ fn compare_complex_products() {
 #[ignore = "requires CUDA hardware and driver"]
 fn compare_batched_products() {
     let units = devices().unwrap()[0].units;
-    for limit in [units * 2 / 5, units / 5] {
+    for limit in [units * 7 / 10, units / 5] {
         let mut engine = Engine::new(0, limit, 512 << 20).unwrap();
         let regular = [2, 3, 4, 5, 7, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256]
             .into_iter()
@@ -335,7 +335,7 @@ fn compare_batched_products() {
 #[ignore = "requires CUDA hardware and driver"]
 fn compare_matrix_vectors() {
     let units = devices().unwrap()[0].units;
-    for limit in [units * 2 / 5, units / 5] {
+    for limit in [units * 7 / 10, units / 5] {
         let mut engine = Engine::new(0, limit, 512 << 20).unwrap();
         let sizes = [
             2, 3, 4, 5, 7, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512,

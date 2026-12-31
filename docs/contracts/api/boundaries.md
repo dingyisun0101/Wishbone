@@ -4,7 +4,7 @@
 
 [Imports](imports.md) · Use `wishbone::discrete::*` for stencil and convolution boundaries. Continuous interval conventions belong to `wishbone::geometry::*`.
 
-Discrete boundaries use one rule per participating axis. The [real interval operations](#real-intervals) below remain planned.
+Discrete boundaries use one rule per participating axis. On the CPU, the [real interval operations](#real-intervals) use exact integer arithmetic on the represented binary coordinates. Requests for periodic or reflected real intervals on a required CUDA device return `Unsupported`.
 
 ## Discrete boundaries
 

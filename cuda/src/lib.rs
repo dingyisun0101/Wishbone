@@ -3,7 +3,7 @@
 mod context;
 pub use context::{
     Border, Csr, Destination, Device, Encoding, Engine, Formula, Gather, HostBlock, Instruction,
-    Operator, Pinned, SparseMode, Target, devices,
+    Operator, Pinned, RealFunction, SparseMode, Target, devices,
 };
 
 #[derive(Debug, Clone)]

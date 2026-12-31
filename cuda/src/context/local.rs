@@ -9,6 +9,38 @@ pub enum Instruction<'a> {
     Sample(&'a [isize]),
     Constant(&'a [u8]),
     Operation(Op),
+    Function(RealFunction),
+}
+/// Real F32/F64 bytecodes. Keep the numeric tags in sync with local.cu.
+#[derive(Clone, Copy)]
+#[repr(u32)]
+pub enum RealFunction {
+    Root = 8,
+    Abs,
+    Square,
+    Floor,
+    Ceil,
+    Round,
+    Exp,
+    Log,
+    Sin,
+    Cos,
+    NextUp,
+    NextDown,
+    Hypot = 20,
+    Min,
+    Max,
+    Power,
+    Clamp = 24,
+}
+impl RealFunction {
+    fn arity(self) -> usize {
+        match self {
+            Self::Clamp => 3,
+            Self::Hypot | Self::Min | Self::Max | Self::Power => 2,
+            _ => 1,
+        }
+    }
 }
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u32)]
@@ -89,6 +121,17 @@ impl Formula<'_> {
                     code.resize(start + width.div_ceil(4), 0);
                     code[start..].as_mut_bytes()[..width].copy_from_slice(bytes);
                     top += 1;
+                }
+                Instruction::Function(f)
+                    if !plan.format.complex
+                        && matches!(
+                            plan.format.component,
+                            crate::Precision::F32 | crate::Precision::F64
+                        )
+                        && top >= f.arity() =>
+                {
+                    code.push(f as u32);
+                    top -= f.arity() - 1;
                 }
                 Instruction::Operation(op @ (Op::Negate | Op::Conjugate)) if top > 0 => {
                     code.push(op as u32)

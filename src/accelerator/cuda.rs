@@ -336,6 +336,74 @@ fn pointwise<D: Domain, T: DType>(
     out.received(key.generation);
     Ok(Pointwise { values: out })
 }
+fn device_function<D: Domain, T: DType>(
+    function: crate::value_math::Function,
+) -> Result<wishbone_cuda::RealFunction> {
+    use crate::value_math::Function::*;
+    use wishbone_cuda::RealFunction as F;
+    if D::COUNT != 1 || !T::NATIVE_FLOAT {
+        return Err(unsupported(
+            "device scalar functions require native real components",
+        ));
+    }
+    Ok(match function {
+        Root => F::Root,
+        Magnitude => F::Abs,
+        SquaredMagnitude => F::Square,
+        Floor => F::Floor,
+        Ceiling => F::Ceil,
+        Round => F::Round,
+        Exp => F::Exp,
+        Log => F::Log,
+        Sin => F::Sin,
+        Cos => F::Cos,
+        NextUp => F::NextUp,
+        NextDown => F::NextDown,
+        Hypotenuse => F::Hypot,
+        Min => F::Min,
+        Max => F::Max,
+        Power => F::Power,
+        Clamp => F::Clamp,
+        _ => {
+            return Err(unsupported(
+                "no exact device kernel for this scalar function",
+            ));
+        }
+    })
+}
+
+pub(crate) fn scalar_function<D: Domain, T: DType>(
+    f: crate::value_math::Function,
+    values: &[Scalar<D, T>],
+) -> Result<Scalar<D, T>> {
+    use wishbone_cuda::{Formula, Instruction};
+    let op = device_function::<D, T>(f)?;
+    let (card, plan) = request::<D, T>(Op::Local, [1; 4])?;
+    let mut steps = vec![Instruction::Sample(&[])];
+    steps.extend(
+        values[1..]
+            .iter()
+            .map(|v| Instruction::Constant(v.as_bytes())),
+    );
+    steps.push(Instruction::Function(op));
+    let mut out = card.download(1)?;
+    let (upload, result) = card
+        .lock()?
+        .run_local(
+            plan,
+            values[0].as_bytes(),
+            out.destination(1),
+            None,
+            Formula {
+                axes: &[],
+                steps: &steps,
+            },
+        )
+        .map_err(error)?;
+    crate::runtime::used_gpu(card.info, false, upload, size_of_val(&out[..]));
+    out.received(result.generation);
+    Ok(out[0])
+}
 pub(crate) fn local<D: Domain, T: DType, const N: usize>(
     v: &View<'_, D, T, N>,
     p: &crate::local::Program<D, T, N>,
@@ -343,6 +411,20 @@ pub(crate) fn local<D: Domain, T: DType, const N: usize>(
 ) -> Result<Allocation<Scalar<D, T>>> {
     use crate::{Boundary, local::Step};
     use wishbone_cuda::{Border, Formula, Instruction};
+    let steps: Vec<_> = p
+        .code
+        .iter()
+        .map(|s| {
+            Ok(match s {
+                Step::Sample(d) => Instruction::Sample(d),
+                Step::Constant(c) => Instruction::Constant(c.as_bytes()),
+                Step::Binary(op) => Instruction::Operation(binary_op(*op)),
+                Step::Negate => Instruction::Operation(Op::Negate),
+                Step::Conjugate => Instruction::Operation(Op::Conjugate),
+                Step::Function(f) => Instruction::Function(device_function::<D, T>(*f)?),
+            })
+        })
+        .collect::<Result<_>>()?;
     let (card, plan) = request::<D, T>(Op::Local, [n, 1, 1, 1])?;
     if n == 0 {
         return Allocation::from_vec(Vec::new());
@@ -359,17 +441,6 @@ pub(crate) fn local<D: Domain, T: DType, const N: usize>(
         };
         (v.plan.axes[i].len, p.before[i], p.after[i], border)
     });
-    let steps: Vec<_> = p
-        .code
-        .iter()
-        .map(|s| match s {
-            Step::Sample(d) => Instruction::Sample(d),
-            Step::Constant(c) => Instruction::Constant(c.as_bytes()),
-            Step::Binary(op) => Instruction::Operation(binary_op(*op)),
-            Step::Negate => Instruction::Operation(Op::Negate),
-            Step::Conjugate => Instruction::Operation(Op::Conjugate),
-        })
-        .collect();
     let mut out = card.download(n)?;
     let (upload, result) = card
         .lock()?
