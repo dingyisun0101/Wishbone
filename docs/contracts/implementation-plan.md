@@ -88,7 +88,7 @@ For each case, report setup and conversion separately from recurring costs. Reco
 
 Immediately after this implementation round, the next goal is to **fully replace Physics-in-Parallel**. Keep the existing [0.0.1 constructors](api/README.md#find-an-operation) in the current round. The following work belongs to the next stage.
 
-1. **Object construction.** Identify distinct initialization operations needed by downstream workloads. Define one complete API for each, using [explicit axes](api/tensors.md#indices-and-axes) and typed contents. Verify values, domain, dtype, axes, mathematical interpretation and failure behavior. Defer shorthands until these contracts are complete.
+1. **Object construction.** Keep [explicit axes](api/tensors.md#indices-and-axes) and typed contents. Implement [initialization by formula](api/initialization.md) through the existing constructors, sharing scalar expression semantics with `map` and `stencil`. Run the [constructor checks](api/initialization.md#acceptance-checks). Defer shorthands until each operation has one complete API.
 2. **Random generation.** Implement the [sampling API](api/randomness.md) and [replay contract](randomness.md). Apply the [qualification plan](randomness-checks.md) to verify coverage, statistical accuracy, bitwise replay and sustained costs separately.
 3. **Remaining capabilities.** Inventory the operations Physics-in-Parallel provides and map them to Wishbone and the workloads that use them. Apply the [general mathematical operation rule](architecture.md#general-mathematical-operations) to every migration. Record gaps and add a check for each one. Apply the [pre-1.0 policy](../../README.md#pre-10-policy) when designing the new interfaces.
 

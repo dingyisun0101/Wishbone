@@ -30,6 +30,8 @@ let t: Tensor<Real, F64, 2> = Tensor::new(
 
 The two `None` arguments omit labels and an optional role, respectively. The shape `[100, 200]` describes the extents. It cannot replace the axes in a constructor. A labelled axis of the same extent may carry different identities or a different order.
 
+The [next-stage formula initializer](initialization.md) uses the same explicit axes to define each entry as a function of its indices.
+
 For a particle set $A,B,C$, `members` lists all three. An axis can use only $B,A$ and have extent two. The index for $C$ remains valid in the set, but addressing that axis by $C$ fails. See the [index module contract](../indexing.md#index-module-contract).
 
 Request a tensor or view's mapping with `indexer(["particle", "component"])?` or `indexer([1, 2])?`. The order is the order of the indices supplied to `resolve`. To define a new rule, give `Indexer::new` labelled source axes, target axes and either `Mapping::table` in canonical source order or a function of the source indices and one-based positions. The function returns checked one-based target coordinates. For example, this rule maps positions 1 and 5 to position 1 of a four-position axis.
