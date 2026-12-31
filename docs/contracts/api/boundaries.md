@@ -2,7 +2,7 @@
 
 [Position maps](../indexing.md#extending-an-axis) · [Point selection](../indexing.md#point-selection) · [Current local arithmetic](tensors.md#local-arithmetic)
 
-**Next-stage proposal.** The current crate accepts a single `Boundary` for a stencil or convolution. It implements `PRESERVE`, `PERIODIC` and `ZERO`. The per-axis calls and interval operations below describe the proposed API. Two endpoint decisions remain [under review](#endpoint-decisions).
+**Next-stage proposal.** The current crate accepts a single `Boundary` for a stencil or convolution. It implements `PRESERVE`, `PERIODIC` and `ZERO`. The per-axis calls and interval operations below describe the proposed API. [Strict crossings](#reflection-at-an-exact-endpoint) determine reflection parity. Only [periodic rounding](#rounding-at-a-periodic-endpoint) remains under review.
 
 ## Discrete boundaries
 
@@ -52,7 +52,7 @@ For $L=b-a$, write $t\bmod p=t-p\lfloor t/p\rfloor$ over the exact represented i
 | `clamp(&a, &b)` | $\min(b,\max(a,x))$ in $[a,b]$ |
 | `periodic_representative(&a, &b)` | $a+((x-a)\bmod L)$ in $[a,b)$ |
 | `reflection_into_interval(&a, &b)` | $a+\min(r,2L-r)$ in $[a,b]$, where $r=(x-a)\bmod 2L$ |
-| `has_odd_reflection_count(&a, &b)` | Logical predicate on the original coordinate, using the same reflection rule. See decision 1 for exact endpoints. |
+| `has_odd_reflection_count(&a, &b)` | True exactly when the original coordinate has an odd number of [strict crossings](#reflection-at-an-exact-endpoint). |
 
 Use [`result_in`](README.md#where-a-result-goes) for a numerical result. A predicate is a separate observation that can control [`choose`](initialization.md#building-and-evaluating). For example, 3 and 5 both reflect to 1 on $[0,2]$, with odd and even counts respectively. Inspect parity before an in-place update. A reflected coordinate alone cannot recover it. Any change to another quantity belongs to the caller.
 
@@ -61,9 +61,25 @@ let odd = x.has_odd_reflection_count(&a, &b)?;
 let y = (&x).result_in(NEW_OBJ).reflection_into_interval(&a, &b)?.finish();
 ```
 
-For wrapping and reflection, return an in-range coordinate unchanged, including the sign of zero. Compute parity separately according to decision 1. In periodic mode $b$ is outside and maps to $a$. Determine the interval and reflection parity exactly before rounding the result once to nearest with ties to even, subject to decision 2. Avoid intermediate overflow in $x-a$ or $2L$ and never infer parity from a rounded quotient. Reject nonfinite operands and invalid intervals with `Arithmetic`. Follow the [atomic failure rules](../scalar.md#explicit-types-and-mathematical-domains). A backend that cannot meet the rules must report `Unsupported`.
+For wrapping and reflection, return an in-range coordinate unchanged, including the sign of zero. In periodic mode $b$ is outside and maps to $a$. Determine the interval and reflection parity exactly before rounding the result once to nearest with ties to even, subject to the [periodic endpoint rule under review](#rounding-at-a-periodic-endpoint). Avoid intermediate overflow in $x-a$ or $2L$ and never infer parity from a rounded quotient. Reject nonfinite operands and invalid intervals with `Arithmetic`. Follow the [atomic failure rules](../scalar.md#explicit-types-and-mathematical-domains). A backend that cannot meet the rules must report `Unsupported`.
 
-## Endpoint decisions
+## Reflection at an exact endpoint
 
-1. **Reflection at an exact wall.** Consider the segment from any interior point to the unfolded coordinate $x$. The walls are $a+kL$ for integer $k$. Counting only walls strictly passed matches [PiP's reflection convention](https://github.com/dingyisun0101/Physics-in-Parallel/blob/9108e4af6d1eae5f574e8ef6dcd98f3716cc5f2e/src/space/continuous/boundary.rs#L445-L464). Counting the final contact as well gives the outgoing orientation immediately. At $x=4$ for $[0,2]$, both return 0. The first counts one reflection at 2, the second counts two at 2 and 4. A coordinate alone cannot tell whether an actual trajectory started on a wall.
-2. **Rounding at a periodic endpoint.** On $[0,1)$, the `F32` input $-2^{-26}$ wraps exactly to $1-2^{-26}$. Its nearest `F32` value is 1, outside the chosen interval. Returning 0 preserves periodic proximity. Returning $1-2^{-24}$ minimizes the ordinary absolute error among values inside the interval. Rejecting the result makes the rounding conflict explicit. This decision affects only rounding onto the excluded endpoint. An exact integral number of periods always maps to the lower endpoint.
+**Decision 1/2 settled.** Count only boundaries strictly crossed. Landing exactly on a boundary adds no reflection. In unfolded coordinates, count the points $a+kL$ for integer $k$ strictly between any interior point of $(a,b)$ and $x$. The choice of interior point makes no difference. This matches [PiP's reflection convention](https://github.com/dingyisun0101/Physics-in-Parallel/blob/9108e4af6d1eae5f574e8ef6dcd98f3716cc5f2e/src/space/continuous/boundary.rs#L445-L464).
+
+Equivalently, let $d=\max(a-x,0,x-b)$ be the distance outside the interval. The count is $C=\lceil d/L\rceil$. Evaluate its parity on the exact represented inputs, even if $C$ exceeds the largest machine integer. Every $x$ in $[a,b]$, including both endpoints, has count zero.
+
+| Unfolded $x$ for interval $[0,2]$ | Reflected coordinate | Strict crossings $C$ | `has_odd_reflection_count` |
+| --- | ---: | ---: | --- |
+| $-4$ | 0 | 2 | `false` |
+| $-2$ | 2 | 1 | `true` |
+| $0$ | 0 | 0 | `false` |
+| $2$ | 2 | 0 | `false` |
+| $4$ | 0 | 1 | `true` |
+| $6$ | 2 | 2 | `false` |
+
+For example, from 1 to 4 the unfolded segment crosses 2 and ends at 4. A caller that reverses direction at each crossing gets the incoming direction at the reflected endpoint 0. The caller decides how to respond to contact. Test the nearest representable coordinates on both sides of each boundary, including cases where rounding yields the same reflected coordinate.
+
+## Rounding at a periodic endpoint
+
+**Decision 2/2 open.** On $[0,1)$, the `F32` input $-2^{-26}$ wraps exactly to $1-2^{-26}$. Its nearest `F32` value is 1, outside the chosen interval. Returning 0 preserves periodic proximity. Returning $1-2^{-24}$ minimizes the ordinary absolute error among values inside the interval. Rejecting the result makes the rounding conflict explicit. This decision affects only rounding onto the excluded endpoint. An exact integral number of periods always maps to the lower endpoint.
