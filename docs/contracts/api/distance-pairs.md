@@ -83,7 +83,7 @@ Use `Position(i)` to locate a member on either axis kind or `Identity(&index)` f
 
 For the four-member example with $0<d<2$, iteration yields $AC,BC,CD$. Looking up $C$ returns $A,B,D$ in that order, even though $C$ occurs on both sides of the enumerated pairs. For the same members with $d=0$, only $AB$ remains. Members $C,D$ are still available for lookup.
 
-The next-stage [ordered neighborhood reduction](neighborhood-reductions.md#order-and-ownership) uses this traversal order directly. It needs no graph construction for contributions defined by the members alone.
+The next-stage [ordered neighborhood reduction](neighborhood-reductions.md#order-and-ownership) uses this traversal order directly. It needs no graph construction for [inline contributions](pair-contributions.md#inline-contributions) defined by the members alone. To obtain a reusable family from [`map_edges`](pair-contributions.md#independent-edge-results), first assign edge identities by constructing a binary graph.
 
 ## Constructing a graph
 
