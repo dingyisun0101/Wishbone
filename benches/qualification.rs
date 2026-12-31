@@ -1,6 +1,6 @@
 //! Fixed prospective comparison panel. The analysis consumes little-endian sample bytes.
 use std::{path::PathBuf, time::Instant};
-use wishbone::{prelude::*, random::*, runtime::*, serialization::*};
+use wishbone::{discrete::Boundary, prelude::*, random::*, runtime::*, serialization::*};
 fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let workers: usize = std::env::args().nth(1).unwrap().parse()?;
     assert!((1..=12).contains(&workers));
@@ -11,6 +11,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .start()?;
     let dir = PathBuf::from(std::env::args().nth(2).unwrap());
     std::fs::create_dir_all(&dir)?;
+    if std::env::args().nth(3).as_deref() == Some("joint") {
+        return joint(workers, dir);
+    }
     let stream = RandomStream::new(Seed::fixed(731))?.branch("qualification")?;
     let axis = Axis::new(131072, None, None)?;
     let z = scalar!(Real, F64, 0.)?;
@@ -80,5 +83,105 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         )
     );
     case!(19, F64, Normal(z, Variance(a)));
+    Ok(())
+}
+
+fn joint(workers: usize, dir: PathBuf) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let stream = RandomStream::new(Seed::fixed(731))?.branch("joint-qualification")?;
+    let axis = Axis::new(131072, None, None)?;
+    let two = Axis::new(2, None, None)?;
+    let z = scalar!(Real, F64, 0.)?;
+    let a = scalar!(Real, F64, 1.)?;
+    let neg = scalar!(Real, F64, -1.)?;
+    let half = scalar!(Real, F64, 0.5)?;
+    let q = scalar!(Real, F64, 0.25)?;
+    let t = scalar!(Real, F64, 0.75)?;
+    let mean = Vector::new(two.clone(), Values([z, z]))?;
+    let cov = Matrix::new(
+        two.clone(),
+        two.clone(),
+        Values([a, half, half, a]),
+        Property::SYMMETRIC,
+    )?;
+    let factor = Matrix::new(
+        two.clone(),
+        two.clone(),
+        Values([a, z, neg, a]),
+        Property::GENERAL,
+    )?;
+    println!("workers,draw,groups,elapsed_ns,peak_reserved_bytes");
+    let store = |id: usize,
+                 start: Instant,
+                 samples: &[&dyn Capture]|
+     -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let ns = start.elapsed().as_nanos();
+        println!(
+            "{workers},{id},131072,{ns},{}",
+            Runtime::current()?.memory_usage().1
+        );
+        let mut data = Vec::new();
+        for &sample in samples {
+            let parts = Dataset::new([("sample", sample)], Metadata::new())?
+                .serialize((Purpose::ARCHIVE, Compression::UNCOMPRESSED))?
+                .parts();
+            data.extend_from_slice(parts.regions["sample"].bytes());
+        }
+        std::fs::write(dir.join(format!("{id}.bin")), data)?;
+        Ok(())
+    };
+    macro_rules! group {
+        ($i:literal,$ty:ty,$law:expr, $($axis:expr),+) => {{
+            let start = Instant::now();
+            let values = <$ty>::new($($axis,)+ Random(&stream,Draw::at($i),$law))?;
+            store($i,start,&[&values])?;
+        }};
+    }
+    group!(
+        0,
+        Family<Vector<Real, F64>>,
+        MultivariateNormal(&mean, Covariance(&cov)),
+        axis.clone(),
+        two.clone()
+    );
+    group!(
+        1,
+        Family<Vector<Real, F64>>,
+        MultivariateNormal(&mean, Factor(&factor)),
+        axis.clone(),
+        two.clone()
+    );
+    group!(2, Vector<Complex,F64>, CircularNormal(scalar!(Complex,F64,0.,0.)?,Variance(scalar!(Real,F64,2.)?)),axis.clone());
+    group!(
+        3,
+        Family<Vector<Real, F64>>,
+        UniformDirection,
+        axis.clone(),
+        Axis::new(3, None, None)?
+    );
+    let p = Vector::new(two.clone(), Values([q, t]))?;
+    let atoms = [Normal(neg, Variance(z)), Normal(a, Variance(z))];
+    group!(4, Vector<Real,F64>, Mixture(&p,&atoms),axis.clone());
+    let m = Matrix::new(
+        two.clone(),
+        two.clone(),
+        Values([t, q, half, half]),
+        Property::GENERAL,
+    )?;
+    let start = Instant::now();
+    let (x, y) = Random(&stream, Draw::at(5), Joint(&p, &m))
+        .sample_pair([axis.clone()], Outcome::POSITION)?;
+    store(5, start, &[&x, &y])?;
+    let steps = Vector::new(
+        two,
+        Values([scalar!(Real, I32, 1)?, scalar!(Real, I32, 0)?]),
+    )?;
+    let start = Instant::now();
+    let (x, y) = Random(
+        &stream,
+        Draw::at(6),
+        Joint(&p, Increments(&steps, &p, Boundary::PERIODIC)),
+    )
+    .sample_pair([axis], Outcome::POSITION)?;
+    store(6, start, &[&x, &y])?;
     Ok(())
 }

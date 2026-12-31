@@ -33,7 +33,7 @@ fn direct(data: &[Point], sort: bool) -> Vec<Pair> {
 }
 fn main() -> Result<()> {
     let reverse = std::env::args().nth(1).as_deref() == Some("reverse");
-    Runtime::DEFAULT
+    let rt = Runtime::DEFAULT
         .execute_on(CPU)
         .limit(CPU, threads(1))
         .limit(RAM, gib(2))
@@ -50,8 +50,13 @@ fn main() -> Result<()> {
                 .finish(),
         );
     }
+    let moving = std::env::args().nth(2).as_deref() == Some("moving");
+    if moving {
+        println!("reverse,n,operation,step,ns,items");
+        scalar_checks(reverse)?;
+    }
     for n in [256usize, 4096] {
-        let data = (0..n)
+        let mut data = (0..n)
             .map(|i| [((i * 173) % n) as i32, ((i * 11) % 13) as i32])
             .collect::<Vec<_>>();
         let entries = data
@@ -59,7 +64,7 @@ fn main() -> Result<()> {
             .flatten()
             .map(|&i| values[i as usize])
             .collect::<Vec<_>>();
-        let points: Family<Vector<Real, I32>> = Family::new(
+        let mut points: Family<Vector<Real, I32>> = Family::new(
             Axis::new(n, None, None)?,
             Axis::new(2, None, None)?,
             Values(entries),
@@ -71,8 +76,38 @@ fn main() -> Result<()> {
         if reverse {
             methods.reverse();
         }
-        for method in methods {
-            for step in 0..=11 {
+        for step in 0..=11 {
+            if moving {
+                let edits = (0..n / 8)
+                    .map(|i| ((i * 173 + step) % n, (i * 31 + step * 5) % n))
+                    .collect::<Vec<_>>();
+                let start = Instant::now();
+                for &(i, x) in &edits {
+                    points.write_component(Canonical([i + 1, 1]), values[x])?;
+                }
+                println!(
+                    "{reverse},{n},write_component,{step},{},{}",
+                    start.elapsed().as_nanos(),
+                    edits.len()
+                );
+                let start = Instant::now();
+                for &(i, x) in &edits {
+                    data[i][0] = i32::try_from(x).unwrap();
+                }
+                println!(
+                    "{reverse},{n},write_direct,{step},{},{}",
+                    start.elapsed().as_nanos(),
+                    edits.len()
+                );
+            }
+            let reference;
+            let expected = if moving {
+                reference = direct(&data, false);
+                &reference
+            } else {
+                &expected
+            };
+            for method in methods {
                 let elapsed = if method == "wishbone" {
                     let start = Instant::now();
                     let pairs = black_box(&points)
@@ -94,11 +129,88 @@ fn main() -> Result<()> {
                     let start = Instant::now();
                     let pairs = direct(black_box(&data), method == "sorted");
                     let ns = start.elapsed().as_nanos();
-                    assert_eq!(pairs, expected);
+                    assert_eq!(&pairs, expected);
                     ns
                 };
                 println!("{reverse},{n},{method},{step},{elapsed},{}", expected.len());
             }
+        }
+    }
+    if moving {
+        eprintln!("memory={:?}", rt.memory_usage());
+    }
+    Ok(())
+}
+
+fn scalar_checks(reverse: bool) -> Result<()> {
+    let n = 8193;
+    let axis = Axis::new(n, None, None)?;
+    let real = |x| Scalar::<Real, F64>::__literal([x]).unwrap();
+    let raw = (0..n)
+        .map(|i| f64::from(i32::try_from(i).unwrap() - 4096) / 8.)
+        .collect::<Vec<_>>();
+    let v = Tensor::new(
+        [axis.clone()],
+        Values(raw.iter().copied().map(real).collect::<Vec<_>>()),
+    )?;
+    let zero = real(0.);
+    let high = real(13.);
+    let mut order = [
+        "formula",
+        "periodic",
+        "reflection",
+        "direct_formula",
+        "direct_periodic",
+        "direct_reflection",
+    ];
+    if reverse {
+        order.reverse();
+    }
+    for step in 0..=11 {
+        for method in order {
+            let reference = |i: usize, x: f64| match method {
+                "formula" | "direct_formula" => {
+                    if i == 4096 {
+                        13.
+                    } else {
+                        0.
+                    }
+                }
+                "periodic" | "direct_periodic" => x.rem_euclid(13.),
+                _ => 13. - (x.rem_euclid(26.) - 13.).abs(),
+            };
+            let ns = if method.starts_with("direct") {
+                let start = Instant::now();
+                let out: Vec<_> = black_box(&raw)
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &v)| reference(i, v))
+                    .collect();
+                black_box(&out);
+                start.elapsed().as_nanos()
+            } else {
+                let start = Instant::now();
+                let out: Tensor<Real, F64, 1> = match method {
+                    "formula" => Tensor::new(
+                        [axis.clone()],
+                        Formula(|[i]| i.equal(&Position(4097)).choose(&high, &zero)),
+                    )?,
+                    "periodic" => (&v)
+                        .result_in(NEW_OBJ)
+                        .map(|x| x.periodic_representative(&zero, &high))?
+                        .finish(),
+                    _ => (&v)
+                        .result_in(NEW_OBJ)
+                        .map(|x| x.reflection_into_interval(&zero, &high))?
+                        .finish(),
+                };
+                let elapsed = start.elapsed().as_nanos();
+                for (i, &v) in raw.iter().enumerate() {
+                    assert_eq!(out.read_component(Flat(i + 1))?, real(reference(i, v)));
+                }
+                elapsed
+            };
+            println!("{reverse},{n},{method},{step},{ns},{n}");
         }
     }
     Ok(())

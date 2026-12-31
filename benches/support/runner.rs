@@ -313,6 +313,7 @@ impl Trial {
         }
         #[cfg(wishbone_measure)]
         let direct = control == "direct";
+        let audit_memory = std::env::var_os("WISHBONE_MEMORY_AUDIT").is_some();
         let mut results = Vec::new();
         let mut durations = Vec::new();
         for _ in 0..samples {
@@ -343,7 +344,7 @@ impl Trial {
                 // Read the existing runtime counters after the timed interval.
                 // Durations are inclusive and can overlap for nested calls.
                 let mut elapsed_by_operation = std::collections::BTreeMap::new();
-                let mut counts = [0u128; 10];
+                let mut counts = [0u128; 12];
                 for (_, operation, _, r) in stats.operations() {
                     *elapsed_by_operation.entry(operation).or_insert(0u128) += r.elapsed.as_nanos();
                     counts[0] += u128::from(r.calls);
@@ -356,6 +357,8 @@ impl Trial {
                     counts[7] += r.upload_bytes;
                     counts[8] += r.download_bytes;
                     counts[9] += u128::from(r.faer);
+                    counts[10] += r.memory_wait.as_nanos();
+                    counts[11] += r.layout_output_bytes;
                 }
                 Some(json!({
                     "calls":counts[0], "parallel":counts[1], "simd":counts[2],
@@ -363,10 +366,15 @@ impl Trial {
                     "elapsed_by_operation_ns":elapsed_by_operation,
                     "gpu":counts[5],"blas":counts[6],"faer":counts[9],
                     "upload_bytes":counts[7],"download_bytes":counts[8],
+                    "memory_wait_ns":counts[10],"layout_output_bytes":counts[11],
                 }))
             };
             durations.push(elapsed);
-            results.push(json!({"setup_ns":setup_ns,"first_ns":first_ns,"recurring_ns":elapsed,"operations":details}));
+            let live = audit_memory.then(|| rt.memory_usage().0);
+            drop(state);
+            let retained = audit_memory.then(|| rt.memory_usage().0);
+            results.push(json!({"setup_ns":setup_ns,"first_ns":first_ns,"recurring_ns":elapsed,"operations":details,
+                "payload_live_bytes":live,"payload_after_drop_bytes":retained}));
         }
         #[cfg(wishbone_measure)]
         let plan = if !control.is_empty() {
@@ -436,6 +444,23 @@ impl Trial {
             _ => None,
         };
         let wishbone = self.backend == Backend::Wishbone && reference.is_none();
+        // Query only after the last sample. The CUDA numerical workspace only
+        // grows on a successful run. It excludes driver and library metadata.
+        let devices = if audit_memory && wishbone {
+            Some(
+                rt.gpu_usage()?
+                    .into_iter()
+                    .map(|g| {
+                        json!({
+                            "device":g.device.ordinal(), "units":g.units,
+                            "peak_bytes":g.allocated, "capacity_bytes":g.capacity,
+                        })
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        } else {
+            None
+        };
         println!(
             "{}",
             json!({
@@ -449,6 +474,7 @@ impl Trial {
                 "min_recurring_ns":durations[0],"max_recurring_ns":durations[samples-1],
                 "steps_per_second":1e9*steps as f64/median,
                 "wishbone_peak_payload_bytes":wishbone.then(||rt.memory_usage().1),
+                "devices":devices,
                 "target":std::env::consts::ARCH,"os":std::env::consts::OS,
                 "package":env!("CARGO_PKG_VERSION"),"debug_assertions":cfg!(debug_assertions),
                 "compiled_features":{

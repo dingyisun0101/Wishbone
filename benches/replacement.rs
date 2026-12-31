@@ -36,6 +36,9 @@ fn main() -> Result<()> {
         .execute_on(CPU)
         .bitwise(true)
         .start()?;
+    if std::env::args().nth(1).as_deref() == Some("--checkpoint") {
+        return checkpoint(rt);
+    }
     let data = std::fs::read(std::env::args().nth(1).unwrap()).unwrap();
     assert_eq!(data.len(), 130 * N * 8);
     let prep = Instant::now();
@@ -188,5 +191,83 @@ fn main() -> Result<()> {
         println!("direct,scan_256,{step},{}", now.elapsed().as_nanos());
     }
     eprintln!("workers={threads_requested} memory={:?}", rt.memory_usage());
+    Ok(())
+}
+
+/// Diagnostic split of the checked checkpoint workload. Supplying a separate
+/// byte vector models a caller-owned import. File I/O is outside Wishbone.
+fn checkpoint(rt: &Runtime) -> Result<()> {
+    use wishbone::serialization::region::ImmutableRegion;
+    let factor = scalar!(Real, F64, 2.)?;
+    let real = |i: usize| {
+        Scalar::<Real, F64>::__literal([f64::from(i32::try_from(i % 73).unwrap())]).unwrap()
+    };
+    println!(
+        "n,mode,sample,capture_ns,supply_ns,verify_ns,rebuild_ns,update_ns,shares_input,shares_import,peak_bytes"
+    );
+    for n in [13, 8195, 262147] {
+        let x = Tensor::new(
+            [Axis::new(n, None, None)?],
+            Values((0..n).map(real).collect::<Vec<_>>()),
+        )?;
+        let capture = |t: &Tensor<Real, F64, 1>| {
+            Dataset::new([("x", t)], Metadata::new())?.serialize(Purpose::CHECKPOINT)
+        };
+        let source = capture(&x)?.parts();
+        for sample in 0..=11 {
+            for imported in [sample % 2 == 0, sample % 2 != 0] {
+                let start = Instant::now();
+                let mut parts = capture(&x)?.parts();
+                let capture_ns = start.elapsed().as_nanos();
+                let shares_input = parts.regions["x"].shares_storage(&source.regions["x"]);
+                assert!(shares_input);
+                let supply_ns = if imported {
+                    let start = Instant::now();
+                    let owned = parts.regions["x"].bytes().to_vec();
+                    parts
+                        .regions
+                        .insert("x".into(), ImmutableRegion::new(owned));
+                    start.elapsed().as_nanos()
+                } else {
+                    0
+                };
+                let supplied = parts.regions["x"].clone();
+                let start = Instant::now();
+                let checked = Snapshot::from_parts(parts)?;
+                let verify_ns = start.elapsed().as_nanos();
+                let start = Instant::now();
+                let mut y = checked
+                    .deserialize(Roots::ALL, Restore::WORKING)?
+                    .take::<Tensor<Real, F64, 1>>("x")?;
+                let rebuild_ns = start.elapsed().as_nanos();
+                let readback = capture(&y)?.parts();
+                let shares_import = readback.regions["x"].shares_storage(&supplied);
+                assert_eq!(readback.regions["x"].bytes(), source.regions["x"].bytes());
+                drop(readback);
+                drop(supplied);
+                drop(checked);
+                let start = Instant::now();
+                (&mut y)
+                    .result_in(SAME_OBJ)
+                    .scalar_multiplication(&factor)?
+                    .finish();
+                let update_ns = start.elapsed().as_nanos();
+                let result = capture(&y)?.parts();
+                let data = result.regions["x"].bytes();
+                assert_eq!(data.len(), n * 8);
+                for (i, &pair) in data.as_chunks::<8>().0.iter().enumerate() {
+                    assert_eq!(
+                        pair,
+                        (f64::from(i32::try_from(i % 73).unwrap()) * 2.).to_le_bytes()
+                    );
+                }
+                let mode = if imported { "supplied" } else { "shared" };
+                let peak = rt.memory_usage().1;
+                println!(
+                    "{n},{mode},{sample},{capture_ns},{supply_ns},{verify_ns},{rebuild_ns},{update_ns},{shares_input},{shares_import},{peak}"
+                );
+            }
+        }
+    }
     Ok(())
 }

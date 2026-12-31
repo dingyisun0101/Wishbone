@@ -38,11 +38,82 @@ def steady(raw, directory):
                            download_bytes=median(s["operations"]["download_bytes"] for s in samples),
                            peak_rss_bytes=r["peak_rss_bytes"],
                            peak_payload_bytes=r["wishbone_peak_payload_bytes"]))
+        if r.get("devices") is not None:
+            for device in r["devices"]:
+                if device["peak_bytes"] > device["capacity_bytes"]:
+                    raise ValueError("device capacity exceeded")
+            end = [s["payload_after_drop_bytes"] for s in samples]
+            report[-1].update(
+                device_peak_bytes=sum(g["peak_bytes"] for g in r["devices"]),
+                peak_live_after_step=max(s["payload_live_bytes"] for s in samples),
+                retained_first=end[0], retained_last=end[-1],
+                retained_min_after_first=min(end[1:]), retained_max_after_first=max(end[1:]),
+                memory_wait_max_ns=max(s["operations"]["memory_wait_ns"] for s in samples),
+                layout_output_max_bytes=max(s["operations"]["layout_output_bytes"] for s in samples),
+            )
     save(directory / "stability.csv", report)
     for name in STEPS:
         subset = [r for r in report if r["case"] == name]
         print(name, "layout changes", max(r["layout_changes_max"] for r in subset),
               "payload", *(r["peak_payload_bytes"] for r in subset))
+
+
+def coverage(d):
+    with (d / "profiles.csv").open() as stream:
+        profiles = list(csv.DictReader(stream))
+    grouped = {}
+    for row in profiles:
+        key = (row["case"], row["size"])
+        if int(row["samples"]) != 44:
+            raise ValueError(f"missing samples for {key}")
+        grouped.setdefault(key, set()).add(row["backend"])
+    result = []
+    for (case, size), records in grouped.items():
+        if not {"fixed", "direct", "automatic"} <= records:
+            raise ValueError("incomplete matched controls")
+        independent = records - {"cpu", "gpu", "automatic", "direct", "fixed"}
+        result.append(dict(case=case, size=size, cpu="checked", automatic="checked",
+                           gpu="checked" if "gpu" in records else "unverified",
+                           independent=" ".join(sorted(independent)) or "unverified",
+                           limitation={"checkpoint": "no independent implementation of the complete protocol",
+                                       "graph": "host graph query only"}.get(case, "")))
+    if len(result) != len(STEPS)*3:
+        raise ValueError("incomplete support table")
+    save(d / "support.csv", result)
+
+
+def breakdown(directory):
+    for study in ("checkpoint", "moving"):
+        rows = []
+        with (directory / (study+".csv")).open() as stream:
+            samples = list(csv.DictReader(stream))
+        if study == "moving":
+            groups = {(s["n"], s["operation"]) for s in samples}
+            if len(groups) != 16:
+                raise ValueError("incomplete spatial study")
+            for n, operation in sorted(groups):
+                selected = [s for s in samples if s["n"] == n and s["operation"] == operation]
+                blocks = []
+                for reverse in ("false", "true"):
+                    part = [s for s in selected if s["reverse"] == reverse]
+                    if [int(s["step"]) for s in part] != list(range(12)):
+                        raise ValueError("missing update")
+                    blocks.append([int(s["ns"])/1000 for s in part[1:]])
+                rows.append(dict(n=n, operation=operation, median_us=median(sum(blocks, [])),
+                                 forward_us=median(blocks[0]), reverse_us=median(blocks[1])))
+        else:
+            for n in ("13", "8195", "262147"):
+                for mode in ("shared", "supplied"):
+                    part = [s for s in samples if s["n"] == n and s["mode"] == mode]
+                    if [int(s["sample"]) for s in part] != list(range(12)):
+                        raise ValueError("missing checkpoint sample")
+                    row = dict(n=n, mode=mode)
+                    for phase in ("capture", "supply", "verify", "rebuild", "update"):
+                        row[phase+"_us"] = median(int(s[phase+"_ns"]) for s in part[1:])/1000
+                    for path in ("shares_input", "shares_import"):
+                        row[path] = sum(s[path] == "true" for s in part)
+                    rows.append(row)
+        save(directory / (study+"-summary.csv"), rows)
 
 
 def comparison(before, after):
@@ -87,6 +158,7 @@ def replay(d):
 
 if __name__ == "__main__":
     before, after = map(Path, sys.argv[1:])
+    coverage(after)
     comparison(before, after)
     steady(after / "stability.jsonl.gz", after)
     replay(after / "replacement")
