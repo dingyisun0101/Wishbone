@@ -31,6 +31,8 @@ Run `cargo bench --locked --bench compare -- --check` for the untimed small comp
 
 | Study | What it measures |
 | --- | --- |
+| [Release recheck and stability](docs/measurements/52894fd/README.md) | All 2,424 processes validated. Of 63 overall performance comparisons, 13 passed, 39 failed and 11 were inconclusive. |
+| [Downstream replay](docs/measurements/52894fd/replacement/README.md) | Exact F64 agreement at every step for a ring update, indexed stochastic evolution and restart on three CPU configurations |
 | [Four-block release comparison](docs/measurements/7cfe8d4/README.md) | All 2,424 checks passed. The overall performance criterion failed in 40 of 63 comparisons. |
 | [Distance pairs and sampling recheck](docs/measurements/9f71fa8/README.md) | Exact pair search against two Rust controls and CPU versus CUDA draws after the memory fix |
 | [Large workloads after sampling integration](docs/measurements/216165e/README.md) | All 21 large cases, with 362 checked processes under the 70% GPU unit ceiling |

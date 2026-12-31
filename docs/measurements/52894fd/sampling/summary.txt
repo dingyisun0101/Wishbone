@@ -1,0 +1,24 @@
+recurring microseconds, pooled and each block
+maximum absolute difference 8.882e-16
+normal 1 2740.19 2739.32 2744.60
+unit 1 1397.30 1403.12 1396.72
+integer 1 1616.95 1618.91 1614.98
+bernoulli 1 801.63 803.57 797.39
+normal 12 411.82 412.36 411.54
+unit 12 231.99 230.97 232.49
+integer 12 226.22 228.77 221.84
+bernoulli 12 137.03 135.10 137.36
+normal gpu 69.25 69.00 69.35
+unit gpu 60.40 59.68 60.74
+integer gpu 44.15 40.28 51.51
+bernoulli gpu 37.94 37.61 38.60
+normal automatic 73.62 76.09 69.58
+unit automatic 59.93 59.76 60.20
+integer automatic 46.08 51.59 40.10
+bernoulli automatic 37.57 37.67 37.47
+256 wishbone 94.54 96.62 88.62
+256 direct 41.78 41.98 41.19
+256 sorted 64.52 60.24 67.20
+4096 wishbone 943.92 1653.26 890.94
+4096 direct 4612.21 4554.98 4758.85
+4096 sorted 715.80 705.05 718.91

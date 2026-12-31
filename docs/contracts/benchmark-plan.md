@@ -8,10 +8,10 @@
 
 | Phase | Available evidence | Remaining work |
 | --- | --- | --- |
-| B1–B2 | [Four-block campaign](../measurements/7cfe8d4/README.md) records 2,424 checked runs and the complete order | Keep independent reference coverage separate from comparisons with fixed Wishbone |
-| B3–B4 | [Matched comparisons](../measurements/7cfe8d4/matched.csv) cover all three performance criteria. All 63 CPU schedule fingerprints match between controls. | Repeat the full panel after tuning. The initial campaign failed release thresholds. |
-| B5 | [Nine step-count sweeps](../measurements/c7e1d7d/README.md#stability) through 512 steps | Repeat on a release candidate with the full workload set and predefined uncertainty criteria |
-| B6 | [Pair and sampling checks](../measurements/9f71fa8/README.md) cover device placement and replay. The [prospective scalar panel](../measurements/38f88cd/README.md) has 21 comparisons and three worker counts | Complete the remaining laws and spatial operations, then validate full downstream trajectories |
+| B1–B2 | [Candidate and support by case](../measurements/52894fd/README.md) with 173 small checks, 2,424 validated processes and a recorded manifest | No independent implementation of the entire checkpoint protocol. Graph queries and checkpoints run on the host. |
+| B3–B4 | [Per-profile costs](../measurements/52894fd/profiles.csv) and [all three ratios](../measurements/52894fd/matched.csv) for 63 matched cases after the scheduling change | 39 overall performance failures and 11 inconclusive overall comparisons |
+| B5 | [Fixed working sets and worker sweeps](../measurements/52894fd/README.md#stability-and-worker-counts) cover all 21 cases | Hold 0.0.1. Repeat the matrix for a future candidate. |
+| B6 | [Independent trajectories](../measurements/52894fd/replacement/README.md) and [sampling checks](../measurements/52894fd/qualification/tests.csv) at one, six and twelve workers | Preserve the distinction between exact replay, distribution tests and performance |
 
 ## B1 Freeze the comparison
 

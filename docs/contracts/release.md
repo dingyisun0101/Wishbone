@@ -1,6 +1,6 @@
 # Release criteria
 
-These acceptance criteria apply to [Wishbone 0.0.1](README.md). The [benchmark plan](benchmark-plan.md) specifies how to qualify each case. The [first CPU comparison](../measurements/29ffba8/README.md) found substantial gaps in recurring execution. The [CPU and CUDA comparison](../measurements/93a9c52/workloads/README.md) measures automatic placement and several fixed alternatives. Gaps remain on individual workloads and a matched measurement of dispatch overhead is still open.
+These acceptance criteria apply to [Wishbone 0.0.1](README.md). The [benchmark plan](benchmark-plan.md) specifies how to qualify each case. **Hold the release.** The [candidate at 52894fd](../measurements/52894fd/README.md) completed matching controls for all 63 cases. Overall execution failed 39 limits, dispatch failed nine and summary collection failed nine. Inconclusive intervals remain unverified.
 
 | Milestone | Objective |
 | --- | --- |
