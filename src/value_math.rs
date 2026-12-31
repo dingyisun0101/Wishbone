@@ -28,8 +28,7 @@ fn unsupported<T: DType>() -> Error {
     )
 }
 fn cpu<T: DType>() -> Result<()> {
-    #[cfg(feature = "cuda")]
-    if crate::accelerator::required() {
+    if crate::policy::selection().is_some_and(crate::Execution::required) {
         return Err(unsupported::<T>());
     }
     Ok(())
