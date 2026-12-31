@@ -1,0 +1,16 @@
+927344911af3b4734e2251407a665bd2a789a695
+3460f928022525c28b079c1e22857afaa3a7f2b97df25635519fcbfd2f6fff24  target/bc755dd/checkpoint/compare
+ab994e79b14c0ecfdbdc1cd0bd33d02a680f73774d33f438716efdf92791adc5  Cargo.lock
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+Cpus_allowed_list:	0,2,4,6,8,10,12,14,16-19
+name, driver_version, memory.total [MiB]
+NVIDIA GeForce RTX 4090, 580.196.11, 24564 MiB
+baf499e508f41af278f1c17adb8ce4fb4c3931d72bf129e42e06528099b3abcd  target/release/build/wishbone/43101f0e924db383/out/replacement-43101f0e924db383
+2cf872395c30652bbec0a2d9ee18ba1b56e87db2732814222e3c4732b0c2ed8c  target/bc755dd/timer

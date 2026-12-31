@@ -1,8 +1,10 @@
 """Run with python3 -m unittest discover -s benches -p test_release_gate.py."""
 import unittest
+from unittest.mock import patch
 
 from matched import assess
-from release_gate import SIZES, STEPS, combine, release_schedule, verify_run
+from release_gate import (SIZES, STEPS, combine, release_schedule, retention_commands,
+                          verify_retention, verify_run)
 
 
 def fixture():
@@ -73,6 +75,35 @@ class ReleaseChecks(unittest.TestCase):
         run["devices"][0]["units"] = 90
         with self.assertRaises(ValueError):
             verify_run(run, cmd)
+
+    def test_retention_requires_the_same_output_and_no_new_peak(self):
+        # A CPU control distinguishes an idle page from a live result.
+        observed = [dict(case="batchmvf64", retained_min_bytes=0, retained_max_bytes=16)]
+        baseline = dict(case="BatchMvF64", steps=512, shape=[1, 2, 3, 1], dtype="real f64",
+                        wishbone_peak_payload_bytes=128, devices=[dict(peak_bytes=256)])
+        runs = []
+        for cmd in retention_commands():
+            _, run = fixture()
+            mode = cmd[3]
+            run.update(baseline)
+            run.update(arguments=cmd, profile={"cpu": "Cpu", "gpu": "Gpu",
+                                              "automatic": "Automatic"}[mode],
+                       control="", size="Large", steps=int(cmd[5]), workers=int(cmd[4]),
+                       devices=[dict(device=0, units=88, peak_bytes=256, capacity_bytes=1024)])
+            for sample in run["samples"]:
+                sample["operations"].update(gpu=int(mode != "cpu"), layout_changes=0)
+                sample["payload_after_drop_bytes"] = 0 if mode == "cpu" else 16
+            runs.append(run)
+        with patch("release_gate.records", side_effect=lambda _, name:
+                   [baseline] if name == "stability" else runs):
+            self.assertTrue(verify_retention(None, observed))
+            runs[-1]["wishbone_peak_payload_bytes"] += 1
+            with self.assertRaises(ValueError):
+                verify_retention(None, observed)
+            runs[-1]["wishbone_peak_payload_bytes"] -= 1
+            runs[-1]["samples"][-1]["payload_after_drop_bytes"] += 1
+            with self.assertRaises(ValueError):
+                verify_retention(None, observed)
 
     def test_limits_are_inclusive_and_strictly_larger_ratios_fail(self):
         runs = controls()

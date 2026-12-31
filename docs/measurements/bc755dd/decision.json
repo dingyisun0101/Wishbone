@@ -1,0 +1,32 @@
+{
+  "candidate": "bc755ddcc1a8a27e1439c672547b2da427a54354",
+  "checkpoint_candidate": "927344911af3b4734e2251407a665bd2a789a695",
+  "cases": 63,
+  "metrics": {
+    "overall": {
+      "unverified": 12,
+      "failed": 30,
+      "passed": 21
+    },
+    "dispatch": {
+      "failed": 4,
+      "passed": 21,
+      "unverified": 38
+    },
+    "collection": {
+      "unverified": 48,
+      "failed": 11,
+      "passed": 4
+    }
+  },
+  "blockers": {
+    "timing": 143,
+    "independent_reference_missing": [],
+    "observed_layout_changes": [],
+    "unexplained_retention": []
+  },
+  "verified_output_cache": [
+    "batchmvf64"
+  ],
+  "measured_gates": "hold"
+}

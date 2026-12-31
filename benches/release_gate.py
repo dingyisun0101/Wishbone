@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from campaign import STEPS, schedule
 from diagnostics import commands
 from matched import audit, main as recompute
+from retention import commands as retention_commands
 from stability import STEPS as HORIZONS
 from summarize import read, save
 
@@ -125,6 +126,27 @@ def verify_campaign(directory, supplement=False):
     return automatic
 
 
+def series_costs(directory):
+    """Keep the first series and later series visible without filtering the ratios."""
+    grouped = defaultdict(list)
+    for source, supplement in ((directory, False), (directory / "checkpoint", True)):
+        for run in records(source, "results"):
+            _, case, size, backend, *_ = run["arguments"]
+            if backend != "automatic" or (case == "checkpoint") != supplement:
+                continue
+            for i, sample in enumerate(run["samples"], start=1):
+                grouped[case, size, i].append(sample)
+    for (case, size, series), entries in grouped.items():
+        require(len(entries) == 4, "missing series in fresh-process blocks")
+        yield dict(case=case, size=size, series=series, steps=STEPS[case],
+                   setup_us=median(s["setup_ns"] for s in entries) / 1000,
+                   first_us=median(s["first_ns"] for s in entries) / 1000,
+                   recurring_us=median(s["recurring_ns"] for s in entries) / 1000 / STEPS[case],
+                   gpu_calls=median(s["operations"]["gpu"] for s in entries),
+                   upload_bytes=median(s["operations"]["upload_bytes"] for s in entries),
+                   download_bytes=median(s["operations"]["download_bytes"] for s in entries))
+
+
 def trial_rows(automatic):
     fields = ("initial_trials", "initial_trial_cost_ns", "initial_overrun_ns",
               "trials", "trial_cost_ns", "overrun_ns")
@@ -173,6 +195,33 @@ def verify_sweeps(directory, plans):
             peak_rss_bytes=max(r["peak_rss_bytes"] for r in runs),
             peak_payload_bytes=max(r["wishbone_peak_payload_bytes"] for r in runs)))
     return trace, stability
+
+
+def verify_retention(directory, memory):
+    # A rebound host output stays in the exact-size cache on GPU paths.
+    # The longer runs may not raise the previous 512-step high-water mark.
+    observed, = [r for r in memory if r["case"] == "batchmvf64"]
+    baseline, = [r for r in records(directory, "stability")
+                 if r["case"].lower() == "batchmvf64" and r["steps"] == max(HORIZONS)]
+    batch, rows, _, columns = baseline["shape"]
+    output_bytes = batch * rows * columns * 8
+    for cmd, run in zip(retention_commands(), records(directory, "retention"), strict=True):
+        verify_run(run, cmd)
+        require(run["shape"] == baseline["shape"] and run["dtype"] == baseline["dtype"],
+                "retention test changed working set")
+        device = cmd[3] != "cpu"
+        expected = output_bytes if device else 0
+        require(run["wishbone_peak_payload_bytes"] <= baseline["wishbone_peak_payload_bytes"],
+                "new host high-water mark")
+        if device:
+            require(run["devices"][0]["peak_bytes"] <= baseline["devices"][0]["peak_bytes"],
+                    "new device high-water mark")
+        for sample in run["samples"]:
+            require(bool(sample["operations"]["gpu"]) == device
+                    and sample["payload_after_drop_bytes"] == expected
+                    and sample["operations"]["layout_changes"] == 0,
+                    f"unexpected retention on {cmd}")
+    return observed["retained_min_bytes"] == 0 and observed["retained_max_bytes"] == output_bytes
 
 
 def verify_checkpoint(directory):
@@ -246,7 +295,8 @@ def verify_limits(directory):
     require(re.fullmatch("[0-9a-f]{40}", build[0]) and
             re.fullmatch("[0-9a-f]{64}  .*compare", build[1]) and
             re.fullmatch("[0-9a-f]{64}  Cargo.lock", build[2]), "missing executable provenance")
-    for name in ("sweep-usage.txt", "followup-usage.txt", "final-usage.txt"):
+    for name in ("sweep-usage.txt", "followup-usage.txt", "final-usage.txt",
+                 "retention-usage.txt", "probe-usage.txt"):
         lines = (directory / name).read_text().splitlines()
         counters = dict(line.split() for line in lines[1:])
         require(0 < int(lines[0]) <= 11 << 30 and counters["oom"] == counters["oom_kill"] == "0",
@@ -264,25 +314,28 @@ def review(directory, output=None):
     # TRACE and stability used the original instrumented executable.
     plans = {r["case"]: r["plan"] for r in base[0] if r["size"] == "large"}
     trace, memory = verify_sweeps(directory, plans)
+    explained = {"batchmvf64"} if verify_retention(directory, memory) else set()
     counts = {k: dict(Counter(r[k + "_status"] for r in rows)) for k in METRICS}
     blockers = {
         "timing": sum(r[k + "_status"] != "passed" for k in METRICS for r in rows),
         "independent_reference_missing": sorted({g["case"] for g in gaps
                                                   if g["independent"] == "unverified"}),
         "observed_layout_changes": sorted({r["case"] for r in trials + memory if r["max_changes"]}),
-        "retained_variation": [r["case"] for r in memory
-                               if r["retained_min_bytes"] != r["retained_max_bytes"]],
+        "unexplained_retention": [r["case"] for r in memory if r["case"] not in explained
+                                  and r["retained_min_bytes"] != r["retained_max_bytes"]],
     }
     hold = any(blockers.values())
     report = dict(candidate=base[0][0]["candidate"],
                   checkpoint_candidate=followup[0][0]["candidate"],
                   cases=len(rows), metrics=counts, blockers=blockers,
+                  verified_output_cache=sorted(explained),
                   measured_gates="hold" if hold else "passed")
     if output is not None:
         output.mkdir(exist_ok=True, parents=True)
         for name, data in (("qualification", rows), ("trials", trials), ("trace", trace), ("memory", memory),
                            ("margins", gaps)):
             save(output / (name + ".csv"), data)
+        save(output / "series.csv", list(series_costs(directory)))
         (output / "decision.json").write_text(json.dumps(report, indent=2) + "\n")
     return report
 

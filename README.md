@@ -31,6 +31,7 @@ Run `cargo bench --locked --bench compare -- --check` for the untimed small comp
 
 | Study | What it measures |
 | --- | --- |
+| [0.0.1 qualification](docs/measurements/bc755dd/README.md) | **Hold the release.** Two cases cleared all three timing limits, 36 failed at least one and 25 remain inconclusive. Includes the independent dense F64 checkpoint comparison. |
 | [Interval optimization and replay](docs/measurements/0e1635f/README.md) | Native wrapping and reflection against exact arithmetic, with four repeated trajectory blocks |
 | [Downstream coverage and memory](docs/measurements/63c87f8/README.md) | Outcomes for all 24 entries, graph plan reuse, joint draws, coordinate changes and checkpoint phases |
 | [Release recheck and stability](docs/measurements/52894fd/README.md) | All 2,424 processes validated. Of 63 overall performance comparisons, 13 passed, 39 failed and 11 were inconclusive. |

@@ -1,6 +1,6 @@
 # Release criteria
 
-These acceptance criteria apply to [Wishbone 0.0.1](README.md). The [benchmark plan](benchmark-plan.md) specifies how to qualify each case. **Hold the release.** The [candidate at 52894fd](../measurements/52894fd/README.md) completed matching controls for all 63 cases. Overall execution failed 39 limits, dispatch failed nine and summary collection failed nine. Inconclusive intervals remain unverified.
+These acceptance criteria apply to [Wishbone 0.0.1](README.md). The [benchmark plan](benchmark-plan.md) specifies how to qualify each case. **Hold the release.** The [latest qualification](../measurements/bc755dd/README.md) covers 63 cases and includes the independent dense F64 checkpoint comparison. Overall execution failed 30 limits, dispatch failed four and summary collection failed eleven. Only two cases passed all three limits. Inconclusive intervals remain unverified.
 
 | Milestone | Objective |
 | --- | --- |

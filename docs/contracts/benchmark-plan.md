@@ -8,9 +8,9 @@
 
 | Phase | Available evidence | Remaining work |
 | --- | --- | --- |
-| B1–B2 | [Candidate and support by case](../measurements/52894fd/README.md) with 173 small checks, 2,424 validated processes and a recorded manifest | No independent implementation of the entire checkpoint protocol. Graph queries and checkpoints run on the host. |
-| B3–B4 | [Per-profile costs](../measurements/52894fd/profiles.csv) and [all three ratios](../measurements/52894fd/matched.csv) for 63 matched cases after the scheduling change | 39 overall performance failures and 11 inconclusive overall comparisons |
-| B5 | [Fixed working sets and worker sweeps](../measurements/52894fd/README.md#stability-and-worker-counts) cover all 21 cases | Hold 0.0.1. Repeat the matrix for a future candidate. |
+| B1–B2 | [2,424 primary runs and 60 checkpoint runs](../measurements/bc755dd/README.md) with [two-way compatibility](../../tests/checkpoint_reference.rs) | Graph queries and checkpoints run on the host. The independent codec covers only the dense F64 fixture. |
+| B3–B4 | [Per-profile costs](../measurements/bc755dd/profiles.csv), [supplementary checkpoint costs](../measurements/bc755dd/checkpoint/profiles.csv) and [all three ratios](../measurements/bc755dd/qualification.csv) | 30 overall performance failures and 12 inconclusive overall comparisons |
+| B5 | [Fixed working sets and worker counts](../measurements/bc755dd/README.md#stability-and-worker-counts) cover all 21 workloads | Hold 0.0.1. Repeat qualification after performance changes. |
 | B6 | [Repeated replay and interval costs](../measurements/0e1635f/README.md), [all 24 inventory outcomes](../measurements/63c87f8/README.md#downstream-coverage), [independent trajectories](../measurements/52894fd/replacement/README.md) and [two prospective panels](../measurements/63c87f8/README.md#random-sampling) | Coverage and speed limits are listed by workload. No complete replacement claim. |
 
 ## B1 Freeze the comparison
@@ -65,7 +65,7 @@ The [release criteria](release.md#sustained-performance) own these limits. Use t
 
 Use 11 samples per configuration as a starting point, matching the existing campaign. Run repeated blocks in fresh processes and alternate the order of configurations. Keep steps fixed within a case. Predeclare the number of blocks, uncertainty method, confidence level and stopping rule. Save every sample, the block order and exclusions with reasons. Report medians, spread and uncertainty. Estimate ratio uncertainty by resampling complete independent blocks, recomputing the eligible minimum for each overall comparison. Repeat borderline cases according to the stopping rule. If uncertainty can change the conclusion, leave the case unverified. Select tuning settings on separate trials and confirm them on fresh runs.
 
-**Exit.** Publish all three comparisons per representative case. The [earlier comparison](../measurements/93a9c52/workloads/README.md#what-these-ratios-establish) did not isolate dispatch. Leave that column unverified until the controls in I5 exist. Retest the [field implementations](../measurements/179cbca/README.md) separately so a faster formulation cannot conceal a regression in an existing one.
+**Exit.** Publish all three comparisons per representative case. The [earlier comparison](../measurements/93a9c52/workloads/README.md#what-these-ratios-establish) did not isolate dispatch. Use the matched I5 controls for that comparison. Retest the [field implementations](../measurements/179cbca/README.md) separately so a faster formulation cannot conceal a regression in an existing one.
 
 ### Prospective matched campaign
 
