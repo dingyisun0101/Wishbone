@@ -2,7 +2,7 @@
 
 [Indexed families](objects.md#indexed-families) · [Graph records](graphs.md#records-and-queries) · [Coverage inventory](../pip-coverage.md#coordinates-neighborhoods-and-graphs)
 
-**Next-stage proposal.** Select pairs of distinct members by their distance. The current crate does not implement this call. The [comparison rule](#comparison-at-a-bound) is settled. Only [the result type](#result-type) remains open.
+**Next-stage design.** Distance selection returns an owned [`UnorderedPairs`](#result-type) using the [exact comparison rule](#comparison-at-a-bound). The current crate does not yet implement this operation, its result type or the graph import below.
 
 ## Selecting a neighborhood
 
@@ -19,7 +19,7 @@ use std::ops::Bound::Excluded;
 
 let zero = scalar!(Real, F32, 0.0)?;
 let radius = scalar!(Real, F32, 2.0)?;
-let pairs = (&points)
+let pairs: UnorderedPairs = (&points)
     .result_in(NEW_OBJ)
     .unordered_pairs_by_distance(
         Distance::EUCLIDEAN,
@@ -69,17 +69,38 @@ For example, take `F32` coordinates $2^{-26}$ and 1 with $0<d<1$. The exact dist
 
 ## Result type
 
-**Decision 2/2 open.** Consider three members $A,B,C$ at coordinates 0, 1 and 5 with $0<d<2$. Both choices retain the isolated member $C$ and the single pair $AB$.
+`UnorderedPairs` is an immutable set of unordered pairs of distinct members of one visible axis. It retains the entire axis, including members with no neighbors. Each pair is identified by its two endpoints. $AB$ and $BA$ are the same pair. Neither $AA$ nor a second copy of $AB$ is valid.
 
-| Proposed result | What the caller receives | Tradeoff |
-| --- | --- | --- |
-| A. `UnorderedPairs` | The visible member axis and a set of distinct, unordered pairs. Each pair is identified by its endpoints. | Expresses uniqueness and excludes self-pairs in the type. Direct iteration needs no independent edge or incidence identities. Graph operations require a separate construction. |
-| B. `Graph<Undirected, Binary>` | Three vertices, one edge with its own identity and two separately identified endpoint occurrences. | Reuses [neighborhood queries, attributes](graphs.md#records-and-queries) and graph serialization. The general graph type permits loops and parallel edges after edits. |
+The retained axis and the selected pairs fully describe the result. Iteration needs no access to the original vectors or search structure. Each endpoint is a [`Coordinate`](tensors.md#component-addresses), returned as `Identity(&index)` on a labelled axis and `Position(i)` on a positional axis. Positions and iteration follow the order at selection time. [Serialization](../serialization.md#what-must-survive-a-round-trip) preserves the relation even when the source family is absent.
 
-A positional axis already identifies members for A. For B, the caller needs an explicit correspondence between positions and graph vertices. A labelled axis supplies the active vertex identities directly. Neither choice exposes the candidate search or dictates a physical layout.
+| Observation | Result |
+| --- | --- |
+| `pairs.describe()` | Result identity, visible membership axis and pair count. The axis includes isolated members even when the count is zero. |
+| `for (i, j) in &pairs` | Each pair of coordinates once, in the canonical order above. Both coordinates refer to the retained axis. |
+| `pairs.neighbors(member)?` | A read-only iterator over the other endpoint of every incident pair, in increasing visible position. |
+
+Use `Position(i)` to locate a member on either axis kind or `Identity(&index)` for a labelled member. Validate the requested member before returning the iterator. An out-of-range position, inactive member or unrelated identity gives an `Index` error. An isolated member gives a valid empty iterator.
+
+For the four-member example with $0<d<2$, iteration yields $AC,BC,CD$. Looking up $C$ returns $A,B,D$ in that order, even though $C$ occurs on both sides of the enumerated pairs. For the same members with $d=0$, only $AB$ remains. Members $C,D$ are still available for lookup.
+
+## Constructing a graph
+
+Use the [graph constructor](graphs.md#records-and-queries) when a pair needs an independent edge identity, incidence records or attributes. This direct construction borrows the pair set and produces an independent graph. For a labelled membership axis, retain its identities and request fresh edge identities as follows.
+
+```rust
+let graph = Graph::<Undirected, Binary>::new(
+    &pairs,
+    Interpretation::UNORDERED_PAIRS(VertexIds::FROM_AXIS, EdgeIds::FRESH),
+)?;
+```
+
+- `VertexIds::FROM_AXIS` retains the active indices in their visible order, including isolated vertices. Preserve the set identity even when the labelled axis is empty. For a positional axis use `VertexIds::ByPosition(vertices)` with one distinct vertex in the supplied `IndexSet` for each position, in order. Reject a mismatched rule or count. Never relabel existing members.
+- Use [`EdgeIds::FRESH` or `EdgeIds::Ordered(set)`](graphs.md#projecting-binary-edges). The ordered set must be distinct from the vertex set and supply exactly one identity per pair in enumeration order. Assign [two fresh incidences](../graphs.md#creating-incidences) to each edge. Neither endpoint has a directional role.
+- This interpretation accepts only `Graph<Undirected, Binary>`. Validate all assignments before publishing the graph. With three members at 0, 1 and 5 and $0<d<2$, retain three vertices, one edge and two incidences. Later graph edits, including insertion of a loop or parallel edge, leave the original pair set unchanged.
 
 ## Checking a search
 
 - Compare with direct enumeration of all $i<j$ using the selected predicate. Test a zero-width interval, repeated values, empty membership, one member, zero components and the exact distance 5 between $(0,0)$ and $(3,4)$. Exercise both sides of each bound and the two `F32` examples above.
 - Repeat after moving one member without changing the count, replacing membership, reordering labels and editing through a view. Reuse a search structure only while it still covers every qualifying pair. Cell widths, subdivisions and rebuild scheduling belong to the backend. A change of worker count, layout or execution device must preserve membership and canonical enumeration.
+- Compare the neighbors of every member against direct pair enumeration. Repeat with a reordered labelled subset, an unrelated index with the same key and a positional axis. Include isolates and empty relations. Check both edge identity rules and reject mismatched vertex or edge counts. Serialize the relation with its family and verify identity sharing, order and every neighborhood after restoration.
 - The [12-member reference case](https://github.com/dingyisun0101/Physics-in-Parallel/blob/fae0eb8f5161e800924a5bd03590b85c18ebd2d4/tests/models.rs#L197-L238) uses an open upper bound of $3/4$. Recomputing every pair from its binary64 inputs gives 21 pairs initially, 14 after the first move and exclusion, and 11 after the next move. Exact rational comparison and the reference's rounded squared comparison give the same pairs on these inputs. Check the actual pairs as well as the counts. These are reference calculations. No Wishbone search kernel has been tested.

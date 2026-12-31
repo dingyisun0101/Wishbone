@@ -38,6 +38,8 @@ The same constructor accepts the endpoint descriptions for the [declared graph t
 
 To preserve existing incidence identities, use `Graph::new(records, interpretation)?` with [complete records](#records-and-queries). Repeating `from_edges` creates fresh incidence identities. A [lossless round trip](#conversion-in-either-direction) preserves the ones already assigned.
 
+The next-stage [construction from `UnorderedPairs`](distance-pairs.md#constructing-a-graph) uses `Graph::<Undirected, Binary>::new` with explicit vertex and edge identity rules. It retains isolated members and creates one edge per pair.
+
 ## Records and queries
 
 `GraphRecords` carries the graph type, declared vertex, edge and incidence sets, edge kinds, incidences, attributes and applicable ordering. Each incidence identifies a vertex and an edge. Directed incidences carry their tail or head role. Preserve each endpoint's position when the edge defines an order. Supply isolated vertices independently of edge records. Distinguish repeated occurrences by their incidence identities.

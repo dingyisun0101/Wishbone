@@ -8,6 +8,7 @@ The caller declares the mathematical interpretation of the data. Shape alone can
 | Tensor | A numerical value for each tuple of indices on a fixed set of ordered axes | Selection, permutation, contraction, reduction |
 | Vector | One component index | Inner and outer products, matrix application |
 | Matrix | A row index and a column index | Matrix multiplication, determinant for square matrices |
+| [`UnorderedPairs`](api/distance-pairs.md#result-type) (next stage) | A family of vectors, distance and interval | Pair iteration, neighborhood queries and explicit graph construction |
 | Graph | Directionality, edge arity, vertex, edge and incidence identities | Incidence queries and conversion between representations |
 | Family | Indices that select members and a common interpretation for each member | Selection by identity and application of a member operation across the family |
 
