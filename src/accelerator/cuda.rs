@@ -247,18 +247,20 @@ pub(crate) fn prefer_sampling<T: DType>(n: usize) -> bool {
     engine.units() >= 32 && engine.capacity() >= bytes && Engine::has_compiler()
 }
 
+pub(crate) fn sample_output<D: Domain, T: DType>(n: usize) -> Result<Allocation<Scalar<D, T>>> {
+    let (card, _) = request::<D, T>(Op::Sample, [n, 1, 1, 1])?;
+    card.download(n)
+}
+
 pub(crate) fn sample<D: Domain, T: DType>(
     counters: &[[u32; 3]],
     generation: std::sync::Arc<()>,
     key: [u32; 2],
     descriptor: [u64; 3],
-) -> Result<Allocation<Scalar<D, T>>> {
+    output: &mut Allocation<Scalar<D, T>>,
+) -> Result<()> {
     let n = counters.len();
-    if n == 0 {
-        return Allocation::output(0);
-    }
     let (card, plan) = request::<D, T>(Op::Sample, [n, 1, 1, 1])?;
-    let mut output = card.download(n)?;
     let [kind, a, b] = descriptor;
     let params = [u64::from(key[0]) | u64::from(key[1]) << 32, kind, a, b];
     let input = wishbone_cuda::InputId {
@@ -278,7 +280,7 @@ pub(crate) fn sample<D: Domain, T: DType>(
         .map_err(error)?;
     output.received(result.generation);
     crate::runtime::used_gpu(card.info, false, upload, size_of_val(&output[..]));
-    Ok(output)
+    Ok(())
 }
 
 pub(crate) fn dispatch<D: Domain, T: DType, O: Domain>(

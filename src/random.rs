@@ -232,25 +232,38 @@ impl RandomStream {
             }
             slot.clone()
         };
-        let fill = |counters: &[[u32; 3]],
-                    _generation: &Arc<()>|
-         -> Result<Allocation<Scalar<D, T>>> {
+        // Acquire the result before borrowing any reclaimable plan or
+        // temporary workspace. Otherwise the budget could wait for this
+        // request to release the very reservation it is holding.
+        #[cfg(feature = "cuda")]
+        let mut data = if device.is_some() && n != 0 {
+            crate::accelerator::sample_output(n)?
+        } else {
+            Allocation::output(n)?
+        };
+        #[cfg(not(feature = "cuda"))]
+        let mut data = Allocation::output(n)?;
+        let mut fill = |counters: &[[u32; 3]], _generation: &Arc<()>| -> Result<()> {
             #[cfg(feature = "cuda")]
             if let Some(spec) = device {
-                return crate::accelerator::sample(counters, _generation.clone(), prefix.key, spec)
-                    .map_err(|e| crate::accelerator::result_position(e, &[], axes));
+                return crate::accelerator::sample(
+                    counters,
+                    _generation.clone(),
+                    prefix.key,
+                    spec,
+                    &mut data,
+                )
+                .map_err(|e| crate::accelerator::result_position(e, &[], axes));
             }
-            let mut data = Allocation::output(n)?;
             crate::cpu::blocks(&mut data, crate::cpu::GRAIN, 32, |start, chunk| {
                 for (i, x) in chunk.iter_mut().enumerate() {
                     *x = (sample.host)(&mut prefix.words(counters[start + i]))
                         .map_err(|e| e.at(coords(axes, start + i).to_vec()))?;
                 }
                 Ok(())
-            })?;
-            Ok(data)
+            })
         };
-        let data = if let Some(plan) = slot
+        if let Some(plan) = slot
             .current()
             .filter(|p| p.data.axes == axes.as_slice() && p.data.origin == origin)
         {
@@ -273,7 +286,7 @@ impl RandomStream {
             }
             drop(sorted);
             let generation = Arc::new(());
-            let data = fill(&counters, &generation)?;
+            fill(&counters, &generation)?;
             if n >= 32 {
                 // A recoverable plan can be evicted under memory pressure.
                 let bytes = std::mem::size_of_val(counters.as_slice());
@@ -286,10 +299,7 @@ impl RandomStream {
                     })
                 });
             }
-            data
-        } else {
-            Allocation::output(0)?
-        };
+        }
         // Calls with explicit draws can overlap. Check the binding again
         // under the publication lock in case another request committed first.
         let mut bound = self
