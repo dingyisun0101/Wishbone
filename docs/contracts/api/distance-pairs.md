@@ -2,7 +2,7 @@
 
 [Indexed families](objects.md#indexed-families) · [Graph records](graphs.md#records-and-queries) · [Coverage inventory](../pip-coverage.md#coordinates-neighborhoods-and-graphs)
 
-**Next-stage proposal.** Select pairs of distinct members by their distance. The current crate does not implement this call. [Comparison at a bound](#comparison-at-a-bound) and [the result type](#result-type) remain open.
+**Next-stage proposal.** Select pairs of distinct members by their distance. The current crate does not implement this call. The [comparison rule](#comparison-at-a-bound) is settled. Only [the result type](#result-type) remains open.
 
 ## Selecting a neighborhood
 
@@ -52,20 +52,31 @@ No interval admits a self-pair. The first two rows differ only in their treatmen
 
 ## Comparison at a bound
 
-**Decision 1/2 open.** For floating components, consider one-dimensional `F32` coordinates $2^{-26}$ and 1 with $0<d<1$. Both coordinates are exactly representable. The distance $1-2^{-26}$ lies strictly below 1, but the nearest `F32` value is 1.
+**Compare the exact distance of the represented inputs.** The operation answers a membership question. It produces no rounded distance and performs no implicit dtype conversion. Values already rounded by earlier operations enter the comparison exactly as stored.
 
-| Rule | Example | Consequence |
-| --- | --- | --- |
-| A. Compare the exact distance of the represented inputs | Include the pair | Membership follows the mathematical inequality. A near tie may require extra work to establish which side of the bound contains the distance. |
-| B. Round the exact distance once to the component dtype, then compare | Exclude the pair | Membership agrees with filtering correctly rounded distance values. Different mathematical distances can collapse onto the same endpoint. |
+Let $S=\sum_k\lvert x_{ik}-x_{jk}\rvert^2$. Because all numerical bounds are nonnegative, the following tests are equivalent to comparing the Euclidean distance directly.
 
-Both rules retain the declared operand types. A returns a logical answer without producing a numerical distance. It can compare the exact squared distance with each squared nonnegative bound. A backend may use a fast estimate whenever it can certify the comparison, resolving uncertain cases before publishing any result. B specifies nearest with ties to even and the format's overflow rule. A separately evaluated subtraction and norm can round more than once. For integer inputs compare squared quantities exactly, without converting to a floating-point dtype.
+| Bound | `Included` | `Excluded` | `Unbounded` |
+| --- | --- | --- | --- |
+| Lower $l$ | $S\ge l^2$ | $S>l^2$ | Always passes |
+| Upper $u$ | $S\le u^2$ | $S<u^2$ | Always passes |
 
-[PiP's filter](https://github.com/dingyisun0101/Physics-in-Parallel/blob/fae0eb8f5161e800924a5bd03590b85c18ebd2d4/src/models/particles/interactions/neighbor_list.rs#L211-L226) squares differences in the component dtype. For `F32` coordinates 0 and $2^{-100}$ the positive distance is representable, but its square rounds to zero. A filter testing that rounded square for positivity loses the pair. Neither proposed rule permits that shortcut.
+Both tests must pass. A backend may use bounds on $S$ to decide a comparison early. If those bounds leave the answer uncertain, resolve it exactly before publishing the result. Apply the same rule to candidate elimination. Rounding, intermediate overflow, underflow and an arbitrary tolerance cannot add or remove pairs. If no eligible implementation can establish the result, report `Unsupported`.
+
+For example, take `F32` coordinates $2^{-26}$ and 1 with $0<d<1$. The exact distance $1-2^{-26}$ lies strictly below 1. Include the pair even though the nearest `F32` distance is 1. A separate calculation that rounds the distance before filtering can therefore produce a different set.
+
+[PiP's filter](https://github.com/dingyisun0101/Physics-in-Parallel/blob/fae0eb8f5161e800924a5bd03590b85c18ebd2d4/src/models/particles/interactions/neighbor_list.rs#L211-L226) squares differences in the component dtype. For `F32` coordinates 0 and $2^{-100}$ the positive distance is representable, but its square rounds to zero. A filter testing that rounded square for positivity loses the pair. Wishbone includes the pair for $0<d<1$.
 
 ## Result type
 
-**Decision 2/2 open.** The relation can be represented as an owned set of unordered pairs over the visible member axis, or as a [binary undirected graph](graphs.md#graph-types). A pair set directly expresses uniqueness and allows traversal without separate edge and incidence identities. A graph immediately supplies neighborhood queries, attributes and existing serialization, with independent identities for edges and incidences. Graph construction requires an explicit vertex correspondence for a positional axis. Both retain isolated members. The choice concerns the caller's result type. Internal candidate lists stay private.
+**Decision 2/2 open.** Consider three members $A,B,C$ at coordinates 0, 1 and 5 with $0<d<2$. Both choices retain the isolated member $C$ and the single pair $AB$.
+
+| Proposed result | What the caller receives | Tradeoff |
+| --- | --- | --- |
+| A. `UnorderedPairs` | The visible member axis and a set of distinct, unordered pairs. Each pair is identified by its endpoints. | Expresses uniqueness and excludes self-pairs in the type. Direct iteration needs no independent edge or incidence identities. Graph operations require a separate construction. |
+| B. `Graph<Undirected, Binary>` | Three vertices, one edge with its own identity and two separately identified endpoint occurrences. | Reuses [neighborhood queries, attributes](graphs.md#records-and-queries) and graph serialization. The general graph type permits loops and parallel edges after edits. |
+
+A positional axis already identifies members for A. For B, the caller needs an explicit correspondence between positions and graph vertices. A labelled axis supplies the active vertex identities directly. Neither choice exposes the candidate search or dictates a physical layout.
 
 ## Checking a search
 
