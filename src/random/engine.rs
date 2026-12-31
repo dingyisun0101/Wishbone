@@ -60,15 +60,10 @@ impl Prefix {
         pos: [usize; N],
         origin: &[usize; N],
     ) -> [u32; 3] {
-        let address = self.address(axes, pos, origin);
+        let address = self.address(axes, &pos, origin);
         std::array::from_fn(|i| u32::from_le_bytes(address[i * 4..i * 4 + 4].try_into().unwrap()))
     }
-    pub(super) fn address<const N: usize>(
-        &self,
-        axes: &[Axis; N],
-        pos: [usize; N],
-        origin: &[usize; N],
-    ) -> [u8; 32] {
+    pub(super) fn address(&self, axes: &[Axis], pos: &[usize], origin: &[usize]) -> [u8; 32] {
         let mut h = self.address.clone();
         for (i, a) in axes.iter().enumerate() {
             let (_, labels, role) = a.describe();
@@ -192,6 +187,31 @@ impl Words {
             .into_iter()
             .fold(splitmix(seed ^ 0x6a09e667f3bcc909), mix);
         self.split = Some((state, word));
+    }
+    pub(super) fn fork(&self, domain: u64) -> Self {
+        let mut state = Self {
+            key: self.key,
+            counter: self.counter,
+            block: [0; 4],
+            next: 0,
+            split: None,
+            offset: self.offset,
+        };
+        if let Some((seed, _)) = self.split {
+            state.split = Some((mix(seed, domain), 0));
+        } else {
+            let mut h = Sha256::new();
+            h.update(b"wishbone.random.child.1");
+            for c in self.counter {
+                h.update(c.to_le_bytes())
+            }
+            integer(&mut h, domain);
+            let digest = h.finalize();
+            state.counter = std::array::from_fn(|i| {
+                u32::from_le_bytes(digest[i * 4..i * 4 + 4].try_into().unwrap())
+            });
+        }
+        state
     }
     pub(super) fn is_split(&self) -> bool {
         self.split.is_some()

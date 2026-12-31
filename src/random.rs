@@ -3,7 +3,10 @@
 mod distributions;
 mod engine;
 mod finite;
+mod joint;
 mod laws;
+use joint::Context;
+pub use joint::*;
 mod native;
 use crate::memory::{Claim, PlanSlot};
 use crate::{
@@ -228,6 +231,7 @@ impl Law<Real, crate::U64> for Word {
     const RAW: bool = true;
     fn prepare(
         self,
+        _ctx: &Context<'_>,
     ) -> Result<
         laws::Prepared<impl Fn(&mut engine::Words) -> Result<Scalar<Real, crate::U64>> + Sync>,
     > {
@@ -311,7 +315,7 @@ impl RandomStream {
         } else {
             None
         };
-        let sample = law.prepare()?;
+
         let origin = match draw.origin {
             None => [1; N],
             Some(v) => v.try_into().map_err(|_| invalid("origin rank mismatch"))?,
@@ -338,6 +342,15 @@ impl RandomStream {
         };
         validate(&self.axes()?)?;
         let prefix = Prefix::new(self.info.seed, &self.info.path, draw.index, N);
+        let ctx = Context {
+            axes,
+            n,
+            prefix: &prefix,
+            origin: &origin,
+            split: split.then_some((self.info.seed, draw.index)),
+            direct: explicit.is_some(),
+        };
+        let sample = law.prepare(&ctx)?;
         #[cfg(feature = "cuda")]
         let device = {
             let replay = Runtime::current()?.bitwise_policy();
@@ -412,7 +425,7 @@ impl RandomStream {
                             ),
                             Some((domain, Coordinates::Component(c))) => (*domain, *c),
                             None => {
-                                let a = prefix.address(axes, coords(axes, offset), &origin);
+                                let a = prefix.address(axes, &coords(axes, offset), &origin);
                                 let read =
                                     |j: usize| u64::from_le_bytes(a[j..j + 8].try_into().unwrap());
                                 (read(0), Component(read(8), read(16), 0))
@@ -623,5 +636,30 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
         self.step("sample_from", |x| {
             Ok(Family::wrap(sample(&x.data, request, S::SAME)?))
         })
+    }
+}
+
+impl<D: Domain, T: DType, const N: usize>
+    Calculation<crate::ViewMut<'_, D, T, N>, &mut crate::ViewMut<'_, D, T, N>>
+{
+    /// Sample only visible entries. Publish after all validation and draws succeed.
+    pub fn sample_from<A, B, L>(self, request: Random<A, B, L>) -> Result<Self>
+    where
+        Random<A, B, L>: Contents<D, T, N>,
+    {
+        let _scope = self.enter("sample_from")?;
+        let view = &mut *self.slot;
+        let axes = view.plan.axes.clone();
+        request.initialize(&axes, crate::index::length(&axes)?, |data| {
+            crate::view::commit(
+                view.storage,
+                data.iter()
+                    .enumerate()
+                    .map(|(i, x)| (view.plan.resolve(i), x)),
+            )?;
+            crate::slices::refresh_parents(view);
+            Ok(())
+        })?;
+        Ok(self)
     }
 }

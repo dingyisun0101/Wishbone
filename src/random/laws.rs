@@ -1,5 +1,5 @@
 //! Parameter validation and exact support construction run once per request.
-use super::{DType, Domain, Real, Result, Scalar, engine::Words, invalid};
+use super::{Context, DType, Domain, Real, Result, Scalar, engine::Words, invalid};
 use crate::{
     Format,
     policy::unsupported,
@@ -21,7 +21,10 @@ pub(super) trait Law<D: Domain, T: DType> {
     fn raw(&self) -> bool {
         Self::RAW
     }
-    fn prepare(self) -> Ready<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>;
+    fn prepare(
+        self,
+        _ctx: &Context<'_>,
+    ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>;
 }
 
 /// Inclusion of an endpoint in the sampling support.
@@ -61,7 +64,10 @@ fn real<T: DType>(x: T::Word) -> Scalar<Real, T> {
 }
 
 impl<T: DType> Law<Real, T> for Uniform<Scalar<Real, T>> {
-    fn prepare(self) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
+    fn prepare(
+        self,
+        _ctx: &Context<'_>,
+    ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
         let (a, include_a) = self.0.split();
         let (b, include_b) = self.1.split();
         let (a, b) = (a.parts[0], b.parts[0]);
@@ -176,7 +182,10 @@ impl<T: DType> Law<Real, T> for Uniform<Scalar<Real, T>> {
 }
 
 impl<D: Domain, T: DType, P: DType> Law<D, T> for Bernoulli<Scalar<Real, P>> {
-    fn prepare(self) -> Ready<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync> {
+    fn prepare(
+        self,
+        _ctx: &Context<'_>,
+    ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync> {
         let prob = self.0.parts[0];
         if compare::<P>(prob, P::Word::default())?.is_lt() || compare::<P>(prob, P::ONE)?.is_gt() {
             return Err(invalid("probability outside [0,1]"));
@@ -221,45 +230,49 @@ impl<D: Domain, T: DType, P: DType> Law<D, T> for Bernoulli<Scalar<Real, P>> {
     }
 }
 
+use super::joint::{BoundField, Field};
 trait Dispersion<T: DType> {
-    fn parts(self) -> (Scalar<Real, T>, bool);
+    fn bind(self, ctx: &Context<'_>) -> Result<(BoundField<T>, bool)>;
 }
-impl<T: DType> Dispersion<T> for StandardDeviation<Scalar<Real, T>> {
-    fn parts(self) -> (Scalar<Real, T>, bool) {
-        (self.0, false)
+impl<T: DType, P: Field<T>> Dispersion<T> for StandardDeviation<P> {
+    fn bind(self, ctx: &Context<'_>) -> Result<(BoundField<T>, bool)> {
+        Ok((self.0.bind(ctx, true)?, false))
     }
 }
-impl<T: DType> Dispersion<T> for Variance<Scalar<Real, T>> {
-    fn parts(self) -> (Scalar<Real, T>, bool) {
-        (self.0, true)
+impl<T: DType, P: Field<T>> Dispersion<T> for Variance<P> {
+    fn bind(self, ctx: &Context<'_>) -> Result<(BoundField<T>, bool)> {
+        Ok((self.0.bind(ctx, true)?, true))
     }
 }
-impl<T: DType, V: Dispersion<T>> Law<Real, T> for Normal<Scalar<Real, T>, V> {
-    fn prepare(self) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
+impl<T: DType, A: Field<T>, V: Dispersion<T>> Law<Real, T> for Normal<A, V> {
+    fn prepare(
+        self,
+        _ctx: &Context<'_>,
+    ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
         if !T::NATIVE_FLOAT {
             return Err(unsupported("normal requires F32 or F64"));
         }
-        let mean = self.0;
-        let (spread, variance) = self.1.parts();
-        if !mean.is_finite() || !spread.is_finite() || spread.parts[0] < T::Word::default() {
-            return Err(invalid(
-                "normal requires a finite mean and finite nonnegative dispersion",
-            ));
-        }
+        let means = self.0.bind(_ctx, false)?;
+        let (spreads, variance) = self.1.bind(_ctx)?;
         Ok(Prepared {
             #[cfg(feature = "cuda")]
-            device: {
-                let bits = T::bits(spread.parts[0]) as u64;
-                let sigma = if !variance {
-                    bits
-                } else if T::NAME == "F32" {
-                    u64::from(f32::from_bits(bits as u32).sqrt().to_bits())
-                } else {
-                    f64::from_bits(bits).sqrt().to_bits()
-                };
-                Some([3, T::bits(mean.parts[0]) as u64, sigma])
-            },
+            device: means
+                .constant()
+                .zip(spreads.constant())
+                .map(|(mean, spread)| {
+                    let bits = T::bits(spread.parts[0]) as u64;
+                    let sigma = if !variance {
+                        bits
+                    } else if T::NAME == "F32" {
+                        u64::from(f32::from_bits(bits as u32).sqrt().to_bits())
+                    } else {
+                        f64::from_bits(bits).sqrt().to_bits()
+                    };
+                    [3, T::bits(mean.parts[0]) as u64, sigma]
+                }),
             host: move |words: &mut Words| {
+                let spread = spreads.get(words.offset);
+                let mean = means.get(words.offset);
                 if spread.is_zero_value() {
                     return Ok(mean);
                 }

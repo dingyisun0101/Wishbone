@@ -343,7 +343,7 @@ fn masses<T: DType>(v: View<'_, Real, T, 1>, normalized: bool) -> Result<Vec<Big
     }
     Ok(result)
 }
-fn below(words: &mut Words, total: &BigUint) -> Result<BigUint> {
+pub(super) fn below(words: &mut Words, total: &BigUint) -> Result<BigUint> {
     if let Ok(n) = u128::try_from(total) {
         return Ok(BigUint::from(words.bounded(n - 1)?));
     }
@@ -469,7 +469,10 @@ impl<T: DType> Source for Except<'_, T> {
     }
 }
 impl<T: DType, W: Source> Law<Real, T> for Categorical<W, Ordinal> {
-    fn prepare(self) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync>> {
+    fn prepare(
+        self,
+        _ctx: &Context<'_>,
+    ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync>> {
         count::<T>(self.0.last()? as u128 + 1)?;
         let draw = self.0.prepare()?;
         Ok(Prepared {
@@ -527,7 +530,10 @@ impl Index {
 impl<D: Domain, T: DType, B: TensorSource<D, T, 1> + Sync, W: Source> Law<D, T>
     for Choice<&Vector<D, T, B>, W>
 {
-    fn prepare(self) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>> {
+    fn prepare(
+        self,
+        _ctx: &Context<'_>,
+    ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>> {
         let view = self.0.as_tensor();
         let map = self.1.axis().pair(&view.plan.axes[0])?;
         let draw = self.1.prepare()?;
@@ -544,7 +550,10 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1> + Sync, W: Source> Law<D, T>
 impl<D: Domain, T: DType, B: TensorSource<D, T, 1> + Sync> Law<D, T>
     for Choice<&Vector<D, T, B>, Equal>
 {
-    fn prepare(self) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>> {
+    fn prepare(
+        self,
+        _ctx: &Context<'_>,
+    ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>> {
         let view = self.0.as_tensor();
         let positions = order(&view.plan.axes[0]);
         if positions.is_empty() {
