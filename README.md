@@ -10,7 +10,7 @@ On a CUDA host, run `cargo run --release --features cuda --example mixed`. The [
 
 [`wishbone 0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) is an empty prerelease that reserves the crate name. The first planned working release is `0.0.1`.
 
-**Immediately after this implementation round**, the goal is to [fully replace Physics-in-Parallel](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). That stage adds convenience constructors, [reproducible random generation](docs/contracts/api/randomness.md) and the remaining capabilities needed by downstream applications.
+**Immediately after this implementation round**, the goal is to [fully replace Physics-in-Parallel](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). That stage covers object construction with [explicit axes](docs/contracts/api/tensors.md#indices-and-axes), [reproducible random generation](docs/contracts/api/randomness.md) and the remaining capabilities needed by downstream applications.
 
 Start with the [user memos](docs/readme/README.md) for the reasoning behind the API. The first memo explains [how to choose a destination with `result_in`](docs/readme/result-in.md). Use the [public API reference](docs/contracts/api/README.md) to [choose the mathematical operation](docs/contracts/api/README.md#mathematical-operation-names) or follow the [caller walkthroughs](docs/contracts/api/workloads.md) for seven scientific workloads.
 
