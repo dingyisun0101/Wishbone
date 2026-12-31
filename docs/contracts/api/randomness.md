@@ -118,7 +118,7 @@ let categories: Family<Index, 1> = Family::new(
 - `Outcome::POSITION` returns the one-based position in the supplied category axis as a wrapped integer. Validate that the chosen dtype can represent every possible positive-mass position. Zero is never an outcome.
 - `Family<Index, N>` has $N$ membership axes and no component axes. `borrow_member` with read access returns an identity. Replacement requires an identity from the same set. Preserve membership edits, slicing, independent copies and checkpointing. Use a separate backing store for identities and restrict numerical operations to numerical members. Never expose internal ordinals as scalar values.
 
-The [histogram proposal](histograms.md) describes how exact counts follow edits to a category assignment. An independent weight snapshot keeps the counts it captured.
+A [counted assignment](histograms.md#histogram-ownership) owns the family and maintains exact counts through subsequent edits. A weight snapshot keeps the counts it captured.
 
 A categorical law with masses $w_i$ assigns probability $w_i/\sum_j w_j$ to entry $i$. The probability vector must be nonempty with finite nonnegative entries. Its exact sum must round to one in its declared dtype. Use the represented masses divided by their exact total. Use `RelativeWeights(&w)` for unnormalized finite nonnegative real weights. For unweighted or weighted choices of actual values use `Choice(&values, Weighting::EQUAL)` or `Choice(&values, RelativeWeights(&w))`. Align the weight axis by identity. Repeated values retain the combined probability of their entries.
 
