@@ -66,6 +66,8 @@ The next-stage [`edges_with_endpoints`](edge-lookup.md#all-matching-edges) query
 
 The next-stage [ordered neighborhood reduction](neighborhood-reductions.md#order-and-ownership) follows this same traversal, including parallel edges and both incidences of an undirected loop.
 
+The [pair contribution proposal](pair-contributions.md#endpoint-positions-and-visit-order) distinguishes an endpoint’s position on a binary edge from its place in the visit order.
+
 Keep entity identities stable through edits. A vertex removal must account for surviving incidences. Replacing a numerical attribute checks its index set, shape, domain and component dtype. A graph with no edges can still have vertices and attributes. Reject an incompatible edit without changing any records or silently widening the graph type.
 
 ### Typed attribute keys
