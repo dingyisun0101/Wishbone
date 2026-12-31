@@ -4,6 +4,7 @@ pub(crate) mod axes;
 pub(crate) mod batch;
 pub(crate) mod complex;
 pub(crate) mod convert;
+pub(crate) mod formula;
 pub(crate) mod norm;
 pub(crate) mod products;
 pub(crate) mod reduce_one;

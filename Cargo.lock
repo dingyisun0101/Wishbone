@@ -1431,6 +1431,7 @@ dependencies = [
  "num-bigint",
  "num-rational",
  "num-traits",
+ "pulp",
  "rand",
  "rand_chacha",
  "rand_distr",

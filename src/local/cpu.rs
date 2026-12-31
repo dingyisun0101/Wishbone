@@ -206,7 +206,7 @@ pub(super) fn evaluate<D: Domain, T: DType, const N: usize>(
 // Each path preserves all intermediate roundings, including the position
 // of multiplication relative to addition. Edge handling stays outside SIMD.
 macro_rules! native_formulas {
-    ($name:ident, $float:ty, $lanes:literal, $packet:ty) => {
+    ($name:ident, $float:ty, $run:ident) => {
         fn $name<D: Domain, T: DType, const N: usize>(
             x: &[$float],
             y: &mut [$float],
@@ -227,33 +227,16 @@ macro_rules! native_formulas {
                 y.copy_from_slice(x);
                 return Ok(true);
             }
-            macro_rules! apply {
-                ($a:expr,$b:expr,|$u:ident,$v:ident,$k:ident,$h:ident| $formula:expr,$first:expr,$second:expr) => {{
-                    let ($k, $h) = ($first, $second);
-                    y[..left].copy_from_slice(&x[..left]);
-                    y[n - right..].copy_from_slice(&x[n - right..]);
-                    let a = left.checked_add_signed($a).unwrap();
-                    let b = left.checked_add_signed($b).unwrap();
-                    crate::cpu::stream::sweep(&mut y[left..n - right], n - right - left >= $lanes, |start, chunk| {
-                        let ax = &x[a + start..][..chunk.len()];
-                        let bx = &x[b + start..][..chunk.len()];
-                        let (packets, tail) = chunk.as_chunks_mut::<$lanes>();
-                        let (xs, xt) = ax.as_chunks::<$lanes>();
-                        let (ys, yt) = bx.as_chunks::<$lanes>();
-                        if !packets.is_empty() {
-                            let ($k, $h) = (<$packet>::splat($k), <$packet>::splat($h));
-                            for ((dest, xx), yy) in packets.iter_mut().zip(xs).zip(ys) {
-                                let ($u, $v) = (<$packet>::from(*xx), <$packet>::from(*yy));
-                                *dest = ($formula).to_array();
-                            }
-                        }
-                        for ((dest, &$u), &$v) in tail.iter_mut().zip(xt).zip(yt) {
-                            *dest = $formula;
-                        }
-                    })?;
-                    Ok(true)
-                }};
-            }
+            use crate::cpu::formula::{self, Form::*};
+            let mut apply = |i: isize, j: isize, form| {
+                y[..left].copy_from_slice(&x[..left]);
+                y[n - right..].copy_from_slice(&x[n - right..]);
+                let a = left.checked_add_signed(i).unwrap();
+                let b = left.checked_add_signed(j).unwrap();
+                let out = &mut y[left..n - right];
+                formula::$run(&x[a..a + out.len()], &x[b..b + out.len()], out, form)?;
+                Ok(true)
+            };
             match p.code.as_slice() {
                 [
                     Sample(a),
@@ -261,7 +244,7 @@ macro_rules! native_formulas {
                     Binary(Op::Add),
                     Constant(k),
                     Binary(Op::Multiply),
-                ] if N == 1 => apply!(a[0], b[0], |u, v, f, _g| (u + v) * f, constant(k), 0.0),
+                ] if N == 1 => apply(a[0], b[0], ScaledSum(constant(k))),
                 [
                     Sample(a),
                     Constant(k),
@@ -270,31 +253,25 @@ macro_rules! native_formulas {
                     Constant(h),
                     Binary(Op::Multiply),
                     Binary(Op::Add),
-                ] if N == 1 => apply!(
-                    a[0],
-                    b[0],
-                    |u, v, f, g| u * f + v * g,
-                    constant(k),
-                    constant(h)
-                ),
+                ] if N == 1 => apply(a[0], b[0], WeightedSum(constant(k), constant(h))),
                 [
                     Sample(a),
                     Sample(b),
                     Binary(Op::Multiply),
                     Constant(k),
                     Binary(Op::Add),
-                ] if center(a) && center(b) => apply!(0, 0, |u, v, f, _g| u * v + f, constant(k), 0.0),
+                ] if center(a) && center(b) => apply(0, 0, ProductOffset(constant(k))),
                 [
                     Sample(a),
                     Constant(k),
                     Binary(Op::Multiply),
                     Constant(h),
                     Binary(Op::Add),
-                ] if center(a) => apply!(0, 0, |u, _v, f, g| u * f + g, constant(k), constant(h)),
+                ] if center(a) => apply(0, 0, Affine(constant(k), constant(h))),
                 _ => Ok(false),
             }
         }
-    }
+    };
 }
-native_formulas!(double, f64, 4, wide::f64x4);
-native_formulas!(single, f32, 8, wide::f32x8);
+native_formulas!(double, f64, double);
+native_formulas!(single, f32, single);

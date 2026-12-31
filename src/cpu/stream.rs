@@ -99,28 +99,26 @@ pub(crate) fn paired<D: Domain, T: DType>(
     }
     let mut out = Allocation::reusable(a.len())?;
     macro_rules! apply {
-        ($ty:ty,$packet:ty,$n:literal) => {{
+        ($ty:ty,$run:ident) => {{
+            use super::formula::{self, Form};
             let a = <[$ty]>::ref_from_bytes(a.as_bytes()).unwrap();
             let b = <[$ty]>::ref_from_bytes(b.as_bytes()).unwrap();
             let dst = <[$ty]>::mut_from_bytes(out.as_mut_bytes()).unwrap();
-            sweep(dst, true, |start, chunk| {
-                let (x, xt) = a[start..start + chunk.len()].as_chunks::<$n>();
-                let (y, yt) = b[start..start + chunk.len()].as_chunks::<$n>();
-                let (packed, tail) = chunk.as_chunks_mut::<$n>();
-                let add = matches!(op, Op::Add);
-                for ((d, l), r) in packed.iter_mut().zip(x).zip(y) {
-                    let (l, r) = (<$packet>::from(*l), <$packet>::from(*r));
-                    *d = if add { l + r } else { l - r }.to_array();
-                }
-                for ((d, &l), &r) in tail.iter_mut().zip(xt).zip(yt) {
-                    *d = if add { l + r } else { l - r };
-                }
-            })?;
+            formula::$run(
+                a,
+                b,
+                dst,
+                if matches!(op, Op::Add) {
+                    Form::Sum
+                } else {
+                    Form::Difference
+                },
+            )?;
         }};
     }
     match T::NAME {
-        "F64" => apply!(f64, wide::f64x4, 4),
-        "F32" => apply!(f32, wide::f32x8, 8),
+        "F64" => apply!(f64, double),
+        "F32" => apply!(f32, single),
         _ => return Ok(None),
     }
     Ok(Some(out))
