@@ -83,6 +83,8 @@ Use `Position(i)` to locate a member on either axis kind or `Identity(&index)` f
 
 For the four-member example with $0<d<2$, iteration yields $AC,BC,CD$. Looking up $C$ returns $A,B,D$ in that order, even though $C$ occurs on both sides of the enumerated pairs. For the same members with $d=0$, only $AB$ remains. Members $C,D$ are still available for lookup.
 
+The [ordered reduction proposal](neighborhood-reductions.md#order-and-ownership) uses this traversal order directly. It needs no graph construction for contributions defined by the members alone.
+
 ## Constructing a graph
 
 Use the [graph constructor](graphs.md#records-and-queries) when a pair needs an independent edge identity, incidence records or attributes. This direct construction borrows the pair set and produces an independent graph. For a labelled membership axis, retain its identities and request fresh edge identities as follows.
