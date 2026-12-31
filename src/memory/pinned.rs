@@ -117,7 +117,7 @@ impl<T> Loan<T> {
     }
 }
 
-impl<T: FromBytes + IntoBytes + Immutable + Copy> Allocation<T> {
+impl<T: FromBytes + IntoBytes + Immutable + Copy + Send + 'static> Allocation<T> {
     /// Reserve the final output before submitting numerical work. A failed
     /// optional pin can use normal host RAM on the same GPU.
     pub(crate) fn download(

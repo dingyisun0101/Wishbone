@@ -572,9 +572,8 @@ fn assign_selected<D: Domain, T: DType, const M: usize>(
                 if let Some(view) = contiguous
                     && let Some(src) = view.dense()
                 {
-                    crate::cpu::blocks(dst, crate::cpu::GRAIN, 1, |start, block| {
+                    crate::cpu::stream::sweep(dst, false, |start, block| {
                         block.copy_from_slice(&src[start..start + block.len()]);
-                        Ok(())
                     })?;
                     #[cfg(feature = "cuda")]
                     if let crate::storage::Buffer::Dense(source) = &view.storage.buffer
@@ -948,6 +947,12 @@ macro_rules! view_math {
                 }
                 if N>0 && map.direct && let (Some(x),Some(y))=(a.dense(),b.dense()) {
                     return run(name,Some(a.storage.id.observe()),T::NAME,x.len(),||{
+                        if let Some(out) = crate::cpu::stream::paired(x,y,op)? {
+                            return Ok(Output::ready(Tensor {
+                                axes:a.plan.axes.clone(),lineage:a.plan.lineage(),
+                                storage:Storage::allocated(Owner::fresh(),out),
+                            }));
+                        }
                         let out=crate::cpu::dense_output(x,y,op,|i,mut e|{
                             e.owner_coordinate=a.plan.owner_coordinate(a.plan.resolve(i));
                             e.at(coords(&a.plan.axes,i).to_vec())

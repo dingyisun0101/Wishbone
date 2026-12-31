@@ -84,7 +84,10 @@ fn gather<D: Domain, T: DType, U: DType>(
     Ok(out)
 }
 
-fn interval<V>(data: &Allocation<V>, start: usize) -> Option<wishbone_cuda::InputId> {
+fn interval<V: Send + 'static>(
+    data: &Allocation<V>,
+    start: usize,
+) -> Option<wishbone_cuda::InputId> {
     Some(wishbone_cuda::InputId {
         generation: data.generation(),
         region: [start, 0, 0, 0],

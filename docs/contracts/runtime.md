@@ -38,6 +38,8 @@ A [serialization request](api/datasets.md#serialization) can wait for workspace 
 
 In `Collection::SUMMARY` and `Collection::TRACE`, report aggregate memory wait time by operation, including waits that end in failure. `Collection::TRACE` also records individual waits. Include that time once in elapsed time. Exclude capacity waits from kernel timing comparisons. `Collection::DISABLED` keeps the same waiting and failure behavior without recording timings.
 
+A completed dense output can supply one reusable vector. Its bytes stay live while any owner or snapshot refers to the data. When the last reference goes away, the runtime can transfer that charge to reclaimable workspace. The next compatible output of the same scalar type and length must overwrite every entry before publication. Reuse starts with fresh finiteness and device generation metadata. Memory pressure can release the vector immediately.
+
 ## Collection modes
 
 | Mode | What the runtime collects |

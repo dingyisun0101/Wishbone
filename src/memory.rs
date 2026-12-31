@@ -143,7 +143,11 @@ impl Budget {
         Ok(Claim {
             budget: self,
             bytes,
-            temporary,
+            role: if temporary {
+                Role::Workspace
+            } else {
+                Role::Live
+            },
         })
     }
 }
@@ -225,7 +229,7 @@ impl<T: Send + Sync + 'static> PlanSlot<T> {
         let claim = Claim {
             budget,
             bytes,
-            temporary: true,
+            role: Role::Workspace,
         };
         let plan = Arc::new(Cached {
             data: build()?,
@@ -236,12 +240,20 @@ impl<T: Send + Sync + 'static> PlanSlot<T> {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Role {
+    Live,
+    Workspace,
+    // Charged as live until the final owner (possibly a snapshot) drops.
+    Reusable,
+}
+
 /// Held by the allocation itself, so a snapshot and a live owner count shared bytes once.
 #[derive(Debug)]
 pub(crate) struct Claim {
     budget: &'static Budget,
     bytes: usize,
-    temporary: bool,
+    role: Role,
 }
 impl Claim {
     pub(crate) fn workspace<V>(len: usize) -> Result<Self> {
@@ -254,7 +266,7 @@ impl Claim {
 impl Drop for Claim {
     fn drop(&mut self) {
         let mut s = self.budget.state.lock().unwrap();
-        if self.temporary {
+        if self.role == Role::Workspace {
             s.workspace -= self.bytes
         } else {
             s.live -= self.bytes
@@ -274,7 +286,7 @@ enum Payload<T> {
 }
 /// A numerical vector with fixed capacity until explicitly replaced.
 #[derive(Debug)]
-pub(crate) struct Allocation<T> {
+pub(crate) struct Allocation<T: Send + 'static> {
     data: Payload<T>,
     // A complete dense operand can participate in many sparse products.
     finite: std::sync::OnceLock<bool>,
@@ -283,7 +295,30 @@ pub(crate) struct Allocation<T> {
     #[cfg(feature = "cuda")]
     copied: Option<Box<wishbone_cuda::Copied>>,
 }
-impl<T> Allocation<T> {
+impl<T: Send + 'static> Drop for Allocation<T> {
+    fn drop(&mut self) {
+        let (data, claim) = match &mut self.data {
+            Payload::Vector { data, _claim }
+                if _claim.role == Role::Reusable && !data.is_empty() =>
+            {
+                (std::mem::take(data), _claim)
+            }
+            _ => return,
+        };
+        let mut s = claim.budget.state.lock().unwrap();
+        s.release_spare();
+        let bytes = std::mem::take(&mut claim.bytes);
+        s.live -= bytes;
+        s.workspace += bytes;
+        s.spare = Some(Spare {
+            data: Box::new(data),
+            bytes,
+        });
+        // Drop the disarmed claim after releasing the budget lock.
+        drop(s);
+    }
+}
+impl<T: Send + 'static> Allocation<T> {
     /// Reserve before allocating buffers sized from a validated external description.
     pub(crate) fn filled(n: usize, value: T) -> Result<Self>
     where
@@ -422,7 +457,7 @@ impl<D: crate::Domain, T: crate::DType> Allocation<crate::Scalar<D, T>> {
                 _claim: Claim {
                     budget,
                     bytes,
-                    temporary: false,
+                    role: Role::Live,
                 },
             }));
         }
@@ -438,26 +473,20 @@ impl<D: crate::Domain, T: crate::DType> Allocation<crate::Scalar<D, T>> {
             _claim: claim,
         }))
     }
-    pub(crate) fn retire(self) {
-        let (data, mut claim) = match self.data {
-            Payload::Vector { data, _claim } => (data, _claim),
+    pub(crate) fn reusable(n: usize) -> Result<Self> {
+        let mut allocation = Self::output(n)?;
+        allocation.mark_reusable();
+        Ok(allocation)
+    }
+    pub(crate) fn retire(mut self) {
+        self.mark_reusable();
+    }
+    fn mark_reusable(&mut self) {
+        match &mut self.data {
+            Payload::Vector { _claim, .. } => _claim.role = Role::Reusable,
             #[cfg(feature = "cuda")]
-            Payload::Locked(_) => return,
-        };
-        if data.is_empty() {
-            return;
+            Payload::Locked(_) => {}
         }
-        let mut s = claim.budget.state.lock().unwrap();
-        s.release_spare();
-        let bytes = std::mem::take(&mut claim.bytes);
-        s.live -= bytes;
-        s.workspace += bytes;
-        s.spare = Some(Spare {
-            data: Box::new(data),
-            bytes,
-        });
-        // Drop the disarmed claim after releasing the budget lock.
-        drop(s);
     }
     /// Check all components of this allocation. Any writable access
     /// invalidates both positive and negative answers.
@@ -467,7 +496,7 @@ impl<D: crate::Domain, T: crate::DType> Allocation<crate::Scalar<D, T>> {
             .get_or_init(|| self.iter().fold(true, |ok, x| ok & x.finite()))
     }
 }
-impl<T> Deref for Allocation<T> {
+impl<T: Send + 'static> Deref for Allocation<T> {
     type Target = [T];
     fn deref(&self) -> &[T] {
         match &self.data {
@@ -477,7 +506,7 @@ impl<T> Deref for Allocation<T> {
         }
     }
 }
-impl<T> DerefMut for Allocation<T> {
+impl<T: Send + 'static> DerefMut for Allocation<T> {
     fn deref_mut(&mut self) -> &mut [T] {
         self.invalidate();
         match &mut self.data {

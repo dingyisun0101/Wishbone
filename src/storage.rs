@@ -79,7 +79,7 @@ pub struct StorageInfo {
     pub bytes: usize,
 }
 #[derive(Debug)]
-pub(crate) enum Buffer<V> {
+pub(crate) enum Buffer<V: Send + 'static> {
     Uniform(V),
     Sparse(V, Box<Entries<V>>),
     Dense(Arc<Allocation<V>>),

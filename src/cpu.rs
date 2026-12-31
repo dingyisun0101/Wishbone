@@ -9,6 +9,7 @@ pub(crate) mod products;
 pub(crate) mod reduce_one;
 pub(crate) mod reduction;
 pub(crate) mod sparse;
+pub(crate) mod stream;
 pub(crate) mod transpose;
 use crate::{DType, Domain, Result, Scalar, dtype::Op, runtime, storage::buffer};
 use rayon::prelude::*;
@@ -299,6 +300,22 @@ fn dense_validated<D: Domain, T: DType>(
     serial: bool,
 ) -> Result<()> {
     debug_assert!(rhs.len() == 1 || dst.len() == rhs.len());
+    if !serial
+        && D::COUNT == 1
+        && T::NATIVE_FLOAT
+        && rhs.len() == 1
+        && stream::eligible(dst)
+        && matches!(op, Op::Multiply)
+    {
+        // Every pair has passed validate_dense. Whole packets and the
+        // final tail follow the same arithmetic as the ordered path.
+        return stream::sweep(dst, true, |_, x| {
+            let done = T::vector(x, rhs, op, None);
+            for a in &mut x[done..] {
+                *a = a.binary(op, rhs[0]).expect("validated real product");
+            }
+        });
+    }
     let grain = if serial { dst.len() } else { GRAIN };
     blocks(dst, grain, 1, |start, x| {
         let y = if rhs.len() == 1 {

@@ -1,11 +1,11 @@
 //! Aggregate CPU admission. A serial caller counts as one numerical worker.
-//! Wider dispatch uses a private shared Rayon pool only when all permits are
-//! available, so callers never wait on each other while holding a partial team.
+//! Both private Rayon schedules use the same permits and reserve the whole
+//! team at once. Callers never wait on each other holding partial teams.
 use crate::{Error, Result, policy::Quota};
 use std::{
     cell::Cell,
     sync::{
-        Condvar, Mutex,
+        Condvar, Mutex, OnceLock,
         atomic::{
             AtomicUsize,
             Ordering::{Acquire, Relaxed, SeqCst},
@@ -13,9 +13,14 @@ use std::{
     },
 };
 
+// Keep bounded streaming work on a handful of stable partitions. Both
+// widths use the same admission counter, even for concurrent callers.
+pub(crate) const STREAM_THREADS: usize = 6;
+
 #[derive(Debug)]
 pub(crate) struct Workers {
     pool: rayon::ThreadPool,
+    compact: OnceLock<Option<rayon::ThreadPool>>,
     pub(crate) saturates_host: bool,
     free: AtomicUsize,
     waiting: AtomicUsize,
@@ -57,6 +62,7 @@ impl Workers {
             .map_err(|_| Error::capacity("threads"))?;
         Ok(Self {
             pool,
+            compact: OnceLock::new(),
             saturates_host: n == available,
             free: AtomicUsize::new(n),
             waiting: AtomicUsize::new(0),
@@ -86,7 +92,14 @@ impl Workers {
         self.waiting.fetch_sub(1, SeqCst);
     }
     pub(crate) fn enter(&self) -> Option<Permit<'_>> {
-        if ACTIVE.get() || self.pool.current_thread_index().is_some() {
+        if ACTIVE.get()
+            || self.pool.current_thread_index().is_some()
+            || self
+                .compact
+                .get()
+                .and_then(Option::as_ref)
+                .is_some_and(|pool| pool.current_thread_index().is_some())
+        {
             return None;
         }
         if !self.take(1, Relaxed) {
@@ -100,6 +113,13 @@ impl Workers {
         })
     }
     pub(crate) fn parallel(&self, work: impl FnOnce() -> Result<()> + Send) -> Option<Result<()>> {
+        self.team(false, |pool| pool.install(work))
+    }
+    pub(crate) fn team<R>(
+        &self,
+        compact: bool,
+        work: impl FnOnce(&rayon::ThreadPool) -> R,
+    ) -> Option<R> {
         let amount = self.count() - usize::from(ACTIVE.get());
         if !self.take(amount, Relaxed) {
             return None;
@@ -109,13 +129,91 @@ impl Workers {
             amount,
             outer: false,
         };
-        Some(self.pool.install(work))
+        // Never run two teams at once. Both schedules hold every numerical
+        // permit. A compact team can avoid waiting on many cores for hot data.
+        let pool = if compact && self.count() > STREAM_THREADS {
+            self.compact
+                .get_or_init(|| stream_builder().build().ok())
+                .as_ref()?
+        } else {
+            &self.pool
+        };
+        Some(work(pool))
     }
+}
+
+fn stream_builder() -> rayon::ThreadPoolBuilder {
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(STREAM_THREADS)
+        .thread_name(|i| format!("wishbone-stream-{i}"));
+    #[cfg(target_os = "linux")]
+    if let Some(mask) = fast_cpus() {
+        return pool.start_handler(move |_| {
+            // A system may deny affinity requests. The inherited mask is
+            // always a valid placement for this optional schedule.
+            let _ = rustix::thread::sched_setaffinity(None, &mask);
+        });
+    }
+    pool
+}
+
+#[cfg(target_os = "linux")]
+fn fast_cpus() -> Option<rustix::thread::CpuSet> {
+    use rustix::thread::{CpuSet, sched_getaffinity};
+    let inherited = sched_getaffinity(None).ok()?;
+    let mut clocks = Vec::new();
+    for id in (0..CpuSet::MAX_CPU).filter(|&i| inherited.is_set(i)) {
+        let path = format!("/sys/devices/system/cpu/cpu{id}/cpufreq/cpuinfo_max_freq");
+        clocks.push((
+            id,
+            std::fs::read_to_string(path)
+                .ok()?
+                .trim()
+                .parse::<u64>()
+                .ok()?,
+        ));
+    }
+    let peak = clocks.iter().map(|&(_, f)| f).max()?;
+    let mut mask = CpuSet::new();
+    let mut count = 0;
+    for &(id, f) in &clocks {
+        if f >= peak - peak / 10 {
+            count += 1;
+            mask.set(id);
+        }
+    }
+    (count > STREAM_THREADS && count < clocks.len()).then_some(mask)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn both_teams_share_one_budget() {
+        let n = std::thread::available_parallelism().unwrap().get().min(12);
+        if n < 2 {
+            return;
+        }
+        let workers = Workers::new(Quota::Count(n)).unwrap();
+        for compact in [true, false, true] {
+            let caller = workers.enter().unwrap();
+            workers
+                .team(compact, |pool| {
+                    assert_eq!(workers.free.load(Relaxed), 0);
+                    assert!(workers.team(!compact, |_| ()).is_none());
+                    let participants = pool.broadcast(|_| workers.enter().is_none());
+                    assert!(participants.iter().all(|p| *p));
+                    assert_eq!(
+                        participants.len(),
+                        if compact { n.min(STREAM_THREADS) } else { n }
+                    );
+                })
+                .unwrap();
+            drop(caller);
+            assert_eq!(workers.free.load(Relaxed), n);
+        }
+    }
+
     #[test]
     fn contended_callers_release_permits_and_nested_requests_reuse_them() {
         let pool = Workers::new(Quota::Count(1)).unwrap();

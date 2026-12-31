@@ -36,6 +36,9 @@ faer = { version = "0.24.4", default-features = false, features = ["std","rayon"
 faer-ext = { version = "0.8.0", features = ["ndarray"] }
 transpose = "0.2.3"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["thread"] }
+
 [[bench]]
 name = "compare"
 harness = false

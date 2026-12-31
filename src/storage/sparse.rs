@@ -10,7 +10,7 @@ use std::{
 };
 
 #[derive(Debug)]
-pub(crate) struct Entries<V> {
+pub(crate) struct Entries<V: Send + 'static> {
     data: Allocation<(usize, V)>,
     finite: OnceLock<bool>,
     rows: [OnceLock<Arc<PlanSlot<Rows<V>>>>; 2],
@@ -76,7 +76,7 @@ impl<D: crate::Domain, T: crate::DType> Entries<crate::Scalar<D, T>> {
             .get_or_init(|| self.iter().all(|(_, x)| x.finite()))
     }
 }
-impl<V> Entries<V> {
+impl<V: Send + 'static> Entries<V> {
     pub(crate) fn new(data: Vec<(usize, V)>) -> Result<Self> {
         Ok(Self {
             data: Allocation::from_vec(data)?,
@@ -174,14 +174,14 @@ impl<V> Entries<V> {
     }
 }
 
-impl<V> Deref for Entries<V> {
+impl<V: Send + 'static> Deref for Entries<V> {
     type Target = Allocation<(usize, V)>;
     fn deref(&self) -> &Self::Target {
         &self.data
     }
 }
 
-impl<V> DerefMut for Entries<V> {
+impl<V: Send + 'static> DerefMut for Entries<V> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         self.rows = Default::default();
         self.finite.take();

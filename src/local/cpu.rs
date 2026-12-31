@@ -40,7 +40,6 @@ pub(super) fn map_in_place<D: Domain, T: DType, const N: usize>(
             let apply = |_: usize, slice: &mut [$float]| {
                 let (packets, tail) = slice.as_chunks_mut::<$lanes>();
                 if !packets.is_empty() {
-                    runtime::used_simd();
                     let k = <$packet>::splat(k);
                     let b = <$packet>::splat(b);
                     for dest in packets {
@@ -50,13 +49,16 @@ pub(super) fn map_in_place<D: Domain, T: DType, const N: usize>(
                 for v in tail {
                     *v = *v * k + b;
                 }
-                Ok(())
             };
             // A single in-cache sweep can cost less than a worker handoff.
-            if size_of_val(y) <= 2 << 20 {
-                apply(0, y)?;
+            let simd = y.len() >= $lanes;
+            if size_of_val(y) <= 256 << 10 {
+                if simd {
+                    runtime::used_simd();
+                }
+                apply(0, y);
             } else {
-                blocks(y, 4 * GRAIN, 1, apply)?;
+                crate::cpu::stream::sweep(y, simd, apply)?;
             }
         }};
     }
@@ -232,14 +234,13 @@ macro_rules! native_formulas {
                     y[n - right..].copy_from_slice(&x[n - right..]);
                     let a = left.checked_add_signed($a).unwrap();
                     let b = left.checked_add_signed($b).unwrap();
-                    blocks(&mut y[left..n - right], GRAIN, 1, |start, chunk| {
+                    crate::cpu::stream::sweep(&mut y[left..n - right], n - right - left >= $lanes, |start, chunk| {
                         let ax = &x[a + start..][..chunk.len()];
                         let bx = &x[b + start..][..chunk.len()];
                         let (packets, tail) = chunk.as_chunks_mut::<$lanes>();
                         let (xs, xt) = ax.as_chunks::<$lanes>();
                         let (ys, yt) = bx.as_chunks::<$lanes>();
                         if !packets.is_empty() {
-                            runtime::used_simd();
                             let ($k, $h) = (<$packet>::splat($k), <$packet>::splat($h));
                             for ((dest, xx), yy) in packets.iter_mut().zip(xs).zip(ys) {
                                 let ($u, $v) = (<$packet>::from(*xx), <$packet>::from(*yy));
@@ -249,7 +250,6 @@ macro_rules! native_formulas {
                         for ((dest, &$u), &$v) in tail.iter_mut().zip(xt).zip(yt) {
                             *dest = $formula;
                         }
-                        Ok(())
                     })?;
                     Ok(true)
                 }};
