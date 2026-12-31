@@ -31,7 +31,7 @@ impl Boundary {
 
     /// Zero-based position on a nonempty visible axis. Use wide arithmetic
     /// before reducing even when the displacement is isize::MIN.
-    pub(super) fn position(self, a: i128, len: usize) -> Option<usize> {
+    pub(crate) fn position(self, a: i128, len: usize) -> Option<usize> {
         let n = len as i128;
         if (0..n).contains(&a) {
             return Some(a as usize);

@@ -1,6 +1,7 @@
 //! A formula is built once. Every sample sees the same immutable input.
 mod cpu;
 mod expression;
+pub(crate) mod projection;
 use crate::{
     Axis, AxisRef, Category, DType, Domain, Error, Reason, Result, Scalar, Storage, Tensor,
     TensorSource, View,
@@ -213,12 +214,15 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
 macro_rules! methods {
     ($d:ty,$t:ty,$n:expr,$result:ty) => {
         /// Evaluate one scalar formula at each entry. The closure builds the formula once.
-        pub fn map(
+        pub fn map<E: crate::local::projection::Apply<Self, $d, $t, $n, $result>>(
             self,
-            build: impl FnOnce(crate::Expression<$d, $t, 0>) -> crate::Expression<$d, $t, 0>,
-        ) -> $result {
-            let p = crate::local::Program::map(build);
-            self.local("map", move |_| Ok(p))
+            build: impl FnOnce(crate::Expression<$d, $t, 0>) -> E,
+        ) -> E::Mapped {
+            let expression = build(crate::Expression(vec![crate::local::Step::Sample([])]));
+            expression.apply(self, |source, e| {
+                let p = crate::local::Program::map(|_| e);
+                source.local("map", move |_| Ok(p))
+            })
         }
         /// Evaluate a possibly nonlinear formula on signed offsets in visible axis order.
         pub fn stencil(

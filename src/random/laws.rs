@@ -45,7 +45,7 @@ impl<S> Bound<S> {
 }
 /// Uniform law with explicitly included or excluded bounds.
 #[derive(Clone, Copy)]
-pub struct Uniform<S>(pub Bound<S>, pub Bound<S>);
+pub struct Uniform<S, H = S>(pub Bound<S>, pub Bound<H>);
 /// A zero or a one with the declared probability of one.
 #[derive(Clone, Copy)]
 pub struct Bernoulli<S>(pub S);
@@ -63,122 +63,161 @@ fn real<T: DType>(x: T::Word) -> Scalar<Real, T> {
     Scalar { parts: [x] }
 }
 
-impl<T: DType> Law<Real, T> for Uniform<Scalar<Real, T>> {
+impl<T: DType, L: Field<T>, H: Field<T>> Law<Real, T> for Uniform<L, H> {
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        ctx: &Context<'_>,
     ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
-        let (a, include_a) = self.0.split();
-        let (b, include_b) = self.1.split();
-        let (a, b) = (a.parts[0], b.parts[0]);
-        let (lo, pa) = exact::<T>(a)?;
-        let (hi, pb) = exact::<T>(b)?;
-        let p = pa.min(pb);
-        let mut lo = lo << ((pa - p) as usize);
-        let mut hi = hi << ((pb - p) as usize);
-        if lo > hi || lo == hi && !(include_a && include_b) {
-            return Err(invalid("empty uniform support"));
-        }
-        let floating = matches!(T::FORMAT, Format::Binary { .. });
-        if !floating {
-            if !include_a {
-                lo += 1;
-            }
-            if !include_b {
-                hi -= 1;
-            }
-            if lo > hi {
-                return Err(invalid("empty integer support"));
-            }
-        }
-        // Validate the interval once. For integers the sampled offset
-        // always lies in [0, hi - lo]. Adding it to the bit pattern of lo
-        // also handles a signed interval crossing zero or spanning all i128.
-        let first = T::bits(a).wrapping_add(u128::from(!include_a));
-        let delta = &hi - &lo;
-        let integer_width = if floating {
-            0
+        let (l, include_l) = self.0.split();
+        let (h, include_h) = self.1.split();
+        let l = l.bind(ctx, false)?;
+        let h = h.bind(ctx, false)?;
+        let mut ranges = vec![];
+        let mut indices = vec![];
+        let constant = if let (BoundField::Constant(a), BoundField::Constant(b)) = (&l, &h) {
+            ranges.push(interval(*a, include_l, *b, include_h)?);
+            true
         } else {
-            u128::try_from(&delta).map_err(|_| invalid("uniform width"))?
-        };
-        let precision = match T::FORMAT {
-            Format::Binary { fraction, .. } => fraction + 1,
-            _ => 0,
-        };
-        let grid = 1u128 << precision;
-        let base = lo << precision;
-        let to_value = move |k: u128| {
-            if !floating {
-                return Ok(T::decode(first.wrapping_add(k)));
-            }
-            if k == 0 {
-                return Ok(a);
-            }
-            if k == grid {
-                return Ok(b);
-            }
-            // k is exactly representable at the target precision and
-            // scaling by a power of two is exact on the unit grid.
-            if a == T::Word::default() && b == T::ONE && T::NATIVE_FLOAT {
-                return Ok(T::decode(if precision == 24 {
-                    u128::from(((k as f32) / (grid as f32)).to_bits())
+            let mut cache = std::collections::HashMap::new();
+            for i in 0..ctx.n {
+                let (a, b) = (l.get(i), h.get(i));
+                let key = (T::bits(a.parts[0]), T::bits(b.parts[0]));
+                let p = if let Some(&p) = cache.get(&key) {
+                    p
                 } else {
-                    u128::from(((k as f64) / (grid as f64)).to_bits())
-                }));
+                    let p = ranges.len();
+                    ranges.push(interval(a, include_l, b, include_h)?);
+                    cache.insert(key, p);
+                    p
+                };
+                indices.push(p)
             }
-            component::<T>(&(&base + &delta * k), p - precision as i32)
-        };
-        // Rounding is monotone. Remove entire runs which collapse to an
-        // excluded endpoint, including the midpoint ties in a narrow interval.
-        let first_valid = |endpoint: T::Word, threshold: Ordering| -> Result<u128> {
-            let (mut l, mut r) = (0, grid + 1);
-            while l < r {
-                let mid = l + (r - l) / 2;
-                if compare::<T>(to_value(mid)?, endpoint)? < threshold {
-                    l = mid + 1;
-                } else {
-                    r = mid;
-                }
-            }
-            Ok(l)
-        };
-        let (low, high) = if floating {
-            let low = if include_a {
-                0
-            } else {
-                first_valid(a, Ordering::Greater)?
-            };
-            let end = if include_b {
-                grid + 1
-            } else {
-                first_valid(b, Ordering::Equal)?
-            };
-            if low >= end {
-                return Err(invalid("no admissible rounded coordinate"));
-            }
-            (low, end - 1)
-        } else {
-            (0, integer_width)
+            false
         };
         Ok(Prepared {
             #[cfg(feature = "cuda")]
-            device: if floating && (T::bits(a) != 0 || b != T::ONE || !T::NATIVE_FLOAT) {
-                None
-            } else {
-                Some([
-                    1,
-                    if floating { low as u64 } else { first as u64 },
-                    (high - low) as u64,
-                ])
-            },
-            host: move |words: &mut Words| {
-                if words.is_split() && floating && low == 0 && high == grid - 1 && T::NATIVE_FLOAT {
-                    return Ok(real::<T>(to_value(words.bits(64)? >> (64 - precision))?));
-                }
-                Ok(real::<T>(to_value(low + words.bounded(high - low)?)?))
+            device: if constant { ranges[0].device } else { None },
+            host: move |w: &mut Words| {
+                let i = if constant { 0 } else { indices[w.offset] };
+                (ranges[i].host)(w)
             },
         })
     }
+}
+fn interval<T: DType>(
+    a: Scalar<Real, T>,
+    include_a: bool,
+    b: Scalar<Real, T>,
+    include_b: bool,
+) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
+    let (a, b) = (a.parts[0], b.parts[0]);
+    let (lo, pa) = exact::<T>(a)?;
+    let (hi, pb) = exact::<T>(b)?;
+    let p = pa.min(pb);
+    let mut lo = lo << ((pa - p) as usize);
+    let mut hi = hi << ((pb - p) as usize);
+    if lo > hi || lo == hi && !(include_a && include_b) {
+        return Err(invalid("empty uniform support"));
+    }
+    let floating = matches!(T::FORMAT, Format::Binary { .. });
+    if !floating {
+        if !include_a {
+            lo += 1;
+        }
+        if !include_b {
+            hi -= 1;
+        }
+        if lo > hi {
+            return Err(invalid("empty integer support"));
+        }
+    }
+    // Validate the interval once. For integers the sampled offset
+    // always lies in [0, hi - lo]. Adding it to the bit pattern of lo
+    // also handles a signed interval crossing zero or spanning all i128.
+    let first = T::bits(a).wrapping_add(u128::from(!include_a));
+    let delta = &hi - &lo;
+    let integer_width = if floating {
+        0
+    } else {
+        u128::try_from(&delta).map_err(|_| invalid("uniform width"))?
+    };
+    let precision = match T::FORMAT {
+        Format::Binary { fraction, .. } => fraction + 1,
+        _ => 0,
+    };
+    let grid = 1u128 << precision;
+    let base = lo << precision;
+    let to_value = move |k: u128| {
+        if !floating {
+            return Ok(T::decode(first.wrapping_add(k)));
+        }
+        if k == 0 {
+            return Ok(a);
+        }
+        if k == grid {
+            return Ok(b);
+        }
+        // k is exactly representable at the target precision and
+        // scaling by a power of two is exact on the unit grid.
+        if a == T::Word::default() && b == T::ONE && T::NATIVE_FLOAT {
+            return Ok(T::decode(if precision == 24 {
+                u128::from(((k as f32) / (grid as f32)).to_bits())
+            } else {
+                u128::from(((k as f64) / (grid as f64)).to_bits())
+            }));
+        }
+        component::<T>(&(&base + &delta * k), p - precision as i32)
+    };
+    // Rounding is monotone. Remove entire runs which collapse to an
+    // excluded endpoint, including the midpoint ties in a narrow interval.
+    let first_valid = |endpoint: T::Word, threshold: Ordering| -> Result<u128> {
+        let (mut l, mut r) = (0, grid + 1);
+        while l < r {
+            let mid = l + (r - l) / 2;
+            if compare::<T>(to_value(mid)?, endpoint)? < threshold {
+                l = mid + 1;
+            } else {
+                r = mid;
+            }
+        }
+        Ok(l)
+    };
+    let (low, high) = if floating {
+        let low = if include_a {
+            0
+        } else {
+            first_valid(a, Ordering::Greater)?
+        };
+        let end = if include_b {
+            grid + 1
+        } else {
+            first_valid(b, Ordering::Equal)?
+        };
+        if low >= end {
+            return Err(invalid("no admissible rounded coordinate"));
+        }
+        (low, end - 1)
+    } else {
+        (0, integer_width)
+    };
+    Ok(Prepared {
+        #[cfg(feature = "cuda")]
+        device: if floating && (T::bits(a) != 0 || b != T::ONE || !T::NATIVE_FLOAT) {
+            None
+        } else {
+            Some([
+                1,
+                if floating { low as u64 } else { first as u64 },
+                (high - low) as u64,
+            ])
+        },
+        host: move |words: &mut Words| {
+            if words.is_split() && floating && low == 0 && high == grid - 1 && T::NATIVE_FLOAT {
+                return Ok(real::<T>(to_value(words.bits(64)? >> (64 - precision))?));
+            }
+            Ok(real::<T>(to_value(low + words.bounded(high - low)?)?))
+        },
+    })
 }
 
 impl<D: Domain, T: DType, P: DType> Law<D, T> for Bernoulli<Scalar<Real, P>> {

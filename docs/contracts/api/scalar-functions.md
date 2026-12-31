@@ -2,7 +2,7 @@
 
 [Scalar contract](../scalar.md) · [Value API](values.md#scalars) · [Coverage inventory](../pip-coverage.md#scalars-arrays-and-linear-algebra)
 
-**Implementation coverage.** [Scalar tests](../../../tests/value_math.rs) exercise real roots, integer floor roots, magnitudes, principal complex roots, interval rules and real ordering. Native real F32 and F64 also support powers and elementary functions on CPU and CUDA. Device functions share the same bytecodes for individual scalars, maps and local formulas. Unsupported combinations return a checked error. Complex magnitude requires an independent real result. Complex-to-real expression maps, complex transcendental functions, conditional formulas and full [accuracy qualification](#accuracy-of-transcendental-functions) remain open.
+**Implementation coverage.** [Scalar tests](../../../tests/value_math.rs) exercise real roots, integer floor roots, magnitudes, principal complex roots, interval rules and real ordering. Native real F32 and F64 support powers and elementary functions on CPU and CUDA. Other floating formats and complex elementary functions use MPFR and MPC on the CPU. A complex modulus maps into the real domain with the original component dtype and requires an independent destination. [Reference tests](../../../tests/accuracy.rs) compare each published target vector with its permitted error. These checks sample the domain and leave the full [accuracy bounds](#accuracy-of-transcendental-functions) unverified.
 
 ## One mathematical meaning
 
@@ -35,7 +35,7 @@ With integer components, an ordinary root or magnitude must be exactly represent
 
 ### Maximum entry magnitude
 
-For a nonempty matrix, compute $\max_{i,j}|A_{ij}|$ by mapping `magnitude` over its entries and [reducing](tensors.md#arithmetic) over both axes. The next-stage expression below takes `a: Matrix<Complex, F64>`.
+For a nonempty matrix, compute $\max_{i,j}|A_{ij}|$ by mapping `magnitude` over its entries and [reducing](tensors.md#arithmetic) over both axes. The expression below takes `a: Matrix<Complex, F64>`.
 
 ```rust
 let largest: Scalar<Real, F64> = (&a.as_tensor())
@@ -83,7 +83,7 @@ To apply a different mathematical operation, write it explicitly. For example, $
 
 ## Accuracy of transcendental functions
 
-Wishbone specifies a maximum error per function and component dtype. These are **acceptance limits** for future implementations. No kernel has yet qualified. A caller chooses the mathematical function and dtype. Runtime placement cannot change its limit, and no additional accuracy argument is required.
+Wishbone specifies a maximum error per function and component dtype. These **acceptance limits** apply to every kernel. The reference panel alone cannot certify a worst-case bound. A caller chooses the mathematical function and dtype. Runtime placement cannot change its limit, and no additional accuracy argument is required.
 
 For each accepted input, take the exact function of the represented operands, then round its result once to the declared format, breaking ties to even. This gives the reference value. Measure error by counting adjacent representable steps from the reference to the returned value. The table calls one such step one ULP. A zero limit requires the correctly rounded result. Use the [step-count and special-value rules](../scalar-accuracy.md#interpreting-the-limits) even at zero and at format boundaries. The limits apply to **each entry** and to **each real and imaginary component independently**. A small relative error in a complex norm cannot hide a wrong component.
 

@@ -318,7 +318,7 @@ pub struct Choice<V, W>(pub V, pub W);
 /// Allocate a specified integer total by descending fractional remainder.
 pub struct LargestRemainder<V, T>(pub V, pub T);
 
-fn masses<T: DType>(v: View<'_, Real, T, 1>, normalized: bool) -> Result<Vec<BigUint>> {
+pub(super) fn masses<T: DType>(v: View<'_, Real, T, 1>, normalized: bool) -> Result<Vec<BigUint>> {
     if !matches!(T::FORMAT, Format::Binary { .. }) {
         return Err(invalid("floating probabilities required"));
     }

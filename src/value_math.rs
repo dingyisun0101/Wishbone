@@ -10,6 +10,7 @@ use crate::{
 };
 use num_bigint::{BigInt, BigUint, Sign};
 use std::cmp::Ordering;
+mod elementary;
 
 fn invalid(reason: Reason) -> Error {
     Error::new(
@@ -274,7 +275,7 @@ impl Function {
             return if self == Self::Root {
                 complex_root(&values[0])
             } else {
-                Err(unsupported::<T>())
+                elementary::complex(self, values)
             };
         }
         let floating = matches!(T::FORMAT, Format::Binary { .. });
@@ -356,7 +357,10 @@ impl Function {
                 out
             }
             Self::Exp | Self::Log | Self::Sin | Self::Cos | Self::Power => {
-                return Err(unsupported::<T>());
+                if !floating {
+                    return Err(unsupported::<T>());
+                }
+                elementary::real::<T>(self, x, y)?
             }
             Self::Min => {
                 if compare::<T>(x, y())?.is_gt() {
@@ -596,18 +600,18 @@ macro_rules! functions {
 functions!([D:Domain] D;
     /// Nonnegative real or principal complex square root. Integer results must be exact.
     square_root()=>Root;
-);
-functions!([] Real;
     /// Raise to a same-typed exponent. Zero requires a strictly positive exponent.
     power(exponent)=>Power;
-    /// Real natural exponential.
+    /// Natural exponential.
     exponential()=>Exp;
-    /// Real natural logarithm of a positive value.
+    /// Natural logarithm, using the principal branch for complex inputs.
     natural_logarithm()=>Log;
     /// Sine in radians.
     sine()=>Sin;
     /// Cosine in radians.
     cosine()=>Cos;
+);
+functions!([] Real;
     /// Absolute value in the declared dtype.
     magnitude()=>Magnitude;
     /// Square of the magnitude without an intermediate square root.
@@ -640,19 +644,22 @@ functions!([] Real;
     euclidean_remainder(modulus)=>Remainder;
 );
 
+pub(crate) fn modulus<T: DType>(x: Scalar<Complex, T>, squared: bool) -> Result<Scalar<Real, T>> {
+    let [a, b] = x.parts;
+    let (n, p) = sum_squares::<T>(a, b)?;
+    let word = if squared {
+        component::<T>(&n, p)?
+    } else {
+        root::<T>(&n, p, false)?
+    };
+    Ok(Scalar { parts: [word] })
+}
 impl<T: DType, S: Independent<Scalar<Complex, T>>> Calculation<Scalar<Complex, T>, S> {
     fn length(self, name: &'static str, squared: bool) -> Result<Output<Scalar<Real, T>>> {
         let _placement = self.enter(name)?;
         run(name, None, T::NAME, 1, || {
             cpu::<T>()?;
-            let [a, b] = self.slot.get().parts;
-            let (n, p) = sum_squares::<T>(a, b)?;
-            let word = if squared {
-                component::<T>(&n, p)?
-            } else {
-                root::<T>(&n, p, false)?
-            };
-            Ok(Output::ready(Scalar { parts: [word] }))
+            modulus(*self.slot.get(), squared).map(Output::ready)
         })
     }
     /// Real modulus. A change of domain requires an independent destination.

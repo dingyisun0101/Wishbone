@@ -14,6 +14,7 @@ publish = false
 cuda = ["dep:wishbone-cuda"]
 
 [dependencies]
+rug = {version = "1.28",default-features = false,features = ["std","integer","float","complex"]}
 rand = "=0.10.4"
 rand_distr = "=0.6.0"
 rand_pcg = { version = "=0.10.3", features = ["serde"] }
@@ -53,4 +54,8 @@ harness = false
 
 [[bench]]
 name = "qualification"
+harness = false
+
+[[bench]]
+name = "replacement"
 harness = false

@@ -2,7 +2,7 @@
 
 [Public error limits](api/scalar-functions.md#accuracy-of-transcendental-functions) · [Domain checks](scalar.md#explicit-types-and-mathematical-domains) · [Backend contract](backends.md#kernels-module-contract)
 
-**Status.** The limits are design requirements. The reference values below were calculated independently. They do not establish support or measured accuracy in Wishbone.
+**Status.** The [accuracy test](../../tests/accuracy.rs) checks the published vectors on CPU and the native F32 and F64 vectors on CUDA. The high-precision backend and reference calculation both use MPFR. Treat the test as a check of encoding, dispatch and rounding on these points. It does not give an independent worst-case proof.
 
 ## Interpreting the limits
 

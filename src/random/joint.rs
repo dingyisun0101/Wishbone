@@ -158,6 +158,28 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, W: Source> Law<D, T>
         Ok(cpu(move |w: &mut Words| Ok(data[w.offset])))
     }
 }
+impl<D: Domain, T: DType, B: TensorSource<D, T, 1>> Law<D, T>
+    for WithoutReplacement<&Vector<D, T, B>, finite::Equal>
+{
+    fn prepare(
+        self,
+        ctx: &Context<'_>,
+    ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>> {
+        let view = self.0.as_tensor();
+        let mut indices = order(&view.plan.axes[0]);
+        if ctx.n > indices.len() {
+            return Err(invalid("insufficient support"));
+        }
+        let mut w = ctx.group(0, 0)?;
+        for i in 0..ctx.n {
+            let j = i + w.bounded((indices.len() - 1 - i) as u128)? as usize;
+            indices.swap(i, j);
+        }
+        indices.truncate(ctx.n);
+        let values = placed(ctx, view, indices)?;
+        Ok(cpu(move |w: &mut Words| Ok(values[w.offset])))
+    }
+}
 /// Independent real and imaginary component laws.
 pub struct Cartesian<A, B>(pub A, pub B);
 impl<T: DType, A: Law<Real, T>, B: Law<Real, T>> Law<Complex, T> for Cartesian<A, B> {
@@ -224,7 +246,7 @@ pub(super) trait Field<T: DType> {
 }
 fn valid<T: DType>(x: Scalar<Real, T>, nonnegative: bool) -> Result<Scalar<Real, T>> {
     if !x.is_finite() || nonnegative && x.parts[0] < T::Word::default() {
-        return Err(invalid("invalid normal parameter"));
+        return Err(invalid("invalid parameter field"));
     }
     Ok(x)
 }

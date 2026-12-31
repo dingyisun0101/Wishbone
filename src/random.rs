@@ -1,6 +1,8 @@
 //! Reproducible indexed sampling on mathematical axes. Preparations and
 //! commits are separate so an invalid destination cannot consume a draw.
+mod conditional;
 mod distributions;
+pub use conditional::{ConditionalRows, Increments, Joint};
 mod engine;
 mod finite;
 mod joint;
@@ -634,7 +636,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
         Random<A, B, L>: Contents<M::D, M::T, N>,
     {
         self.step("sample_from", |x| {
-            Ok(Family::wrap(sample(&x.data, request, S::SAME)?))
+            Ok(x.inherited(sample(&x.data, request, S::SAME)?))
         })
     }
 }
