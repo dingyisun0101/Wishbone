@@ -32,6 +32,7 @@ mod geometry;
 pub mod graph;
 mod incidence;
 mod index;
+mod initialization;
 mod local;
 mod mapping;
 mod memory;
@@ -64,6 +65,7 @@ pub mod prelude {
     };
     pub use crate::family::{Family, FamilyAccess};
     pub use crate::index::{Axis, Index, IndexSet};
+    pub use crate::initialization::Formula;
     pub use crate::objects::{
         Conjugation, InnerProduct, Matrix, Property, Role, Transpose, Vector,
     };
@@ -83,6 +85,7 @@ pub mod types {
     pub use crate::dtype::DType;
     pub use crate::encoding::Format;
     pub use crate::family::Change;
+    pub use crate::initialization::{Equality, FormulaValue, IndexFormula, Operand, Symbol};
     pub use crate::objects::MatrixInfo;
     pub use crate::scalar::Domain;
     pub use crate::tensor::TensorInfo;

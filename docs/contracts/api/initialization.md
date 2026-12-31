@@ -2,7 +2,7 @@
 
 [Public API](README.md) · [Explicit axes](tensors.md#indices-and-axes) · [Local arithmetic](tensors.md#local-arithmetic)
 
-**Next-stage contract.** The constructor examples on this page specify the approved design. The current crate does not yet accept `Formula`.
+The [CPU implementation](../../../src/initialization.rs) supports index equality, nested choices and scalar expression leaves. [Construction tests](../../../tests/initialization.rs) cover vectors, matrices, tensors, families and empty domains. A required GPU request returns `Unsupported`.
 
 Use `Formula` as the initial contents of a numerical tensor, vector, matrix or family when an entry is a function of its indices. For axes with active index sets $I_1,\ldots,I_n$, the caller defines a scalar expression $f$ and the constructor produces
 

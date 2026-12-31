@@ -1,7 +1,7 @@
 //! Vectors and matrices interpret existing tensor axes. Properties never select storage.
 use crate::{
-    Address, Axis, Calculation, Category, Conflict, DType, Domain, Error, Failed, Initial, NEW_OBJ,
-    Pairing, Reason, Result, ResultIn, SAME_OBJ, Scalar, Selection, Storage, Tensor, TensorInfo,
+    Address, Axis, Calculation, Category, Conflict, DType, Domain, Error, Failed, NEW_OBJ, Pairing,
+    Reason, Result, ResultIn, SAME_OBJ, Scalar, Selection, Storage, Tensor, TensorInfo,
     TensorSource, View, ViewMut,
     contraction::{product, trace},
     destination::{Independent, Output, Slot},
@@ -298,7 +298,10 @@ fn recovered<B>(input: B, error: Error) -> Failed<B> {
 
 impl<D: Domain, T: DType> Vector<D, T> {
     /// Build from a component axis and initial values.
-    pub fn new(components: Axis, values: impl Into<Initial<D, T>>) -> Result<Self> {
+    pub fn new(
+        components: Axis,
+        values: impl crate::initialization::Contents<D, T, 1>,
+    ) -> Result<Self> {
         Ok(Self::wrap(Tensor::new([components], values)?))
     }
     /// Transfer the source tensor without copying. Failed interpretation returns its input.
@@ -364,7 +367,7 @@ impl<D: Domain, T: DType> Matrix<D, T> {
     pub fn new(
         rows: Axis,
         columns: Axis,
-        values: impl Into<Initial<D, T>>,
+        values: impl crate::initialization::Contents<D, T, 2>,
         properties: impl Into<Property>,
     ) -> Result<Self> {
         Self::validated(Tensor::new([rows, columns], values)?, properties.into())

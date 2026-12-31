@@ -2,7 +2,7 @@
 
 [Public API](README.md) · [Internal module boundaries](../architecture.md) · [Implementation status](../implementation-plan.md#implementation-status)
 
-**Approved import contract.** Use one prelude for ordinary calculations, add subjects as needed and name specialized items explicitly. The [public modules](../../../src/lib.rs) export each implemented subject separately. Some symbols, including `Formula` and random sampling, belong to the [following stage](../implementation-plan.md#replacing-physics-in-parallel).
+**Approved import contract.** Use one prelude for ordinary calculations, add subjects as needed and name specialized items explicitly. The [public modules](../../../src/lib.rs) export each implemented subject separately. Random sampling belongs to the [following stage](../implementation-plan.md#replacing-physics-in-parallel).
 
 ## Ordinary calculations
 
@@ -33,7 +33,7 @@ Keep the vocabulary needed to construct, address and calculate with the basic ob
 | Startup | `Runtime` for default startup and access to the shared runtime |
 | Scalar values | `scalar!`, `Scalar`, `Real`, `Complex` and every [component dtype](../scalar.md) |
 | Mathematical objects | `Tensor`, `Vector`, `Matrix`, `Family` |
-| Construction | `Fill`, `Values` and [`Formula`](initialization.md) when implemented |
+| Construction | `Fill`, `Values` and [`Formula`](initialization.md) |
 | Indices and addressing | `Index`, `IndexSet`, `Axis`, `Canonical`, `Flat`, `ByIndex` |
 | Selection and borrowing | `Selection`, `AxisSelection`, `Access`, `View`, `ViewMut` |
 | Calculation | `NEW_OBJ`, `SAME_OBJ`, `Pairing`, `Reduction`, `Conjugation`, `Transpose`, `Property` |

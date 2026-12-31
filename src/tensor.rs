@@ -1,7 +1,7 @@
 //! Fixed-order tensors and destination-aware calculations.
 use crate::{
-    Address, Axis, Calculation, Category, DType, Domain, Error, Indexer, Initial, Reason, Result,
-    ResultIn, Scalar, Storage, StorageInfo,
+    Address, Axis, Calculation, Category, DType, Domain, Error, Indexer, Reason, Result, ResultIn,
+    Scalar, Storage, StorageInfo,
     destination::{Independent, Output, Recovery, SameObject, Slot, Transfer},
     dtype::Op,
     index::{coords, length, mismatch, position, problem},
@@ -154,16 +154,20 @@ pub struct TensorInfo<const N: usize> {
 
 impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
     /// Validate fixed axes and initialization before publishing the tensor.
-    pub fn new(axes: [Axis; N], input: impl Into<Initial<D, T>>) -> Result<Self> {
+    pub fn new(
+        axes: [Axis; N],
+        input: impl crate::initialization::Contents<D, T, N>,
+    ) -> Result<Self> {
         let n = length(&axes)?;
         run("tensor.new", None, T::NAME, n, || {
             if N == 0 {
                 return Err(mismatch("use Scalar when no indices are free"));
             }
+            let storage = input.initialize(&axes, n)?;
             Ok(Self {
                 axes,
                 lineage: None,
-                storage: Storage::build(n, input.into())?,
+                storage,
             })
         })
     }

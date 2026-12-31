@@ -1,8 +1,8 @@
 //! Families share one tensor, including when the membership of an owned family changes.
 use crate::{
     Address, Axis, AxisSelection, Calculation, Conflict, DType, Domain, Error, Failed, Index,
-    Initial, Matrix, Member, NEW_OBJ, Pairing, Reason, Reduction, Result, ResultIn, Role, SAME_OBJ,
-    Scalar, Selection, Storage, Tensor, TensorInfo, TensorSource, Vector, View, ViewMut,
+    Matrix, Member, NEW_OBJ, Pairing, Reason, Reduction, Result, ResultIn, Role, SAME_OBJ, Scalar,
+    Selection, Storage, Tensor, TensorInfo, TensorSource, Vector, View, ViewMut,
     destination::{Independent, Output, Slot},
     dtype::Op,
     index::{coords, length, mismatch, position, problem},
@@ -89,7 +89,7 @@ impl<M: MemberType, const N: usize> Family<M, N> {
     pub fn new(
         members: impl Into<Axes>,
         axes: impl Into<Axes>,
-        values: impl Into<Initial<M::D, M::T>>,
+        values: impl crate::initialization::Contents<M::D, M::T, N>,
     ) -> Result<Self> {
         let mut members = members.into().0;
         let axes = axes.into().0;
