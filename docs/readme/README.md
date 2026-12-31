@@ -4,6 +4,8 @@
 
 These memos explain design choices through examples from the [0.0.1 API](../contracts/api/README.md). For the exact rules of a method, follow the links to its contract.
 
+Use the [API catalog](../catalog/README.md) to find implemented operations and the [AI assistant instructions](../../README.md#using-wishbone-with-an-ai-assistant) to make catalog lookup part of your project workflow.
+
 ## Choosing imports
 
 Start with `use wishbone::prelude::*;` for ordinary calculations. Start the runtime once in your application with `Runtime::DEFAULT.start()?;`. Libraries can use the objects directly. Write `wishbone::Result<T>` for a fallible function so your own `Result` stays available.

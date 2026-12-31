@@ -23,6 +23,14 @@ The [arithmetic regressions](tests/domains.rs) cover signed-zero divisors, zero 
 > [!IMPORTANT]
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check [operation statistics](docs/contracts/api/runtime.md#statistics) after the first representative steps of a long run.
 
+## Using Wishbone with an AI assistant
+
+Give your assistant access to the [API catalog](docs/catalog/README.md) for the Wishbone version your project uses. Copy this instruction into your prompt or your project’s `AGENTS.md`.
+
+> Before implementing anything with Wishbone, read `docs/catalog/README.md` in the matching Wishbone checkout. Search `docs/catalog/names.md` for each operation and read the linked signatures for the relevant receivers. Check the required imports, dtype, domain, axes and result destination.
+>
+> Express every mathematical operation through Wishbone’s public API. Use an existing operation directly or compose Wishbone operations to express the formula. Do not reimplement the math with raw arithmetic, hand-written numerical loops, custom kernels or another numerical library. If the catalog has no suitable operation or composition, report the missing capability before writing that part. Do not invent an API or silently substitute a fallback.
+
 ## Performance measurements
 
 These reports describe the revisions and machines named in each study. The recorded timings, method spellings and commands apply to those builds. Check the [release criteria](docs/contracts/release.md) before drawing conclusions about a different revision.

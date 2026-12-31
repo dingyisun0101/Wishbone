@@ -10,6 +10,8 @@ Define one rigorous public API for each [mathematical operation](../architecture
 
 The [implementation status](../implementation-plan.md#implementation-status) tracks which portions are available. The extended contracts cover [scalar functions and their accuracy limits](scalar-functions.md), [initialization by formula](initialization.md), [random sampling](randomness.md), [per-axis boundaries and real intervals](boundaries.md), [unordered pairs by distance](distance-pairs.md), [ordered neighborhood reductions](neighborhood-reductions.md), [exact histograms over selected axes](histograms.md), [skew symmetry and strict triangles](structured-matrices.md), [edge lookup by endpoints](edge-lookup.md) and [pair contributions at both endpoints](pair-contributions.md). The index below covers the 0.0.1 target.
 
+For the signatures available in this checkout, use the [generated API catalog](../../catalog/README.md). Its [name index](../../catalog/names.md) links each operation to the receivers that provide it.
+
 ## Find an operation
 
 | Caller task | Entry points |
