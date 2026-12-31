@@ -65,6 +65,8 @@ let y = (&x).result_in(NEW_OBJ).reflection_into_interval(&a, &b)?.finish();
 
 For wrapping and reflection, return an in-range coordinate unchanged, including the sign of zero. In periodic mode $b$ is outside and maps to $a$. Determine the interval and reflection parity exactly before rounding the result once to nearest with ties to even, subject to the [periodic endpoint rule](#rounding-at-a-periodic-endpoint). Avoid intermediate overflow in $x-a$ or $2L$ and never infer parity from a rounded quotient. Reject nonfinite operands and invalid intervals with `Arithmetic`. Follow the [atomic failure rules](../scalar.md#explicit-types-and-mathematical-domains). A backend that cannot meet the rules must report `Unsupported`.
 
+The CPU [native interval path](../../measurements/0e1635f/README.md#wrapping-and-reflection) covers F32 and F64 with a zero lower endpoint and finite period. Other origins and overflowing periods use exact dyadic coordinates. The [comparison](../../../src/value_math/intervals.rs) checks output bits, crossing parity and invalid inputs.
+
 ## Reflection at an exact endpoint
 
 **Count only boundaries strictly crossed.** Landing exactly on a boundary adds no reflection. In unfolded coordinates, count the points $a+kL$ for integer $k$ strictly between any interior point of $(a,b)$ and $x$. The choice of interior point makes no difference. This matches [PiP's reflection convention](https://github.com/dingyisun0101/Physics-in-Parallel/blob/9108e4af6d1eae5f574e8ef6dcd98f3716cc5f2e/src/space/continuous/boundary.rs#L445-L464).

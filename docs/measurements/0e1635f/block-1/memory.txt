@@ -1,0 +1,3 @@
+workers=12 memory=(786600, 786600)
+workers=6 memory=(786600, 786600)
+workers=1 memory=(786600, 786600)

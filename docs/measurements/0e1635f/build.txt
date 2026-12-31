@@ -1,0 +1,30 @@
+0e1635f09721e43376174a4fa12393eeaf1dcb2e
+b88c5eebfcb7a21aa1fe1ecb2a53beb067f3767e4b03128f8ede1172a2f13a8e  target/release/build/wishbone/fd6f63ebf25799e9/out/pairs-fd6f63ebf25799e9
+ed384ba50fa56bc0e60fa8468b3971bf1a741004541670b474bfaa9b4447faa1  target/release/build/wishbone/9702a96656c38097/out/replacement-9702a96656c38097
+ab994e79b14c0ecfdbdc1cd0bd33d02a680f73774d33f438716efdf92791adc5  Cargo.lock
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+Cpus_allowed_list:	0,2,4,6,8,10,12,14,16-19
+632033280
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+usage_usec 25140539
+user_usec 23922693
+system_usec 1217846
+nice_usec 0
+core_sched.force_idle_usec 0
+nr_periods 113
+nr_throttled 0
+throttled_usec 0
+nr_bursts 0
+burst_usec 0

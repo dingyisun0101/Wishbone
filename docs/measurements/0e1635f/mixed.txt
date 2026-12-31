@@ -1,0 +1,4 @@
+Pass 1  matrix_vector_product on GPU  786576 bytes uploaded  786504 bytes downloaded
+Pass 1  scalar_multiplication on CPU  0 bytes uploaded  0 bytes downloaded
+Pass 2  matrix_vector_product on GPU  0 bytes uploaded  786504 bytes downloaded
+Pass 2  scalar_multiplication on CPU  0 bytes uploaded  0 bytes downloaded

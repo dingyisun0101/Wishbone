@@ -116,6 +116,29 @@ def breakdown(directory):
         save(directory / (study+"-summary.csv"), rows)
 
 
+def repeat_replay(directory):
+    """Report all four blocks, preserving both orders and slower trials."""
+    groups = {}
+    for b in range(4):
+        path = directory / f"block-{b}"
+        replay(path)
+        with (path / "timings.csv").open() as f:
+            for row in csv.DictReader(f):
+                if row["operation"] in ("ring", "stochastic"):
+                    key = (row["operation"], row["run"])
+                    groups.setdefault(key, []).append(float(row["recurring_us"]))
+    rows = []
+    for operation in ("ring", "stochastic"):
+        for name in ("reference", "replay-1", "replay-6", "replay-12"):
+            v = groups[operation, name]
+            if len(v) != 4:
+                raise ValueError("incomplete replay block")
+            rows.append(dict(operation=operation, run=name, median_us=median(v),
+                             entries_per_second=8193e6/median(v),
+                             **{f"block_{i}_us": t for i,t in enumerate(v)}))
+    save(directory / "repeats.csv", rows)
+
+
 def comparison(before, after):
     first = cases(before)
     second = cases(after)

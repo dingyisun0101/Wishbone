@@ -33,7 +33,7 @@ The [mixed example](mixed.txt) used a GPU matrix–vector product followed by a 
 
 ## Reproduction
 
-The [build record](build.txt) contains the source revision, binary and lockfile digests, compiler, CPU affinity, device and driver. The RTX 4090 admitted 88 of 128 multiprocessors (68.75%) and 8 GiB of numerical storage. The scope allowed 12 of 32 logical CPUs, 11 GiB of RAM and no swap. The unit ceiling describes admitted hardware. Driver utilization is a separate measure.
+The [build record](build.txt) contains the source revision, binary and lockfile digests, compiler, CPU affinity, device and driver. The host was a Core i9-13900KF. The library search path supplied NVRTC 12.9.86, cuBLAS 12.8.4.1 and cuSPARSE 12.5.8.93. The [lockfile](../../../Cargo.lock) pins the Rust libraries. The RTX 4090 admitted 88 of 128 multiprocessors (68.75%) and 8 GiB of numerical storage. The scope allowed 12 of 32 logical CPUs, 11 GiB of RAM and no swap. The unit ceiling describes admitted hardware. Driver utilization is a separate measure.
 
 The [173 small checks](checks.txt) preceded the [recorded order](results.manifest.json.gz). The [raw samples](results.jsonl.gz) use four complete process blocks with reversed order in alternate blocks. The [prespecified analysis](../../contracts/benchmark-plan.md#prospective-matched-campaign) recalculates the fastest eligible reference in each of 256 ordered resamples. Intervals crossing a limit are unverified. Four blocks cannot resolve every small overhead. Summary controls use the same typed operations, layout, checked publication and numerical kernels. The independent audit runs outside the interval.
 
