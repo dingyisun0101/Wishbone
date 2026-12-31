@@ -6,6 +6,10 @@ This reference defines the call patterns for the four public layers of [Wishbone
 
 Give symmetry and visual clarity priority when choosing how callers express equivalent operations. Keep names, argument order and the sequence of calls consistent across objects and destinations, even when one form could be shorter. Keep ownership explicit. This stylistic priority applies only to the public interface. [Backend design](../backends.md) follows correctness and measured performance.
 
+Describe [general operations](../architecture.md#general-mathematical-operations) by their mathematical inputs and outputs. Application-specific conventions belong in the calling model.
+
+The [next-stage sampling API](randomness.md) is a design for future implementation. The index below covers the 0.0.1 target.
+
 ## Find an operation
 
 | Caller task | Entry points |

@@ -2,6 +2,12 @@
 
 Wishbone owns each numerical object. A backend borrows the data needed for an operation. The nine modules below divide responsibility within one crate. The [four public layers](../../README.md#planned-layers) describe what a caller can use independently.
 
+## General mathematical operations
+
+For every proposed operation, specify the input sets, axes, domains and dtypes, the map or probability law, its preconditions and the result. State any independence assumptions, numerical guarantees and failure cases. A caller must be able to understand and test the operation using that description alone.
+
+When migrating a function, separate the mathematical operation from the model that used it. Applications supply units, parameter formulas, boundary choices, active sets and update schedules. Keep these decisions out of public names, arguments, hidden defaults and kernel behavior. Record the original use case in a verification example. Prefer composition of existing operations. Add a primitive only for a distinct mathematical operation or a guarantee the composition cannot provide. A backend can fuse the composition while preserving its observable semantics.
+
 ## Ownership
 
 | Module | Owns | Supplies to other modules |
@@ -18,7 +24,7 @@ Wishbone owns each numerical object. A backend borrows the data needed for an op
 
 ## Dependencies
 
-Scalar and Index are independent foundations. An index can identify a particle without numerical storage. A scalar has a value without an index. Storage uses Scalar's entry description. Tensor combines logical axes with storage. Concepts build on those facilities and define how each mathematical object uses its data.
+Scalar and Index are independent foundations. An index can identify a set member independently of numerical storage. A scalar has a value without an index. Storage uses Scalar's entry description. Tensor combines logical axes with storage. Concepts build on those facilities and define how each mathematical object uses its data.
 
 The [public entry point](api/runtime.md#runtime-access) checks runtime readiness before work begins. Internal rules for values and indices can be evaluated without looking up a runtime. A bulk operation checks policy and selects its execution path outside the element loop. A kernel can specialize for a concrete encoding and layout without calling the public scalar API for each entry.
 
@@ -30,6 +36,6 @@ For serialization, each object supplies its meaning and relationships. Storage r
 
 ## Check a backend replacement
 
-Use the [particle update](implementation-plan.md#first-working-calculation) with positions in order $A,B$ and velocities in order $B,A$. Index supplies the correspondence. Tensor applies it when defining the update. Storage can expose a suitable traversal or a kernel can use the mapping directly. Either way, the kernel must pair each particle with its own velocity.
+Evaluate $y_i=x_i+αv_i$ for $i∈\{A,B\}$ with $x$ stored in order $A,B$ and $v$ in order $B,A$. Index supplies the correspondence. Tensor applies it when defining the update. Storage can expose a suitable traversal or a kernel can use the mapping directly.
 
-Run the same request through each eligible backend. Check both particle positions individually, the component encoding, the destination and the unchanged identities. Equal component sums alone would miss a pairing error. Compare [sustained costs](backends.md#comparison-plan) only after those checks pass.
+Run the same request through each eligible backend. Check $y_A$ and $y_B$ individually, the component encoding, the destination and the unchanged identities. Equal component sums alone would miss a pairing error. Compare [sustained costs](backends.md#comparison-plan) only after those checks pass.
