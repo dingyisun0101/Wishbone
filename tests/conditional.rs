@@ -3,6 +3,7 @@ use wishbone::{Result, discrete::Boundary, prelude::*, random::*};
 #[test]
 fn probability_kernels() -> Result<()> {
     Runtime::DEFAULT.start()?;
+    product_steps_follow_component_boundaries_and_global_addresses()?;
     let z = scalar!(Real, F64, 0.)?;
     let a = scalar!(Real, F64, 1.)?;
     let half = scalar!(Real, F64, 0.5)?;
@@ -115,5 +116,80 @@ fn probability_kernels() -> Result<()> {
         ),
     )?;
     assert_ne!(v.read_component(Flat(1))?, v.read_component(Flat(2))?);
+    Ok(())
+}
+
+fn product_steps_follow_component_boundaries_and_global_addresses() -> Result<()> {
+    let z = scalar!(Real, F64, 0.)?;
+    let one = scalar!(Real, F64, 1.)?;
+    let grid = Axis::new(6, None, None)?;
+    let rows = Axis::new(2, None, None)?;
+    let cols = Axis::new(3, None, None)?;
+    let p = Vector::new(grid, Values([z, z, one, z, z, z]))?;
+    let labels = IndexSet::new(["skip", "take"])?;
+    let support = Axis::new(2, Some((&labels, labels.members().to_vec())), None)?;
+    let permuted = Axis::new(
+        2,
+        Some((&labels, labels.members().iter().rev().cloned().collect())),
+        None,
+    )?;
+    let w = Vector::new(support, Values([z, one]))?;
+    let offsets: Family<Vector<Real, I32>> = Family::new(
+        permuted,
+        rows.clone(),
+        Values([
+            scalar!(Real, I32, -1)?,
+            scalar!(Real, I32, 2)?,
+            scalar!(Real, I32, 0)?,
+            scalar!(Real, I32, 0)?,
+        ]),
+    )?;
+    let mut stream = RandomStream::new(Seed::fixed(355))?;
+    let n = Axis::new(17, None, None)?;
+    for (boundary, expected) in [
+        (Boundary::CLAMP, 6),
+        (Boundary::PERIODIC, 5),
+        (Boundary::REFLECT_WITHOUT_REPEATING_ENDPOINTS, 4),
+        (Boundary::REFLECT_WITH_REPEATED_ENDPOINTS, 5),
+    ] {
+        let law = || {
+            Joint(
+                &p,
+                Increments(
+                    &offsets,
+                    &w,
+                    [(&rows, Boundary::PERIODIC), (&cols, boundary)],
+                ),
+            )
+        };
+        let (a, b) =
+            Random(&stream, Draw::at(4), law()).sample_pair([n.clone()], Outcome::POSITION)?;
+        let (x, y) = Random(&stream, Draw::at(4).origin(Canonical([13])), law())
+            .sample_pair([Axis::new(1, None, None)?], Outcome::POSITION)?;
+        assert_eq!(x.read_component(Flat(1))?, scalar!(Real, Usize, 3)?);
+        assert_eq!(
+            y.read_component(Flat(1))?,
+            Scalar::<Real, Usize>::__literal([expected])?
+        );
+        for k in 1..=17 {
+            assert_eq!(a.read_component(Flat(k))?, x.read_component(Flat(1))?);
+            assert_eq!(b.read_component(Flat(k))?, y.read_component(Flat(1))?);
+        }
+    }
+    for bad in [
+        [(&rows, Boundary::PERIODIC), (&rows, Boundary::CLAMP)],
+        [(&rows, Boundary::PRESERVE), (&cols, Boundary::CLAMP)],
+    ] {
+        assert!(
+            Random(
+                &mut stream,
+                Draw::NEXT,
+                Joint(&p, Increments(&offsets, &w, bad))
+            )
+            .sample_pair([n.clone()], Outcome::POSITION)
+            .is_err()
+        );
+    }
+    assert_eq!(stream.describe().cursor, Some(0));
     Ok(())
 }

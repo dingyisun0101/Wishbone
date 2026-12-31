@@ -15,7 +15,9 @@ pub struct Joint<W, K>(pub W, pub K);
 pub struct ConditionalRows<'a, W>(pub &'a Axis, pub &'a [W]);
 /// Integer displacements, their finite distribution and an explicit boundary map.
 /// Positions in the source support give the output coordinate system.
-pub struct Increments<'a, T: DType, W>(pub &'a Vector<Real, T>, pub W, pub Boundary);
+/// Use a vector of scalar steps and one boundary on a line. On a product
+/// use a family of vectors and one (axis, boundary) per component.
+pub struct Increments<V, W, B>(pub V, pub W, pub B);
 struct Table {
     positions: Vec<usize>,
     cumulative: Vec<BigUint>,
@@ -105,35 +107,99 @@ impl<W: Source> Kernel for ConditionalRows<'_, W> {
         Ok(move |i: usize, w: &mut Words| tables[i].draw(w))
     }
 }
-impl<T: DType, W: Source> Kernel for Increments<'_, T, W> {
-    fn support(&self, start: &Axis) -> Result<Axis> {
-        Ok(start.clone())
+fn increments<T: DType, W: Source, const N: usize>(
+    start: Axis,
+    steps: Axis,
+    weights: W,
+    axes: [(usize, Boundary); N],
+    value: impl Fn(usize, usize) -> Scalar<Real, T>,
+) -> Result<impl Fn(usize, &mut Words) -> Result<usize> + Sync> {
+    if N == 0 || !matches!(T::FORMAT, Format::Signed(_) | Format::Unsigned(_)) {
+        return Err(invalid("nonempty integer displacements required"));
     }
-    fn bind(self, start: Axis) -> Result<impl Fn(usize, &mut Words) -> Result<usize> + Sync> {
-        let n = start.len;
-        if n == 0 || self.2.position(-1, n).is_none() {
-            return Err(invalid("displacement requires a total boundary map"));
+    let mut stride = 1usize;
+    for (n, boundary) in axes {
+        if n == 0 || boundary.position(-1, n).is_none() {
+            return Err(invalid("each displacement requires a total boundary map"));
         }
-        let map = self.1.axis().pair(&self.0.as_tensor().plan.axes[0])?;
-        let mut offsets = vec![];
-        for i in 0..self.1.axis().len {
-            let x = self.0.as_tensor().get(map.as_ref().map_or(i, |m| m[i]));
-            if !matches!(T::FORMAT, Format::Signed(_) | Format::Unsigned(_)) {
-                return Err(invalid("integer displacements required"));
-            }
+        stride = stride
+            .checked_mul(n)
+            .ok_or_else(|| invalid("product extent overflow"))?;
+    }
+    if start.len != stride {
+        return Err(invalid("source support must span the product domain"));
+    }
+    let rows = weights.axis();
+    let map = rows.pair(&steps)?;
+    let mut offsets = crate::storage::buffer(rows.len)?;
+    for i in 0..rows.len {
+        let row = map.as_ref().map_or(i, |m| m[i]);
+        let mut offset = [0_i128; N];
+        for (j, &(n, _)) in axes.iter().enumerate() {
+            let x = value(row, j);
             let (integer, p) = crate::value_math::exact::<T>(x.parts[0])?;
             debug_assert_eq!(p, 0);
             let d = i128::try_from(integer).map_err(|_| invalid("displacement overflow"))?;
             d.checked_add(n as i128)
                 .ok_or_else(|| invalid("coordinate overflow"))?;
-            offsets.push(d)
+            offset[j] = d;
         }
-        let draw = self.1.prepare()?;
-        Ok(move |i: usize, w: &mut Words| {
-            self.2
-                .position(i as i128 + offsets[draw(w)?], n)
-                .ok_or_else(|| invalid("unmapped outcome"))
-        })
+        offsets.push(offset);
+    }
+    let offsets = crate::memory::Allocation::from_vec(offsets)?;
+    let draw = weights.prepare()?;
+    // All mixed-radix places fit because the full product was checked.
+    Ok(move |mut i: usize, w: &mut Words| {
+        let d = &offsets[draw(w)?];
+        let mut j = 0;
+        let mut stride = 1;
+        for k in (0..N).rev() {
+            let (n, b) = axes[k];
+            let p = b
+                .position((i % n) as i128 + d[k], n)
+                .ok_or_else(|| invalid("unmapped outcome"))?;
+            j += stride * p;
+            i /= n;
+            stride *= n;
+        }
+        Ok(j)
+    })
+}
+impl<T: DType, W: Source> Kernel for Increments<&Vector<Real, T>, W, Boundary> {
+    fn support(&self, start: &Axis) -> Result<Axis> {
+        Ok(start.clone())
+    }
+    fn bind(self, start: Axis) -> Result<impl Fn(usize, &mut Words) -> Result<usize> + Sync> {
+        let v = self.0.as_tensor();
+        let n = start.len;
+        increments(
+            start,
+            v.plan.axes[0].clone(),
+            self.1,
+            [(n, self.2)],
+            move |row, _| v.get(row),
+        )
+    }
+}
+impl<T: DType, W: Source, const N: usize> Kernel
+    for Increments<&Family<Vector<Real, T>>, W, [(&Axis, Boundary); N]>
+{
+    fn support(&self, start: &Axis) -> Result<Axis> {
+        Ok(start.clone())
+    }
+    fn bind(self, start: Axis) -> Result<impl Fn(usize, &mut Words) -> Result<usize> + Sync> {
+        let v = self.0.as_tensor();
+        if v.plan.axes[1].len != N {
+            return Err(invalid("one displacement component per axis"));
+        }
+        let axes = self.2.map(|(a, b)| (a.len, b));
+        increments(
+            start,
+            v.plan.axes[0].clone(),
+            self.1,
+            axes,
+            move |row, k| v.get(row * N + k),
+        )
     }
 }
 // This private intermediate allows the regular checked parallel execution
