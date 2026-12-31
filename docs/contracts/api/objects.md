@@ -87,6 +87,8 @@ Pass the properties directly. Several can hold at once. `declare_properties` che
 
 A false declaration returns [`Err` with category `Constraint`](README.md#failure-information) with the conflicting entries when known. Keep the input, values and previous declarations intact. Declaring symmetry never averages or mirrors entries. A numerical transformation requires a separate calculation with `result_in`.
 
+The [next-stage proposal](structured-matrices.md) covers skew symmetry and strict triangles, including which declarations survive a diagonal edit.
+
 ### Editing a matrix
 
 A declaration describes the current values. A valid edit can break symmetry. Wishbone then drops the symmetry declaration, keeps the matrix type and [preserves the operation history](../runtime.md#independent-matrix-edits). If symmetry returns, the caller can declare it again. Redeclaring symmetry does not force recompression. Changing storage alone never changes a declaration.

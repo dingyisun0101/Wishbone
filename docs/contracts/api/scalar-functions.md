@@ -33,6 +33,20 @@ All numerical operands of an ordinary operation have the same domain and compone
 
 With integer components, an ordinary root or magnitude must be exactly representable or report an arithmetic error. An explicit floor root has its own definition. For example, `square_root()` on integer 2 fails, while `integer_square_root()` gives 1. For `I8` the magnitude of $-128$ overflows. Conversion to `I16` before taking the magnitude gives 128. A negative input never triggers an implicit promotion to complex.
 
+### Maximum entry magnitude
+
+For a nonempty matrix, compute $\max_{i,j}|A_{ij}|$ by mapping `magnitude` over its entries and [reducing](tensors.md#arithmetic) over both axes. The next-stage expression below takes `a: Matrix<Complex, F64>`.
+
+```rust
+let largest: Scalar<Real, F64> = (&a.as_tensor())
+    .result_in(NEW_OBJ)
+    .map(|z| z.magnitude())?
+    .reduce(Reduction::MAXIMUM, [1, 2])?
+    .finish();
+```
+
+For rows $(3+4i,-4)$ and $(0,2i)$ the real magnitudes are $(5,4)$ and $(0,2)$, so the result is 5. A matrix of zeros gives zero even if storage omits every entry. An empty matrix has no maximum and returns an error. A fused backend must preserve the mapped dtype, rounding and failures. For example, with complex integer entries $(1+i,5)$ the first magnitude is inexact and must fail even though the larger magnitude is representable.
+
 ## Powers and elementary functions
 
 | Scalar method | Meaning |
