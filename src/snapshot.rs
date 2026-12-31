@@ -130,6 +130,13 @@ pub enum Form {
     UnorderedPairs,
     /// Indexed random stream, cursor and logical axis bindings.
     RandomStream,
+    /// Identity-valued family. A nonzero width records the unsigned histogram dtype.
+    Assignments {
+        /// Count width in bits or zero for an ordinary family.
+        width: u32,
+        /// Distinguish pointer-sized counts from fixed-width types.
+        native: bool,
+    },
     /// Standalone index.
     Index,
     /// Index set in declared order.
@@ -414,6 +421,127 @@ impl Decode for crate::geometry::UnorderedPairs {
     }
 }
 
+fn capture_assignments<const N: usize>(
+    family: &Family<crate::Index, N>,
+    counted: [bool; N],
+    width: u32,
+    native: bool,
+) -> Result<Captured> {
+    let mut axes = family.data.axes.to_vec();
+    axes.push(family.data.categories.clone());
+    let mut bytes = buffer(
+        family
+            .data
+            .ordinals
+            .len()
+            .checked_mul(8)
+            .and_then(|x| x.checked_add(N))
+            .ok_or_else(|| Error::capacity("assignments"))?,
+    )?;
+    bytes.extend(counted.map(u8::from));
+    for &p in family.data.ordinals.iter() {
+        bytes.extend_from_slice(&(p as u64).to_le_bytes())
+    }
+    Ok(capture_metadata(
+        Form::Assignments { width, native },
+        &axes,
+        bytes,
+    ))
+}
+impl<const N: usize> Capture for Family<crate::Index, N> {
+    fn capture(&self) -> Result<Captured> {
+        capture_assignments(self, [false; N], 0, false)
+    }
+}
+impl<C: DType, const N: usize> Capture for crate::statistics::CountedAssignment<C, N> {
+    fn capture(&self) -> Result<Captured> {
+        capture_assignments(
+            &self.labels,
+            self.counted,
+            (size_of::<C::Word>() * 8) as u32,
+            C::NAME == "Usize",
+        )
+    }
+}
+fn assignment_payload(
+    axes: &[Axis],
+    bytes: &[u8],
+    width: u32,
+    native: bool,
+) -> Result<(Vec<usize>, Vec<usize>)> {
+    let (category, a) = axes
+        .split_last()
+        .ok_or_else(|| format_error("missing category axis"))?;
+    let (flags, ordinals) = bytes
+        .split_at_checked(a.len())
+        .ok_or_else(|| format_error("missing counted axes"))?;
+    let (rows, tail) = ordinals.as_chunks::<8>();
+    if a.is_empty()
+        || category.set_id().is_none()
+        || !tail.is_empty()
+        || rows.len() != length(a)?
+        || flags.iter().any(|&x| x > 1)
+        || flags.contains(&1) != (width != 0)
+        || !matches!(width, 0 | 8 | 16 | 32 | 64 | 128)
+        || native && !matches!(width, 32 | 64)
+    {
+        return Err(format_error("invalid assignment declaration"));
+    }
+    let mut over = Vec::new();
+    let mut group = 1usize;
+    for (i, &flag) in flags.iter().enumerate() {
+        if flag == 1 {
+            over.push(i + 1);
+            group = group
+                .checked_mul(a[i].len)
+                .ok_or_else(|| format_error("group capacity"))?
+        }
+    }
+    if width != 0 && !a.iter().any(|x| x.len == 0) && group.checked_shr(width).unwrap_or(0) != 0 {
+        return Err(format_error("count width"));
+    }
+    let mut values = buffer(rows.len())?;
+    for &row in rows {
+        let p = u64::from_le_bytes(row);
+        if p >= category.len as u64 {
+            return Err(format_error("invalid category ordinal"));
+        }
+        values.push(p as usize);
+    }
+    Ok((over, values))
+}
+fn decode_labels<const N: usize>(
+    entry: &Entry,
+    width: u32,
+    native: bool,
+) -> Result<(Family<crate::Index, N>, Vec<usize>)> {
+    if entry.spec.form != (Form::Assignments { width, native }) || entry.axes.len() != N + 1 {
+        return Err(type_error("assignment type"));
+    }
+    let (over, values) = assignment_payload(&entry.axes, entry.region.bytes(), width, native)?;
+    Ok((
+        Family::identities(
+            std::array::from_fn(|i| entry.axes[i].clone()),
+            entry.axes[N].clone(),
+            values,
+        )?,
+        over,
+    ))
+}
+impl<const N: usize> Decode for Family<crate::Index, N> {
+    fn decode(entry: &Entry) -> Result<Self> {
+        Ok(decode_labels(entry, 0, false)?.0)
+    }
+}
+impl<C: DType, const N: usize> Decode for crate::statistics::CountedAssignment<C, N> {
+    fn decode(entry: &Entry) -> Result<Self> {
+        let crate::Format::Unsigned(width) = C::FORMAT else {
+            return Err(type_error("unsigned counts required"));
+        };
+        let (labels, over) = decode_labels(entry, width, C::NAME == "Usize")?;
+        Ok(Self::build(labels, over)?)
+    }
+}
 impl Capture for crate::random::RandomStream {
     fn capture(&self) -> Result<Captured> {
         let state = serde_json::to_vec(&self.describe())
@@ -1067,6 +1195,7 @@ impl Spec {
                 | Form::Axis
                 | Form::UnorderedPairs
                 | Form::RandomStream
+                | Form::Assignments { .. }
                 | Form::Indexer { .. }
         ) {
             if self.width != 0
@@ -1088,6 +1217,13 @@ impl Spec {
                     return Err(format_error("pair declaration"));
                 }
                 restore_pairs(bytes, &axes)?;
+                return Ok(());
+            }
+            if let Form::Assignments { width, native } = self.form {
+                if self.entries != 0 || !self.history.is_empty() {
+                    return Err(format_error("identity family declaration"));
+                }
+                assignment_payload(&axes, bytes, width, native)?;
                 return Ok(());
             }
             if self.form == Form::RandomStream {

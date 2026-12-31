@@ -34,11 +34,14 @@ Construct a `CountedAssignment` when repeated edits must keep exact counts avail
 For `labels: Family<Index, 2>` with membership axes in row, column order, count over columns to maintain one histogram per row.
 
 ```rust
+use wishbone::statistics::*;
 let counted = CountedAssignment::new(labels, U8, [2])?;
 let counts_by_row = counted.borrow_histogram();
 ```
 
 Construction takes ownership of the family, validates axes, category membership and capacity, and builds the counts once. On failure, return the original family with the error. The caller accesses the assignments through the counted object. Every mutable view must route edits through the same checks. Construction, borrowing and direct edits follow the [usual destination rules](README.md#where-a-result-goes).
+
+Use `Family::new(members, [], Assignments(&categories, Values(indices)))?` to provide the initial identities explicitly. Read a frequency with `counts_by_row.read_component(Canonical([row, category]))?`. After the borrow ends, `counted.replace_member(Canonical([row, column]), &identity)?` returns `Some(Replacement { previous, current })` on change or `None` on equality. Use `Change::assignments` and `Change::counted` with `Family::edit_membership` to coordinate growth or removal across owners. Both keep the category axis intact on removal of the final member.
 
 ### Growing past the count limit
 

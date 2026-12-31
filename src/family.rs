@@ -40,7 +40,7 @@ member!(Vector, &[Role::COMPONENT]);
 member!(Matrix, &[Role::ROW, Role::COLUMN]);
 
 /// A list of axes supplied individually or as a fixed array.
-pub struct Axes(Vec<Axis>);
+pub struct Axes(pub(crate) Vec<Axis>);
 impl From<Axis> for Axes {
     fn from(a: Axis) -> Self {
         Self(vec![a])
@@ -54,15 +54,27 @@ impl<const N: usize> From<[Axis; N]> for Axes {
 
 type Data<M, const N: usize> = Tensor<<M as MemberType>::D, <M as MemberType>::T, N>;
 type Value<M> = Scalar<<M as MemberType>::D, <M as MemberType>::T>;
+/// Owned representation selected by mathematical member type.
+pub trait FamilyBacking<const N: usize> {
+    /// Numerical tensor or identity assignment.
+    type Data;
+}
+impl<M: MemberType, const N: usize> FamilyBacking<N> for M {
+    type Data = Data<M, N>;
+}
+impl<const N: usize> FamilyBacking<N> for Index {
+    type Data = crate::statistics::Identities<N>;
+}
+/// Checked initialization appropriate for a family member.
+pub trait FamilyContents<M: FamilyBacking<N>, const N: usize> {
+    #[doc(hidden)]
+    fn construct(self, members: Axes, axes: Axes) -> Result<Family<M, N>>;
+}
 /// An indexed collection of like mathematical objects. N is the order of its backing tensor.
 #[derive(Debug)]
-pub struct Family<
-    M: MemberType,
-    const N: usize = 2,
-    B = Tensor<<M as MemberType>::D, <M as MemberType>::T, N>,
-> {
+pub struct Family<M, const N: usize = 2, B = <M as FamilyBacking<N>>::Data> {
     pub(crate) data: B,
-    member: PhantomData<M>,
+    pub(crate) member: PhantomData<M>,
 }
 impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>> Family<M, N, B> {
     pub(crate) fn wrap(data: B) -> Self {
@@ -84,15 +96,33 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>> Family<M, N,
         self.as_tensor().read_component(address)
     }
 }
-impl<M: MemberType, const N: usize> Family<M, N> {
+impl<M: FamilyBacking<N>, const N: usize> Family<M, N> {
+    /// Validate and prepare the entire group before publishing any replacement tensor.
+    pub fn edit_membership(change: Change<'_, M, N>) -> Result<()> {
+        let mut commits = Vec::new();
+        for prepare in change.steps {
+            commits.push(prepare()?);
+        }
+        for publish in commits {
+            publish()
+        }
+        Ok(())
+    }
     /// Construct from membership axes followed by one member's axes and initial contents.
     pub fn new(
         members: impl Into<Axes>,
         axes: impl Into<Axes>,
-        values: impl crate::initialization::Contents<M::D, M::T, N>,
+        values: impl FamilyContents<M, N>,
     ) -> Result<Self> {
-        let mut members = members.into().0;
-        let axes = axes.into().0;
+        values.construct(members.into(), axes.into())
+    }
+}
+impl<M: MemberType, const N: usize, I: crate::initialization::Contents<M::D, M::T, N>>
+    FamilyContents<M, N> for I
+{
+    fn construct(self, members: Axes, axes: Axes) -> Result<Family<M, N>> {
+        let mut members = members.0;
+        let axes = axes.0;
         if members.is_empty() || axes.len() != M::ROLES.len() {
             return Err(mismatch("membership or member order"));
         }
@@ -100,8 +130,10 @@ impl<M: MemberType, const N: usize> Family<M, N> {
         let axes = members
             .try_into()
             .map_err(|_| mismatch("family tensor order"))?;
-        Ok(Self::wrap(Tensor::new(axes, values)?))
+        Ok(Family::wrap(Tensor::new(axes, self)?))
     }
+}
+impl<M: MemberType, const N: usize> Family<M, N, Data<M, N>> {
     /// Retain the tensor's identity and return the original owner if the roles disagree.
     pub fn from_tensor(
         data: Data<M, N>,
@@ -144,17 +176,6 @@ impl<M: MemberType, const N: usize> Family<M, N> {
         self.data.write_component(address, value)
     }
 
-    /// Validate and prepare the entire group before publishing any replacement tensor.
-    pub fn edit_membership(change: Change<'_, M, N>) -> Result<()> {
-        let mut commits = Vec::new();
-        for prepare in change.steps {
-            commits.push(prepare()?);
-        }
-        for publish in commits {
-            publish()
-        }
-        Ok(())
-    }
     fn replacement(
         &self,
         axis: usize,
@@ -162,52 +183,9 @@ impl<M: MemberType, const N: usize> Family<M, N> {
         removals: Vec<Index>,
     ) -> Result<Data<M, N>> {
         let k = position(axis, N - M::ROLES.len())?;
-        let old = &self.data.axes[k];
-        let active = old
-            .describe()
-            .1
-            .ok_or_else(|| problem(Reason::Mismatch, "membership must be labelled"))?;
-        let mut removed = HashSet::new();
-        for r in removals {
-            old.position(&r)?;
-            if !removed.insert(r) {
-                return Err(problem(Reason::Duplicate, "duplicate removal"));
-            }
-        }
-        let keep: Vec<_> = active
-            .iter()
-            .enumerate()
-            .filter(|(_, i)| !removed.contains(i))
-            .collect();
-        let mut next: Vec<_> = keep.iter().map(|(_, i)| (*i).clone()).collect();
-        let before = length(&self.data.axes[..k])?;
-        let after = length(&self.data.axes[k + 1..])?;
-        let block = before
-            .checked_mul(after)
-            .ok_or_else(|| Error::capacity("edit_membership"))?;
-        for (key, v) in &insertions {
-            if old.position(key).is_ok() {
-                return Err(problem(Reason::Duplicate, format!("insert {key:?}")));
-            }
-            if v.len() != block {
-                return Err(mismatch(format!("member {key:?} requires {block} entries")));
-            }
-            next.push(key.clone())
-        }
-        let mut axes = self.data.axes.clone();
-        axes[k] = old.relabel(next)?;
-        let mut values = buffer(length(&axes)?)?;
-        if after != 0 && axes[k].len != 0 {
-            for i in 0..before {
-                for &(j, _) in &keep {
-                    let offset = (i * old.len + j) * after;
-                    values.extend((0..after).map(|x| self.data.storage.get(offset + x)));
-                }
-                for (_, v) in &insertions {
-                    values.extend_from_slice(&v[i * after..(i + 1) * after]);
-                }
-            }
-        }
+        let (axes, values) = regroup(&self.data.axes, k, insertions, removals, |i| {
+            self.data.storage.get(i)
+        })?;
         Ok(Tensor {
             lineage: None,
             axes,
@@ -219,14 +197,14 @@ impl<M: MemberType, const N: usize> Family<M, N> {
 type Commit<'a> = Box<dyn FnOnce() + 'a>;
 type Prepare<'a> = Box<dyn FnOnce() -> Result<Commit<'a>> + 'a>;
 /// One or more exclusive membership edits. The borrow lasts until the group succeeds or fails.
-pub struct Change<'a, M: MemberType, const N: usize> {
+pub struct Change<'a, M, const N: usize> {
     steps: Vec<Prepare<'a>>,
     member: PhantomData<M>,
 }
 impl<'a, M: MemberType + 'a, const N: usize> Change<'a, M, N> {
     /// Supply one complete ordered slice per insertion and identify removals by index.
     pub fn new(
-        target: &'a mut Family<M, N>,
+        target: &'a mut Family<M, N, Data<M, N>>,
         axis: usize,
         insertions: Vec<(Index, Vec<Value<M>>)>,
         removals: Vec<Index>,
@@ -242,8 +220,10 @@ impl<'a, M: MemberType + 'a, const N: usize> Change<'a, M, N> {
             member: PhantomData,
         }
     }
+}
+impl<'a, M, const N: usize> Change<'a, M, N> {
     /// Include another family, even one with a different dtype or member shape.
-    pub fn and<K: MemberType, const P: usize>(mut self, other: Change<'a, K, P>) -> Self {
+    pub fn and<K, const P: usize>(mut self, other: Change<'a, K, P>) -> Self {
         self.steps.extend(other.steps);
         self
     }
@@ -545,14 +525,14 @@ macro_rules! view_ops {
                 &Family<M, N, $view<'_, M::D, M::T, N>>,
             >
         {
-            family_pairs!(Output<Family<M, N>>);
+            family_pairs!(Output<Family<M, N, Data<M,N>>>);
             fn entrywise<const K: usize>(
                 self,
                 rhs: &Family<M, K, impl TensorSource<M::D, M::T, K>>,
                 pairing: Pairing,
                 op: Op,
                 name: &'static str,
-            ) -> Result<Output<Family<M, N>>> {
+            ) -> Result<Output<Family<M, N, Data<M,N>>>> {
                 let _placement = self.enter(name)?;
                 let a = &self.slot.data;
                 let (b, p) =
@@ -565,17 +545,17 @@ macro_rules! view_ops {
                 self,
                 name: &'static str,
                 build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<M::D, M::T, N>>,
-            ) -> Result<Output<Family<M, N>>> {
+            ) -> Result<Output<Family<M, N, Data<M,N>>>> {
                 let _scope = self.enter(name)?;
                 let x = self.slot;
                 let data = crate::local::create(x.data.as_view(), name, build)?;
                 Ok(Output::ready(Family::wrap(data)))
             }
-            crate::unary::methods!(Value<M>, Result<Output<Family<M, N>>>);
+            crate::unary::methods!(Value<M>, Result<Output<Family<M, N, Data<M,N>>>>);
             pub(crate) fn unary(
                 self,
                 op: crate::unary::Unary<M::D, M::T>,
-            ) -> Result<Output<Family<M, N>>> {
+            ) -> Result<Output<Family<M, N, Data<M,N>>>> {
                 let _placement = self.enter(op.name())?;
                 let data = (&self.slot.data).result_in(NEW_OBJ).unary(op)?.finish();
                 Ok(Output::ready(Family::wrap(data)))
@@ -632,8 +612,11 @@ impl<M: MemberType, const N: usize>
     }
 }
 
-type Next<M, const N: usize, S> = Calculation<Family<M, N>, <S as Slot<Family<M, N>>>::Next>;
-impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M, N>, S> {
+type Next<M, const N: usize, S> =
+    Calculation<Family<M, N, Data<M, N>>, <S as Slot<Family<M, N, Data<M, N>>>>::Next>;
+impl<M: MemberType, const N: usize, S: Slot<Family<M, N, Data<M, N>>>>
+    Calculation<Family<M, N, Data<M, N>>, S>
+{
     crate::local::methods!(M::D, M::T, N, Result<Next<M, N, S>>);
     pub(crate) fn local(
         self,
@@ -735,7 +718,7 @@ pub trait ReducedFamily<M: MemberType>: Sized {
     /// Check the interpretation after the common reduction.
     fn finish(data: Self::Data) -> Result<Self>;
 }
-impl<M: MemberType, const N: usize> ReducedFamily<M> for Family<M, N> {
+impl<M: MemberType, const N: usize> ReducedFamily<M> for Family<M, N, Data<M, N>> {
     type Data = Data<M, N>;
     fn finish(data: Self::Data) -> Result<Self> {
         if N <= M::ROLES.len() {
@@ -766,7 +749,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
     Calculation<Family<M, N, B>, S>
 {
     /// Copy the visible members and preserve their mathematical interpretation.
-    pub fn copy(self) -> Result<Output<Family<M, N>>> {
+    pub fn copy(self) -> Result<Output<Family<M, N, Data<M, N>>>> {
         let _placement = self.enter("copy")?;
         let f = self.slot.get();
         let data = if let Some(t) = f.data.owner() {
@@ -1025,5 +1008,96 @@ impl<D: Domain, T: DType, const N: usize>
             m.apply(v, pairing, true)
         })?;
         Ok(self)
+    }
+}
+
+pub(crate) fn regroup<V: Clone, const N: usize>(
+    source: &[Axis; N],
+    k: usize,
+    insertions: Vec<(Index, Vec<V>)>,
+    removals: Vec<Index>,
+    get: impl Fn(usize) -> V,
+) -> Result<([Axis; N], Vec<V>)> {
+    let old = &source[k];
+    let active = old
+        .describe()
+        .1
+        .ok_or_else(|| problem(Reason::Mismatch, "membership must be labelled"))?;
+    let mut removed = HashSet::new();
+    for r in removals {
+        old.position(&r)?;
+        if !removed.insert(r) {
+            return Err(problem(Reason::Duplicate, "duplicate removal"));
+        }
+    }
+    let keep: Vec<_> = active
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| !removed.contains(i))
+        .collect();
+    let mut next: Vec<_> = keep.iter().map(|(_, i)| (*i).clone()).collect();
+    let before = length(&source[..k])?;
+    let after = length(&source[k + 1..])?;
+    let block = before
+        .checked_mul(after)
+        .ok_or_else(|| Error::capacity("edit_membership"))?;
+    for (key, v) in &insertions {
+        if old.position(key).is_ok() {
+            return Err(problem(Reason::Duplicate, format!("insert {key:?}")));
+        }
+        if v.len() != block {
+            return Err(mismatch(format!("member {key:?} requires {block} entries")));
+        }
+        next.push(key.clone())
+    }
+    let mut axes = source.clone();
+    axes[k] = old.relabel(next)?;
+    let mut values = buffer(length(&axes)?)?;
+    if after != 0 && axes[k].len != 0 {
+        for i in 0..before {
+            for &(j, _) in &keep {
+                let offset = (i * old.len + j) * after;
+                values.extend((0..after).map(|x| get(offset + x)));
+            }
+            for (_, v) in &insertions {
+                values.extend_from_slice(&v[i * after..(i + 1) * after]);
+            }
+        }
+    }
+    Ok((axes, values))
+}
+
+impl<'a, const N: usize> Change<'a, Index, N> {
+    /// Prepare identity insertions and removals as part of an atomic edit.
+    pub fn assignments(
+        target: &'a mut Family<Index, N>,
+        axis: usize,
+        insertions: Vec<(Index, Vec<Index>)>,
+        removals: Vec<Index>,
+    ) -> Self {
+        let prepare: Prepare<'a> = Box::new(move || {
+            let next = target.regroup(axis, insertions, removals)?;
+            Ok(Box::new(move || *target = next))
+        });
+        Self {
+            steps: vec![prepare],
+            member: PhantomData,
+        }
+    }
+    /// Validate count bounds together with every other member of the edit.
+    pub fn counted<C: DType>(
+        target: &'a mut crate::statistics::CountedAssignment<C, N>,
+        axis: usize,
+        insertions: Vec<(Index, Vec<Index>)>,
+        removals: Vec<Index>,
+    ) -> Self {
+        let prepare: Prepare<'a> = Box::new(move || {
+            let next = target.regroup(axis, insertions, removals)?;
+            Ok(Box::new(move || *target = next))
+        });
+        Self {
+            steps: vec![prepare],
+            member: PhantomData,
+        }
     }
 }

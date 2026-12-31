@@ -45,6 +45,7 @@ mod scalar;
 mod selection;
 mod slices;
 mod snapshot;
+pub mod statistics;
 pub mod storage;
 mod tensor;
 mod unary;
@@ -85,7 +86,7 @@ pub mod types {
     pub use crate::destination::Calculation;
     pub use crate::dtype::DType;
     pub use crate::encoding::Format;
-    pub use crate::family::Change;
+    pub use crate::family::{Change, FamilyBacking, FamilyContents};
     pub use crate::initialization::{Equality, FormulaValue, IndexFormula, Operand, Symbol};
     pub use crate::objects::MatrixInfo;
     pub use crate::scalar::Domain;
