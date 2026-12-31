@@ -130,6 +130,8 @@ pub enum Form {
     UnorderedPairs,
     /// Indexed random stream, cursor and logical axis bindings.
     RandomStream,
+    /// Stateful sequential stream with all logical lanes.
+    NativeStream,
     /// Identity-valued family. A nonzero width records the unsigned histogram dtype.
     Assignments {
         /// Count width in bits or zero for an ordinary family.
@@ -635,6 +637,31 @@ impl<T: DType> Decode for crate::random::IntegerWeights<T> {
                 .collect(),
             capacity,
         )
+    }
+}
+impl Capture for crate::random::NativeStream {
+    fn capture(&self) -> Result<Captured> {
+        Ok(capture_metadata(
+            Form::NativeStream,
+            &[],
+            serde_json::to_vec(self).map_err(|_| format_error("native stream"))?,
+        ))
+    }
+}
+fn native_from_bytes(bytes: &[u8]) -> Result<crate::random::NativeStream> {
+    let stream: crate::random::NativeStream =
+        serde_json::from_slice(bytes).map_err(|_| format_error("native stream"))?;
+    stream
+        .validate()
+        .map_err(|_| format_error("native stream state"))?;
+    Ok(stream)
+}
+impl Decode for crate::random::NativeStream {
+    fn decode(entry: &Entry) -> Result<Self> {
+        if entry.spec.form != Form::NativeStream {
+            return Err(type_error("native stream"));
+        }
+        native_from_bytes(entry.region.bytes())
     }
 }
 impl Capture for crate::random::RandomStream {
@@ -1290,6 +1317,7 @@ impl Spec {
                 | Form::Axis
                 | Form::UnorderedPairs
                 | Form::RandomStream
+                | Form::NativeStream
                 | Form::Assignments { .. }
                 | Form::IntegerWeights { .. }
                 | Form::Indexer { .. }
@@ -1332,6 +1360,13 @@ impl Spec {
                     return Err(format_error("identity family declaration"));
                 }
                 assignment_payload(&axes, bytes, width, native)?;
+                return Ok(());
+            }
+            if self.form == Form::NativeStream {
+                if !axes.is_empty() || self.entries != 0 || !self.history.is_empty() {
+                    return Err(format_error("native stream declaration"));
+                }
+                native_from_bytes(bytes)?;
                 return Ok(());
             }
             if self.form == Form::RandomStream {

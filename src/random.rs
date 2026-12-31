@@ -3,6 +3,7 @@
 mod engine;
 mod finite;
 mod laws;
+mod native;
 use crate::memory::{Claim, PlanSlot};
 use crate::{
     Axis, Canonical, Category, DType, Domain, Error, Real, Reason, Result, Runtime, Scalar,
@@ -19,6 +20,7 @@ pub use laws::{
     Bound::{Excluded, Included},
     Normal, StandardDeviation, Uniform, Variance,
 };
+pub use native::{NativeInfo, NativeStream};
 use std::sync::{Arc, Mutex};
 
 #[derive(Debug)]
@@ -47,14 +49,32 @@ impl Seed {
 
 /// Versioned generator choices.
 pub mod generator {
+    pub use super::native::Native;
     /// Indexed generator. The versioned mapping also fixes byte order and addressing.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     pub enum Generator {
         /// Random123 Philox4x32 with ten rounds.
         Philox4x32_10,
+        /// Five-coordinate indexed SplitMix64.
+        SplitMix64,
     }
 }
 
+impl generator::Generator {
+    /// Version one of the five-coordinate profile.
+    pub const INDEXED_SPLITMIX64: Self = Self::SplitMix64;
+    /// Select a generator and seed together.
+    pub fn seeded(self, seed: Seed) -> Seeded {
+        Seeded(self, seed)
+    }
+}
+/// Explicit generator with a fixed or entropy-derived seed.
+pub struct Seeded(generator::Generator, Seed);
+impl From<Seed> for Seeded {
+    fn from(seed: Seed) -> Self {
+        Self(generator::Generator::Philox4x32_10, seed)
+    }
+}
 /// Replay information independent of worker count and storage.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StreamInfo {
@@ -79,7 +99,8 @@ pub struct RandomStream {
 }
 impl RandomStream {
     /// Begin a stream without issuing a draw.
-    pub fn new(seed: Seed) -> Result<Self> {
+    pub fn new(seed: impl Into<Seeded>) -> Result<Self> {
+        let Seeded(generator, seed) = seed.into();
         Runtime::current()?;
         let seed = match seed.0 {
             Some(seed) => seed,
@@ -97,7 +118,7 @@ impl RandomStream {
                 path: vec![],
                 cursor: Some(0),
                 version: 1,
-                generator: generator::Generator::Philox4x32_10,
+                generator,
             },
             vec![],
         )
@@ -136,10 +157,94 @@ impl RandomStream {
     }
 }
 
+/// Contiguous items beginning at this offset, with a fixed component count.
+pub struct Items(pub u64, pub u64);
+/// A single zero-based item, component and local word.
+#[derive(Clone, Copy)]
+pub struct Component(pub u64, pub u64, pub u64);
+/// Explicit coordinate grouping.
+pub enum Coordinates {
+    /// Bulk draw.
+    Items(Items),
+    /// One word.
+    Component(Component),
+}
+impl From<Items> for Coordinates {
+    fn from(v: Items) -> Self {
+        Self::Items(v)
+    }
+}
+impl From<Component> for Coordinates {
+    fn from(v: Component) -> Self {
+        Self::Component(v)
+    }
+}
+/// Generator domain for direct reference profiles.
+pub enum Namespace {
+    /// A literal application code.
+    Numeric(u64),
+    /// A case-sensitive UTF-8 name.
+    Named(String),
+}
+impl From<u64> for Namespace {
+    fn from(v: u64) -> Self {
+        Self::Numeric(v)
+    }
+}
+impl From<&str> for Namespace {
+    fn from(v: &str) -> Self {
+        Self::Named(v.into())
+    }
+}
+impl Namespace {
+    fn resolve(self) -> Result<u64> {
+        static NAMES: std::sync::OnceLock<Mutex<std::collections::HashMap<u64, Option<String>>>> =
+            std::sync::OnceLock::new();
+        let (code, name) = match self {
+            Self::Numeric(v) => (v, None),
+            Self::Named(s) => (
+                s.bytes().fold(0xcbf29ce484222325u64, |h, b| {
+                    (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
+                }),
+                Some(s),
+            ),
+        };
+        let mut map = NAMES
+            .get_or_init(Default::default)
+            .lock()
+            .map_err(|_| invalid("domain registry interrupted"))?;
+        if map.get(&code).is_some_and(|x| *x != name) {
+            return Err(invalid("generator domain collision"));
+        }
+        map.insert(code, name);
+        Ok(code)
+    }
+}
+/// Raw unsigned reference word.
+pub struct Word;
+impl Law<Real, crate::U64> for Word {
+    const RAW: bool = true;
+    fn prepare(
+        self,
+    ) -> Result<
+        laws::Prepared<impl Fn(&mut engine::Words) -> Result<Scalar<Real, crate::U64>> + Sync>,
+    > {
+        Ok(laws::Prepared {
+            host: |w: &mut engine::Words| {
+                Ok(Scalar {
+                    parts: [w.bits(64)? as u64],
+                })
+            },
+            #[cfg(feature = "cuda")]
+            device: None,
+        })
+    }
+}
 /// An explicitly addressed request. Positions are one-based.
 pub struct Draw {
     index: u64,
     origin: Option<Vec<usize>>,
+    explicit: Option<(Namespace, Coordinates)>,
 }
 /// A sequential request requires exclusive stream access.
 pub struct Next;
@@ -149,7 +254,17 @@ impl Draw {
         Self {
             index,
             origin: None,
+            explicit: None,
         }
+    }
+    /// Explicit zero-based coordinates on a root SplitMix64 stream.
+    pub fn coordinates(
+        mut self,
+        domain: impl Into<Namespace>,
+        address: impl Into<Coordinates>,
+    ) -> Self {
+        self.explicit = Some((domain.into(), address.into()));
+        self
     }
     /// Offset a positional partition in the original coordinate system.
     pub fn origin<const N: usize>(mut self, origin: Canonical<N>) -> Self {
@@ -173,6 +288,27 @@ impl RandomStream {
         finish: impl FnOnce(Storage<D, T>) -> Result<R>,
     ) -> Result<R> {
         let _scope = crate::accelerator::enter(crate::policy::selection(), "sample_from")?;
+        let split = self.info.generator == generator::Generator::SplitMix64;
+        let explicit = if let Some((domain, shape)) = draw.explicit {
+            if !split
+                || draw.origin.is_some()
+                || !self.info.path.is_empty()
+                || axes.iter().any(|a| a.set_id().is_some())
+            {
+                return Err(invalid(
+                    "explicit coordinates require a positional SplitMix64 root",
+                ));
+            }
+            match shape {
+                Coordinates::Items(Items(first, k))
+                    if k > 0 && first.checked_add(n.saturating_sub(1) as u64 / k).is_some() => {}
+                Coordinates::Component(_) if N == 0 && law.raw() => {}
+                _ => return Err(invalid("invalid direct coordinates")),
+            }
+            Some((domain.resolve()?, shape))
+        } else {
+            None
+        };
         let sample = law.prepare()?;
         let origin = match draw.origin {
             None => [1; N],
@@ -204,7 +340,8 @@ impl RandomStream {
         let device = {
             let replay = Runtime::current()?.bitwise_policy();
             let eligible = sample.device.filter(|&[law, _, _]| {
-                D::COUNT == 1
+                !split
+                    && D::COUNT == 1
                     && (T::NATIVE_FLOAT
                         || matches!(
                             T::FORMAT,
@@ -262,13 +399,34 @@ impl RandomStream {
             }
             crate::cpu::blocks(&mut data, crate::cpu::GRAIN, 32, |start, chunk| {
                 for (i, x) in chunk.iter_mut().enumerate() {
-                    *x = (sample.host)(&mut prefix.words(counters[start + i]))
+                    let offset = start + i;
+                    let mut w = prefix.words(if split { [0; 3] } else { counters[offset] });
+                    w.offset = offset;
+                    if split {
+                        let (domain, component) = match &explicit {
+                            Some((domain, Coordinates::Items(Items(first, k)))) => (
+                                *domain,
+                                Component(*first + offset as u64 / k, offset as u64 % k, 0),
+                            ),
+                            Some((domain, Coordinates::Component(c))) => (*domain, *c),
+                            None => {
+                                let a = prefix.address(axes, coords(axes, offset), &origin);
+                                let read =
+                                    |j: usize| u64::from_le_bytes(a[j..j + 8].try_into().unwrap());
+                                (read(0), Component(read(8), read(16), 0))
+                            }
+                        };
+                        w.split(self.info.seed, draw.index, domain, component);
+                    }
+                    *x = (sample.host)(&mut w)
                         .map_err(|e| e.at(coords(axes, start + i).to_vec()))?;
                 }
                 Ok(())
             })
         };
-        if let Some(plan) = slot
+        if split {
+            fill(&[], &Arc::new(()))?
+        } else if let Some(plan) = slot
             .current()
             .filter(|p| p.data.axes == axes.as_slice() && p.data.origin == origin)
         {

@@ -14,6 +14,10 @@ publish = false
 cuda = ["dep:wishbone-cuda"]
 
 [dependencies]
+rand = "=0.10.4"
+rand_distr = "=0.6.0"
+rand_pcg = { version = "=0.10.3", features = ["serde"] }
+rand_chacha = { version = "=0.10.0", features = ["serde"] }
 wishbone-cuda = { path = "cuda", optional = true }
 rayon = "1.12.0"
 num-bigint = "0.4.8"

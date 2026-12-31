@@ -51,6 +51,35 @@ Use [pair mapping v2](https://github.com/dingyisun0101/Physics-in-Parallel/blob/
 3. In one dimension truncate toward zero. For $[a,b)=[k,k+1)\cap[c,l)$ nonempty, the power-law probability of magnitude $k$ is $(a^{-μ}-b^{-μ})/(c^{-μ}-l^{-μ})$ for $μ>0$ and $\log(b/a)/\log(l/c)$ for $μ=0$. Split nonzero mass equally between signs. In higher dimensions round to nearest with ties away from zero. Check sign and permutation symmetry and a rounding distance at most $\sqrt{d}/2$. In this fixture condition on a nonzero increment for $c≥1$ and allow zero otherwise.
 4. Compare the raw triple $(i,D,i+D)$ with the mapped pair $(i,b(i+D))$ for periodic, reflecting without endpoint repetition and clamped axes. Keep mapped self-pairs. Check singleton axes and large coordinates. Verify exact equality of individual draws, parallel iteration and reused batches at the same global addresses.
 
+## Prospective indexed sampling experiment
+
+Use seed 731, branch `qualification`, 131,072 independent positional addresses per law, and the following zero-based draw numbers. Float laws use F64 and counts use U32. Count the event in the final column using strict inequalities. The threshold for each continuous comparison falls between the preceding float and its successor. Compute the CDF at their midpoint with 80 decimal digits. Bound any finite-grid bias separately from the statistical decision.
+
+| Draw | Parameters | Event |
+| --- | --- | --- |
+| 0 | Uniform on [0,1) | x < 0.5 |
+| 1 | Standard normal | x < 0 and separately x > 2 |
+| 2 | Exponential, rate 2 | x < 0.5 |
+| 3 | Lognormal with log mean 0 and log deviation 1 | x < 1 |
+| 4 | Gamma shape 2 and scale 1 | x < 2 |
+| 5 | Beta shapes 2 and 3 | x < 0.5 |
+| 6 | Weibull shape 2 and scale 1 | x < 1 |
+| 7 | Standard Cauchy | x < 1 |
+| 8 | Student t with 5 degrees of freedom | x < 0 |
+| 9 | Chi-squared with 2 degrees of freedom | x < 2 |
+| 10 | Power law on [1,4) with exponent 1 | x < 2 |
+| 11 | Bernoulli with probability 1/4 | x = 1 |
+| 12 | Binomial with 8 trials and probability 1/4 | x < 2 |
+| 13 | Poisson mean 3 | x = 0 |
+| 14 | Geometric failures with probability 1/4 | x < 2 |
+| 15 | Negative binomial failures before 2 successes with probability 1/4 | x = 0 |
+| 16 | Hypergeometric with population 10, 4 successes, 3 draws | x = 0 |
+| 17 | Categorical masses (1/4, 1/4, 1/2) | position = 3 |
+| 18 | Uniform integers from 0 to 6 inclusive | x = 5 |
+| 19 | Standard normal on an independent draw | signs agree with draw 1 |
+
+Use doubled smaller exact binomial tails capped at one, Holm adjustment across all 21 events and familywise level 0.01. Report simultaneous Clopper–Pearson intervals at the Bonferroni level and the minimum exact rejection probability at deviations of ±0.01 in each event probability. Compute power at the strictest Holm threshold 0.01/21. Require at least 0.90 for both directions. Reuse of the normal vector makes these tests dependent, which Holm permits. Retain all draws and any failed test. Separate deterministic checks cover generator words, joint transformations and recovery.
+
 ## Evidence required from Wishbone
 
 Use these checks for [I7](implementation-plan.md#i7-sampling-and-counted-assignments) and the [downstream comparison](benchmark-plan.md#b6-verify-downstream-replacement).

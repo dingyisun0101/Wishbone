@@ -17,6 +17,10 @@ pub(super) struct Prepared<F> {
 type Ready<F> = Result<Prepared<F>>;
 
 pub(super) trait Law<D: Domain, T: DType> {
+    const RAW: bool = false;
+    fn raw(&self) -> bool {
+        Self::RAW
+    }
     fn prepare(self) -> Ready<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>;
 }
 
@@ -162,6 +166,9 @@ impl<T: DType> Law<Real, T> for Uniform<Scalar<Real, T>> {
                 ])
             },
             host: move |words: &mut Words| {
+                if words.is_split() && floating && low == 0 && high == grid - 1 && T::NATIVE_FLOAT {
+                    return Ok(real::<T>(to_value(words.bits(64)? >> (64 - precision))?));
+                }
                 Ok(real::<T>(to_value(low + words.bounded(high - low)?)?))
             },
         })
@@ -264,8 +271,19 @@ impl<T: DType, V: Dispersion<T>> Law<Real, T> for Normal<Scalar<Real, T>, V> {
                         let s = $float::from_bits(T::bits(spread.parts[0]) as _);
                         let sigma = if variance { s.sqrt() } else { s };
                         let grid = (1u64 << $n) as $float;
-                        let u = (words.bits($n)? as $float + 0.5) / grid;
-                        let v = (words.bits($n)? as $float + 0.5) / grid;
+                        let (u, v) = if words.is_split() {
+                            let k = $n + 1;
+                            let scale = (1u64 << k) as $float;
+                            (
+                                ((words.bits(64)? >> (64 - k)) as $float + 0.5) / scale,
+                                (words.bits(64)? >> (64 - k)) as $float / scale,
+                            )
+                        } else {
+                            (
+                                (words.bits($n)? as $float + 0.5) / grid,
+                                (words.bits($n)? as $float + 0.5) / grid,
+                            )
+                        };
                         let z = (-2.0 * u.ln()).sqrt() * (std::$float::consts::TAU * v).cos();
                         let x = mu + sigma * z;
                         if !x.is_finite() {

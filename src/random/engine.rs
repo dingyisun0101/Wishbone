@@ -60,6 +60,15 @@ impl Prefix {
         pos: [usize; N],
         origin: &[usize; N],
     ) -> [u32; 3] {
+        let address = self.address(axes, pos, origin);
+        std::array::from_fn(|i| u32::from_le_bytes(address[i * 4..i * 4 + 4].try_into().unwrap()))
+    }
+    pub(super) fn address<const N: usize>(
+        &self,
+        axes: &[Axis; N],
+        pos: [usize; N],
+        origin: &[usize; N],
+    ) -> [u8; 32] {
         let mut h = self.address.clone();
         for (i, a) in axes.iter().enumerate() {
             let (_, labels, role) = a.describe();
@@ -73,8 +82,7 @@ impl Prefix {
             }
         }
         integer(&mut h, 0); // empty internal path for a univariate law
-        let address = h.finalize();
-        std::array::from_fn(|i| u32::from_le_bytes(address[i * 4..i * 4 + 4].try_into().unwrap()))
+        h.finalize().into()
     }
     pub(super) fn words(&self, counter: [u32; 3]) -> Words {
         Words {
@@ -82,6 +90,8 @@ impl Prefix {
             counter,
             block: [0; 4],
             next: 0,
+            split: None,
+            offset: 0,
         }
     }
 }
@@ -106,9 +116,23 @@ pub(super) struct Words {
     counter: [u32; 3],
     block: [u32; 4],
     next: u64,
+    split: Option<(u64, u64)>,
+    pub(super) offset: usize,
 }
 impl Words {
     pub(super) fn word(&mut self) -> Result<u32> {
+        if let Some((state, start)) = self.split {
+            let k = start
+                .checked_add(self.next / 2)
+                .ok_or_else(|| invalid("exhausted SplitMix64 address"))?;
+            let raw = mix(state, k);
+            let part = (raw >> (32 * (self.next % 2))) as u32;
+            self.next = self
+                .next
+                .checked_add(1)
+                .ok_or_else(|| invalid("exhausted SplitMix64 sequence"))?;
+            return Ok(part);
+        }
         let lane = (self.next % 4) as usize;
         if lane == 0 {
             let [a, b, c] = self.counter;
@@ -128,6 +152,15 @@ impl Words {
     // Rejection against an inclusive upper bound handles the entire u128
     // interval without ever constructing 2^128 in the component dtype.
     pub(super) fn bounded(&mut self, maximum: u128) -> Result<u128> {
+        if self.split.is_some() && maximum < u128::from(u64::MAX) {
+            let b = maximum as u64 + 1;
+            loop {
+                let product = self.bits(64)? * u128::from(b);
+                if product as u64 >= b.wrapping_neg() % b {
+                    return Ok(product >> 64);
+                }
+            }
+        }
         let width = 128 - maximum.leading_zeros();
         loop {
             let candidate = self.bits(width)?;
@@ -138,6 +171,32 @@ impl Words {
     }
 }
 
+fn mix(state: u64, coordinate: u64) -> u64 {
+    splitmix(state ^ splitmix(coordinate.wrapping_add(0x9e3779b97f4a7c15)))
+}
+fn splitmix(mut z: u64) -> u64 {
+    z = z.wrapping_add(0x9e3779b97f4a7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+    z ^ (z >> 31)
+}
+impl Words {
+    pub(super) fn split(
+        &mut self,
+        seed: u64,
+        step: u64,
+        domain: u64,
+        Component(item, component, word): Component,
+    ) {
+        let state = [step, domain, item, component]
+            .into_iter()
+            .fold(splitmix(seed ^ 0x6a09e667f3bcc909), mix);
+        self.split = Some((state, word));
+    }
+    pub(super) fn is_split(&self) -> bool {
+        self.split.is_some()
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
