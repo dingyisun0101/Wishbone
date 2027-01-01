@@ -415,7 +415,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Inverse` | [`Direction`](analysis.md#direction) · [`Normalization`](analysis.md#normalization) |
 | `inverse` | [`Indexer`](indexing-mapping.md#indexer) |
 | `inverse_real_fourier_transform` | [`Vector calculation`](calculate-vector.md#inverse_real_fourier_transform) |
-| `is_finite` | [`Scalar`](prelude.md#scalar) · [`Term`](types.md#term) |
+| `is_finite` | [`Scalar`](prelude.md#scalar) · [`Tensor`](prelude.md#tensor) · [`Term`](types.md#term) |
 | `Isize` | [`wishbone::prelude::Isize`](prelude.md#isize) |
 | `item_at_mass_order` | [`IntegerWeights`](random.md#integerweights) |
 | `Items` | [`Coordinates`](random.md#coordinates) · [`wishbone::random::Items`](random.md#items) |

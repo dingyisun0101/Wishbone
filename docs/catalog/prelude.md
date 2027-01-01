@@ -1117,6 +1117,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N>
 
 - `pub fn new(axes: [Axis; N], input: impl Contents<D, T, N>) -> Result<Self>` — Validate fixed axes and initialization before publishing the tensor.
 - `pub fn describe(&self) -> TensorInfo<N>` — Inspect axes without granting access to storage buffers.
+- `pub fn is_finite(&self) -> Result<bool>` — True if every real and imaginary component is finite. Empty tensors pass. This host observation visits logical values without exporting a buffer.
 - `pub fn into_storage(self) -> (Storage<D, T>, [Axis; N])` — Transfer logical storage and its original axes.
 - `pub fn indexer<const S: usize>(&self, source: [impl Into<AxisRef>; S]) -> Result<Indexer<N, S>>` — Build a reusable identity mapping over the current axes.
 - `pub fn read_component(&self, address: impl Address<N>) -> Result<Scalar<D, T>>` — Resolve a logical address and return its scalar.

@@ -55,6 +55,10 @@ Give a permitted assistant this instruction.
 
 > Before implementing anything, read the [physics catalog](https://docs.rs/crate/wishbone-physics/0.0.1/source/docs/catalog.md) and [Wishbone catalog](https://docs.rs/crate/wishbone/0.0.2/source/docs/catalog/README.md). Check the relevant signatures. Use the physics models for physical laws and compose every mathematical operation through Wishbone APIs. Report missing primitives instead of reimplementing them.
 
+## Reference checks
+
+The open-chain comparison includes the independent W01 solver from staged-physics. Its MIT notice appears in `THIRD_PARTY.md`.
+
 ## License
 
 **[MIT + NO ANTHROPIC (MITNA-1.1.471)](https://docs.rs/crate/wishbone-physics/0.0.1/source/LICENSE)** restricts access and processing by Claude and other Anthropic systems. Do not knowingly submit covered material to those systems, including through third-party tools. See `LICENSE` in the crate for the complete terms.

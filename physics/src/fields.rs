@@ -40,6 +40,10 @@ impl<T: Precision> ChainState<T> {
             desc.shape[0] > 0 && desc.axes == velocity.describe().axes,
             "chain axis mismatch",
         )?;
+        require(
+            position.is_finite()? && velocity.is_finite()?,
+            "nonfinite chain field",
+        )?;
         finite(time)?;
         Ok(Self {
             position,
@@ -149,9 +153,14 @@ impl<T: Precision> ChainState<T> {
                                k2: &Field<T>,
                                k3: &Field<T>,
                                k4: &Field<T>| {
-                    let middle = advance(k2, k3, one())?;
-                    let ends = advance(k1, k4, one())?;
-                    advance(start, &advance(&ends, &middle, two()?)?, sixth)
+                    let first = advance(k1, k2, two()?)?;
+                    let second = advance(&first, k3, two()?)?;
+                    let total = (&second)
+                        .result_in(NEW_OBJ)
+                        .execute_on(placement)
+                        .componentwise_addition(k4, Pairing::ALIGNED)?
+                        .finish();
+                    advance(start, &total, sixth)
                 };
                 (
                     combine(x, v, &v2, &v3, &v4)?,
@@ -224,7 +233,7 @@ impl<T: Precision> ChainState<T> {
                 q
             };
             let dx = sub(right, q)?;
-            let quadratic = |k, x| mul(mul(k, x)?, x);
+            let quadratic = |k, x| mul(k, mul(x, x)?);
             sites.push(half(add(
                 add(quadratic(self.mass.0, v)?, quadratic(chain.tether.0, q)?)?,
                 quadratic(chain.coupling.0, dx)?,

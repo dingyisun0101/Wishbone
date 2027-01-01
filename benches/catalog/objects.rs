@@ -176,7 +176,7 @@ fn tensor_views() {
     case!(
         concat!(
             "Tensor.new Tensor.write_slice Tensor.write_component Tensor.read_component ",
-            "Tensor.describe ctor.Canonical ctor.Flat ctor.Selection AxisSelection.range ",
+            "Tensor.describe Tensor.is_finite ctor.Canonical ctor.Flat ctor.Selection AxisSelection.range ",
             "AxisSelection.members",
         ),
         {
@@ -188,6 +188,9 @@ fn tensor_views() {
             t.write_slice(pick, &real!(2.), Conflict::REJECT)?;
             t.write_component(Canonical([1, 1]), real!(3.))?;
             assert_eq!(t.describe().shape, [3, 3]);
+            assert!(t.is_finite()?);
+            let bad = Tensor::new([axis()], Fill(Scalar::<Real, F64>::__literal([f64::NAN])?))?;
+            assert!(!bad.is_finite()?);
             assert_eq!(t.read_component(Flat(1))?, real!(3.));
             assert_eq!(t.read_component(Flat(2))?, real!(1.));
             assert_eq!(t.read_component(Flat(3))?, real!(2.));

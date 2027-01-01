@@ -310,7 +310,10 @@ impl<T: Precision, const N: usize> Motion<T, N> {
                 let update = |initial, a, b, c, d| {
                     add(
                         initial,
-                        mul(weight, add(add(a, d)?, mul(two()?, add(b, c)?)?)?)?,
+                        mul(
+                            weight,
+                            add(add(add(a, mul(two()?, b)?)?, mul(two()?, c)?)?, d)?,
+                        )?,
                     )
                 };
                 let mut out = self.clone();

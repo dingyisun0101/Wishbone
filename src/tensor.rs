@@ -197,6 +197,13 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             storage: self.storage.describe(),
         }
     }
+    /// True if every real and imaginary component is finite. Empty tensors pass.
+    /// This host observation visits logical values without exporting a buffer.
+    pub fn is_finite(&self) -> Result<bool> {
+        self.observed("tensor.is_finite", || {
+            Ok((0..self.storage.len).all(|i| self.storage.get(i).is_finite()))
+        })
+    }
     /// Transfer logical storage and its original axes.
     pub fn into_storage(self) -> (Storage<D, T>, [Axis; N]) {
         (self.storage, self.axes)
