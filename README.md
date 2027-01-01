@@ -8,7 +8,7 @@ The CPU build uses `rug` with GMP, MPFR and MPC for high-precision elementary fu
 
 On a CUDA host, run `cargo run --release --features cuda --example mixed`. The [mixed execution example](examples/mixed.rs) sets process resource limits, rotates a family of vectors on the GPU and multiplies the result by a scalar on the CPU. It prints the bytes transferred on each pass. Each operation finishes before the next starts.
 
-[Install Wishbone 0.0.1](docs/readme/crates.md) with `cargo add wishbone@=0.0.1`. Add `--features cuda` for the [optional CUDA backend](cuda/README.md). The earlier [`0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) package only reserved the name.
+Install [Wishbone 0.0.1](https://crates.io/crates/wishbone/0.0.1) with `cargo add wishbone@=0.0.1`. Add `--features cuda` for the [optional CUDA backend](cuda/README.md). See the [crate guide](docs/readme/crates.md) for a first calculation. The earlier [`0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) package only reserved the name.
 
 The [implementation plan](docs/contracts/implementation-plan.md) and [benchmark plan](docs/contracts/benchmark-plan.md) separate 0.0.1 from the [Physics-in-Parallel replacement](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). Work on the next stage includes [formula initialization](docs/contracts/api/initialization.md), [reproducible random generation](docs/contracts/api/randomness.md) and the other [reviewed capabilities](docs/contracts/pip-coverage.md).
 

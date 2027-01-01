@@ -76,6 +76,12 @@ Measure initialization, preparation and first conversion separately. Include eve
 
 ## Packaging
 
+[Wishbone 0.0.1](https://crates.io/crates/wishbone/0.0.1) and [wishbone-cuda 0.0.1](https://crates.io/crates/wishbone-cuda/0.0.1) were published from `ed5d720`. The [release record](../measurements/ed5d720/qualification.json) includes the registry checksums, package sizes and verification totals. Downloaded archives matched the local publication archives byte for byte.
+
+The release checkout passed the hardware procedure. Its rebuilt catalog and comparison executables had the same SHA-256 digests as the measured `882c1a0` binaries. Replaying the original samples reproduced all 21 sustained passes. The release assessment uses those measurements.
+
+A separate consumer ran the [guide example](../readme/crates.md#multiply-two-complex-numbers) with both feature sets, [particle motion](../../examples/particles.rs) with defaults and [mixed execution](../../examples/mixed.rs) with CUDA. The checks passed first against the extracted archives and then against crates.io with no local overrides. The default dependency tree excluded the CUDA crate. Rustdoc built the registry packages locally with both feature sets.
+
 The [main manifest](../../Cargo.toml) and [CUDA manifest](../../cuda/Cargo.toml) inherit the [MIT + NO ANTHROPIC License (MITNA-1.1.471)](../../LICENSE) from the workspace. Check that both packages include the complete license text.
 
 Both manifests target crates.io. The checkout uses the local CUDA backend. The packaged dependency requires exactly `wishbone-cuda 0.0.1`. The main archive includes the public catalog, examples, tests and benchmark tools. Historical measurement files stay in the repository. The [crate guide](../readme/crates.md) and [CUDA guide](../../cuda/README.md) are the registry descriptions.
