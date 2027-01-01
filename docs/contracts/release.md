@@ -78,4 +78,16 @@ Measure initialization, preparation and first conversion separately. Include eve
 
 The [main manifest](../../Cargo.toml) and [CUDA manifest](../../cuda/Cargo.toml) inherit the [MIT + NO CLAUDE License (MITNC-1.0)](../../LICENSE) from the workspace. Check that both packages include the complete license text.
 
-Both manifests disable publication. The CUDA crate still needs a description, and the optional CUDA dependency currently uses only a local path. Resolve the package metadata and registry dependency version before the publication dry run. Verify both packages from a clean checkout and test a downstream consumer with default features and with CUDA.
+Both manifests disable publication. The checkout uses the local CUDA backend. The packaged dependency requires exactly `wishbone-cuda 0.0.1`. Until that version is available from the registry, use a command-local override to check the license in both archives from the workspace root.
+
+```sh
+set -eu
+cargo package --workspace --locked --offline --no-verify --target-dir target/license-check \
+    --config "patch.crates-io.wishbone-cuda.path='$PWD/cuda'"
+for crate in wishbone wishbone-cuda; do
+    package="$crate-0.0.1"
+    tar -xOf "target/license-check/package/$package.crate" "$package/LICENSE" | cmp LICENSE -
+done
+```
+
+This checks archive contents only. Before publishing, verify both packages from a clean checkout, run a publication dry run without the local override and test a downstream consumer with default features and with CUDA.
