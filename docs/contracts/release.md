@@ -90,7 +90,7 @@ A separate consumer ran the [0.0.1 complex multiplication example](https://docs.
 
 Open each crate README with the shared principle of explicit scientific choices, how the crate puts it into practice and a measured result from a named study. Explain why the API uses the precise vocabulary and conventions of mathematics and physics. Present individual methods as examples of that principle. State the workload and comparison clearly. Distinguish recurring costs from first use and whole scenarios from single steps. Introduce the worked example later as a demonstration of the design.
 
-The [previous documentation release](../measurements/c2b7a2d/README.md) records archive checks, the fresh dependency resolution and the registry status after publication.
+The [current release record](../measurements/2cd9668/README.md) and [previous record](../measurements/c2b7a2d/README.md) document archive checks, fresh dependency resolution and registry status after publication.
 
 The [main manifest](../../Cargo.toml), [CUDA manifest](../../cuda/Cargo.toml) and [physics manifest](../../physics/Cargo.toml) inherit the [MIT + NO ANTHROPIC License (MITNA-1.1.471)](../../LICENSE) from the workspace. Check that all three packages include the complete license text and third-party notices.
 

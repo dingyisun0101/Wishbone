@@ -4,7 +4,7 @@
 
 Each record describes the named revision, machine, workload, logging level and measurement procedure. Check initialization cost separately from sustained execution. A diagnostic target and a release comparison can have different outcomes on the same build.
 
-The [documentation release](c2b7a2d/README.md) records package verification, executable guides and the six superseded versions. Timings remain attached to their original studies.
+The [0.0.4 release record](2cd9668/README.md) covers the published guides, package checks and three new yanks. The [0.0.3 record](c2b7a2d/README.md) covers the six earlier yanks. Timings remain attached to their original studies.
 
 | Study | What it measures |
 | --- | --- |
