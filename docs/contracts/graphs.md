@@ -74,7 +74,7 @@ There is no sum over $i$. The unique unit entry in each slice identifies the ver
 
 To recover the records, read each incidence, group by edge identity and restore the declared roles and order. Validate the incidence columns or slices, index correspondences and edge constraints before accepting the graph. Reject missing endpoints, inconsistent roles or ambiguous assignments under the declared interpretation.
 
-These equations define entries, leaving the [storage layer](../../README.md#automatic-layout-changes) free to use compact endpoint records or sparse representations. A graph with $\lvert I\rvert$ incidences has just $\lvert I\rvert$ unit entries in $T$. Constructing the graph must not require allocating the full product of axis sizes.
+These equations define entries, leaving the [storage layer](../readme/layout.md) free to use compact endpoint records or sparse representations. A graph with $\lvert I\rvert$ incidences has just $\lvert I\rvert$ unit entries in $T$. Constructing the graph must not require allocating the full product of axis sizes.
 
 An explicit [contraction](tensor-arithmetic.md#operations) over the occurrence index gives the vertex–edge incidence counts
 

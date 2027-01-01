@@ -1,6 +1,6 @@
 # Serialization and deserialization
 
-[Wishbone 0.0.1](../README.md) · [Public API](README.md)
+[Wishbone contracts](../README.md) · [Public API](README.md)
 
 [Imports](imports.md) · Add `wishbone::serialization::*`. Name [integrity and region types](imports.md#explicit-specialist-imports) explicitly when exchanging parts. Check [current encoding limits](../serialization.md#current-implementation) before relying on the target options below.
 

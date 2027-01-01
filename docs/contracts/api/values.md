@@ -1,12 +1,12 @@
 # Scalar values and storage
 
-[Wishbone 0.0.1](../README.md) · [Public API](README.md)
+[Wishbone contracts](../README.md) · [Public API](README.md)
 
 ## Scalars
 
 **Every numerical value uses a Wishbone wrapper.** Callers supply and receive `Scalar` values, including individual components, collection elements and the results of reads. A raw primitive, a slice of primitives or an implicit conversion from either is never a valid substitute. This rule holds even for the simplest single-component native arithmetic.
 
-`DType` identifies the representation of one component. Choose a named encoding from the [component table](../../../README.md#component-dtypes). A width alone cannot distinguish the two 16-bit floating-point formats or the 8-bit formats. A pointer-sized integer retains its original width through serialization.
+`DType` identifies the representation of one component. Choose a named encoding from the [component table](../../readme/dtype.md#component-dtypes). A width alone cannot distinguish the two 16-bit floating-point formats or the 8-bit formats. A pointer-sized integer retains its original width through serialization.
 
 Declare the scalar directly with [domain and dtype](README.md#domain-and-dtype) as separate parameters. Wishbone derives its [internal description](../scalar.md#one-entry) from that pair. The literal follows the same parameter order as the result type. Use `?` to propagate setup or encoding errors, for example `let dt = scalar!(Real, F64, 0.5)?;`. The table gives the successful value type.
 

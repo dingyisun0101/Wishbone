@@ -1,6 +1,6 @@
 # Internal module boundaries
 
-Wishbone owns each numerical object. A backend borrows the data needed for an operation. The nine modules below divide responsibility within one crate. The [four public layers](../../README.md#planned-layers) describe what a caller can use independently.
+Wishbone owns each numerical object. A backend borrows the data needed for an operation. The nine modules below divide responsibility within one crate. The [four public layers](../readme/objects.md) describe what a caller can use independently.
 
 The [public import scopes](api/imports.md) organize names by caller task. They do not expose this internal dependency structure or require one Rust module per import scope.
 

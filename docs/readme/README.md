@@ -1,29 +1,34 @@
 # Wishbone user memos
 
-[Project overview](../../README.md) · [Contracts](../contracts/README.md)
+[Wishbone](../../README.md) · [API catalog](../catalog/README.md) · [Contracts](../contracts/api/README.md)
 
-These memos explain design choices through examples from the [0.0.1 API](../contracts/api/README.md). For the exact rules of a method, follow the links to its contract.
+Start with the [two-particle example](../../README.md#quick-start). These memos follow the same data from the first calculation through a restart. Each memo can also answer a single design question.
 
-Use the [API catalog](../catalog/README.md) to find implemented operations and the [AI assistant instructions](../../README.md#using-wishbone-with-an-ai-assistant) to make catalog lookup part of your project workflow.
+## Model the data
+
+1. [Thinking in mathematical objects](data-facing.md) — What information belongs in the data?
+2. [Why Wishbone asks where the result goes](result-in.md) — What survives a calculation, a conversion or an error?
+3. [Domain and dtype](dtype.md) — When does precision change?
+4. [What is an index?](indices.md) — How can two fields describe the same particles in different orders?
+5. [Choosing an object](objects.md) — Which dimensions belong to a member, and which identify the population?
+
+## Run the calculation
+
+6. [Layout and compression](layout.md) — What changes when a filled field receives its first edit?
+7. [CPU, GPU and mixed execution](execution.md) — Where will each operation run?
+8. [The shared runtime](runtime.md) — Who owns resource limits and diagnostics?
+
+## Repeat and diagnose
+
+9. [Reproducible randomness](randomness.md) — Which inputs identify a draw?
+10. [Snapshots and restart](snapshots.md) — What must travel together?
+11. [Understanding failures](errors.md) — What can I safely retry?
+12. [Measuring a workload](performance.md) — Which costs repeat at every step?
 
 ## Choosing imports
 
-Start with `use wishbone::prelude::*;` for ordinary calculations. Start the runtime once in your application with `Runtime::DEFAULT.start()?;`. Libraries can use the objects directly. Write `wishbone::Result<T>` for a fallible function so your own `Result` stays available.
+Begin with `use wishbone::prelude::*;`. Start the runtime once in the application. Libraries can use the existing runtime. Write `wishbone::Result<T>` if another `Result` is already in scope.
 
-Use the [import contract](../contracts/api/imports.md) to choose additional subjects. A module that traverses graphs can use
+Add a subject where it is used, for example `use wishbone::graph::*;` for graph operations. Name specialist options explicitly, such as `use wishbone::graph::projection::{LoopCount, Projection};`. An import makes names available. The Cargo feature determines which backends are built, and runtime policy determines which can execute a call.
 
-```rust
-use wishbone::{prelude::*, graph::*};
-```
-
-Only a module choosing how to project a graph needs to name the projection policy.
-
-```rust
-use wishbone::graph::projection::{LoopCount, Projection};
-```
-
-Importing a subject makes its vocabulary available. Starting the runtime, selecting a device and enabling a Cargo feature remain separate choices.
-
-## Calculations
-
-[Why Wishbone asks where the result goes](result-in.md) explains how to choose between `SAME_OBJ` and `NEW_OBJ`, why a dtype conversion can keep the same object, and what survives a failed calculation.
+[Import rules](../contracts/api/imports.md) · [Name index](../catalog/names.md) · [Instructions for AI assistants](../../README.md#using-wishbone-with-an-ai-assistant)

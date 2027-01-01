@@ -17,7 +17,7 @@ The [earlier results](../measurements/dd0da9c/README.md) predate this rule. Thei
 | --- | --- |
 | 0.0.1 | Provide a usable foundation for downstream scientific workloads and demonstrate the criteria below. |
 | Immediately after the 0.0.1 implementation round | [Fully replace Physics-in-Parallel](implementation-plan.md#replacing-physics-in-parallel) with convenient object creation, reproducible random generation and coverage of remaining downstream needs. |
-| Later 0.x releases | Expand numerical coverage and improve measured performance. Follow the [pre-1.0 policy](../../README.md#pre-10-policy) and keep the native data contract at `v0.1`. |
+| Later 0.x releases | Expand numerical coverage and improve measured performance. Follow the [pre-1.0 policy](../../README.md#license-and-stability) and keep the native data contract at `v0.1`. |
 | 1.0.0 | Establish stable public interfaces and persistent data compatibility guarantees. |
 
 ## Correctness comes first
@@ -84,20 +84,22 @@ Measure initialization, preparation and first conversion separately. Include eve
 
 The release checkout passed the hardware procedure. Its rebuilt catalog and comparison executables had the same SHA-256 digests as the measured `882c1a0` binaries. Replaying the original samples reproduced all 21 sustained passes. The release assessment uses those measurements.
 
-A separate consumer ran the [guide example](../readme/crates.md#multiply-two-complex-numbers) with both feature sets, [particle motion](../../examples/particles.rs) with defaults and [mixed execution](../../examples/mixed.rs) with CUDA. The checks passed first against the extracted archives and then against crates.io with no local overrides. The default dependency tree excluded the CUDA crate. Rustdoc built the registry packages locally with both feature sets.
+A separate consumer ran the [0.0.1 complex multiplication example](https://docs.rs/crate/wishbone/0.0.1/source/docs/readme/crates.md) with both feature sets, [particle motion](../../examples/particles.rs) with defaults and [mixed execution](../../examples/mixed.rs) with CUDA. The checks passed first against the extracted archives and then against crates.io with no local overrides. The default dependency tree excluded the CUDA crate. Rustdoc built the registry packages locally with both feature sets.
 
 ### Packaging the current workspace
 
 The [main manifest](../../Cargo.toml), [CUDA manifest](../../cuda/Cargo.toml) and [physics manifest](../../physics/Cargo.toml) inherit the [MIT + NO ANTHROPIC License (MITNA-1.1.471)](../../LICENSE) from the workspace. Check that all three packages include the complete license text and third-party notices.
 
-All three manifests target crates.io. The checkout uses local dependencies. Wishbone Physics 0.0.1 requires exactly Wishbone 0.0.2, which selects exactly wishbone-cuda 0.0.2 with the CUDA feature. The main archive includes the public catalog, examples, tests and benchmark tools. Historical measurement files stay in the repository. The [crate guide](../readme/crates.md), [physics guide](../../physics/README.md) and [CUDA guide](../../cuda/README.md) are the registry descriptions.
+All three manifests target crates.io. The checkout uses local dependencies. Wishbone Physics 0.0.2 requires exactly Wishbone 0.0.3, which selects exactly wishbone-cuda 0.0.3 with the CUDA feature. The main archive includes the public catalog, examples, tests and benchmark tools. Historical measurement files stay in the repository. The [crate guide](../readme/crates.md), [physics guide](../../physics/docs/readme/crates.md) and [CUDA guide](../../cuda/docs/readme/crates.md) are generated from the repository READMEs. Run `python3 tools/user_docs.py` after changing a guide or release version. Verify the public links and execute the examples before packaging.
 
 Use the workspace packaging command with cached dependencies to check the archives before publication.
 
 ```sh
 set -eu
+python3 tools/user_docs.py --check
+python3 tools/test_memos.py --offline --hardware
 cargo package --workspace --locked --offline --no-verify --target-dir target/license-check
-for package in wishbone-0.0.2 wishbone-cuda-0.0.2 wishbone-physics-0.0.1; do
+for package in wishbone-0.0.3 wishbone-cuda-0.0.3 wishbone-physics-0.0.2; do
     tar -xOf "target/license-check/package/$package.crate" "$package/LICENSE" | cmp LICENSE -
 done
 ```

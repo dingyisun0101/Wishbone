@@ -7,10 +7,10 @@ license-file = "LICENSE"
 
 [package]
 name = "wishbone"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2024"
 license-file.workspace = true
-description = "Typed numerical objects with explicit result identity and mathematical indexing"
+description = "Data-facing scientific computing with mathematical objects and an adaptive runtime"
 repository = "https://github.com/dingyisun0101/Wishbone"
 readme = "docs/readme/crates.md"
 publish = ["crates-io"]
@@ -28,7 +28,7 @@ rand = "=0.10.4"
 rand_distr = "=0.6.0"
 rand_pcg = { version = "=0.10.3", features = ["serde"] }
 rand_chacha = { version = "=0.10.0", features = ["serde"] }
-wishbone-cuda = { version = "=0.0.2", path = "cuda", optional = true }
+wishbone-cuda = { version = "=0.0.3", path = "cuda", optional = true }
 rayon = "1.12.0"
 num-bigint = "0.4.8"
 num-rational = "0.4.2"

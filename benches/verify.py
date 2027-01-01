@@ -40,6 +40,10 @@ def verify():
 
     p.run("python.log", [sys.executable, "-m", "unittest", "discover", "-s", "benches", "-v"])
     p.run("fmt.log", ["cargo", "fmt", "--all", "--check"])
+    p.run("user-docs.log", [sys.executable, "tools/user_docs.py", "--check"])
+    memo_args = (["--offline"] if args.offline else []) + (["--hardware"] if args.hardware else [])
+    memo_log = p.run("memos.log", [sys.executable, "tools/test_memos.py", *memo_args])
+    suites["memos"] = suite_counts(memo_log.read_text())
     p.run("clippy.log", ["cargo", "clippy", *p.flags, "--all-targets", "--", "-D", "warnings"])
     tests("cpu", ["--no-fail-fast"])
     tests("physics", ["-p", "wishbone-physics", "--no-fail-fast"])

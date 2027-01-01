@@ -1,7 +1,7 @@
 //! Physics models use the application’s Wishbone runtime. State transitions
 //! evaluate immediately and commit only after the entire proposal succeeds.
 //! Choose a consistent system of units or nondimensionalize all quantities.
-#![doc = include_str!("../README.md")]
+#![doc = include_str!("../docs/readme/crates.md")]
 #![deny(missing_docs)]
 #![forbid(unsafe_code)]
 

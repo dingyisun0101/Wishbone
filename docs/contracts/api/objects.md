@@ -1,6 +1,6 @@
 # Mathematical objects
 
-[Wishbone 0.0.1](../README.md) · [Public API](README.md)
+[Wishbone contracts](../README.md) · [Public API](README.md)
 
 Use a mathematical interpretation when the axes have specific roles. An $N\times3$ tensor can describe a matrix or an indexed family of three-component vectors. Only the caller can choose. The [object contract](../objects.md) defines how these roles affect operations.
 

@@ -9,7 +9,7 @@ Scalar defines how to interpret one numerical entry and what an operation on it 
 | Description | Defines | Example |
 | --- | --- | --- |
 | `Domain` | Mathematical meaning and arithmetic rules | `Complex` |
-| `DType` | Exact [encoding](../../README.md#component-dtypes) of one component | `F32` |
+| `DType` | Exact [encoding](../readme/dtype.md#component-dtypes) of one component | `F32` |
 | `ValueType` | Derived description of the domain, encoding and ordered components | Two binary32 components in real and imaginary order for a Cartesian complex value |
 | `Scalar<Complex, F32>` | One value of that type, preserving its ordered component bits | The value $3+4i$ |
 
@@ -20,7 +20,7 @@ For a homogeneous collection, resolve the value type once for the collection. A 
 ## Operation boundary
 
 1. **Validate meaning.** Given an operation and the operand value types, check the required type relationships and whether the operation is defined. Determine the result type, arithmetic rules and possible failures independently of available hardware. For a reduction, specify any required identity or ordering. An empty sum needs a defined additive identity. Cartesian complex values have no implicit ordering for a minimum.
-2. **Select execution.** The planner matches these requirements and the active numerical policy against kernel capabilities. Follow [automatic emulation](../../README.md#automatic-software-emulation) at the requested precision. A type can support storage and exact copying even when no kernel supports the requested operation.
+2. **Select execution.** The planner matches these requirements and the active numerical policy against kernel capabilities. Follow [automatic emulation](../readme/dtype.md#automatic-software-emulation) at the requested precision. A type can support storage and exact copying even when no kernel supports the requested operation.
 3. **Execute and report.** Apply the same rules to a standalone operation and to every participating entry of a bulk operation. Check data-dependent failures during execution. The calling layer adds the logical position when known and enforces the [destination and failure rules](api/README.md#where-a-result-goes). A failed step cannot expose a partial update.
 
 Ordinary arithmetic requires matching domains and dtypes. Enforce equality through the public static types. When a backend receives runtime type information, check compatibility before dispatch. Every arithmetic step preserves the declared dtype. Copying, changing layout and lossless serialization preserve both parameters and all component bits, including signed zeros and NaN payloads.

@@ -1,6 +1,6 @@
 # Wishbone 0.0.1 public API
 
-This reference defines the call patterns for the four public layers of [Wishbone 0.0.1](../README.md). The individual contracts specify the required behavior. Rust declarations, kernel selection and execution strategy belong to implementation.
+This reference defines the call patterns for the four public layers of [Wishbone contracts](../README.md). The individual contracts specify the required behavior. Rust declarations, kernel selection and execution strategy belong to implementation.
 
 **Public API design principle.** Define each public object by its mathematical meaning and preserve its defining properties. If an operation changes those properties, give the result its own appropriate type. Symmetry describes the current entries of a matrix. Breaking symmetry leaves the matrix type intact. Storage convenience cannot relax the definition of an object.
 

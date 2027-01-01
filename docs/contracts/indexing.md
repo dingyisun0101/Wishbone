@@ -136,11 +136,11 @@ Select $C,A$ in that order and then reshape the six entries to $3\times 2$.
 
 The compound index $(A,y)$ still selects the same entry through the composed indexer. The new axes acquire no particle or spatial meaning unless the caller declares it. Reshaping alone performs no change of basis.
 
-Compose successive maps in the order needed to recover the source entry. Wishbone should simplify the composition during preparation wherever possible. [Storage](../../README.md#automatic-layout-changes) decides whether the requested access requires materialization. The same index rules apply either way.
+Compose successive maps in the order needed to recover the source entry. Wishbone should simplify the composition during preparation wherever possible. [Storage](../readme/layout.md) decides whether the requested access requires materialization. The same index rules apply either way.
 
 ## What remains stable
 
-- A [physical layout change](../../README.md#automatic-layout-changes) preserves every logical coordinate, flat position and index mapping. Flat positions count logical elements, even when the underlying storage is compressed or split across buffers.
+- A [physical layout change](../readme/layout.md) preserves every logical coordinate, flat position and index mapping. Flat positions count logical elements, even when the underlying storage is compressed or split across buffers.
 - A logical row permutation changes which particle occupies each position. Carry the particle mapping through the permutation or require a compatible replacement before using particle indices again. A positional index continues to select the specified position.
 - A selection can omit a particle without changing its identity. Looking up that particle in the selection fails. The index remains usable in other tensors containing the particle.
 

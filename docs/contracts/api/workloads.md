@@ -1,6 +1,6 @@
 # Caller walkthroughs
 
-[Wishbone 0.0.1](../README.md) · [Public API](README.md)
+[Wishbone contracts](../README.md) · [Public API](README.md)
 
 [Imports](imports.md) · Start with the [prelude](imports.md). Add `discrete::*` for boundary rules, `graph::*` for graph computation, `serialization::*` for checkpoints and `runtime::*` for policy controls. Each path starts at `wishbone`.
 

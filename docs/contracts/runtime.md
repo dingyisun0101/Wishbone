@@ -1,6 +1,6 @@
 # Runtime statistics and layout selection
 
-This contract specifies how operation frequencies must guide [Wishbone's automatic layout changes](../../README.md#automatic-layout-changes). Standalone callers and NSwan share the [statistics interface](api/runtime.md#statistics). General adaptive layout planning remains [incomplete](implementation-plan.md#implementation-status).
+This contract specifies how operation frequencies must guide [Wishbone's automatic layout changes](../readme/layout.md). Standalone callers and NSwan share the [statistics interface](api/runtime.md#statistics). General adaptive layout planning remains [incomplete](implementation-plan.md#implementation-status).
 
 ## Lifetime and scope
 

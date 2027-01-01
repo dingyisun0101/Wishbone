@@ -1,10 +1,24 @@
 # Wishbone Physics
 
-Use `wishbone-physics` for immediate particle and field dynamics, evolving networks and discrete populations. The crate uses the same runtime, scalar types, random streams and snapshots as Wishbone. Run `cargo add wishbone-physics@=0.0.1`. Add `--features cuda` for the optional NVIDIA backend. This release depends on Wishbone 0.0.2.
+**From equations of motion to reproducible experiments.**
 
-## Advance a harmonic oscillator
+Wishbone Physics gives a [Wishbone](../README.md) calculation a physical state, a law of motion and a clock. Advance particles, spring chains, changing networks or discrete populations. Inspect each accepted state immediately and checkpoint the data needed for the next step.
 
-Start the runtime once in the application. The example uses reduced units, one spatial coordinate and binary64 components. Each Runge–Kutta stage evaluates the spring law on a complete trial state.
+[First experiment](#one-step-of-a-harmonic-oscillator) · [Model guides](docs/readme/README.md) · [Physics API](docs/catalog.md) · [Numerical API](../docs/catalog/README.md)
+
+## Installation
+
+Add the model layer to a Rust application. It re-exports Wishbone 0.0.3 as `wishbone_physics::wishbone` and shares its process-wide runtime. The numerical dependency needs a C toolchain, Make and M4 for the first build.
+
+```sh
+cargo add wishbone-physics@=0.0.2
+```
+
+## One step of a harmonic oscillator
+
+A unit mass starts at rest one unit from equilibrium. A spring with unit stiffness gives it acceleration **a = −x**. With velocity Verlet and a time step of 1, the first half kick gives velocity −½. The drift brings the mass to ½. Evaluating the spring there gives a final velocity of −¾.
+
+Paste this experiment into `src/main.rs` and run `cargo run`.
 
 ```rust
 use wishbone_physics::{prelude::*, wishbone::Result};
@@ -25,42 +39,51 @@ fn main() -> Result<()> {
         coupling: Stiffness::new(zero)?,
         periodic: false,
     };
-    let dt = TimeStep::new(scalar!(Real, F64, 0.1)?)?;
+    let dt = TimeStep::new(one)?;
     (&mut state).result_in(SAME_OBJ).transition(|old| {
-        old.advance(dt, Integrator::RungeKutta4, |stage| Ok(springs.totals(stage)?.0))
+        old.advance(dt, Integrator::VelocityVerlet, |stage| Ok(springs.totals(stage)?.0))
     })?.finish();
-    assert_eq!(state.clock().1, 1);
+
+    let p = state.particles()[0];
+    assert_eq!(p.position, [scalar!(Real, F64, 0.5)?]);
+    assert_eq!(p.velocity, [scalar!(Real, F64, -0.75)?]);
+    assert_eq!(state.clock(), (one, 1));
     Ok(())
 }
 ```
 
-Use `(&state).result_in(NEW_OBJ)` to keep the input. A transition validates the entire proposal before committing. Group a motion and network in a pair to commit both in one transition. Use indexed draws in callbacks so a retry observes the same events.
+These are the discrete values for one deliberately large step. For a convergence check, halve the interval, take twice as many steps and compare with **x(t) = cos(t)** at the same final time. See [equations of motion](docs/readme/equations.md) and [choosing an integrator](docs/readme/integrators.md).
 
 ## Choose a model
 
-- `Motion<T, N>` supports mobile, rigid and inactive particles, radial laws, impulses, deterministic integrators and underdamped Langevin dynamics. Use one consistent unit system throughout. Mass and timestep are positive. The thermal energy parameter is k_B T. The library performs no unit conversion.
-- `ChainState<T>` works on two whole tensors with the same site axis. Choose open or periodic ends. Stencils and array arithmetic can run on CUDA. Coefficients, clock management, energy observations and noise preparation run on the host.
-- `Network<N>` uses binary64. A lifetime identifier survives changes to the nearest image. A separate pairing key associates events across experiments. Choose priority or maximum-cardinality formation under degree limits. The execution argument to `totals` applies to the nearest-image batch. Winding tracking, force laws and accumulation run on CPU.
-- `discrete::Threshold` updates all sites simultaneously. `discrete::Categorical` applies accepted proposals sequentially within each sweep.
+| Scientific question | Start with |
+| --- | --- |
+| How do forces move a collection of masses? | [Particles and boundaries](docs/readme/particles.md) with `Motion<T, N>` |
+| How does a disturbance propagate through identical masses? | Two site fields in [`ChainState<T>`](docs/catalog.md#chainstate) |
+| Which connections form when endpoints have limited capacity? | [Evolving networks](docs/readme/networks.md) with `Network<N>` |
+| How does a thermal bath affect the trajectory? | [Stochastic dynamics](docs/readme/stochastic.md) with `Bath<T>` |
+| Which sites or categories change after each sweep? | [Discrete dynamics](docs/readme/discrete.md) with `Threshold` or `Categorical` |
 
-Physical quantities use explicit F32 or F64 scalar components. Particle positions and endpoints use one-based indexing. Initialize the runtime in the host, including any resource limits. Host application buffers, including particle lists and topology, require separate process memory headroom.
+## From one step to a study
 
-## Reproducibility
+Choose a [consistent unit system](docs/readme/units.md) and component precision. Use `NEW_OBJ` to compare two proposals from the same input. Use `SAME_OBJ` to commit a validated [transition](docs/readme/state.md). Record the model, integration settings and units alongside the [checkpoint](docs/readme/restart.md). Check that a restored run produces the expected next state.
 
-Checkpoint motion or a chain together with its random stream. Archive the network, model parameters, boundaries, integrator, units and experiment assignment at the same step as appropriate. Discrete checkpoints preserve graph activity or category membership and sweep counters. Wishbone verifies each snapshot. The caller is responsible for grouping the records, storage and transport. Before 1.0 the format and API can change without backward compatibility.
+The `cuda` feature enables [eligible NVIDIA operations](../cuda/README.md). Whole-field chain arithmetic and stencils can use the GPU. Chain energy observations and noise preparation run on the host. Network acceleration covers the nearest-image batch. Topology decisions, radial laws and accumulation run on the host. Allow memory for application-owned particle lists and topology in addition to runtime buffers.
 
-## Working with an AI assistant
+## Extending a model
+
+Use [custom laws](docs/readme/custom.md) to express a new physical interaction and [the migration guide](docs/readme/migration.md) to compare an existing Physics-in-Parallel study. The [model tests](tests/models.rs) exercise the scenarios in the catalog. The independent open-chain solver carries an [MIT notice](THIRD_PARTY.md).
+
+## Using Wishbone with an AI assistant
 
 Give a permitted assistant this instruction.
 
-> Before implementing anything, read the [physics catalog](https://docs.rs/crate/wishbone-physics/0.0.1/source/docs/catalog.md) and [Wishbone catalog](https://docs.rs/crate/wishbone/0.0.2/source/docs/catalog/README.md). Check the relevant signatures. Use the physics models for physical laws and compose every mathematical operation through Wishbone APIs. Report missing primitives instead of reimplementing them.
+> Before implementing anything, read the matching [physics catalog](docs/catalog.md) and [Wishbone catalog](../docs/catalog/README.md). Check the relevant signatures. Use the model API for physical laws and compose every mathematical operation through Wishbone's public API. Report any missing primitive before implementing that part.
 
-## Reference checks
+## License and stability
 
-The open-chain comparison includes the independent W01 solver from staged-physics. Its MIT notice appears in `THIRD_PARTY.md`.
+Treat every pre-1.0 update as breaking. Pin the versions used for a study and keep its environment with the results.
 
-## License
-
-**[MIT + NO ANTHROPIC (MITNA-1.1.471)](https://docs.rs/crate/wishbone-physics/0.0.1/source/LICENSE)** restricts access and processing by Claude and other Anthropic systems. Do not knowingly submit covered material to those systems, including through third-party tools. See `LICENSE` in the crate for the complete terms.
+[MIT + NO ANTHROPIC (MITNA-1.1.471)](../LICENSE) restricts access and processing by Claude and other Anthropic systems. Do not knowingly submit covered material to those systems, including through third-party tools. See the complete license for its terms.
 
 The source-available license template is by Qxw at [all_license_na](https://github.com/48ytw4q7zg-sudo/all_license_na), adapted from the [MIT + NO CLAUDE License](https://github.com/the-shop/mitnc), copyright © 2026 The Shop.

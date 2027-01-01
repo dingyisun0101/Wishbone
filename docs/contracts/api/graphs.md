@@ -1,6 +1,6 @@
 # Graphs and representations
 
-[Wishbone 0.0.1](../README.md) · [Public API](README.md)
+[Wishbone contracts](../README.md) · [Public API](README.md)
 
 [Imports](imports.md) · Add `wishbone::graph::*` for graph types and traversal. For conversions, name the [projection items](imports.md#explicit-specialist-imports) you use explicitly.
 

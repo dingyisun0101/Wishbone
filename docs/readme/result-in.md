@@ -4,7 +4,7 @@
 
 Suppose you are advancing a particle simulation. You might want to **try** a step while keeping the current positions for comparison, or **take** the step and update those positions. The arithmetic is identical. With `result_in`, you choose whether the result belongs to a new mathematical object or the same one.
 
-The examples below illustrate the [Wishbone 0.0.1 API](../contracts/api/README.md). Use `wishbone::prelude::*` as described in the [import guide](README.md#choosing-imports). Assume the application has [set up the runtime](../contracts/api/runtime.md#runtime-access) and the two tensors have matching domains, dtypes and particle indices.
+The examples below illustrate the [current Wishbone API](../contracts/api/README.md). Use `wishbone::prelude::*` as described in the [import guide](README.md#choosing-imports). Assume the application has [set up the runtime](../contracts/api/runtime.md#runtime-access) and the two tensors have matching domains, dtypes and particle indices.
 
 **Try the step.** Keep the current positions and calculate a separate candidate.
 

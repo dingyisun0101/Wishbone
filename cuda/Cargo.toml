@@ -1,11 +1,12 @@
 [package]
 name = "wishbone-cuda"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2024"
 license-file.workspace = true
 description = "CUDA backend for Wishbone numerical operations"
 repository = "https://github.com/dingyisun0101/Wishbone"
 publish = ["crates-io"]
+readme = "docs/readme/crates.md"
 
 [dependencies]
 zerocopy = "0.8"

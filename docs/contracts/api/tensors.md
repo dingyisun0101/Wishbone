@@ -1,6 +1,6 @@
 # Indices and tensors
 
-[Wishbone 0.0.1](../README.md) · [Public API](README.md)
+[Wishbone contracts](../README.md) · [Public API](README.md)
 
 ## Indices and axes
 
