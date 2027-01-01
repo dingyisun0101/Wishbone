@@ -5,7 +5,7 @@
 
 Use [`result_in`](prelude.md#resultin) first. See [destinations](../readme/result-in.md) for ownership and [`Calculation`](types.md#calculation) for `execute_on` and `finish`.
 
-[`additive_inverse`](calculate-scalar.md#additive_inverse) · [`ceiling`](calculate-scalar.md#ceiling) · [`clamp`](calculate-scalar.md#clamp) · [`complex_conjugate`](calculate-scalar.md#complex_conjugate) · [`convert`](calculate-scalar.md#convert) · [`copy`](calculate-scalar.md#copy) · [`cosine`](calculate-scalar.md#cosine) · [`euclidean_remainder`](calculate-scalar.md#euclidean_remainder) · [`exponential`](calculate-scalar.md#exponential) · [`floor`](calculate-scalar.md#floor) · [`hypotenuse`](calculate-scalar.md#hypotenuse) · [`integer_square_root`](calculate-scalar.md#integer_square_root) · [`magnitude`](calculate-scalar.md#magnitude) · [`maximum`](calculate-scalar.md#maximum) · [`minimum`](calculate-scalar.md#minimum) · [`natural_logarithm`](calculate-scalar.md#natural_logarithm) · [`next_down`](calculate-scalar.md#next_down) · [`next_up`](calculate-scalar.md#next_up) · [`periodic_representative`](calculate-scalar.md#periodic_representative) · [`power`](calculate-scalar.md#power) · [`reflection_into_interval`](calculate-scalar.md#reflection_into_interval) · [`round`](calculate-scalar.md#round) · [`scalar_addition`](calculate-scalar.md#scalar_addition) · [`scalar_division`](calculate-scalar.md#scalar_division) · [`scalar_multiplication`](calculate-scalar.md#scalar_multiplication) · [`scalar_subtraction`](calculate-scalar.md#scalar_subtraction) · [`sine`](calculate-scalar.md#sine) · [`square_root`](calculate-scalar.md#square_root) · [`squared_magnitude`](calculate-scalar.md#squared_magnitude)
+[`additive_inverse`](calculate-scalar.md#additive_inverse) · [`ceiling`](calculate-scalar.md#ceiling) · [`clamp`](calculate-scalar.md#clamp) · [`complex_conjugate`](calculate-scalar.md#complex_conjugate) · [`convert`](calculate-scalar.md#convert) · [`copy`](calculate-scalar.md#copy) · [`cosine`](calculate-scalar.md#cosine) · [`euclidean_remainder`](calculate-scalar.md#euclidean_remainder) · [`exponential`](calculate-scalar.md#exponential) · [`exponential_minus_one`](calculate-scalar.md#exponential_minus_one) · [`floor`](calculate-scalar.md#floor) · [`hypotenuse`](calculate-scalar.md#hypotenuse) · [`integer_square_root`](calculate-scalar.md#integer_square_root) · [`magnitude`](calculate-scalar.md#magnitude) · [`maximum`](calculate-scalar.md#maximum) · [`minimum`](calculate-scalar.md#minimum) · [`natural_logarithm`](calculate-scalar.md#natural_logarithm) · [`next_down`](calculate-scalar.md#next_down) · [`next_up`](calculate-scalar.md#next_up) · [`periodic_representative`](calculate-scalar.md#periodic_representative) · [`power`](calculate-scalar.md#power) · [`reflection_into_interval`](calculate-scalar.md#reflection_into_interval) · [`round`](calculate-scalar.md#round) · [`scalar_addition`](calculate-scalar.md#scalar_addition) · [`scalar_division`](calculate-scalar.md#scalar_division) · [`scalar_multiplication`](calculate-scalar.md#scalar_multiplication) · [`scalar_subtraction`](calculate-scalar.md#scalar_subtraction) · [`sine`](calculate-scalar.md#sine) · [`square_root`](calculate-scalar.md#square_root) · [`squared_magnitude`](calculate-scalar.md#squared_magnitude)
 
 ## additive_inverse
 
@@ -126,6 +126,14 @@ impl<D: Domain, T: DType> Calculation<Scalar<D, T>, Transfer<Scalar<D, T>>>
 ```
 
 - `pub fn exponential(self) -> Result<Calculation<Scalar<D, T>, Transfer<Scalar<D, T>>>, Failed<Scalar<D, T>>>` — Natural exponential.
+
+## exponential_minus_one
+
+```text
+impl<T: Precision, S: Slot<Scalar<Real, T>>> Calculation<Scalar<Real, T>, S>
+```
+
+- `pub fn exponential_minus_one(self) -> Result<Calculation<Scalar<Real, T>, S::Next>>` — exp(x) − 1 evaluated without cancellation near zero.
 
 ## floor
 

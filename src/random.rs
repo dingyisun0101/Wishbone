@@ -6,6 +6,8 @@ pub use pairs::{LatticePair, Origin, PairSequence, Quantization, StepLaw};
 mod distributions;
 pub use conditional::{ConditionalRows, Increments, Joint};
 mod engine;
+mod experiment;
+pub use experiment::{Experiment, Replicate};
 mod finite;
 mod joint;
 mod laws;

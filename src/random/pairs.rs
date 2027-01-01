@@ -25,7 +25,7 @@ pub enum Origin {
 pub enum StepLaw<const N: usize> {
     /// A fixed integer displacement.
     Fixed([Integer; N]),
-    /// Isotropic direction and a uniform radius on [lower,upper], allowing a point mass.
+    /// Isotropic direction and a uniform radius on `[lower, upper]`, allowing a point mass.
     UniformRadius(Distance, Distance, Quantization, Origin),
     /// Isotropic direction and density proportional to r^(-1-a) on a positive interval.
     PowerRadius(Distance, Distance, Distance, Quantization, Origin),

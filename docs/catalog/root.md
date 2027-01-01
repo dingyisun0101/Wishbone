@@ -3,7 +3,7 @@
 
 [API catalog](README.md) · [Name index](names.md) · [Imports](../contracts/api/imports.md)
 
-[`discrete`](discrete.md) · [`geometry`](geometry.md) · [`graph`](graph.md) · [`indexing`](indexing.md) · [`prelude`](prelude.md) · [`random`](random.md) · [`runtime`](runtime.md) · [`serialization`](serialization.md) · [`statistics`](statistics.md) · [`storage`](storage.md) · [`types`](types.md)
+[`analysis`](analysis.md) · [`discrete`](discrete.md) · [`geometry`](geometry.md) · [`graph`](graph.md) · [`indexing`](indexing.md) · [`prelude`](prelude.md) · [`random`](random.md) · [`runtime`](runtime.md) · [`serialization`](serialization.md) · [`spatial`](spatial.md) · [`statistics`](statistics.md) · [`storage`](storage.md) · [`types`](types.md)
 
 ## Category
 

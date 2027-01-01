@@ -50,6 +50,7 @@ mod scalar;
 mod selection;
 mod slices;
 mod snapshot;
+pub mod spatial;
 pub mod statistics;
 pub mod storage;
 mod tensor;
@@ -88,7 +89,7 @@ pub mod prelude {
 
 /// Generic bounds, descriptions and expression types for typed library interfaces.
 pub mod types {
-    pub use crate::destination::Calculation;
+    pub use crate::destination::{Calculation, State};
     pub use crate::dtype::DType;
     pub use crate::encoding::Format;
     pub use crate::family::{Change, FamilyBacking, FamilyContents};

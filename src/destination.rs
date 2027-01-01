@@ -235,3 +235,27 @@ impl<T, S: Slot<T>> Calculation<T, S> {
         Ok(Calculation::new(self.slot.commit(value)))
     }
 }
+
+/// A user-defined aggregate whose next state is assembled from a single
+/// immutable snapshot. The implementing crate controls its invariants.
+pub trait State: Sized {
+    /// Validate invariant relationships between successive complete states.
+    fn validate_successor(&self, successor: &Self) -> Result<()>;
+}
+impl<T: State, S: Slot<T>> Calculation<T, S> {
+    /// Compute and validate a complete successor now. A failed proposal or
+    /// validation leaves the receiver untouched. Side effects of the callback
+    /// outside the aggregate are the caller's responsibility.
+    pub fn transition(
+        self,
+        propose: impl FnOnce(&T) -> Result<T>,
+    ) -> Result<Calculation<T, S::Next>> {
+        let current = self.slot.get();
+        let next = crate::runtime::run("transition", None, std::any::type_name::<T>(), 1, || {
+            let next = propose(current)?;
+            current.validate_successor(&next)?;
+            Ok(next)
+        })?;
+        Ok(Calculation::new(self.slot.commit(next)))
+    }
+}

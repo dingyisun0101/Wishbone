@@ -5,7 +5,7 @@
 
 Use [`result_in`](prelude.md#resultin) first. See [destinations](../readme/result-in.md) for ownership and [`Calculation`](types.md#calculation) for `execute_on` and `finish`.
 
-[`additive_inverse`](calculate-vector.md#additive_inverse) · [`complex_conjugate`](calculate-vector.md#complex_conjugate) · [`componentwise_addition`](calculate-vector.md#componentwise_addition) · [`componentwise_division`](calculate-vector.md#componentwise_division) · [`componentwise_multiplication`](calculate-vector.md#componentwise_multiplication) · [`componentwise_subtraction`](calculate-vector.md#componentwise_subtraction) · [`convert`](calculate-vector.md#convert) · [`convolution`](calculate-vector.md#convolution) · [`copy`](calculate-vector.md#copy) · [`cross_product`](calculate-vector.md#cross_product) · [`euclidean_norm`](calculate-vector.md#euclidean_norm) · [`euclidean_normalization`](calculate-vector.md#euclidean_normalization) · [`extract_slice`](calculate-vector.md#extract_slice) · [`inner_product`](calculate-vector.md#inner_product) · [`map`](calculate-vector.md#map) · [`matrix_vector_product`](calculate-vector.md#matrix_vector_product) · [`outer_product`](calculate-vector.md#outer_product) · [`sample_from`](calculate-vector.md#sample_from) · [`scalar_division`](calculate-vector.md#scalar_division) · [`scalar_multiplication`](calculate-vector.md#scalar_multiplication) · [`stencil`](calculate-vector.md#stencil)
+[`additive_inverse`](calculate-vector.md#additive_inverse) · [`complex_conjugate`](calculate-vector.md#complex_conjugate) · [`componentwise_addition`](calculate-vector.md#componentwise_addition) · [`componentwise_division`](calculate-vector.md#componentwise_division) · [`componentwise_multiplication`](calculate-vector.md#componentwise_multiplication) · [`componentwise_subtraction`](calculate-vector.md#componentwise_subtraction) · [`conjugate_gradient`](calculate-vector.md#conjugate_gradient) · [`convert`](calculate-vector.md#convert) · [`convolution`](calculate-vector.md#convolution) · [`copy`](calculate-vector.md#copy) · [`cross_product`](calculate-vector.md#cross_product) · [`estimate`](calculate-vector.md#estimate) · [`euclidean_norm`](calculate-vector.md#euclidean_norm) · [`euclidean_normalization`](calculate-vector.md#euclidean_normalization) · [`extract_slice`](calculate-vector.md#extract_slice) · [`fourier_transform`](calculate-vector.md#fourier_transform) · [`grid_integral`](calculate-vector.md#grid_integral) · [`grid_laplacian`](calculate-vector.md#grid_laplacian) · [`inner_product`](calculate-vector.md#inner_product) · [`inverse_real_fourier_transform`](calculate-vector.md#inverse_real_fourier_transform) · [`least_squares_fit`](calculate-vector.md#least_squares_fit) · [`linear_system_solution`](calculate-vector.md#linear_system_solution) · [`map`](calculate-vector.md#map) · [`matrix_vector_product`](calculate-vector.md#matrix_vector_product) · [`outer_product`](calculate-vector.md#outer_product) · [`real_fourier_transform`](calculate-vector.md#real_fourier_transform) · [`runge_kutta_step`](calculate-vector.md#runge_kutta_step) · [`sample_from`](calculate-vector.md#sample_from) · [`scalar_division`](calculate-vector.md#scalar_division) · [`scalar_multiplication`](calculate-vector.md#scalar_multiplication) · [`stencil`](calculate-vector.md#stencil) · [`trajectory_integral`](calculate-vector.md#trajectory_integral) · [`tridiagonal_solution`](calculate-vector.md#tridiagonal_solution)
 
 ## additive_inverse
 
@@ -199,6 +199,14 @@ impl<D: Domain, T: DType> Calculation<Vector<D, T, ViewMut<'_, D, T, 1>>, &mut V
 
 - `pub fn componentwise_subtraction(self, rhs: &Vector<D, T, impl TensorSource<D, T, 1>>, pairing: Pairing) -> Result<Self>` — Subtract corresponding entries.
 
+## conjugate_gradient
+
+```text
+impl<T: Precision, S: Independent<Vector<Real, T>>> Calculation<Vector<Real, T>, S>
+```
+
+- `pub fn conjugate_gradient(self, relative: Scalar<Real, T>, absolute: Scalar<Real, T>, limit: usize, action: impl FnMut(&Vector<Real, T>) -> Result<Vector<Real, T>>) -> Result<Calculation<Convergence<T>, Owned<Convergence<T>>>>` — Solve Ax=b for an SPD operator given this right-hand side. Each callback must return an image on the same axis. Report exhaustion explicitly.
+
 ## convert
 
 ```text
@@ -273,6 +281,14 @@ impl<D: Domain, T: DType, B: Writable<D, T, 1>> Calculation<Vector<D, T, B>, &mu
 
 - `pub fn cross_product(self, rhs: &Vector<D, T, impl TensorSource<D, T, 1>>, p: Pairing) -> Result<Self>` — Replace the vector by its right-handed cross product with the argument.
 
+## estimate
+
+```text
+impl<T: Precision, S: Independent<Vector<Real, T>>> Calculation<Vector<Real, T>, S>
+```
+
+- `pub fn estimate(self, statistic: Estimate<T>) -> Result<Calculation<Scalar<Real, T>, Owned<Scalar<Real, T>>>>` — Evaluate a single estimator, rejecting insufficient or nonfinite samples.
+
 ## euclidean_norm
 
 ```text
@@ -303,6 +319,30 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
 
 - `pub fn extract_slice(self, selection: impl Into<Selection<1>>) -> Result<Calculation<Vector<D, T>, Owned<Vector<D, T>>>>` — Retain the selected components in an independent vector.
 
+## fourier_transform
+
+```text
+impl<T: Precision, S: Slot<Vector<Complex, T>>> Calculation<Vector<Complex, T>, S>
+```
+
+- `pub fn fourier_transform(self, plan: &mut Fourier<T>, direction: Direction) -> Result<Calculation<Vector<Complex, T>, <S as Slot<Vector<Complex, T>>>::Next>>` — Execute a full complex Fourier transform, committing only finite results.
+
+## grid_integral
+
+```text
+impl<T: Precision, S: Independent<Vector<Real, T>>> Calculation<Vector<Real, T>, S>
+```
+
+- `pub fn grid_integral(self, grid: &Grid<T>) -> Result<Calculation<Scalar<Real, T>, Owned<Scalar<Real, T>>>>` — Quadrature on this grid with half weights at both closed endpoints.
+
+## grid_laplacian
+
+```text
+impl<T: Precision, S: Slot<Vector<Real, T>>> Calculation<Vector<Real, T>, S>
+```
+
+- `pub fn grid_laplacian(self, grid: &Grid<T>) -> Result<Calculation<Vector<Real, T>, <S as Slot<Vector<Real, T>>>::Next>>` — Centered second difference with periodic or zero Dirichlet boundary values.
+
 ## inner_product
 
 ```text
@@ -310,6 +350,30 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
 ```
 
 - `pub fn inner_product<C: TensorSource<D, T, 1>>(self, rhs: &Vector<D, T, C>, pairing: Pairing, convention: InnerProduct) -> Result<Calculation<Scalar<D, T>, Owned<Scalar<D, T>>>>` — Scalar product with a specified conjugated operand for complex values.
+
+## inverse_real_fourier_transform
+
+```text
+impl<T: Precision, S: Independent<Vector<Complex, T>>> Calculation<Vector<Complex, T>, S>
+```
+
+- `pub fn inverse_real_fourier_transform(self, plan: &mut Fourier<T>) -> Result<Calculation<Vector<Real, T>, Owned<Vector<Real, T>>>>` — Reconstruct a real signal. DC and an even-length Nyquist bin must be real.
+
+## least_squares_fit
+
+```text
+impl<T: Precision, S: Independent<Vector<Real, T>>> Calculation<Vector<Real, T>, S>
+```
+
+- `pub fn least_squares_fit(self, predictor: &Vector<Real, T>, form: Regression) -> Result<Calculation<Fit<T>, Owned<Fit<T>>>>` — Fit these responses to the supplied predictor without dropping any pairs.
+
+## linear_system_solution
+
+```text
+impl<T: Precision, S: Independent<Vector<Real, T>>> Calculation<Vector<Real, T>, S>
+```
+
+- `pub fn linear_system_solution(self, matrix: &Matrix<Real, T>, threshold: Scalar<Real, T>) -> Result<Calculation<Vector<Real, T>, Owned<Vector<Real, T>>>>` — Solve Ax=b by Gaussian elimination with partial pivoting. Threshold is an absolute pivot floor.
 
 ## map
 
@@ -370,6 +434,22 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
 ```
 
 - `pub fn outer_product<C: TensorSource<D, T, 1>>(self, rhs: &Vector<D, T, C>, conjugation: Conjugation) -> Result<Calculation<Matrix<D, T>, Owned<Matrix<D, T>>>>` — All pairwise products of vector components in their respective orders.
+
+## real_fourier_transform
+
+```text
+impl<T: Precision, S: Independent<Vector<Real, T>>> Calculation<Vector<Real, T>, S>
+```
+
+- `pub fn real_fourier_transform(self, plan: &mut Fourier<T>) -> Result<Calculation<Vector<Complex, T>, Owned<Vector<Complex, T>>>>` — Transform a real signal to the Hermitian half-spectrum.
+
+## runge_kutta_step
+
+```text
+impl<T: Precision, S: Slot<Vector<Real, T>>> Calculation<Vector<Real, T>, S>
+```
+
+- `pub fn runge_kutta_step(self, time: Scalar<Real, T>, step: Scalar<Real, T>, derivative: impl FnMut(Scalar<Real, T>, &Vector<Real, T>) -> Result<Vector<Real, T>>) -> Result<Calculation<Vector<Real, T>, <S as Slot<Vector<Real, T>>>::Next>>` — Classical fourth-order Runge–Kutta step. All stages must preserve the sample axis.
 
 ## sample_from
 
@@ -468,3 +548,19 @@ impl<D: Domain, T: DType> Calculation<Vector<D, T, ViewMut<'_, D, T, 1>>, &mut V
 ```
 
 - `pub fn stencil(self, boundary: [Boundary; 1], build: impl FnOnce(Neighborhood<D, T, 1>) -> Expression<D, T, 1>) -> Result<Self>` — Evaluate a possibly nonlinear formula on signed offsets in visible axis order.
+
+## trajectory_integral
+
+```text
+impl<T: Precision, S: Independent<Vector<Real, T>>> Calculation<Vector<Real, T>, S>
+```
+
+- `pub fn trajectory_integral(self, abscissas: &Vector<Real, T>, rule: Integral<T>) -> Result<Calculation<Scalar<Real, T>, Owned<Scalar<Real, T>>>>` — Reduce ordinates using the given abscissas in their original order.
+
+## tridiagonal_solution
+
+```text
+impl<D: Coefficient<T>, T: Precision, S: Slot<Vector<D, T>>> Calculation<Vector<D, T>, S>
+```
+
+- `pub fn tridiagonal_solution(self, operator: &Tridiagonal<D, T>) -> Result<Calculation<Vector<D, T>, <S as Slot<Vector<D, T>>>::Next>>` — Apply the factored solve or midpoint update specified at preparation.

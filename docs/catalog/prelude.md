@@ -321,6 +321,7 @@ impl DType for F32
 impl Debug for F32
 impl Eq for F32
 impl PartialEq for F32
+impl Precision for F32
 impl StructuralPartialEq for F32
 ```
 
@@ -341,6 +342,7 @@ impl DType for F64
 impl Debug for F64
 impl Eq for F64
 impl PartialEq for F64
+impl Precision for F64
 impl StructuralPartialEq for F64
 ```
 
@@ -980,18 +982,27 @@ pub struct Scalar<D: Domain, T: DType> { /* private fields */ }
 ```
 
 ```text
+impl<T: DType> Scalar<Real, T>
+```
+
+- `pub fn numeric_order(&self, rhs: &Self) -> Result<Ordering>` — Mathematical order, with an explicit error for unordered operands.
+- `pub fn has_odd_reflection_count(&self, a: &Self, b: &Self) -> Result<bool>` — Parity of the number of strict boundary crossings in unfolded coordinates.
+
+```text
+impl<T: Precision> Scalar<Real, T>
+```
+
+- `pub fn within_tolerance(&self, rhs: &Self, absolute: Self, relative: Self) -> Result<bool>` — Bounded absolute or symmetric relative error. Tolerances must be finite and nonnegative.
+
+```text
 impl<D: Domain, T: DType> Scalar<D, T>
 ```
 
 - `pub fn new(parts: impl ScalarInput<D, T>) -> Result<Self>` — Assemble wrapped components in mathematical order, or sample one scalar.
 - `pub fn components(&self) -> D::Parts<Scalar<Real, T>>` — Ordered real components with the original bits.
+- `pub fn additive_identity() -> Self` — Additive identity in the declared domain and dtype.
+- `pub fn multiplicative_identity() -> Self` — Multiplicative identity in the declared domain and dtype.
 - `pub fn is_finite(&self) -> bool` — True when every component is finite, independent of storage.
-
-```text
-impl<T: DType> Scalar<Real, T>
-```
-
-- `pub fn has_odd_reflection_count(&self, a: &Self, b: &Self) -> Result<bool>` — Parity of the number of strict boundary crossings in unfolded coordinates.
 
 Direct trait implementations
 

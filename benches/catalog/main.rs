@@ -73,6 +73,7 @@ const P: Pairing = Pairing::ALIGNED;
 const ROLES: [Role; 2] = [Role::ROW, Role::COLUMN];
 const MEMBERS: [Role; 2] = [Role::MEMBER, Role::COMPONENT];
 
+mod analysis;
 mod arithmetic;
 mod assignments;
 mod graphs;
@@ -85,14 +86,19 @@ fn main() {
     let timed = std::env::args().any(|a| a == "--timed");
     TIMED.set(timed).unwrap();
     let setup = std::env::args().any(|a| a == "--setup");
-    let label = if setup {
+    let managed = std::env::args().any(|a| a == "--managed");
+    let label = if managed {
+        "RuntimeConfig.start_managed"
+    } else if setup {
         "Runtime.setup"
     } else {
         "RuntimeConfig.start"
     };
     let cfg = runtime_checks::config();
     let start = Instant::now();
-    let runtime = if setup {
+    let runtime = if managed {
+        cfg.start_managed()
+    } else if setup {
         Runtime::setup(cfg)
     } else {
         cfg.start()
@@ -108,6 +114,52 @@ fn main() {
     if setup {
         return;
     }
+    if managed {
+        run(
+            "Runtime.grant ExecutionScope.device ExecutionScope.memory_usage ExecutionScope.run ExecutionScope.statistics",
+            || {
+                let scope = runtime.grant(
+                    Runtime::DEFAULT
+                        .limit(CPU, threads(1))
+                        .limit(RAM, mib(32))
+                        .execute_on(CPU),
+                    (),
+                )?;
+                assert!(scope.device().is_none());
+                let value = scope.run(|| Ok(vector()))?;
+                assert!(scope.memory_usage().0 <= 32 << 20);
+                let _ = black_box(scope.statistics());
+                drop(value);
+                Ok(())
+            },
+        );
+        return;
+    }
+    run(
+        "Scalar.additive_identity Scalar.multiplicative_identity Scalar.numeric_order Scalar.within_tolerance Estimate.CorrelationTime Estimate.Variance Integral.CrossingPeriod Vector.new.estimate Vector.new.least_squares_fit Vector.new.trajectory_integral",
+        analysis::statistics,
+    );
+    run(
+        "Grid.coordinates Grid.spacing Grid.uniform Tridiagonal.factor Vector.new.conjugate_gradient Vector.new.grid_integral Vector.new.linear_system_solution Vector.slot.grid_laplacian Vector.slot.runge_kutta_step Vector.slot.tridiagonal_solution Matrix.new.symmetric_eigenpairs",
+        analysis::solvers,
+    );
+    run(
+        "Fourier.new Fourier.wave_numbers Vector.new.inverse_real_fourier_transform Vector.new.real_fourier_transform Vector.slot.fourier_transform",
+        analysis::fourier,
+    );
+    run(
+        "Cartesian.displacement Cartesian.displacement_in_image Cartesian.distance Cartesian.image_after_crossings Cartesian.nearest_image Cartesian.new Cartesian.periods Cartesian.visit_neighbors DISTANCE_VERSION DegreeLimits.incident Search.Incident Matrix.new.periodic_sign_products degree_matching",
+        analysis::spatial,
+    );
+    run(
+        "PairSequence.fill_pairs PairSequence.pair_at PairSequence.pairs Random.indexed_pairs Random.lattice_pairs StepLaw.Fixed StepLaw.Mixture StepLaw.PowerRadius StepLaw.UniformRadius",
+        analysis::pairs,
+    );
+    run(
+        "Calibration.select_alternative Experiment.splitmix64 Experiment.stream Rational.new Rational.new.rational_approximation Rational.slot.rational_arithmetic Rational.terms Scalar.slot.exponential_minus_one",
+        analysis::declarations,
+    );
+    run("Calculation.transition State.validate_successor", analysis::transition);
     scalars::check();
     arithmetic::check();
     sampling::check();

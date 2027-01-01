@@ -5,7 +5,7 @@
 
 Use [`result_in`](prelude.md#resultin) first. See [destinations](../readme/result-in.md) for ownership and [`Calculation`](types.md#calculation) for `execute_on` and `finish`.
 
-[`additive_inverse`](calculate-matrix.md#additive_inverse) · [`complex_conjugate`](calculate-matrix.md#complex_conjugate) · [`componentwise_addition`](calculate-matrix.md#componentwise_addition) · [`componentwise_division`](calculate-matrix.md#componentwise_division) · [`componentwise_multiplication`](calculate-matrix.md#componentwise_multiplication) · [`componentwise_subtraction`](calculate-matrix.md#componentwise_subtraction) · [`convert`](calculate-matrix.md#convert) · [`convolution`](calculate-matrix.md#convolution) · [`copy`](calculate-matrix.md#copy) · [`determinant`](calculate-matrix.md#determinant) · [`diagonal`](calculate-matrix.md#diagonal) · [`extract_slice`](calculate-matrix.md#extract_slice) · [`frobenius_norm`](calculate-matrix.md#frobenius_norm) · [`frobenius_normalization`](calculate-matrix.md#frobenius_normalization) · [`map`](calculate-matrix.md#map) · [`matrix_multiplication`](calculate-matrix.md#matrix_multiplication) · [`sample_from`](calculate-matrix.md#sample_from) · [`scalar_division`](calculate-matrix.md#scalar_division) · [`scalar_multiplication`](calculate-matrix.md#scalar_multiplication) · [`stencil`](calculate-matrix.md#stencil) · [`trace`](calculate-matrix.md#trace) · [`transpose`](calculate-matrix.md#transpose)
+[`additive_inverse`](calculate-matrix.md#additive_inverse) · [`complex_conjugate`](calculate-matrix.md#complex_conjugate) · [`componentwise_addition`](calculate-matrix.md#componentwise_addition) · [`componentwise_division`](calculate-matrix.md#componentwise_division) · [`componentwise_multiplication`](calculate-matrix.md#componentwise_multiplication) · [`componentwise_subtraction`](calculate-matrix.md#componentwise_subtraction) · [`convert`](calculate-matrix.md#convert) · [`convolution`](calculate-matrix.md#convolution) · [`copy`](calculate-matrix.md#copy) · [`determinant`](calculate-matrix.md#determinant) · [`diagonal`](calculate-matrix.md#diagonal) · [`extract_slice`](calculate-matrix.md#extract_slice) · [`frobenius_norm`](calculate-matrix.md#frobenius_norm) · [`frobenius_normalization`](calculate-matrix.md#frobenius_normalization) · [`map`](calculate-matrix.md#map) · [`matrix_multiplication`](calculate-matrix.md#matrix_multiplication) · [`periodic_sign_products`](calculate-matrix.md#periodic_sign_products) · [`sample_from`](calculate-matrix.md#sample_from) · [`scalar_division`](calculate-matrix.md#scalar_division) · [`scalar_multiplication`](calculate-matrix.md#scalar_multiplication) · [`stencil`](calculate-matrix.md#stencil) · [`symmetric_eigenpairs`](calculate-matrix.md#symmetric_eigenpairs) · [`trace`](calculate-matrix.md#trace) · [`transpose`](calculate-matrix.md#transpose)
 
 ## additive_inverse
 
@@ -351,6 +351,14 @@ impl<D: Domain, T: DType> Calculation<Matrix<D, T, ViewMut<'_, D, T, 2>>, &mut M
 
 - `pub fn matrix_multiplication<B: TensorSource<D, T, 2>>(self, rhs: &Matrix<D, T, B>, pairing: Pairing) -> Result<Self>` — Replace the selected matrix by its product, retaining its rows and columns.
 
+## periodic_sign_products
+
+```text
+impl<S: Independent<Matrix<Real, I32>>> Calculation<Matrix<Real, I32>, S>
+```
+
+- `pub fn periodic_sign_products(self, lags: usize) -> Result<Calculation<Vector<Real, I32>, Owned<Vector<Real, I32>>>>` — Sum of sign products in the two positive lattice directions per lag, starting at lag zero, on a periodic square of side at least three.
+
 ## sample_from
 
 ```text
@@ -448,6 +456,14 @@ impl<D: Domain, T: DType> Calculation<Matrix<D, T, ViewMut<'_, D, T, 2>>, &mut M
 ```
 
 - `pub fn stencil(self, boundary: [Boundary; 2], build: impl FnOnce(Neighborhood<D, T, 2>) -> Expression<D, T, 2>) -> Result<Self>` — Evaluate a possibly nonlinear formula on signed offsets in visible axis order.
+
+## symmetric_eigenpairs
+
+```text
+impl<T: Precision<Word: RealField>, S: Independent<Matrix<Real, T>>> Calculation<Matrix<Real, T>, S>
+```
+
+- `pub fn symmetric_eigenpairs(self) -> Result<Calculation<Vec<Eigenpair<T>>, Owned<Vec<Eigenpair<T>>>>>` — Diagonalize a finite symmetric matrix with identical axes. Return ascending eigenvalues.
 
 ## trace
 

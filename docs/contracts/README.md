@@ -1,8 +1,8 @@
-# Wishbone 0.0.1 specification
+# Wishbone specification
 
 [Project overview](../../README.md) · [User memos](../readme/README.md)
 
-The public API review is complete for all four layers. This specification defines the target behavior for the first working release. The [current implementation](implementation-plan.md#implementation-status) covers part of the specification. Existing [measurements](../../README.md#performance-measurements) cover specific builds and workloads. The [0.0.1 candidate](../measurements/882c1a0/README.md) passed verification and all 21 sustained workload comparisons. [Packaging](release.md#packaging) remains open.
+The public API review is complete for all four layers. This specification defines the target behavior for the first working release. The [current implementation](implementation-plan.md#implementation-status) covers part of the specification. Existing [measurements](../../README.md#performance-measurements) cover specific builds and workloads. The [0.0.1 candidate](../measurements/882c1a0/README.md) passed verification and all 21 sustained workload comparisons. [Packaging](release.md#packaging) was completed for 0.0.1. The [immediate execution extension](immediate.md) covers 0.0.2.
 
 ## Public layers
 

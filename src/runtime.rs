@@ -1,4 +1,6 @@
 //! Process configuration, resource limits and aggregate measurements.
+mod calibration;
+pub use calibration::{Alternative, Calibration, Cost, SweepChoice};
 mod execution;
 pub(crate) mod exploration;
 mod identity;

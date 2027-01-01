@@ -216,6 +216,21 @@ Exact multiset followed by a uniform permutation.
 pub struct ExactComposition<V, C>(pub V, pub C);
 ```
 
+## Experiment
+
+Validated assignments. Keep the root and input assignments with the experiment record.
+
+```text
+pub struct Experiment { /* private fields */ }
+```
+
+```text
+impl Experiment
+```
+
+- `pub fn splitmix64(root: Seed, streams: &[Replicate<'_>]) -> Result<Self>` — Reject repeated cases at one replicate, inconsistent pairing and hash collisions. The root must be fixed. Assignment is independent of declaration order.
+- `pub fn stream(&self, case: &str, replicate: u64) -> Result<RandomStream>` — Open a fresh indexed stream for a declared case and replicate.
+
 ## Exponent
 
 The nonnegative tail exponent.
@@ -332,6 +347,32 @@ Allocate a specified integer total by descending fractional remainder.
 
 ```text
 pub struct LargestRemainder<V, T>(pub V, pub T);
+```
+
+## LatticePair
+
+Raw one-based source, signed offset, unbounded one-based target and mapped target.
+
+```text
+pub struct LatticePair<const N: usize> {
+    pub source: Canonical<N>,
+    pub displacement: [Scalar<Real, I128>; N],
+    pub raw: [Scalar<Real, I128>; N],
+    pub target: Canonical<N>,
+}
+```
+
+- `source` — Source site.
+- `displacement` — Signed increment before mapping.
+- `raw` — Source plus increment, including positions outside the domain.
+- `target` — Site after applying every declared boundary.
+
+Direct trait implementations
+
+```text
+impl<const N: usize> Clone for LatticePair<N>
+impl<const N: usize> Copy for LatticePair<N>
+impl<const N: usize> Debug for LatticePair<N>
 ```
 
 ## LogNormal
@@ -504,6 +545,28 @@ impl<S: Clone, V: Clone> Clone for Normal<S, V>
 impl<S: Copy, V: Copy> Copy for Normal<S, V>
 ```
 
+## Origin
+
+Whether to condition the raw displacement on being nonzero.
+
+```text
+pub enum Origin {
+    Include,
+    Exclude,
+}
+```
+
+- `Include` — Include zero offsets.
+- `Exclude` — Redraw the radius and direction together until the offset is nonzero.
+
+Direct trait implementations
+
+```text
+impl Clone for Origin
+impl Copy for Origin
+impl Debug for Origin
+```
+
 ## Outcome
 
 Category outcome modes.
@@ -518,6 +581,22 @@ impl Outcome
 
 - `pub const IDENTITY: Label = Label` — Return a category from a labelled support.
 - `pub const POSITION: Ordinal = Ordinal` — Return a one-based integer scalar.
+
+## PairSequence
+
+Prepared indexed distribution. All access methods share one address mapping.
+
+```text
+pub struct PairSequence<F, T> { /* private fields */ }
+```
+
+```text
+impl<F: Fn(usize) -> Result<T> + Sync, T: Send> PairSequence<F, T>
+```
+
+- `pub fn pair_at(&self, position: usize) -> Result<T>` — One sample at a one-based global position.
+- `pub fn fill_pairs(&self, first: usize, len: usize, out: &mut Vec<T>) -> Result<()>` — Replace a caller’s batch after every address succeeds.
+- `pub fn pairs(&self, first: usize, len: usize) -> Result<impl Iterator<Item = Result<T>> + '_>` — Ordered iteration over parallel batches. At most 16,384 items are prepared at once.
 
 ## Permutation
 
@@ -543,6 +622,28 @@ Truncated power law, including the log-uniform exponent zero.
 pub struct PowerLaw<S>(pub Bound<S>, pub Bound<S>, pub Exponent<S>);
 ```
 
+## Quantization
+
+Quantize each signed Cartesian displacement after sampling the radius.
+
+```text
+pub enum Quantization {
+    Truncate,
+    Nearest,
+}
+```
+
+- `Truncate` — Round toward zero.
+- `Nearest` — Round ties away from zero.
+
+Direct trait implementations
+
+```text
+impl Clone for Quantization
+impl Copy for Quantization
+impl Debug for Quantization
+```
+
 ## Random
 
 The stream borrow, draw and mathematical distribution for one request.
@@ -556,6 +657,18 @@ impl<S, B, W: Source, K: Kernel> Random<S, B, Joint<W, K>>
 ```
 
 - `pub fn sample_pair<const N: usize, O: PairOutput<N>>(self, axes: [Axis; N], _: O) -> Result<(O::Item, O::Item)> where Random<S, B, Pair<W, K>>: Contents<Real, U128, N>,` — Draw the two families in a single transaction. Use a singleton axis and Draw::origin to evaluate one address of a larger batch.
+
+```text
+impl<W: Source, K: Kernel> Random<&RandomStream, Draw, Joint<W, K>>
+```
+
+- `pub fn indexed_pairs(self) -> Result<PairSequence<impl Fn(usize) -> Result<(usize, usize)> + Sync + use<W, K>, (usize, usize)>>` — Bind a finite joint law to a one-dimensional stream of one-based support positions.
+
+```text
+impl<W: Source, const N: usize> Random<&RandomStream, Draw, Joint<W, StepLaw<N>>>
+```
+
+- `pub fn lattice_pairs(self, axes: [(&Axis, Boundary); N]) -> Result<PairSequence<impl Fn(usize) -> Result<LatticePair<N>> + Sync + use<W, N>, LatticePair<N>>>` — Prepare displacement samples on a row-major product of positional axes.
 
 Direct trait implementations
 
@@ -608,6 +721,30 @@ Unnormalized real weights.
 
 ```text
 pub struct RelativeWeights<V>(pub V);
+```
+
+## Replicate
+
+One study case and replicate. Equal group and replicate share a seed.
+
+```text
+pub struct Replicate<'a> {
+    pub case: &'a str,
+    pub replicate: u64,
+    pub group: Option<&'a str>,
+}
+```
+
+- `case` — Case name.
+- `replicate` — Stable replicate identifier.
+- `group` — Named common-random-number group. None gives an independent stream.
+
+Direct trait implementations
+
+```text
+impl<'a> Clone for Replicate<'a>
+impl<'a> Copy for Replicate<'a>
+impl<'a> Debug for Replicate<'a>
 ```
 
 ## ScalarInput
@@ -684,6 +821,24 @@ Direct trait implementations
 impl<S: Clone> Clone for StandardDeviation<S>
 impl<S: Copy> Copy for StandardDeviation<S>
 ```
+
+## StepLaw
+
+A lattice displacement law. Radius is measured in sites, independently of physical spacing.
+
+```text
+pub enum StepLaw<const N: usize> {
+    Fixed([Scalar<Real, I128>; N]),
+    UniformRadius(Scalar<Real, F64>, Scalar<Real, F64>, Quantization, Origin),
+    PowerRadius(Scalar<Real, F64>, Scalar<Real, F64>, Scalar<Real, F64>, Quantization, Origin),
+    Mixture(Vec<(Scalar<Real, U64>, Self)>),
+}
+```
+
+- `Fixed` — A fixed integer displacement.
+- `UniformRadius` — Isotropic direction and a uniform radius on `[lower, upper]`, allowing a point mass.
+- `PowerRadius` — Isotropic direction and density proportional to r^(-1-a) on a positive interval.
+- `Mixture` — Choose among validated laws by exact integer weight. The branch is held during rejection.
 
 ## StreamInfo
 

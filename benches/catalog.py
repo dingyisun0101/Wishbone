@@ -15,7 +15,7 @@ from procedure import Procedure, common, limits, main, write_json
 
 ARTIFACT = "catalog.json.gz"
 DEVICE = {"Device.ordinal", "Device.memory", "Device.units", "Execution.device", "Execution.Device"}
-STARTUP = {"RuntimeConfig.start", "Runtime.setup"}
+STARTUP = {"RuntimeConfig.start_managed", "RuntimeConfig.start", "Runtime.setup"}
 REPEATS = 11
 
 
@@ -90,7 +90,8 @@ def contract(entries):
 
 
 # Review changed signatures and fixture coverage before updating this digest.
-REVIEWED = "dbe98b33ae19c9fbf9d240b849e532adbd1aff3bee2c1bbe97b895fe4fd9e77a"
+REVIEWED = "ed69a445d719fb745ee8b773a0c8d5c4f575cc9f3f17ae871456a9ccd1a7922c"
+RELEASE_001 = "dbe98b33ae19c9fbf9d240b849e532adbd1aff3bee2c1bbe97b895fe4fd9e77a"
 # Replay may use the pinned pre-threshold inventory for its original plan only.
 ARCHIVED = "35fdbd204ca7b0b7ced4997fbbcb1e19de79be915875c94ebcabf871a2fa0f3e"
 
@@ -123,7 +124,7 @@ def validate(data, timed, hardware, *, archived=False):
         raise ValueError(f"catalog coverage mismatch, missing {sorted(missing)}, "
                          f"unexpected {sorted(extra)}, unknown device entries {sorted(deferred - expected)}")
     signature = contract(data["entries"])
-    if signature != (ARCHIVED if archived else REVIEWED):
+    if signature not in ({ARCHIVED, RELEASE_001} if archived else {REVIEWED}):
         raise ValueError(f"catalog declaration changes need fixture review, found {signature}")
     return active
 
@@ -170,7 +171,7 @@ def describe(data, out, timed, hardware, *, archived=False):
     return dict(entries=len(rows), groups=groups,
                 declarations=sum(r["status"] == "declaration" for r in rows),
                 checked=len(active), timed=len(active) if timed else 0, scenarios=len(cases),
-                pending=sorted(index(data["entries"]) - active.keys()), contract=ARCHIVED if archived else REVIEWED,
+                pending=sorted(index(data["entries"]) - active.keys()), contract=contract(data["entries"]),
                 hardware=hardware, kinds=dict(Counter(e["kind"] for e in data["entries"])))
 
 
@@ -228,7 +229,7 @@ def run(proc, timed, hardware):
         env["CUDA_VISIBLE_DEVICES"] = ""
     flags = (["--timed"] if timed else []) + (["--device"] if hardware else [])
     cases = []
-    for name, args in [("catalog-setup.log", ["--setup"]), ("catalog-run.log", [])]:
+    for name, args in [("catalog-managed.log", ["--managed"]), ("catalog-setup.log", ["--setup"]), ("catalog-run.log", [])]:
         output = proc.run(name, [binary, *flags, *args], env)
         cases.extend(parse(output.read_text()))
     data = dict(timed=timed, hardware=hardware, entries=entries, cases=cases)

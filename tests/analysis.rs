@@ -6,5 +6,9 @@ fn analytic_references() -> Result<()> {
     Runtime::DEFAULT.start()?;
     checks::statistics()?;
     checks::solvers()?;
+    checks::transition()?;
+    checks::spatial()?;
+    checks::pairs()?;
+    checks::declarations()?;
     checks::fourier()
 }

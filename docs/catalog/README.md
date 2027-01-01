@@ -10,6 +10,8 @@ Use Wishbone operations for all mathematical work. If a formula has no single me
 
 | Mathematical task | Start with |
 | --- | --- |
+| Fit, integrate, transform or solve | [Analysis](analysis.md), [vector calculations](calculate-vector.md), [rational calculations](calculate-rational.md) |
+| Search a periodic cell or match ranked pairs | [Spatial methods](spatial.md) |
 | Construct a typed value or initialize an array | [`scalar!`](prelude.md#scalar-macro), [`Fill`](storage.md#fill), [`Values`](storage.md#values), [`Formula`](prelude.md#formula) |
 | Address, read or edit entries | [`Axis`](prelude.md#axis), [`IndexSet`](prelude.md#indexset), [`Tensor`](prelude.md#tensor), [`SliceAccess`](prelude.md#sliceaccess), [`Indexer`](indexing-mapping.md#indexer) |
 | Add, multiply or divide | [Scalar arithmetic](calculate-scalar.md#scalar_addition), [componentwise addition](calculate-tensor.md#componentwise_addition), [scalar multiplication](calculate-tensor.md#scalar_multiplication), [componentwise division](calculate-tensor.md#componentwise_division) |

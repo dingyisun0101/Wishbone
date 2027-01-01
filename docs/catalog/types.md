@@ -35,6 +35,12 @@ impl<T> Calculation<T, &mut T>
 
 - `pub fn finish(self)` — End exclusive access. Every successful step already took effect.
 
+```text
+impl<T: State, S: Slot<T>> Calculation<T, S>
+```
+
+- `pub fn transition(self, propose: impl FnOnce(&T) -> Result<T>) -> Result<Calculation<T, S::Next>>` — Compute and validate a complete successor now. A failed proposal or validation leaves the receiver untouched. Side effects of the callback outside the aggregate are the caller’s responsibility.
+
 Direct trait implementations
 
 ```text
@@ -307,6 +313,19 @@ impl<D: Domain, T: DType> Side<D, T>
 ```
 
 - `pub fn equal(self, p: &Coordinate<'_>) -> Predicate<'static, D, T>` — Compare to a declared endpoint position.
+
+## State
+
+A user-defined aggregate whose next state is assembled from a single immutable snapshot. The implementing crate controls its invariants.
+
+```text
+pub trait State: Sized {
+    // Required method
+    fn validate_successor(&self, successor: &Self) -> Result<()>;
+}
+```
+
+- `fn validate_successor(&self, successor: &Self) -> Result<()>` — Validate invariant relationships between successive complete states.
 
 ## Symbol
 

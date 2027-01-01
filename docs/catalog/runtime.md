@@ -5,6 +5,22 @@
 
 [`diagnostics`](runtime-diagnostics.md)
 
+## Alternative
+
+One eligible implementation. Provide comparable costs per case when known.
+
+```text
+pub struct Alternative<'a, K> {
+    pub key: K,
+    pub priority: u32,
+    pub projection: Option<&'a [Cost]>,
+}
+```
+
+- `key` — Stable user-defined identifier, including dtype and execution placement.
+- `priority` — Greater priority wins before comparing time.
+- `projection` — One cost per case. None requests a common trial for all surviving alternatives.
+
 ## AUTOMATIC
 
 Let Wishbone choose an eligible execution path.
@@ -38,6 +54,28 @@ Memory limit in bytes.
 pub const fn bytes(n: usize) -> Bytes
 ```
 
+## Calibration
+
+Upper limits for setup measurements. An executing callback cannot be interrupted.
+
+```text
+pub struct Calibration {
+    pub repeats: usize,
+    pub steps: usize,
+    pub deadline: Duration,
+}
+```
+
+- `repeats` — Number of measured batches per case and alternative.
+- `steps` — Steps in each measured batch.
+- `deadline` — Wall time across all alternatives and cases.
+
+```text
+impl Calibration
+```
+
+- `pub fn select_alternative<K: Copy + Eq, F: FnMut() -> Result<()>>(&self, choices: &[Alternative<'_, K>], lengths: &[u64], fixture: impl FnMut(K, usize) -> Result<F>) -> Result<SweepChoice<K>>` — Select once for all declared cases. Input alternatives must meet every hard requirement. Case positions start at one. Fresh fixtures own their state and seeds. A missing estimate causes every leading alternative to be measured.
+
 ## Collection
 
 Amount of execution detail to retain.
@@ -64,6 +102,28 @@ impl Default for Collection
 impl Eq for Collection
 impl PartialEq for Collection
 impl StructuralPartialEq for Collection
+```
+
+## Cost
+
+Costs per instance of the same workload.
+
+```text
+pub struct Cost {
+    pub setup: Duration,
+    pub step: Duration,
+}
+```
+
+- `setup` — Paid once for each case.
+- `step` — Paid for each complete step, including the requested observation cadence.
+
+Direct trait implementations
+
+```text
+impl Clone for Cost
+impl Copy for Cost
+impl Debug for Cost
 ```
 
 ## Cpu
@@ -197,6 +257,30 @@ impl From<Cpu> for Execution
 impl From<Gpu> for Execution
 impl PartialEq for Execution
 impl StructuralPartialEq for Execution
+```
+
+## ExecutionScope
+
+A task’s shared execution context. Cloning the context never duplicates capacity.
+
+```text
+pub struct ExecutionScope(/* private fields */);
+```
+
+```text
+impl ExecutionScope
+```
+
+- `pub fn run<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T>` — Execute immediately. Concurrent callers share permits. A nested call may only reuse the same grant.
+- `pub fn statistics(&self) -> Statistics` — Statistics for this grant only, including the effective configuration.
+- `pub fn memory_usage(&self) -> (usize, usize)` — Currently retained and peak host payload bytes for this grant.
+- `pub fn device(&self) -> Option<Device>` — Device exclusively leased to this grant, if any.
+
+Direct trait implementations
+
+```text
+impl Clone for ExecutionScope
+impl Debug for ExecutionScope
 ```
 
 ## gib
@@ -587,6 +671,7 @@ impl Runtime
 - `pub fn configure(&self, config: RuntimeConfig) -> Result<()>` — Replace policy as one operation without discarding accumulated totals.
 - `pub fn memory_usage(&self) -> (usize, usize)` — Currently reserved and peak numerical payload bytes, counting shared allocations once.
 - `pub fn statistics(&self) -> Statistics` — Take a consistent snapshot without observing this query.
+- `pub fn grant(&'static self, config: RuntimeConfig, guard: impl Send + Sync + 'static) -> Result<ExecutionScope>` — Reserve a task’s share of CPU, RAM and optionally one exclusive GPU partition. Pass the scheduler’s ownership token, or `()` when no external owner exists. Set `limit(GPU, devices(1))` for an automatic GPU or select a device explicitly.
 
 Direct trait implementations
 
@@ -629,6 +714,7 @@ impl RuntimeConfig
 - `pub fn limit<R>(self, _: R, value: impl Limit<R>) -> Self` — Set a hard resource ceiling. A later setting for the same quantity replaces it.
 - `pub fn start(self) -> Result<&'static Runtime>` — Validate and install this policy exactly once. On failure setup is retryable.
 - `pub const fn log_from(self, minimum: Severity) -> Self` — Record only requests at or above this severity. This applies to both summaries and traces. Disabled collection still records nothing.
+- `pub fn start_managed(self) -> Result<&'static Runtime>` — Start a process whose numerical work always runs under explicit task grants.
 
 Direct trait implementations
 
@@ -732,6 +818,28 @@ Direct trait implementations
 
 ```text
 impl Debug for SummaryRow
+```
+
+## SweepChoice
+
+Evidence used to select an alternative, in declaration order.
+
+```text
+pub struct SweepChoice<K> {
+    pub chosen: K,
+    pub costs: Vec<(K, Duration)>,
+    pub measured: bool,
+}
+```
+
+- `chosen` — Selected concrete implementation, frozen for the full sweep.
+- `costs` — Aggregate projected time for each contender. Empty for a sole feasible choice.
+- `measured` — Whether a common measurement replaced supplied projections.
+
+Direct trait implementations
+
+```text
+impl<K: Debug> Debug for SweepChoice<K>
 ```
 
 ## Threads

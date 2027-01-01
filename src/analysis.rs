@@ -1,7 +1,9 @@
 //! Immediate analysis of real and complex data. All kernels in this module
 //! operate on the CPU in the input precision. Ordered observations require
 //! identical axes, including the order of any labels.
+mod exact;
 mod fourier;
+pub use exact::{Rational, RationalOperation};
 mod grid;
 mod iterative;
 mod linear;
@@ -29,10 +31,10 @@ impl Precision for F64 {}
 type R<T> = Scalar<Real, T>;
 type V<T> = Vector<Real, T>;
 type Next<D, T, S> = Calculation<Vector<D, T>, <S as Slot<Vector<D, T>>>::Next>;
-fn r<T: DType>(x: T::Word) -> R<T> {
+pub(crate) fn r<T: DType>(x: T::Word) -> R<T> {
     Scalar { parts: [x] }
 }
-fn invalid(detail: impl ToString) -> Error {
+pub(crate) fn invalid(detail: impl ToString) -> Error {
     Error::new(
         "analysis",
         Category::Constraint,
@@ -40,17 +42,21 @@ fn invalid(detail: impl ToString) -> Error {
         detail.to_string(),
     )
 }
-fn check(ok: bool, why: &'static str) -> Result<()> {
+pub(crate) fn check(ok: bool, why: &'static str) -> Result<()> {
     if ok { Ok(()) } else { Err(invalid(why)) }
 }
-fn space<W>(n: usize, copies: usize) -> Result<Claim> {
+pub(crate) fn space<W>(n: usize, copies: usize) -> Result<Claim> {
     let bytes = n
         .checked_mul(copies)
         .and_then(|n| n.checked_mul(size_of::<W>()))
         .ok_or_else(|| Error::capacity("analysis"))?;
     Runtime::active()?.budget.claim(bytes, false)
 }
-fn cpu<T: DType, A>(name: &'static str, n: usize, f: impl FnOnce() -> Result<A>) -> Result<A> {
+pub(crate) fn cpu<T: DType, A>(
+    name: &'static str,
+    n: usize,
+    f: impl FnOnce() -> Result<A>,
+) -> Result<A> {
     crate::runtime::run(name, None, T::NAME, n, || {
         let _placement = crate::accelerator::enter(None, name)?;
         f().map_err(|e| e.during(name))

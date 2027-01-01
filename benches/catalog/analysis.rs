@@ -161,3 +161,196 @@ pub fn fourier() -> Result<()> {
     }
     Ok(())
 }
+
+pub fn spatial() -> Result<()> {
+    use wishbone::spatial::*;
+    assert_eq!(DISTANCE_VERSION, "cartesian-distance-v1");
+    let cell = Cartesian::<F64, 2>::new(Some([q(10.); 2]))?;
+    let x = [q(9.), q(0.)];
+    let y = [q(1.), q(0.)];
+    assert_eq!(cell.periods(), Some([q(10.); 2]));
+    assert_eq!(cell.displacement(x, y)?, [q(2.), q(0.)]);
+    close(cell.distance(x, y)?, 2.);
+    let z = scalar!(Real, I64, 0)?;
+    let o = scalar!(Real, I64, 1)?;
+    let image = cell.nearest_image(x, y)?;
+    assert_eq!(image, [o, z]);
+    assert_eq!(cell.image_after_crossings(image, [o, z], [z, z])?, [z; 2]);
+    assert_eq!(cell.displacement_in_image(x, y, [z; 2])?, [q(-8.), q(0.)]);
+    let points = [x, y, [q(0.), q(0.)], [q(5.), q(5.)]];
+    let list = |search, mode| {
+        let mut out = vec![];
+        cell.visit_neighbors(&points, q(2.), mode, search, |hit| {
+            out.push(hit);
+            Ok(())
+        })?;
+        Ok::<_, wishbone::Error>(out)
+    };
+    for mode in [PairMode::Unordered, PairMode::Directed] {
+        let indexed = list(Search::Indexed, mode)?;
+        assert_eq!(indexed, list(Search::Exhaustive, mode)?);
+        assert_eq!(
+            indexed.len(),
+            if mode == PairMode::Unordered { 3 } else { 6 }
+        );
+    }
+    assert_eq!(list(Search::Incident(1), PairMode::Unordered)?.len(), 2);
+    let ranked = [[2, 3], [1, 2], [3, 4]].map(|endpoints| Candidate {
+        mode: PairMode::Unordered,
+        endpoints,
+    });
+    let caps = [DegreeLimits::incident(1); 4];
+    assert_eq!(
+        degree_matching(&caps, &ranked, MatchingRule::Priority)?,
+        [true, false, false]
+    );
+    assert_eq!(
+        degree_matching(&caps, &ranked, MatchingRule::MaximumCardinality)?,
+        [false, true, true]
+    );
+    let signs = Matrix::new(a(3), a(3), Fill(scalar!(Real, I32, 1)?), Property::GENERAL)?;
+    let products = (&signs)
+        .result_in(NEW_OBJ)
+        .periodic_sign_products(3)?
+        .finish();
+    assert_eq!(products.read_component(Flat(3))?, scalar!(Real, I32, 18)?);
+    Ok(())
+}
+pub fn pairs() -> Result<()> {
+    use wishbone::{discrete::Boundary, random::*};
+    let seed = RandomStream::new(Seed::fixed(1))?;
+    let weights = v([1., 0., 0., 0.]);
+    let identity = Matrix::new(a(4), a(4), Fill(q(0.25)), Property::GENERAL)?;
+    let sequence = Random(&seed, Draw::at(1), Joint(&weights, &identity)).indexed_pairs()?;
+    let mut batch = vec![];
+    sequence.fill_pairs(8, 16, &mut batch)?;
+    assert_eq!(sequence.pair_at(8)?, batch[0]);
+    assert_eq!(sequence.pairs(8, 16)?.collect::<Result<Vec<_>>>()?, batch);
+    let w = scalar!(Real, U64, 1)?;
+    let law = StepLaw::Mixture(vec![
+        (
+            w,
+            StepLaw::PowerRadius(q(1.), q(4.), q(1.), Quantization::Nearest, Origin::Exclude),
+        ),
+        (
+            w,
+            StepLaw::UniformRadius(q(0.), q(2.), Quantization::Truncate, Origin::Include),
+        ),
+        (w, StepLaw::Fixed([scalar!(Real, I128, -1)?; 2])),
+    ]);
+    let grid = a(2);
+    let sequence = Random(&seed, Draw::at(2), Joint(&weights, law))
+        .lattice_pairs([(&grid, Boundary::PERIODIC); 2])?;
+    for item in sequence.pairs(1, 32)? {
+        assert_eq!(item?.source.0, [1, 1]);
+    }
+    Ok(())
+}
+
+pub fn declarations() -> Result<()> {
+    use std::time::Duration;
+    use wishbone::{
+        random::{Experiment, Replicate, Seed},
+        runtime::{Alternative, Calibration, Cost},
+    };
+    let two = scalar!(Real, I128, 2)?;
+    let one = scalar!(Real, I128, 1)?;
+    let h = Rational::new(one, two)?;
+    let mut total = h;
+    (&mut total)
+        .result_in(SAME_OBJ)
+        .rational_arithmetic(RationalOperation::Addition, &h)?
+        .finish();
+    assert_eq!(total.terms(), [one, one]);
+    close(
+        (&h).result_in(NEW_OBJ)
+            .rational_approximation(F64)?
+            .finish(),
+        0.5,
+    );
+    let tiny = q(1e-18);
+    assert_eq!(
+        (&tiny).result_in(NEW_OBJ).exponential_minus_one()?.finish(),
+        tiny
+    );
+    let assignments = ["left", "right", "control"].map(|case| Replicate {
+        case,
+        replicate: 1,
+        group: (case != "control").then_some("paired"),
+    });
+    let rng = Experiment::splitmix64(Seed::fixed(111), &assignments)?;
+    let left = rng.stream("left", 1)?.describe().seed;
+    assert_eq!(left, rng.stream("right", 1)?.describe().seed);
+    assert_ne!(left, rng.stream("control", 1)?.describe().seed);
+    assert!(rng.stream("control", 2).is_err());
+    let trial = Calibration {
+        steps: 2,
+        repeats: 3,
+        deadline: Duration::from_secs(2),
+    };
+    let costs = |setup, step| {
+        [Cost {
+            setup: Duration::from_nanos(setup),
+            step: Duration::from_nanos(step),
+        }; 2]
+    };
+    let slow = costs(0, 20);
+    let fast = costs(50, 5);
+    let mut choices = [
+        Alternative {
+            key: "a",
+            priority: 0,
+            projection: Some(&slow),
+        },
+        Alternative {
+            key: "b",
+            priority: 0,
+            projection: Some(&fast),
+        },
+    ];
+    let answer = trial.select_alternative(&choices, &[2, 100], |_, _| Ok(|| Ok(())))?;
+    assert_eq!(answer.chosen, "b");
+    assert!(!answer.measured);
+    choices[0].projection = None;
+    let mut count = 0;
+    let answer = trial.select_alternative(&choices, &[2, 100], |_, _| {
+        count += 1;
+        Ok(|| Ok(()))
+    })?;
+    assert!(answer.measured);
+    assert_eq!(count, 12);
+    Ok(())
+}
+
+pub fn transition() -> Result<()> {
+    struct Aggregate(S, S);
+    impl wishbone::types::State for Aggregate {
+        fn validate_successor(&self, next: &Self) -> Result<()> {
+            if next.0 != self.1 {
+                return Err(wishbone::Error {
+                    operation: "transition",
+                    category: wishbone::Category::Constraint,
+                    reason: wishbone::Reason::Mismatch,
+                    detail: "expected simultaneous exchange".into(),
+                    coordinate: vec![],
+                    owner_coordinate: vec![],
+                });
+            }
+            Ok(())
+        }
+    }
+    let mut state = Aggregate(q(1.), q(2.));
+    (&mut state)
+        .result_in(SAME_OBJ)
+        .transition(|s| Ok(Aggregate(s.1, s.0)))?
+        .finish();
+    assert_eq!(state.0, q(2.));
+    assert!(
+        (&mut state)
+            .result_in(SAME_OBJ)
+            .transition(|s| Ok(Aggregate(s.0, s.1)))
+            .is_err()
+    );
+    assert_eq!(state.0, q(2.));
+    Ok(())
+}
