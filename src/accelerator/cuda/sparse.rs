@@ -11,7 +11,7 @@ pub(crate) fn sparse_vector<D: Domain, T: DType>(
     transpose: bool,
     vector: Option<wishbone_cuda::InputId>,
 ) -> Result<Storage<D, T>> {
-    let rt = Runtime::current()?;
+    let rt = Runtime::active()?;
     let card = rt
         .fleet()?
         .select(crate::policy::selection().unwrap_or(AUTOMATIC))?;

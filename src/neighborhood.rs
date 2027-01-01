@@ -178,7 +178,7 @@ impl Schedule<'_> {
             .and_then(|x| x.checked_add(n.checked_mul(size_of::<usize>())?))
             .ok_or_else(capacity)?;
         if let Source::Graph(_, slot, _) = self.source
-            && let Some(hit) = slot.prepare(&Runtime::current()?.budget, bytes, 0, || {
+            && let Some(hit) = slot.prepare(&Runtime::active()?.budget, bytes, 0, || {
                 self.build(n, visits).ok()
             })
         {

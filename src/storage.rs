@@ -94,7 +94,7 @@ pub struct Storage<D: Domain, T: DType> {
 
 /// Reserve an entire fallible result before exposing any element.
 pub(crate) fn buffer<V>(n: usize) -> Result<Vec<V>> {
-    Runtime::current()?.check_size::<V>("allocate", n)?;
+    Runtime::active()?.check_size::<V>("allocate", n)?;
     let mut v = Vec::new();
     v.try_reserve_exact(n)
         .map_err(|_| Error::capacity("allocate"))?;
@@ -132,7 +132,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
                 if v.len() != len {
                     return Err(mismatch("initial value count"));
                 }
-                Runtime::current()?.check_size::<Scalar<D, T>>("values", v.capacity())?;
+                Runtime::active()?.check_size::<Scalar<D, T>>("values", v.capacity())?;
                 Buffer::Dense(Arc::new(Allocation::from_vec(v)?))
             }
             Initial::Fill(x) => Buffer::Uniform(x),
@@ -150,7 +150,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
                     *p = position(*p, len)?
                 }
                 entries.retain(|(_, v)| !background.same_bits(v));
-                Runtime::current()?
+                Runtime::active()?
                     .check_size::<(usize, Scalar<D, T>)>("exceptions", entries.capacity())?;
                 if entries.is_empty() {
                     Buffer::Uniform(background)

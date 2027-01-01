@@ -69,7 +69,7 @@ pub(crate) fn product<D: Domain, T: DType>(
         .checked_mul(cols)
         .and_then(|n| n.checked_mul(count))
         .ok_or_else(|| crate::Error::capacity("matrix_multiplication"))?;
-    let rt = Runtime::current()?;
+    let rt = Runtime::active()?;
     macro_rules! multiply {
         ($f:ty,$one:expr) => {{
             let a = bytemuck::cast_slice::<u8, $f>(left.as_bytes());
@@ -123,7 +123,7 @@ pub(crate) fn product<D: Domain, T: DType>(
                     );
                 };
                 let dest = bytemuck::cast_slice_mut::<u8, $f>(out.as_mut_slice().as_mut_bytes());
-                super::products::library(rt, len.saturating_mul(k), |par| {
+                super::products::library(&rt, len.saturating_mul(k), |par| {
                     // Splitting a small matrix across workers would require
                     // a fresh team handoff for every member.
                     let separate = count >= rt.cpu_threads()

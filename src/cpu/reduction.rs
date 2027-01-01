@@ -14,7 +14,7 @@ pub(super) fn partials<V: Copy + Default + Send, O>(
     make: impl Fn(usize) -> V + Sync,
     finish: impl FnOnce(Option<&[V]>) -> O,
 ) -> Result<O> {
-    let rt = Runtime::current()?;
+    let rt = Runtime::active()?;
     let threads = rt.cpu_threads();
     // Entering a private pool costs more than continuing inside the
     // application's pool. Give each admitted worker a group of blocks.
@@ -139,7 +139,7 @@ pub(crate) fn dot<D: Domain, T: DType>(
     if D::COUNT == 2 {
         return complex_dot(a, b, map, convention);
     }
-    if n < BLOCK && (!map.direct || Runtime::current()?.bitwise_policy()) {
+    if n < BLOCK && (!map.direct || Runtime::active()?.bitwise_policy()) {
         return Ok(None);
     }
     macro_rules! typed {
@@ -265,7 +265,7 @@ pub(crate) fn column_sum<D: Domain, T: DType, const N: usize>(
             } else if count == 1 {
                 make(0, y);
             } else if count >= 2 * GROUP
-                && Runtime::current()?.cpu_threads() > 1
+                && Runtime::active()?.cpu_threads() > 1
                 && let Ok(_claim) = Claim::workspace::<$f>(count * width)
             {
                 let mut sums = Vec::new();

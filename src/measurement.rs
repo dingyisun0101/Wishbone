@@ -18,7 +18,7 @@ pub struct Log {
 /// Enable direct invocation of checked CPU request bodies in an isolated comparison process.
 pub fn direct(active: bool) {
     if active {
-        let config = Runtime::current().unwrap().statistics().config();
+        let config = Runtime::active().unwrap().statistics().config();
         assert_eq!(config.execution, Execution::Cpu);
         assert_eq!(config.collection, Collection::DISABLED);
     }

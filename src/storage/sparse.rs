@@ -94,7 +94,7 @@ impl<V: Send + 'static> Entries<V> {
         if nnz < 8192 || n > nnz.saturating_mul(4) || n.max(k).max(nnz) > i32::MAX as usize {
             return None;
         }
-        let budget = &Runtime::current().ok()?.budget;
+        let budget = &Runtime::active().ok()?.budget;
         let bytes = self.row_bytes(n)?;
         let plan = self.rows[usize::from(transposed)]
             .get_or_init(PlanSlot::empty)

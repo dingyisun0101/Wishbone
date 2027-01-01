@@ -224,6 +224,8 @@ A [snapshot](docs/contracts/serialization.md) contains a manifest and immutable 
 
 ## Runtime setup and statistics
 
+An external scheduler can use [managed execution](docs/contracts/immediate.md) for independent CPU, RAM and exclusive device grants within the same process. A standalone application still starts the runtime once.
+
 **Set up Wishbone once at application startup.** Call `Runtime::DEFAULT.start()?` for the defaults or `Runtime::setup(config)?` for an explicit policy before creating numerical objects, computing or serializing data. Libraries and workers automatically share that process-wide runtime across all four layers. Ordinary calculations require no runtime argument.
 
 Use the returned handle or retrieve it with [`Runtime::current()?`](docs/contracts/api/runtime.md#runtime-access). By default, Wishbone records **critical failures only** in `SUMMARY`. Errors always return directly to the caller. For debugging, choose an inclusive [severity threshold](docs/contracts/api/runtime.md#logging-threshold) and a collection mode at startup.

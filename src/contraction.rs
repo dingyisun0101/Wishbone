@@ -462,7 +462,7 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
         && n > 0
         && k > 0
         && T::NATIVE_FLOAT
-        && (D::COUNT == 1 || !crate::Runtime::current()?.bitwise_policy())
+        && (D::COUNT == 1 || !crate::Runtime::active()?.bitwise_policy())
         && matches!(left.storage.buffer, crate::storage::Buffer::Dense(_))
         && matches!(right.storage.buffer, crate::storage::Buffer::Dense(_))
     {
@@ -478,7 +478,7 @@ pub(crate) fn product<D: Domain, T: DType, const L: usize, const R: usize, O: Fr
         {
             return O::assemble(free, data);
         }
-        if cols == 1 || !crate::Runtime::current()?.bitwise_policy() {
+        if cols == 1 || !crate::Runtime::active()?.bitwise_policy() {
             let x = operand(left, used_a, &contracted, false, k)?;
             let y = operand(right, used_b, &contracted, true, k)?;
             if let Some(data) =

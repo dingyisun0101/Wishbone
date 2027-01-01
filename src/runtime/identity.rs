@@ -24,6 +24,7 @@ pub(crate) struct Owner(Arc<Lifetime>);
 struct Lifetime {
     id: ObjectId,
     observed: AtomicBool,
+    task: Option<Arc<super::Runtime>>,
     plans: OnceLock<Box<super::exploration::Profiles>>,
 }
 impl Owner {
@@ -34,6 +35,10 @@ impl Owner {
         Self(Arc::new(Lifetime {
             id: ObjectId::fresh(),
             observed: AtomicBool::new(false),
+            task: PROCESS
+                .get()
+                .filter(|rt| rt.host.is_some())
+                .and_then(|_| super::scope::task()),
             plans: OnceLock::new(),
         }))
     }
@@ -50,7 +55,7 @@ impl Owner {
 impl Drop for Lifetime {
     fn drop(&mut self) {
         if *self.observed.get_mut()
-            && let Some(rt) = PROCESS.get()
+            && let Some(rt) = self.task.as_deref().or_else(|| PROCESS.get())
         {
             rt.observations.retire(self.id);
         }

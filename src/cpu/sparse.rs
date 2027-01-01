@@ -159,7 +159,7 @@ fn fresh<D: Domain, T: DType>(
                     && ((bytes < 1280 * 1024 && irregular < super::GRAIN)
                         || !super::parallel(n, super::GRAIN, width))
                     && n.div_ceil($w) * size_of::<[Scalar<D, T>; $w]>()
-                        <= crate::Runtime::current()?.budget.available()
+                        <= crate::Runtime::active()?.budget.available()
                 {
                     let mut out = super::buffer::<[Scalar<D, T>; $w]>(n.div_ceil($w))?;
                     let first = run.start.div_ceil($w);

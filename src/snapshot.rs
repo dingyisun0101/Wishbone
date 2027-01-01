@@ -1170,7 +1170,7 @@ impl<'a> Dataset<'a> {
         objects: [(&str, &'a dyn Capture); N],
         metadata: Metadata,
     ) -> Result<Self> {
-        Runtime::current()?;
+        Runtime::active()?;
         if N == 0 {
             return Err(format_error("dataset requires a root"));
         }

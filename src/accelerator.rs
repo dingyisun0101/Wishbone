@@ -56,7 +56,7 @@ pub(crate) fn enter(
     #[cfg(feature = "cuda")]
     let placement = Some(match placement {
         Some(target) => target,
-        None => Runtime::current()?.execution(),
+        None => Runtime::active()?.execution(),
     });
     if let Some(target) = placement
         && target.required()
@@ -121,7 +121,7 @@ pub(crate) fn enter(
                 | "convolution"
                 | "reduce"
         ) {
-            return Runtime::current()?.gpu_scope(target);
+            return Runtime::active()?.gpu_scope(target);
         }
         return Err(unsupported("no eligible GPU kernel").during(operation));
     }

@@ -7,7 +7,7 @@ license-file = "LICENSE"
 
 [package]
 name = "wishbone"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
 license-file.workspace = true
 description = "Typed numerical objects with explicit result identity and mathematical indexing"

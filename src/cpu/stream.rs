@@ -82,7 +82,7 @@ pub(super) fn neighbors<T: Copy + Send + Sync>(
         };
     if !compact(inner, simd, 1, 64, prepare, apply)? {
         // Global Rayon pools can vary with the caller's install scope.
-        let width = Runtime::current()?.cpu_threads().min(STREAM_THREADS + 1);
+        let width = Runtime::active()?.cpu_threads().min(STREAM_THREADS + 1);
         let chunk = inner.len().div_ceil(width).next_multiple_of(64);
         let boundaries = prepare(inner, chunk);
         blocks(inner, chunk, 1, |start, part| {
@@ -103,7 +103,7 @@ fn compact<T: Send, B: Sync>(
 ) -> Result<bool> {
     let len = dst.len();
     if len.saturating_mul(cost) >= 8 * GRAIN
-        && let Some(workers) = &Runtime::current()?.workers
+        && let Some(workers) = &Runtime::active()?.workers
         && workers.count() >= 2
     {
         if let Some(active) = workers.team(true, |pool| {

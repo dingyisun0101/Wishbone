@@ -9,7 +9,7 @@ const MIN_WORK: usize = 8 * GRAIN;
 pub(crate) fn parallel(n: usize, grain: usize, cost: usize) -> bool {
     n > grain
         && n.saturating_mul(cost) >= MIN_WORK
-        && crate::Runtime::current().map_or(1, |rt| rt.cpu_threads()) > 1
+        && crate::Runtime::active().map_or(1, |rt| rt.cpu_threads()) > 1
 }
 
 // One marker per worker, with no allocation for ordinary pool sizes.
@@ -68,7 +68,7 @@ pub(crate) fn blocks<T: Send>(
     }
     let observed = track_workers();
     let compute = &compute;
-    let rt = crate::Runtime::current()?;
+    let rt = crate::Runtime::active()?;
     let inline = [const { AtomicU8::new(0) }; 32];
     let mut large = Vec::new();
     let n = if observed { rt.cpu_threads() } else { 0 };
@@ -152,7 +152,7 @@ pub(crate) fn groups_with_cost<V: Send, const W: usize>(
     cost: usize,
     make: impl Fn(usize) -> [V; W] + Sync,
 ) -> Result<Option<Vec<V>>> {
-    let rt = crate::Runtime::current()?;
+    let rt = crate::Runtime::active()?;
     let grain = (GRAIN / cost).max(W);
     let count = n / W;
     let capacity = n.div_ceil(W);

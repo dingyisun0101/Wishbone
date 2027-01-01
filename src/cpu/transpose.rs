@@ -23,7 +23,7 @@ pub(crate) fn dense<D: Domain, T: DType, const N: usize>(
     // place. Decode a destination coordinate once per run of outputs.
     const RUN: usize = 16;
     if rows >= RUN
-        && crate::Runtime::current()?.cpu_threads() > 2
+        && crate::Runtime::active()?.cpu_threads() > 2
         && super::parallel(src.len(), super::GRAIN, 1)
     {
         let change = |x: Scalar<D, T>| {

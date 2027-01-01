@@ -69,7 +69,7 @@ pub(crate) fn mismatch(detail: impl Into<String>) -> Error {
 impl IndexSet {
     /// Give these keys a new set identity. Duplicate keys fail construction.
     pub fn new<K: Into<Key>>(keys: impl IntoIterator<Item = K>) -> Result<Self> {
-        Runtime::current().map_err(|e| e.during("IndexSet.new"))?;
+        Runtime::active().map_err(|e| e.during("IndexSet.new"))?;
         Self::with_id(ObjectId::fresh(), keys)
     }
     pub(crate) fn with_id<K: Into<Key>>(
@@ -198,7 +198,7 @@ impl Axis {
         labels: Option<(&IndexSet, Vec<Index>)>,
         role: Option<&str>,
     ) -> Result<Self> {
-        Runtime::current().map_err(|e| e.during("Axis.new"))?;
+        Runtime::active().map_err(|e| e.during("Axis.new"))?;
         Self::build(extent, labels.map(|(s, v)| (s.id, v)), role.map(Into::into))
     }
     pub(crate) fn build(

@@ -134,12 +134,12 @@ impl<D: Domain, T: DType> Scalar<D, T> {
     where
         T: NativeLiteral,
     {
-        crate::Runtime::current().map_err(|e| e.during("scalar"))?;
+        crate::Runtime::active().map_err(|e| e.during("scalar"))?;
         Ok(Self { parts })
     }
     #[doc(hidden)]
     pub fn __bits(parts: D::Parts<u128>) -> Result<Self> {
-        crate::Runtime::current().map_err(|e| e.during("scalar"))?;
+        crate::Runtime::active().map_err(|e| e.during("scalar"))?;
         let mut s = Self::zero();
         for (out, &bits) in s.parts.as_mut().iter_mut().zip(parts.as_ref()) {
             if bits.checked_shr(T::FORMAT.bits()).unwrap_or(0) != 0 {

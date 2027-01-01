@@ -283,6 +283,9 @@ impl Runtime {
     }
     /// Maximum worker count for the active pool.
     pub fn cpu_threads(&self) -> usize {
+        if let Some(host) = &self.host {
+            return host.capacity;
+        }
         self.workers
             .as_ref()
             .map_or_else(rayon::current_num_threads, |p| p.count())

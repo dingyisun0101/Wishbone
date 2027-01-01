@@ -31,7 +31,7 @@ pub(crate) fn convert<D: Domain, T: DType, U: DType>(
 }
 
 fn selected() -> Result<&'static Card> {
-    Runtime::current()?
+    Runtime::active()?
         .fleet()?
         .select(crate::policy::selection().unwrap_or(AUTOMATIC))
 }

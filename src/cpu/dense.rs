@@ -71,7 +71,7 @@ pub(crate) fn dense<D: Domain, T: DType>(
         components: D::COUNT,
         entries: dst.len(),
         scalar: rhs.len() == 1,
-        threads: crate::Runtime::current()?.cpu_threads(),
+        threads: crate::Runtime::active()?.cpu_threads(),
     };
     runtime::exploration::execute(owner, key, |serial| {
         dense_validated(dst, rhs, op, locate, serial)

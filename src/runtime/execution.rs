@@ -39,7 +39,7 @@ pub(crate) fn run<T>(
     if crate::measurement::bypass() {
         return work().map_err(|e| e.during(operation));
     }
-    let rt = Runtime::current().map_err(|e| e.during(operation))?;
+    let rt = Runtime::active().map_err(|e| e.during(operation))?;
     let _admission = rt.workers.as_ref().and_then(crate::workers::Workers::enter);
     let policy = rt.policy();
     let collection = policy.collection;

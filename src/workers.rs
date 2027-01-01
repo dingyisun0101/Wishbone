@@ -20,6 +20,7 @@ pub(crate) const STREAM_THREADS: usize = 7;
 #[derive(Debug)]
 pub(crate) struct Workers {
     pool: rayon::ThreadPool,
+    scoped: bool,
     compact: OnceLock<Option<rayon::ThreadPool>>,
     pub(crate) saturates_host: bool,
     free: AtomicUsize,
@@ -56,6 +57,13 @@ impl Drop for Permit<'_> {
 }
 impl Workers {
     pub(crate) fn new(quota: Quota) -> Result<Self> {
+        Self::with_binding(quota, None)
+    }
+    pub(crate) fn with_binding(
+        quota: Quota,
+        binding: Option<crate::runtime::scope::Binding>,
+    ) -> Result<Self> {
+        let scoped = binding.is_some();
         let available = std::thread::available_parallelism()
             .map_err(|_| Error::capacity("threads"))?
             .get();
@@ -63,11 +71,17 @@ impl Workers {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(n)
             .thread_name(|i| format!("wishbone-{i}"))
-            .start_handler(|_| PRIVATE_WORKER.set(true))
+            .start_handler(move |_| {
+                PRIVATE_WORKER.set(true);
+                if let Some(b) = &binding {
+                    crate::runtime::scope::bind_worker(b.clone())
+                }
+            })
             .build()
             .map_err(|_| Error::capacity("threads"))?;
         Ok(Self {
             pool,
+            scoped,
             compact: OnceLock::new(),
             saturates_host: n == available,
             free: AtomicUsize::new(n),
@@ -130,7 +144,7 @@ impl Workers {
         };
         // Never run two teams at once. Both schedules hold every numerical
         // permit. A compact team can avoid waiting on many cores for hot data.
-        let pool = if compact && self.count() > STREAM_THREADS {
+        let pool = if compact && !self.scoped && self.count() > STREAM_THREADS {
             self.compact
                 .get_or_init(|| {
                     // The first streaming request can arrive on an individually

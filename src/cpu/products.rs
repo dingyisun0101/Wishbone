@@ -138,7 +138,7 @@ pub(crate) fn apply<D: Domain, T: DType>(
     if !shared {
         return super::batch::product(matrices, vectors, [batch, rows, cols, 1], |p| p);
     }
-    if Runtime::current()?.bitwise_policy() {
+    if Runtime::active()?.bitwise_policy() {
         return Ok(None);
     }
     product(
@@ -240,7 +240,7 @@ pub(crate) fn product<D: Domain, T: DType>(
     if rows == 0 || k == 0 || cols == 0 {
         return Ok(None);
     }
-    let rt = Runtime::current()?;
+    let rt = Runtime::active()?;
     if (D::COUNT != 1 || cols > 1) && rt.bitwise_policy() {
         return Ok(None);
     }
@@ -318,7 +318,7 @@ pub(crate) fn product<D: Domain, T: DType>(
                 return Ok(None);
             } else {
                 let (left, right) = (x.into_faer(), y.into_faer());
-                library(rt, (rows * cols).saturating_mul(k), |par| {
+                library(&rt, (rows * cols).saturating_mul(k), |par| {
                     initialize(&mut out)?;
                     let target =
                         faer::MatMut::from_row_major_slice_mut(components(&mut out), rows, cols);

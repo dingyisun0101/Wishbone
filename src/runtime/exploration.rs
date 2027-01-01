@@ -97,7 +97,7 @@ pub(crate) fn execute<R>(
     if !observing()
         || key.threads < 2
         || !(32768..=262144).contains(&key.entries)
-        || crate::Runtime::current()?.bitwise_policy()
+        || crate::Runtime::active()?.bitwise_policy()
         || fixed()
     {
         return work(false);

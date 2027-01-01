@@ -108,7 +108,7 @@ impl RandomStream {
     /// Begin a stream without issuing a draw.
     pub fn new(seed: impl Into<Seeded>) -> Result<Self> {
         let Seeded(generator, seed) = seed.into();
-        Runtime::current()?;
+        Runtime::active()?;
         let seed = match seed.0 {
             Some(seed) => seed,
             None => {
@@ -355,7 +355,7 @@ impl RandomStream {
         let sample = law.prepare(&ctx)?;
         #[cfg(feature = "cuda")]
         let device = {
-            let replay = Runtime::current()?.bitwise_policy();
+            let replay = Runtime::active()?.bitwise_policy();
             let eligible = sample.device.filter(|&[law, _, _]| {
                 !split
                     && D::COUNT == 1
@@ -470,7 +470,7 @@ impl RandomStream {
             if n >= 32 {
                 // A recoverable plan can be evicted under memory pressure.
                 let bytes = std::mem::size_of_val(counters.as_slice());
-                slot.prepare(&Runtime::current()?.budget, bytes, 0, || {
+                slot.prepare(&Runtime::active()?.budget, bytes, 0, || {
                     Some(CounterPlan {
                         axes: axes.to_vec(),
                         origin: origin.to_vec(),

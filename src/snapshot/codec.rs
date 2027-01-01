@@ -72,7 +72,7 @@ pub(super) fn pack(
     packets(data, width, |_, chunk| {
         bytes = bytes.saturating_add(1 + chunk.len())
     });
-    if bytes > data.len() - data.len() / 8 || bytes > Runtime::current()?.budget.available() {
+    if bytes > data.len() - data.len() / 8 || bytes > Runtime::active()?.budget.available() {
         return Ok(region);
     }
     let mut encoded = Allocation::filled(bytes, 0u8)?;

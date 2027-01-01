@@ -157,27 +157,50 @@ impl Fleet {
             })
             .collect()
     }
+    fn first_eligible(&self) -> Option<&Card> {
+        self.select(AUTOMATIC).ok()
+    }
     fn select(&self, target: Execution) -> Result<&Card> {
+        let grant = crate::runtime::scope::task();
+        let permitted = grant.as_ref().and_then(|rt| rt.grant.as_ref());
         self.cards
             .iter()
-            .find(|c| match target {
-                Execution::Device(d) => c.info == d,
-                Execution::Cpu => false,
-                _ => true,
+            .find(|c| {
+                permitted.is_none_or(|g| g.device == Some(c.info))
+                    && match target {
+                        Execution::Device(d) => c.info == d,
+                        Execution::Cpu => false,
+                        _ => true,
+                    }
             })
             .ok_or_else(|| unsupported("requested device is outside runtime allocation"))
     }
 }
 impl Runtime {
-    pub(crate) fn fleet(&self) -> Result<&Fleet> {
-        self.gpus
-            .get_or_init(|| Fleet::new(self.ceilings, AUTOMATIC))
+    pub(crate) fn fleet(&self) -> Result<&'static Fleet> {
+        let process = Self::current()?;
+        if self.grant.as_ref().is_some_and(|g| g.device.is_none())
+            || (self.host.is_some()
+                && !self.ceilings.gpu_requested()
+                && !self.execution().required())
+        {
+            return Err(unsupported("no device admitted by host or grant"));
+        }
+        process
+            .gpus
+            .get_or_init(|| Fleet::new(process.ceilings, AUTOMATIC))
             .as_ref()
             .map_err(Clone::clone)
     }
-    pub(crate) fn gpu_scope(&'static self, target: Execution) -> Result<crate::policy::Scope> {
+    pub(crate) fn gpu_scope(&self, target: Execution) -> Result<crate::policy::Scope> {
         let fleet = self.fleet()?;
         // The common one-device case needs neither a queue lock nor a lease.
+        if let Some(device) = self.grant.as_ref().and_then(|g| g.device) {
+            if matches!(target, Execution::Device(d) if d!=device) {
+                return Err(unsupported("device outside grant"));
+            }
+            return Ok(crate::policy::Scope::enter(Some(Execution::Device(device))));
+        }
         if fleet.cards.len() < 2 {
             fleet.select(target)?;
             return Ok(crate::policy::Scope::enter(Some(target)));
@@ -229,13 +252,13 @@ pub(crate) fn prefer_sampling<T: DType>(n: usize) -> bool {
     if crate::policy::selection() != Some(AUTOMATIC) || !(65536..=i32::MAX as usize).contains(&n) {
         return false;
     }
-    let Ok(rt) = Runtime::current() else {
+    let Ok(rt) = Runtime::active() else {
         return false;
     };
     if !rt.ceilings.gpu_requested() {
         return false;
     }
-    let Some(card) = rt.fleet().ok().and_then(|f| f.cards.first()) else {
+    let Some(card) = rt.fleet().ok().and_then(|f| f.first_eligible()) else {
         return false;
     };
     let Ok(engine) = card.lock() else {
@@ -1039,7 +1062,7 @@ fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'sta
     {
         crate::runtime::used_emulation();
     }
-    let rt = Runtime::current()?;
+    let rt = Runtime::active()?;
     let card = rt
         .fleet()?
         .select(crate::policy::selection().unwrap_or(AUTOMATIC))?;

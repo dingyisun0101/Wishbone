@@ -301,7 +301,7 @@ fn sweep<C: Ord, Q: Ord + Default>(
     if sorted {
         order.sort_unstable_by(|&a, &b| data[a * width].cmp(&data[b * width]));
     }
-    let runtime = Runtime::current()?;
+    let runtime = Runtime::active()?;
     for (p, &a) in order.iter().enumerate() {
         'candidate: for &b in &order[p + 1..] {
             let mut sum = Q::default();

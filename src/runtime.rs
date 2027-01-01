@@ -6,7 +6,9 @@ mod logging;
 mod management;
 mod record;
 mod report;
+pub(crate) mod scope;
 mod statistics;
+pub use scope::ExecutionScope;
 mod tracking;
 pub use crate::policy::{
     AUTOMATIC, Bytes, CPU, Cpu, DISABLED, Device, Devices, Execution, GPU, Gpu, Limit, Limits,

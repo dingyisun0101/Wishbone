@@ -98,7 +98,7 @@ macro_rules! native {
                 if matches!(op, Op::Multiply)
                     && x.len() >= 2 * $entries
                     && ($serial
-                        || (!crate::Runtime::current()?.bitwise_policy()
+                        || (!crate::Runtime::active()?.bitwise_policy()
                             && crate::cpu::parallel(x.len(), crate::cpu::GRAIN, 1)))
                 {
                     return multiply(x, y);

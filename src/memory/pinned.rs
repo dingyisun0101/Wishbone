@@ -36,7 +36,7 @@ impl State {
 
 #[derive(Debug)]
 pub(super) struct Loan<T> {
-    budget: &'static Budget,
+    budget: Arc<Budget>,
     device: usize,
     bytes: usize,
     data: Option<Pinned<T>>,
@@ -70,7 +70,7 @@ impl<T> Loan<T> {
     }
 
     fn reserve(
-        budget: &'static Budget,
+        budget: &Arc<Budget>,
         device: usize,
         bytes: usize,
         scalar: bool,
@@ -110,7 +110,7 @@ impl<T> Loan<T> {
         RESERVED.set(RESERVED.get() + bytes as u128);
         Some((
             Self {
-                budget,
+                budget: budget.clone(),
                 device,
                 bytes,
                 data: None,
@@ -132,7 +132,7 @@ impl<T: FromBytes + IntoBytes + Immutable + Copy + Send + 'static> Allocation<T>
         let bytes = n
             .checked_mul(size_of::<T>())
             .ok_or_else(|| Error::capacity("download"))?;
-        let budget = &Runtime::current()?.budget;
+        let budget = &Runtime::active()?.budget;
         if let Some((mut loan, reused)) = Loan::reserve(budget, device, bytes, scalar && n == 1) {
             let block = match reused {
                 Some(block) => Some(block),

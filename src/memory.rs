@@ -24,6 +24,7 @@ struct State {
 }
 #[derive(Debug)]
 pub(crate) struct Budget {
+    pub(crate) reservation: Option<Arc<crate::runtime::scope::Reservation>>,
     state: Mutex<State>,
     changed: Condvar,
 }
@@ -64,6 +65,7 @@ impl Budget {
                 pages: Default::default(),
             }),
             changed: Condvar::new(),
+            reservation: None,
         }
     }
     pub(crate) fn available(&self) -> usize {
@@ -102,7 +104,7 @@ impl Budget {
         self.changed.notify_all();
         Ok(())
     }
-    fn claim(&'static self, bytes: usize, temporary: bool) -> Result<Claim> {
+    fn claim(self: &Arc<Self>, bytes: usize, temporary: bool) -> Result<Claim> {
         let mut s = self.state.lock().unwrap();
         loop {
             if bytes > s.limit - s.live {
@@ -143,7 +145,7 @@ impl Budget {
         s.peak = s.peak.max(s.live + s.workspace);
         RESERVED.set(RESERVED.get() + bytes as u128);
         Ok(Claim {
-            budget: self,
+            budget: self.clone(),
             bytes,
             role: if temporary {
                 Role::Workspace
@@ -205,7 +207,7 @@ impl<T: Send + Sync + 'static> PlanSlot<T> {
     /// The last active kernel releases its claim after eviction.
     pub(crate) fn prepare(
         self: &Arc<Self>,
-        budget: &'static Budget,
+        budget: &Arc<Budget>,
         bytes: usize,
         headroom: usize,
         build: impl FnOnce() -> Option<T>,
@@ -229,7 +231,7 @@ impl<T: Send + Sync + 'static> PlanSlot<T> {
         RESERVED.set(RESERVED.get() + bytes as u128);
         drop(s);
         let claim = Claim {
-            budget,
+            budget: budget.clone(),
             bytes,
             role: Role::Workspace,
         };
@@ -253,7 +255,7 @@ enum Role {
 /// Held by the allocation itself, so a snapshot and a live owner count shared bytes once.
 #[derive(Debug)]
 pub(crate) struct Claim {
-    budget: &'static Budget,
+    budget: Arc<Budget>,
     bytes: usize,
     role: Role,
 }
@@ -262,7 +264,7 @@ impl Claim {
         let bytes = len
             .checked_mul(size_of::<V>())
             .ok_or_else(|| Error::capacity("workspace"))?;
-        Runtime::current()?.budget.claim(bytes, true)
+        Runtime::active()?.budget.claim(bytes, true)
     }
 }
 impl Drop for Claim {
@@ -336,7 +338,7 @@ impl<T: Send + 'static> Allocation<T> {
         let bytes = n
             .checked_mul(size_of::<T>())
             .ok_or_else(|| Error::capacity("allocate"))?;
-        let claim = Runtime::current()?.budget.claim(bytes, false)?;
+        let claim = Runtime::active()?.budget.claim(bytes, false)?;
         let mut data = crate::storage::buffer(n)?;
         data.resize(n, value);
         Ok(Self::new(Payload::Vector {
@@ -349,7 +351,7 @@ impl<T: Send + 'static> Allocation<T> {
             .capacity()
             .checked_mul(size_of::<T>())
             .ok_or_else(|| Error::capacity("allocate"))?;
-        let claim = Runtime::current()?.budget.claim(bytes, false)?;
+        let claim = Runtime::active()?.budget.claim(bytes, false)?;
         Ok(Self::new(Payload::Vector {
             data,
             _claim: claim,
@@ -451,7 +453,7 @@ impl<D: crate::Domain, T: crate::DType> Allocation<crate::Scalar<D, T>> {
     /// Scratch output is completely overwritten before publication. A reused
     /// vector starts with fresh generation and finiteness metadata.
     pub(crate) fn take_spare(n: usize) -> Result<Option<Self>> {
-        let budget = &Runtime::current()?.budget;
+        let budget = &Runtime::active()?.budget;
         let mut s = budget.state.lock().unwrap();
         let Some(i) = s.spare.iter().position(|slot| {
             slot.as_ref()
@@ -469,7 +471,7 @@ impl<D: crate::Domain, T: crate::DType> Allocation<crate::Scalar<D, T>> {
         Ok(Some(Self::new(Payload::Vector {
             data: *data.downcast().unwrap(),
             _claim: Claim {
-                budget,
+                budget: budget.clone(),
                 bytes,
                 role: Role::Live,
             },
@@ -479,7 +481,7 @@ impl<D: crate::Domain, T: crate::DType> Allocation<crate::Scalar<D, T>> {
         if let Some(allocation) = Self::take_spare(n)? {
             return Ok(allocation);
         }
-        let budget = &Runtime::current()?.budget;
+        let budget = &Runtime::active()?.budget;
         let bytes = n
             .checked_mul(size_of::<crate::Scalar<D, T>>())
             .ok_or_else(|| Error::capacity("allocate"))?;
@@ -540,17 +542,18 @@ mod tests {
     use super::*;
     #[test]
     fn reclaim_idle_indices_and_wait_only_for_active_readers() {
-        let budget: &'static Budget = Box::leak(Box::new(Budget::new(24)));
+        let budget = Arc::new(Budget::new(24));
         let slot = PlanSlot::empty();
-        assert!(slot.prepare(budget, 20, 8, || Some(1)).is_none());
-        let active = slot.prepare(budget, 16, 8, || Some(2)).unwrap();
+        assert!(slot.prepare(&budget, 20, 8, || Some(1)).is_none());
+        let active = slot.prepare(&budget, 16, 8, || Some(2)).unwrap();
         assert_eq!(budget.usage(), (16, 16));
         let hit = slot
-            .prepare(budget, 16, 8, || panic!("must reuse"))
+            .prepare(&budget, 16, 8, || panic!("must reuse"))
             .unwrap();
         assert!(Arc::ptr_eq(&hit, &active));
         drop(hit);
-        let pending = std::thread::spawn(move || budget.claim(24, false));
+        let shared = budget.clone();
+        let pending = std::thread::spawn(move || shared.claim(24, false));
         let started = Instant::now();
         while slot.0.lock().unwrap().plan.is_some() {
             assert!(started.elapsed() < Duration::from_secs(10));
@@ -562,9 +565,9 @@ mod tests {
         let full = pending.join().unwrap().unwrap();
         assert_eq!(budget.usage(), (24, 24));
         drop(full);
-        assert!(slot.prepare(budget, 16, 0, || Some(3)).is_none());
+        assert!(slot.prepare(&budget, 16, 0, || Some(3)).is_none());
         budget.configure(25).unwrap();
-        drop(slot.prepare(budget, 16, 0, || Some(3)).unwrap());
+        drop(slot.prepare(&budget, 16, 0, || Some(3)).unwrap());
         let reservation = budget.claim(18, false).unwrap();
         assert_eq!(budget.usage().0, 18);
         drop(reservation);
@@ -572,11 +575,11 @@ mod tests {
     }
     #[test]
     fn live_allocations_fail_and_independent_work_releases_capacity() {
-        let pool = Box::leak(Box::new(Budget::new(16)));
+        let pool = Arc::new(Budget::new(16));
         let live = pool.claim(8, false).unwrap();
         assert!(pool.claim(9, false).is_err());
         let temp = pool.claim(8, true).unwrap();
-        let shared: &'static Budget = pool;
+        let shared = pool.clone();
         let blocked = std::thread::spawn(move || shared.claim(8, false));
         drop(temp);
         let second = blocked.join().unwrap().unwrap();

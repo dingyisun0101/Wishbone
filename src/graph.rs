@@ -150,7 +150,7 @@ pub struct AttributeKey<'a, D: Domain, T: DType, const N: usize> {
 impl<'a, D: Domain, T: DType, const N: usize> AttributeKey<'a, D, T, N> {
     /// Validate a name and an order that includes the entity axis.
     pub fn new(name: &'a str) -> Result<Self> {
-        crate::Runtime::current()?;
+        crate::Runtime::active()?;
         if name.is_empty() || N == 0 {
             return Err(problem(Reason::Missing, "attribute name or entity axis"));
         }

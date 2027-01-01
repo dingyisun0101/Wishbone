@@ -4,7 +4,7 @@
 use super::{Statistics, statistics::Observer};
 use crate::{Category, Error, Reason, Result};
 use std::sync::{
-    Mutex, OnceLock,
+    Arc, Mutex, OnceLock,
     atomic::{AtomicU64, Ordering},
 };
 
@@ -44,7 +44,7 @@ impl Default for RuntimeConfig {
     }
 }
 impl RuntimeConfig {
-    fn validate(self, op: &'static str) -> Result<()> {
+    pub(super) fn validate(self, op: &'static str) -> Result<()> {
         if self.memory_budget == 0
             || (self.collection == Collection::TRACE && self.trace_capacity == 0)
         {
@@ -67,9 +67,11 @@ pub struct Runtime {
     #[cfg(feature = "cuda")]
     pub(crate) ceilings: crate::Limits,
     pub(crate) workers: Option<crate::workers::Workers>,
-    settings: Mutex<RuntimeConfig>,
-    pub(crate) budget: crate::memory::Budget,
-    revision: AtomicU64,
+    pub(super) settings: Mutex<RuntimeConfig>,
+    pub(crate) budget: Arc<crate::memory::Budget>,
+    pub(crate) host: Option<super::scope::Host>,
+    pub(crate) grant: Option<Arc<super::scope::Reservation>>,
+    pub(super) revision: AtomicU64,
     pub(super) observations: Observer,
 }
 pub(super) static PROCESS: OnceLock<Runtime> = OnceLock::new();
@@ -77,6 +79,9 @@ pub(super) static PROCESS: OnceLock<Runtime> = OnceLock::new();
 impl Runtime {
     /// Atomically install one validated policy. Invalid setup can be retried.
     pub fn setup(config: RuntimeConfig) -> Result<&'static Self> {
+        Self::install(config, false)
+    }
+    pub(super) fn install(config: RuntimeConfig, managed: bool) -> Result<&'static Self> {
         let duplicate = || {
             Error::new(
                 "setup",
@@ -105,11 +110,18 @@ impl Runtime {
         } else {
             OnceLock::new()
         };
-        let workers = config
-            .limits
-            .cpu
-            .map(crate::workers::Workers::new)
+        let host = managed
+            .then(|| super::scope::Host::new(config))
             .transpose()?;
+        let workers = if managed {
+            None
+        } else {
+            config
+                .limits
+                .cpu
+                .map(crate::workers::Workers::new)
+                .transpose()?
+        };
         PROCESS
             .set(Self {
                 workers,
@@ -118,7 +130,9 @@ impl Runtime {
                 #[cfg(feature = "cuda")]
                 ceilings: config.limits,
                 settings: Mutex::new(config),
-                budget: crate::memory::Budget::new(config.memory_budget),
+                budget: Arc::new(crate::memory::Budget::new(config.memory_budget)),
+                host,
+                grant: None,
                 revision: AtomicU64::new(1),
                 observations: Observer::new(config),
             })
@@ -140,6 +154,9 @@ impl Runtime {
     // configuration changes. Never retain a reference across a callback.
     #[inline]
     pub(super) fn policy(&self) -> RuntimeConfig {
+        if self.grant.is_some() {
+            return *self.settings.lock().unwrap();
+        }
         thread_local! {
             static POLICY: std::cell::Cell<(u64, RuntimeConfig)> =
                 const {std::cell::Cell::new((0, Runtime::DEFAULT))};
@@ -162,6 +179,11 @@ impl Runtime {
     }
     /// Replace policy as one operation without discarding accumulated totals.
     pub fn configure(&self, config: RuntimeConfig) -> Result<()> {
+        if self.host.is_some() || self.grant.is_some() {
+            return Err(crate::policy::invalid(
+                "managed budgets and policies are fixed",
+            ));
+        }
         let config = config.resolved()?;
         config.validate("configure")?;
         #[cfg(not(feature = "cuda"))]
