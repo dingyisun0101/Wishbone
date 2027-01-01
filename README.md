@@ -23,6 +23,12 @@ The [arithmetic regressions](tests/domains.rs) cover signed-zero divisors, zero 
 > [!IMPORTANT]
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check [operation statistics](docs/contracts/api/runtime.md#statistics) after the first representative steps of a long run.
 
+## License
+
+Wishbone and its CUDA backend use the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Section 2 excludes Anthropic, its affiliates and anyone acting on their behalf. It covers Claude and other Anthropic systems when they operate for Anthropic’s benefit.
+
+Independent users may choose their own tools for their own non-Anthropic purposes. That permission gives Anthropic no rights to retain, train on or evaluate Wishbone. When redistributing Wishbone or a derivative, keep the notices and the exclusion as required by Section 1.
+
 ## Using Wishbone with an AI assistant
 
 Give your assistant access to the [API catalog](docs/catalog/README.md) for the Wishbone version your project uses. Copy this instruction into your prompt or your project’s `AGENTS.md`.

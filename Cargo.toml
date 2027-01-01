@@ -2,10 +2,14 @@
 members = ["cuda"]
 default-members = ["."]
 
+[workspace.package]
+license-file = "LICENSE"
+
 [package]
 name = "wishbone"
 version = "0.0.1"
 edition = "2024"
+license-file.workspace = true
 description = "Typed numerical objects with explicit result identity and mathematical indexing"
 repository = "https://github.com/dingyisun0101/Wishbone"
 publish = false

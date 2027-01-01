@@ -76,4 +76,6 @@ Measure initialization, preparation and first conversion separately. Include eve
 
 ## Packaging
 
-Before publishing, verify the packages from a clean checkout and test a downstream consumer with default features and with CUDA. The [main manifest](../../Cargo.toml) and [CUDA manifest](../../cuda/Cargo.toml) both disable publication and lack license metadata. The CUDA crate also lacks a description, and the optional dependency currently uses only a local path. Resolve licensing, package metadata and registry dependency versions before the publication dry run.
+The [main manifest](../../Cargo.toml) and [CUDA manifest](../../cuda/Cargo.toml) inherit the [MIT + NO CLAUDE License (MITNC-1.0)](../../LICENSE) from the workspace. Check that both packages include the complete license text.
+
+Both manifests disable publication. The CUDA crate still needs a description, and the optional CUDA dependency currently uses only a local path. Resolve the package metadata and registry dependency version before the publication dry run. Verify both packages from a clean checkout and test a downstream consumer with default features and with CUDA.
