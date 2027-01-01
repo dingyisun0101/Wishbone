@@ -1,5 +1,6 @@
 //! SplitMix64 v1 stream assignment for paired studies.
 use super::*;
+use crate::serialization::{Dataset, Metadata, Purpose, Restore, Roots, Snapshot};
 use std::collections::BTreeMap;
 
 /// One study case and replicate. Equal group and replicate share a seed.
@@ -14,7 +15,8 @@ pub struct Replicate<'a> {
 }
 /// Validated assignments. Keep the root and input assignments with the experiment record.
 pub struct Experiment {
-    assignments: BTreeMap<String, (Option<String>, BTreeMap<u64, u64>)>,
+    root: u64,
+    assignments: Record,
 }
 fn id(label: &str) -> Result<u64> {
     if label.is_empty() || label.trim() != label || label.chars().any(char::is_control) {
@@ -66,7 +68,7 @@ impl Experiment {
                 return Err(invalid("duplicate stream or seed collision"));
             }
         }
-        Ok(Self { assignments })
+        Ok(Self { root, assignments })
     }
     /// Open a fresh indexed stream for a declared case and replicate.
     pub fn stream(&self, case: &str, replicate: u64) -> Result<RandomStream> {
@@ -76,5 +78,47 @@ impl Experiment {
             .and_then(|(_, s)| s.get(&replicate))
             .ok_or_else(|| invalid("missing replicate"))?;
         RandomStream::new(generator::Generator::INDEXED_SPLITMIX64.seeded(Seed::fixed(seed)))
+    }
+}
+
+type Record = BTreeMap<String, (Option<String>, BTreeMap<u64, u64>)>;
+impl Experiment {
+    /// Capture the root and complete pairing table as one checked dataset.
+    pub fn checkpoint(&self) -> Result<Snapshot> {
+        let root = crate::analysis::r::<crate::U64>(self.root);
+        let encoded = serde_json::to_string(&self.assignments)
+            .map_err(|_| invalid("cannot encode assignments"))?;
+        Dataset::new(
+            [("root", &root)],
+            Metadata::from([("splitmix64-v1".into(), encoded)]),
+        )?
+        .serialize(Purpose::CHECKPOINT)
+    }
+    /// Re-derive all seeds and check them against the captured assignments.
+    pub fn restore(snapshot: &Snapshot) -> Result<Self> {
+        let data = snapshot.deserialize(Roots::ALL, Restore::READ)?;
+        let root = data.get::<Scalar<Real, crate::U64>>("root")?.parts[0];
+        let header = snapshot.describe();
+        let table = header
+            .metadata
+            .get("splitmix64-v1")
+            .ok_or_else(|| invalid("missing experiment assignments"))?;
+        let rows: Record =
+            serde_json::from_str(table).map_err(|_| invalid("invalid experiment record"))?;
+        let mut assignments = Vec::new();
+        for (case, (group, values)) in &rows {
+            for &replicate in values.keys() {
+                assignments.push(Replicate {
+                    case,
+                    group: group.as_deref(),
+                    replicate,
+                })
+            }
+        }
+        let candidate = Self::splitmix64(Seed::fixed(root), &assignments)?;
+        if candidate.assignments != rows {
+            return Err(invalid("non-reproducible assignments"));
+        }
+        Ok(candidate)
     }
 }

@@ -148,6 +148,7 @@ __device__ Value divide(Value a,Value b) {
 #include "sampling.cu"
 #include "determinant.cu"
 #include "norm.cu"
+#include "cartesian.cu"
 #if !INTEGER && !EXPONENT
 #include "extrema.cu"
 #include "reduction.cu"
@@ -170,6 +171,21 @@ extern "C" __global__ void calculate(Value* a, const Value* b, Value* out, Error
     }
     U i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=n)return;
+#ifdef WISHBONE_CARTESIAN
+    if (op==30) {
+        if(i>=rows)return;
+        const U dim=cols-1;
+        double r=0.0;
+        for (U j=0;j<dim;++j) {
+            const double x=a[i*k+j].re,y=a[i*k+dim+j].re,p=b[j].re;
+            const double d=p==0.0 ? __dsub_rn(y,x) : wishbone_geometry_v1::nearest(x,y,p);
+            out[i*cols+j].re=d;
+            r=wishbone_distance_v1::combine(r,d);
+        }
+        out[i*cols+dim].re=r;
+        return;
+    }
+#endif
     if(op<=3) {
         U j=ny==1?0:i;
         if(width)j=U(row_map[i/width])*width+(i%width);

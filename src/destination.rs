@@ -242,6 +242,14 @@ pub trait State: Sized {
     /// Validate invariant relationships between successive complete states.
     fn validate_successor(&self, successor: &Self) -> Result<()>;
 }
+/// Compose independently validated states in a single atomic proposal.
+/// Nest pairs or implement State on a named aggregate for coupled constraints.
+impl<A: State, B: State> State for (A, B) {
+    fn validate_successor(&self, successor: &Self) -> Result<()> {
+        self.0.validate_successor(&successor.0)?;
+        self.1.validate_successor(&successor.1)
+    }
+}
 impl<T: State, S: Slot<T>> Calculation<T, S> {
     /// Compute and validate a complete successor now. A failed proposal or
     /// validation leaves the receiver untouched. Side effects of the callback
@@ -250,6 +258,7 @@ impl<T: State, S: Slot<T>> Calculation<T, S> {
         self,
         propose: impl FnOnce(&T) -> Result<T>,
     ) -> Result<Calculation<T, S::Next>> {
+        let _scope = self.enter("transition")?;
         let current = self.slot.get();
         let next = crate::runtime::run("transition", None, std::any::type_name::<T>(), 1, || {
             let next = propose(current)?;

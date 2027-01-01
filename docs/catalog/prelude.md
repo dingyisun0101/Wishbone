@@ -995,6 +995,12 @@ impl<T: Precision> Scalar<Real, T>
 - `pub fn within_tolerance(&self, rhs: &Self, absolute: Self, relative: Self) -> Result<bool>` — Bounded absolute or symmetric relative error. Tolerances must be finite and nonnegative.
 
 ```text
+impl Scalar<Real, U64>
+```
+
+- `pub fn binary_digit(&self, exponent: u32) -> Result<bool>` — Test a coefficient of the binary expansion. Exponent zero is the units digit.
+
+```text
 impl<D: Domain, T: DType> Scalar<D, T>
 ```
 

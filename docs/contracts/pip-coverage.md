@@ -2,6 +2,8 @@
 
 [Implementation plan](implementation-plan.md#replacing-physics-in-parallel) · [General mathematical operations](architecture.md#general-mathematical-operations) · [Sampling checks](randomness-checks.md)
 
+**Current guide.** Use the [immediate equivalents](immediate.md#immediate-equivalents) for Wishbone 0.0.2 and Wishbone Physics 0.0.1. This page preserves the original PiP comparison, including gaps and recommendations at that revision.
+
 **Review result.** The 24 entries have a defined operation, a composition or an explicit caller responsibility. The [arithmetic failures](#cpu-checks-after-the-api-review) describe the historical baseline. [Current implementation evidence](implementation-plan.md#implementation-status) includes the regression tests, conditional sampling, counted assignments and ordered neighborhood reductions.
 
 The original review compared [Wishbone at 85707f7](https://github.com/dingyisun0101/Wishbone/tree/85707f7854166e07dbf5cbf3abf01e6388c41cf2) with the public modules of [PiP v4.2.0-alpha](https://github.com/dingyisun0101/Physics-in-Parallel/blob/9108e4af6d1eae5f574e8ef6dcd98f3716cc5f2e/src/lib.rs). Rows marked **Branch** also cover additions on the [scalar preparation branch](https://github.com/dingyisun0101/Physics-in-Parallel/blob/fae0eb8f5161e800924a5bd03590b85c18ebd2d4/src/lib.rs) at `fae0eb8`. The branch is the tested reference. Its extra capabilities are tracked separately from the release. Independent staged crates and private implementation modules do not define the PiP target.

@@ -1,4 +1,4 @@
-Adaptations from staged-math 0.8.0 (analysis and capacity matching).
+Adaptations from staged-math 0.8.0 (analysis, sparse cells derived from Physics-in-Parallel, geometry, CUDA displacement and capacity matching).
 
 MIT License
 

@@ -50,6 +50,7 @@ impl<const N: usize> Cartesian<F64, N>
 - `pub fn nearest_image(&self, from: Point<F64, N>, to: Point<F64, N>) -> Result<Image<N>>` — Winding of the nearest image of the second point relative to the first.
 - `pub fn image_after_crossings(&self, image: Image<N>, from: Image<N>, to: Image<N>) -> Result<Image<N>>` — Track a particular image when coordinates wrap across the periodic boundary.
 - `pub fn displacement_in_image(&self, from: Point<F64, N>, to: Point<F64, N>, image: Image<N>) -> Result<Point<F64, N>>` — Offset in the specified image, even when it is no longer the nearest.
+- `pub fn pair_geometry(&self, points: &[Point<F64, N>], pairs: &[[usize; 2]], placement: Execution) -> Result<Vec<Contact<F64, N>>>` — Batch nearest-image displacements and distances for the given ordered endpoint occurrences. Positions start at one. Repeated occurrences stay distinct. Explicit GPU placement requires the CUDA feature.
 
 Direct trait implementations
 
@@ -58,6 +59,43 @@ impl<T: Clone + Precision, const N: usize> Clone for Cartesian<T, N> where T::Wo
 impl<T: Copy + Precision, const N: usize> Copy for Cartesian<T, N> where T::Word: Copy,
 impl<T: Debug + Precision, const N: usize> Debug for Cartesian<T, N> where T::Word: Debug,
 ```
+
+## CellList
+
+A reusable cell-linked list for open, axis-aligned domains. Boundary cells contain any exterior points. Candidates still require an exact distance test.
+
+```text
+pub struct CellList<T: Precision, const N: usize> { /* private fields */ }
+```
+
+```text
+impl<T: Precision, const N: usize> CellList<T, N>
+```
+
+- `pub fn new(lower: Point<T, N>, upper: Point<T, N>, width: Scalar<Real, T>) -> Result<Self>` — Prepare a grid, storing only occupied cells and their neighbors’ relative offsets.
+- `pub fn rebuild(&mut self, points: &[Point<T, N>]) -> Result<()>` — Rebuild in the supplied point order. All validation precedes mutation.
+- `pub fn describe(&self) -> Cells<T, N>` — Inspect the grid definition and current population.
+- `pub fn visit_candidates(&self, visit: impl FnMut([usize; 2])) -> Result<()>` — Visit each unordered pair in equal or adjacent cells once. Endpoint positions start at one.
+
+## Cells
+
+Immutable description of a sparse Cartesian cell list.
+
+```text
+pub struct Cells<T: Precision, const N: usize> {
+    pub bounds: [Point<T, N>; 2],
+    pub width: Scalar<Real, T>,
+    pub shape: [usize; N],
+    pub cells: usize,
+    pub points: usize,
+}
+```
+
+- `bounds` — Declared coordinate interval.
+- `width` — Maximum cell width.
+- `shape` — Number of cells per coordinate.
+- `cells` — Logical cell count, including empty cells.
+- `points` — Number of currently indexed points.
 
 ## Contact
 

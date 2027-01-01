@@ -25,6 +25,8 @@ def load(directory):
                 "results.jsonl.gz", catalog.ARTIFACT}
     if settings["diagnostics"]:
         required.update({"diagnostics.manifest.json", "diagnostics.jsonl.gz"})
+    if data("environment.json").get("physics"):
+        required.add("physics.csv")
     require(set(hashes) == required, "incorrect evidence file list")
     for name in sorted(required):
         require(hashes[name] == digest(directory / name), f"checksum mismatch in {name}")
@@ -155,7 +157,7 @@ def summarize(directory, out, *, sustained=False):
         require(settings.get("paired_logging"), "sustained comparison requires critical-only profiles")
     evidence = catalog.read(directory)
     coverage = catalog.describe(evidence, out, timed=True, hardware=env["cuda"],
-                                archived="paired_logging" not in settings or catalog.contract(evidence["entries"]) == catalog.RELEASE_001)
+                                archived="paired_logging" not in settings or catalog.contract(evidence["entries"]) in {catalog.RELEASE_001, catalog.CORE_02})
     require(coverage == env["catalog"], "catalog summary mismatch")
     automatic = defaultdict(list)
     operations = defaultdict(list)
@@ -214,12 +216,28 @@ def summarize(directory, out, *, sustained=False):
         result["caller_cpu"] = row_caller
         if sustained or "sustained" in settings:
             result["sustained"] = sustained_results(result, critical, table(out / "profiles.csv"))
+    if env.get("physics"):
+        result["physics"] = physics_results(directory / "physics.csv")
     return result
+
+
+def physics_results(path):
+    rows = {}
+    for row in table(path):
+        name = row["scenario"]
+        values = {key: int(row[key]) for key in ("repeats", "min_ns", "median_ns", "max_ns")}
+        require(name not in rows and values["repeats"] == 11 and
+                0 < values["min_ns"] <= values["median_ns"] <= values["max_ns"],
+                "invalid physics measurements")
+        rows[name] = values
+    require(set(rows) == {"mechanics", "integrators", "fields", "stochastic", "network", "discrete"},
+            "missing physics scenarios")
+    return rows
 
 
 def sustained_section(result):
     """Keep the release timing decision distinct from the optimization targets."""
-    lines = ["## Sustained performance for 0.0.1", ""]
+    lines = ["## Sustained performance", ""]
     if not result["planned"]:
         lines.extend(["Retrospective assessment of an earlier campaign. The original report is unchanged.", ""])
     if not result["complete"]:
@@ -311,6 +329,12 @@ def markdown(summary):
             x = r[key]
             line += f" {x['ratio']:.3f} [{x['low']:.3f}, {x['high']:.3f}] | {x['status']} |"
         lines.append(line)
+    if "physics" in summary:
+        lines.extend(["", "## Physics scenarios", "",
+                      "CPU wall time includes construction and assertions. Each scenario ran 11 times after warm-up.",
+                      "", "| Scenario | Median (µs) | Min (µs) | Max (µs) |", "| --- | ---: | ---: | ---: |"])
+        for name, m in summary["physics"].items():
+            lines.append(f"| {name} | {m['median_ns']/1000:.3f} | {m['min_ns']/1000:.3f} | {m['max_ns']/1000:.3f} |")
     lines.extend(["", "[All ratios](matched.csv) · [Startup recovery](comparisons.csv) · "
                   "[Timing margins](margins.csv) · [Exploration](trials.csv) · "
                   "[Machine-readable summary](summary.json)"])

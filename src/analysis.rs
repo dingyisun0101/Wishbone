@@ -1,5 +1,5 @@
-//! Immediate analysis of real and complex data. All kernels in this module
-//! operate on the CPU in the input precision. Ordered observations require
+//! Immediate analysis in the input precision. Full complex Fourier transforms
+//! also support explicit CUDA placement. Ordered observations require
 //! identical axes, including the order of any labels.
 mod exact;
 mod fourier;
@@ -97,6 +97,8 @@ fn retain<D: Domain, T: DType, S: Slot<Vector<D, T>>>(
 
 /// Statistical functional of an ordered series.
 pub enum Estimate<T: DType> {
+    /// Fixed 256-way tree sum, zero-padded with strides from 128 down to one.
+    TreeSum,
     /// Arithmetic mean.
     Mean,
     /// Centered second moment with explicit divisor.
@@ -164,6 +166,10 @@ impl<T: Precision, S: Independent<V<T>>> Calculation<Vector<Real, T>, S> {
             let v = real(x);
             use statistics::*;
             let y = match statistic {
+                Estimate::TreeSum => {
+                    let sum = statistics::tree_sum(&v);
+                    sum.is_finite().then_some(sum)
+                }
                 Estimate::Mean => mean(&v),
                 Estimate::Variance(c) => variance(&v, c),
                 Estimate::StandardError => standard_error(&v),
@@ -272,10 +278,18 @@ impl<T: Precision, S: Slot<V<T>>> Calculation<Vector<Real, T>, S> {
                 let k4 = eval(t + h, &advance(&k3, h)?)?;
                 let sixth = h / count::<T::Word>(6)?;
                 let next = (0..a.len)
-                    .map(|i| y[i] + sixth * ((k1[i] + k4[i]) + two * (k2[i] + k3[i])))
+                    .map(|i| y[i] + sixth * (k1[i] + two * k2[i] + two * k3[i] + k4[i]))
                     .collect();
                 retain::<_, _, S>(v, vector(a, next)?)
             })
         })
+    }
+}
+
+impl Scalar<Real, U64> {
+    /// Test a coefficient of the binary expansion. Exponent zero is the units digit.
+    pub fn binary_digit(&self, exponent: u32) -> Result<bool> {
+        check(exponent < 64, "binary digit exponent exceeds U64")?;
+        Ok(self.parts[0] & (1u64 << exponent) != 0)
     }
 }

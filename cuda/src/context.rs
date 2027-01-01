@@ -144,11 +144,13 @@ pub use local::{Border, Formula, Instruction, RealFunction};
 mod conversion;
 mod download;
 pub use download::{Destination, HostBlock, Pinned, Target};
+mod fourier;
 mod norm;
 mod sparse;
 pub use conversion::{Encoding, Gather};
 pub use sparse::{Csr, Operator, SparseMode};
 pub struct Engine {
+    transform: Option<fourier::Transform>,
     modules: std::collections::HashMap<Option<Format>, (dr::CUmodule, dr::CUfunction)>,
     context: Arc<Context>,
     stream: dr::CUstream,
@@ -190,6 +192,7 @@ impl Engine {
                 bound: std::sync::Mutex::new(()),
             }),
             stream: null_mut(),
+            transform: None,
             blas: null_mut(),
             #[cfg(test)]
             force_gemm: false,
@@ -290,6 +293,9 @@ impl Drop for Engine {
                 if !self.stream.is_null() {
                     dr::cuStreamSynchronize(self.stream);
                 }
+                if let Some(fft) = self.transform.take() {
+                    fft.destroy();
+                }
                 if !self.sparse.handle.is_null() {
                     cudarc::cusparse::sys::cusparseDestroy(self.sparse.handle);
                 }
@@ -375,7 +381,13 @@ impl Engine {
                 _ => (0, 0),
             };
             let encoded = u32::from(fmt.component.storage_only());
+            let cartesian = if fmt.component == Precision::F64 && !fmt.complex {
+                include_str!("cartesian.cu")
+            } else {
+                ""
+            };
             let body = include_str!("kernels.cu")
+                .replace("#include \"cartesian.cu\"", cartesian)
                 .replace("#include \"local.cu\"", include_str!("local.cu"))
                 .replace("#include \"sampling.cu\"", include_str!("sampling.cu"))
                 .replace("#include \"transpose.cu\"", include_str!("transpose.cu"))
@@ -822,7 +834,10 @@ impl Engine {
         } else {
             norm::Norm::prepare(plan, self.capacity.saturating_sub(status))
         };
-        let scratch = if let Some(ref norm) = norm {
+        let fourier = matches!(plan.op, Op::FourierForward | Op::FourierInverse);
+        let scratch = if fourier {
+            fourier::Transform::prepare(self, plan)?.max(8)
+        } else if let Some(ref norm) = norm {
             norm.scratch
         } else if use_blas {
             extra
@@ -958,7 +973,14 @@ impl Engine {
             if !use_blas && (checked || matches!(plan.op, Op::Normalize | Op::Min | Op::Max)) {
                 check(dr::cuMemsetD8Async(err, 255, 8, self.stream))?;
             }
-            if let Some(norm) = norm {
+            if fourier {
+                self.transform.as_ref().ok_or(Failure::Invalid)?.execute(
+                    a,
+                    z,
+                    err,
+                    plan.op == Op::FourierInverse,
+                )?;
+            } else if let Some(norm) = norm {
                 norm.launch(self, plan.format, a, z, err)?;
             } else if use_blas {
                 library(blas::cublasSetWorkspace_v2(self.blas, err as *mut _, extra))?;
@@ -1260,7 +1282,9 @@ impl Engine {
                     arg!(indices),
                     arg!(row_width),
                 ];
-                let count = if plan.op == Op::Normalize {
+                let count = if plan.op == Op::Cartesian {
+                    shape.rows
+                } else if plan.op == Op::Normalize {
                     shape.n / shape.inner
                 } else {
                     shape.n
@@ -1360,6 +1384,6 @@ impl Engine {
         if plan.op != Op::Determinant || shape.inner < 3 {
             self.dense.publish(layout, result);
         }
-        Ok(Some((use_blas, upload)))
+        Ok(Some((use_blas || fourier, upload)))
     }
 }

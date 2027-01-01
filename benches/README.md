@@ -114,3 +114,11 @@ python3 benches/report.py docs/measurements/dd0da9c --sustained --output target/
 ```
 
 This generates a separate assessment and leaves the archived evidence intact. Retrospective results cannot qualify a release. The [earlier release replay](../docs/measurements/bc755dd/README.md) has its own pinned manifest and command.
+
+## Physics models
+
+In this workspace the normal verification command runs the physics integration tests, rustdoc example and catalog check. Hardware verification also exercises the chain integrators and nearest-image network batch on an admitted NVIDIA device. Install the cuFFT runtime alongside the other CUDA libraries for hardware verification.
+
+The standard benchmark runs six checked model scenarios and stores the raw summaries in `physics.csv`. The report includes medians and ranges for the 11 post-warmup samples of each scenario. Each timing includes construction and assertions. These are end-to-end CPU regression measurements. They do not enter the matched performance decision.
+
+Regenerate the [physics catalog](../physics/docs/catalog.md) with `cargo doc --no-deps --lib -p wishbone-physics --features cuda` followed by `python3 tools/physics_catalog.py`. The generator rejects methods without a scenario mapping. The standard checks run with `--check` and reject stale documentation. The [integration tests](../physics/tests/models.rs) and [model benchmark](../physics/benches/models.rs) share scenario implementations.

@@ -8,7 +8,7 @@ The CPU build uses `rug` with GMP, MPFR and MPC for high-precision elementary fu
 
 On a CUDA host, run `cargo run --release --features cuda --example mixed`. The [mixed execution example](examples/mixed.rs) sets process resource limits, rotates a family of vectors on the GPU and multiplies the result by a scalar on the CPU. It prints the bytes transferred on each pass. Each operation finishes before the next starts.
 
-Install [Wishbone 0.0.1](https://crates.io/crates/wishbone/0.0.1) with `cargo add wishbone@=0.0.1`. Add `--features cuda` for the [optional CUDA backend](cuda/README.md). See the [crate guide](docs/readme/crates.md) for a first calculation. The earlier [`0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) package only reserved the name.
+Install [Wishbone 0.0.2](https://crates.io/crates/wishbone/0.0.2) with `cargo add wishbone@=0.0.2`. Add `--features cuda` for the [optional CUDA backend](cuda/README.md). See the [crate guide](docs/readme/crates.md) for a first calculation. The earlier [`0.0.0-reserved`](https://crates.io/crates/wishbone/0.0.0-reserved) package only reserved the name.
 
 The [implementation plan](docs/contracts/implementation-plan.md) and [benchmark plan](docs/contracts/benchmark-plan.md) separate 0.0.1 from the [Physics-in-Parallel replacement](docs/contracts/implementation-plan.md#replacing-physics-in-parallel). Work on the next stage includes [formula initialization](docs/contracts/api/initialization.md), [reproducible random generation](docs/contracts/api/randomness.md) and the other [reviewed capabilities](docs/contracts/pip-coverage.md).
 
@@ -23,9 +23,13 @@ The [arithmetic regressions](tests/domains.rs) cover signed-zero divisors, zero 
 > [!IMPORTANT]
 > **Wishbone selects [software emulation](#automatic-software-emulation) automatically** when native arithmetic is unavailable and a compatible software implementation exists. Emulation preserves the requested precision, but it can increase the cost of **every simulation step**. Check [operation statistics](docs/contracts/api/runtime.md#statistics) after the first representative steps of a long run.
 
+## Physics models
+
+[Wishbone Physics](physics/README.md) adds particle motion, spring chains, thermal baths, persistent networks and discrete dynamics. Install it with `cargo add wishbone-physics@=0.0.1`. It shares the numerical runtime. See the [physics catalog](physics/docs/catalog.md), [model checks](physics/tests/scenarios/mod.rs) and [migration guide](docs/contracts/immediate.md).
+
 ## License
 
-Wishbone and its CUDA backend use the source-available [MIT + NO ANTHROPIC License (MITNA-1.1.471)](LICENSE). **Do not knowingly give Claude or any other Anthropic product or service access to Wishbone or have it process covered material.** This applies to independent users too, including through editors, APIs and other intermediaries. See the license for excluded parties, covered material and redistribution requirements.
+Wishbone, its CUDA backend and Wishbone Physics use the source-available [MIT + NO ANTHROPIC License (MITNA-1.1.471)](LICENSE). **Do not knowingly give Claude or any other Anthropic product or service access to Wishbone or have it process covered material.** This applies to independent users too, including through editors, APIs and other intermediaries. See the license for excluded parties, covered material and redistribution requirements.
 
 The license template comes from Qxw’s [all_license_na](https://github.com/48ytw4q7zg-sudo/all_license_na) and adapts the [MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc), copyright © 2026 The Shop.
 

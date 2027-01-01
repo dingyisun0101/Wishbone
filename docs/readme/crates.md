@@ -2,7 +2,7 @@
 
 Wishbone is a Rust library for numerical work with scalars, tensors, vectors, matrices, indexed families and graphs. Choose the mathematical domain and component dtype explicitly. Each calculation specifies whether to create a new object or update the original. The runtime manages storage and execution.
 
-Use the [analysis API](https://docs.rs/wishbone/0.0.2/wishbone/analysis/) for Fourier transforms, grid operators, estimators and linear systems. The [spatial API](https://docs.rs/wishbone/0.0.2/wishbone/spatial/) covers periodic geometry, neighbor searches and degree-constrained matching. These extensions currently execute on CPU.
+Use the [analysis API](https://docs.rs/wishbone/0.0.2/wishbone/analysis/) for Fourier transforms, grid operators, estimators and linear systems. The [spatial API](https://docs.rs/wishbone/0.0.2/wishbone/spatial/) covers periodic geometry, neighbor searches and degree-constrained matching. The batch of nearest-image distances and displacements also supports NVIDIA devices. For dynamics and physical models use [Wishbone Physics](https://crates.io/crates/wishbone-physics/0.0.1).
 
 ## Install
 
@@ -12,7 +12,7 @@ cargo add wishbone@=0.0.2
 
 The default build runs on CPU. It uses Rayon, SIMD and high-precision arithmetic through `rug`. Building GMP, MPFR and MPC requires a C toolchain, Make and M4. Releases before 1.0 may introduce breaking changes.
 
-For NVIDIA hardware, add `--features cuda` to the install command. The optional backend needs a compatible driver and loadable NVRTC, cuBLAS and cuSPARSE libraries at runtime.
+For NVIDIA hardware, add `--features cuda` to the install command. The optional backend needs a compatible driver and loadable NVRTC, cuBLAS and cuSPARSE libraries at runtime. Full complex Fourier transforms on NVIDIA devices additionally require cuFFT.
 
 ## Multiply two complex numbers
 

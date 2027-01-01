@@ -57,6 +57,7 @@ Statistical functional of an ordered series.
 
 ```text
 pub enum Estimate<T: DType> {
+    TreeSum,
     Mean,
     Variance(Variance),
     StandardError,
@@ -65,6 +66,7 @@ pub enum Estimate<T: DType> {
 }
 ```
 
+- `TreeSum` — Fixed 256-way tree sum, zero-padded with strides from 128 down to one.
 - `Mean` — Arithmetic mean.
 - `Variance` — Centered second moment with explicit divisor.
 - `StandardError` — Standard error of the mean for independent measurements.

@@ -99,6 +99,50 @@ fn profiles() -> Result<()> {
     )?;
     let x = (0xf29cf1a3268a5853u64 >> 11) as f64 / (1u64 << 53) as f64;
     assert_eq!(v.read_component(Flat(3))?, Scalar::__literal([x])?);
+    // Native staged-math 6e964b9 indexed.rs, host v1 at the explicit item addresses.
+    let standard = || Draw::at(5).coordinates("hello", Items(7, 3));
+    let left = Vector::new(
+        axis(6)?,
+        Random(
+            &direct,
+            standard(),
+            Normal(
+                scalar!(Real, F32, 0.)?,
+                StandardDeviation(scalar!(Real, F32, 1.)?),
+            ),
+        ),
+    )?;
+    let right = Vector::new(
+        axis(6)?,
+        Random(
+            &direct,
+            standard(),
+            Normal(
+                scalar!(Real, F64, 0.)?,
+                StandardDeviation(scalar!(Real, F64, 1.)?),
+            ),
+        ),
+    )?;
+    for (i, (f, d)) in [
+        (0xbf6ce39e, 0xbfed9c72a52cf8ed),
+        (0xbf09eb37, 0xbfe13d6710197c8a),
+        (0x3e97a548, 0x3fd2f4a86db09096),
+        (0x3f9aa77d, 0x3ff354ef6e860bd7),
+        (0xbeba218b, 0xbfd74430f1879556),
+        (0x3fa6ae9d, 0x3ff4d5d3dedff68b),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(
+            left.read_component(Flat(i + 1))?,
+            Scalar::__literal([f32::from_bits(f)])?
+        );
+        assert_eq!(
+            right.read_component(Flat(i + 1))?,
+            Scalar::__literal([f64::from_bits(d)])?
+        );
+    }
     reference::<Pcg64>(G::PCG64)?;
     reference::<Pcg64Mcg>(G::PCG64_MCG)?;
     reference::<SmallRng>(G::SMALL_RNG)?;

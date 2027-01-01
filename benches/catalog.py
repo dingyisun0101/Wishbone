@@ -90,7 +90,8 @@ def contract(entries):
 
 
 # Review changed signatures and fixture coverage before updating this digest.
-REVIEWED = "04997f621ae3aa4905620c5281371bdcf03bf8fc1dc400ddfda26de896e77e82"
+REVIEWED = "e99afe7e37d49a27e74385cf0327e2cec008ac436f5fa334eccd98deda27410e"
+CORE_02 = "04997f621ae3aa4905620c5281371bdcf03bf8fc1dc400ddfda26de896e77e82"
 RELEASE_001 = "dbe98b33ae19c9fbf9d240b849e532adbd1aff3bee2c1bbe97b895fe4fd9e77a"
 # Replay may use the pinned pre-threshold inventory for its original plan only.
 ARCHIVED = "35fdbd204ca7b0b7ced4997fbbcb1e19de79be915875c94ebcabf871a2fa0f3e"
@@ -124,7 +125,7 @@ def validate(data, timed, hardware, *, archived=False):
         raise ValueError(f"catalog coverage mismatch, missing {sorted(missing)}, "
                          f"unexpected {sorted(extra)}, unknown device entries {sorted(deferred - expected)}")
     signature = contract(data["entries"])
-    if signature not in ({ARCHIVED, RELEASE_001} if archived else {REVIEWED}):
+    if signature not in ({ARCHIVED, RELEASE_001, CORE_02} if archived else {REVIEWED}):
         raise ValueError(f"catalog declaration changes need fixture review, found {signature}")
     return active
 
@@ -215,12 +216,14 @@ def run(proc, timed, hardware):
                                          "--format-version", "1"])
     target = Path(json.loads(metadata.read_text())["target_directory"])
     proc.run("rustdoc.log", ["cargo", "doc", *proc.flags, *proc.features,
-                             "--no-deps", "--lib", "-p", "wishbone"],
+                             "--no-deps", "--lib", "-p", "wishbone", "-p", "wishbone-physics"],
              {"RUSTDOCFLAGS": (os.environ.get("RUSTDOCFLAGS", "") + " -D warnings").strip(),
               "WISHBONE_MEASURE": "", "WISHBONE_MEMORY_AUDIT": ""})
     inventory = proc.out / "inventory.json"
     proc.run("catalog-docs.log", [sys.executable, "tools/api_catalog.py", "--check",
                                   "--doc", target / "doc/wishbone", "--inventory", inventory])
+    proc.run("physics-docs.log", [sys.executable, "tools/physics_catalog.py", "--check",
+                                  "--doc", target / "doc/wishbone_physics"])
     entries = json.loads(inventory.read_text())
     binary = proc.executable("catalog", "bench" if timed else "test",
                              {"WISHBONE_MEASURE": "", "WISHBONE_MEMORY_AUDIT": ""})

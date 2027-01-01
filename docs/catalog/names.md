@@ -53,6 +53,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `BF16` | [`wishbone::prelude::BF16`](prelude.md#bf16) |
 | `BINARY` | [`Arity`](graph.md#arity) |
 | `Binary` | [`Format`](types.md#format) · [`wishbone::graph::Binary`](graph.md#binary) |
+| `binary_digit` | [`Scalar`](prelude.md#scalar) |
 | `Binomial` | [`wishbone::random::Binomial`](random.md#binomial) |
 | `bits` | [`Format`](types.md#format) |
 | `bitwise` | [`RuntimeConfig`](runtime.md#runtimeconfig) |
@@ -67,6 +68,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Bound` | [`wishbone::random::Bound`](random.md#bound) |
 | `Boundary` | [`wishbone::discrete::Boundary`](discrete.md#boundary) |
 | `bounded` | [`IntegerWeights`](random.md#integerweights) |
+| `bounds` | [`Cells`](spatial.md#cells) |
 | `branch` | [`RandomStream`](random.md#randomstream) |
 | `broadcast` | [`Tensor calculation`](calculate-tensor.md#broadcast) · [`TensorSource`](prelude.md#tensorsource) · [`View calculation`](calculate-view.md#broadcast) · [`ViewMut calculation`](calculate-viewmut.md#broadcast) |
 | `ByAxis` | [`wishbone::prelude::ByAxis`](prelude.md#byaxis) |
@@ -90,12 +92,16 @@ Search by public name. A calculation link starts from the named receiver after `
 | `category` | [`Error`](root.md#error) |
 | `Cauchy` | [`wishbone::random::Cauchy`](random.md#cauchy) |
 | `ceiling` | [`Expression`](discrete.md#expression) · [`Scalar calculation`](calculate-scalar.md#ceiling) |
+| `CellList` | [`wishbone::spatial::CellList`](spatial.md#celllist) |
+| `Cells` | [`wishbone::spatial::Cells`](spatial.md#cells) |
+| `cells` | [`Cells`](spatial.md#cells) |
 | `Centers` | [`Nodes`](analysis.md#nodes) |
 | `CHACHA12` | [`Generator`](random-generator.md#generator) |
 | `CHACHA20` | [`Generator`](random-generator.md#generator) |
 | `CHACHA8` | [`Generator`](random-generator.md#generator) |
 | `Chain` | [`ResultIn`](prelude.md#resultin) |
 | `Change` | [`wishbone::types::Change`](types.md#change) |
+| `checkpoint` | [`Experiment`](random.md#experiment) |
 | `CHECKPOINT` | [`Purpose`](serialization.md#purpose) |
 | `ChiSquared` | [`wishbone::random::ChiSquared`](random.md#chisquared) |
 | `Choice` | [`wishbone::random::Choice`](random.md#choice) |
@@ -175,7 +181,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `degree_matching` | [`wishbone::spatial::degree_matching`](spatial.md#degree_matching) |
 | `DegreeLimits` | [`wishbone::spatial::DegreeLimits`](spatial.md#degreelimits) |
 | `Dense` | [`Layout`](storage.md#layout) |
-| `describe` | [`Axis`](prelude.md#axis) · [`DType`](types.md#dtype) · [`Family`](prelude.md#family) · [`Graph`](graph.md#graph) · [`Index`](prelude.md#index) · [`Indexer`](indexing-mapping.md#indexer) · [`IntegerWeights`](random.md#integerweights) · [`Matrix`](prelude.md#matrix) · [`NativeStream`](random.md#nativestream) · [`RandomStream`](random.md#randomstream) · [`Snapshot`](serialization.md#snapshot) · [`Storage`](storage.md#storage) · [`Tensor`](prelude.md#tensor) · [`UnorderedPairs`](geometry.md#unorderedpairs) · [`Vector`](prelude.md#vector) · [`ViewMut`](prelude.md#viewmut) · [`View`](prelude.md#view) |
+| `describe` | [`Axis`](prelude.md#axis) · [`CellList`](spatial.md#celllist) · [`DType`](types.md#dtype) · [`Family`](prelude.md#family) · [`Graph`](graph.md#graph) · [`Index`](prelude.md#index) · [`Indexer`](indexing-mapping.md#indexer) · [`IntegerWeights`](random.md#integerweights) · [`Matrix`](prelude.md#matrix) · [`NativeStream`](random.md#nativestream) · [`RandomStream`](random.md#randomstream) · [`Snapshot`](serialization.md#snapshot) · [`Storage`](storage.md#storage) · [`Tensor`](prelude.md#tensor) · [`UnorderedPairs`](geometry.md#unorderedpairs) · [`Vector`](prelude.md#vector) · [`ViewMut`](prelude.md#viewmut) · [`View`](prelude.md#view) |
 | `deserialize` | [`Snapshot`](serialization.md#snapshot) |
 | `DESTINATION_ROWS` | [`AdjacencyAxes`](graph-projection.md#adjacencyaxes) |
 | `detail` | [`Error`](root.md#error) |
@@ -511,7 +517,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Neighborhood` | [`wishbone::discrete::Neighborhood`](discrete.md#neighborhood) |
 | `neighbors` | [`Graph`](graph.md#graph) · [`UnorderedPairs`](geometry.md#unorderedpairs) |
 | `NEITHER` | [`Conjugation`](prelude.md#conjugation) |
-| `new` | [`AttributeKey`](graph.md#attributekey) · [`Axis`](prelude.md#axis) · [`Cartesian`](spatial.md#cartesian) · [`Change`](types.md#change) · [`CountedAssignment`](statistics.md#countedassignment) · [`Dataset`](serialization.md#dataset) · [`EndpointMap`](graph.md#endpointmap) · [`Family`](prelude.md#family) · [`Fourier`](analysis.md#fourier) · [`GraphRecords`](graph.md#graphrecords) · [`Graph`](graph.md#graph) · [`ImmutableRegion`](serialization-region.md#immutableregion) · [`IndexSet`](prelude.md#indexset) · [`Index`](prelude.md#index) · [`Indexer`](indexing-mapping.md#indexer) · [`IntegerWeights`](random.md#integerweights) · [`Matrix`](prelude.md#matrix) · [`NativeStream`](random.md#nativestream) · [`Projection`](graph-projection.md#projection) · [`RandomStream`](random.md#randomstream) · [`Rational`](analysis.md#rational) · [`Scalar`](prelude.md#scalar) · [`Storage`](storage.md#storage) · [`Tensor`](prelude.md#tensor) · [`Vector`](prelude.md#vector) |
+| `new` | [`AttributeKey`](graph.md#attributekey) · [`Axis`](prelude.md#axis) · [`Cartesian`](spatial.md#cartesian) · [`CellList`](spatial.md#celllist) · [`Change`](types.md#change) · [`CountedAssignment`](statistics.md#countedassignment) · [`Dataset`](serialization.md#dataset) · [`EndpointMap`](graph.md#endpointmap) · [`Family`](prelude.md#family) · [`Fourier`](analysis.md#fourier) · [`GraphRecords`](graph.md#graphrecords) · [`Graph`](graph.md#graph) · [`ImmutableRegion`](serialization-region.md#immutableregion) · [`IndexSet`](prelude.md#indexset) · [`Index`](prelude.md#index) · [`Indexer`](indexing-mapping.md#indexer) · [`IntegerWeights`](random.md#integerweights) · [`Matrix`](prelude.md#matrix) · [`NativeStream`](random.md#nativestream) · [`Projection`](graph-projection.md#projection) · [`RandomStream`](random.md#randomstream) · [`Rational`](analysis.md#rational) · [`Scalar`](prelude.md#scalar) · [`Storage`](storage.md#storage) · [`Tensor`](prelude.md#tensor) · [`Vector`](prelude.md#vector) |
 | `NEW_OBJ` | [`wishbone::prelude::NEW_OBJ`](prelude.md#new_obj) |
 | `NEXT` | [`Draw`](random.md#draw) |
 | `Next` | [`wishbone::random::Next`](random.md#next) |
@@ -559,6 +565,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Overflow` | [`Reason`](root.md#reason) |
 | `owner_coordinate` | [`Error`](root.md#error) |
 | `pair_at` | [`PairSequence`](random.md#pairsequence) |
+| `pair_geometry` | [`Cartesian`](spatial.md#cartesian) |
 | `PairInfo` | [`wishbone::geometry::PairInfo`](geometry.md#pairinfo) |
 | `Pairing` | [`wishbone::prelude::Pairing`](prelude.md#pairing) |
 | `PairIter` | [`wishbone::geometry::PairIter`](geometry.md#pairiter) |
@@ -586,6 +593,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Philox4x32_10` | [`Generator`](random-generator.md#generator) |
 | `PLAIN` | [`Transpose`](prelude.md#transpose) |
 | `Point` | [`wishbone::spatial::Point`](spatial.md#point) |
+| `points` | [`Cells`](spatial.md#cells) |
 | `Poisson` | [`wishbone::random::Poisson`](random.md#poisson) |
 | `Population` | [`Variance`](analysis.md#variance) |
 | `position` | [`Incidence`](graph.md#incidence) |
@@ -629,6 +637,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `real_fourier_transform` | [`Vector calculation`](calculate-vector.md#real_fourier_transform) |
 | `reason` | [`Error`](root.md#error) |
 | `Reason` | [`wishbone::Reason`](root.md#reason) |
+| `rebuild` | [`CellList`](spatial.md#celllist) |
 | `receiver_endpoint_position` | [`Visit`](types.md#visit) |
 | `receiver_value` | [`Visit`](types.md#visit) |
 | `Record` | [`wishbone::runtime::Record`](runtime.md#record) |
@@ -665,6 +674,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `residual` | [`Convergence`](analysis.md#convergence) |
 | `resolve` | [`Indexer`](indexing-mapping.md#indexer) |
 | `Resources` | [`Category`](root.md#category) |
+| `restore` | [`Experiment`](random.md#experiment) |
 | `Restore` | [`wishbone::serialization::Restore`](serialization.md#restore) |
 | `Restored` | [`wishbone::serialization::Restored`](serialization.md#restored) |
 | `Result` | [`wishbone::Result`](root.md#result) |
@@ -716,7 +726,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Severity` | [`wishbone::runtime::Severity`](runtime.md#severity) |
 | `severity` | [`Event`](runtime-diagnostics.md#event) |
 | `Shape` | [`Category`](root.md#category) |
-| `shape` | [`RootInfo`](serialization.md#rootinfo) · [`TensorInfo`](types.md#tensorinfo) |
+| `shape` | [`Cells`](spatial.md#cells) · [`RootInfo`](serialization.md#rootinfo) · [`TensorInfo`](types.md#tensorinfo) |
 | `shares_storage` | [`ImmutableRegion`](serialization-region.md#immutableregion) |
 | `Side` | [`wishbone::types::Side`](types.md#side) |
 | `SIGNED` | [`Incidence`](graph.md#incidence) |
@@ -796,6 +806,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `transpose` | [`Family calculation`](calculate-family.md#transpose) · [`Matrix calculation`](calculate-matrix.md#transpose) |
 | `Trapezoid` | [`Integral`](analysis.md#integral) |
 | `Traversal` | [`wishbone::graph::Traversal`](graph.md#traversal) |
+| `TreeSum` | [`Estimate`](analysis.md#estimate) |
 | `trial_cost` | [`Event`](runtime-diagnostics.md#event) · [`Record`](runtime.md#record) |
 | `TRIALS` | [`Count`](random.md#count) |
 | `trials` | [`Event`](runtime-diagnostics.md#event) · [`Record`](runtime.md#record) |
@@ -850,6 +861,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `View` | [`wishbone::prelude::View`](prelude.md#view) |
 | `ViewMut` | [`wishbone::prelude::ViewMut`](prelude.md#viewmut) |
 | `Visit` | [`wishbone::types::Visit`](types.md#visit) |
+| `visit_candidates` | [`CellList`](spatial.md#celllist) |
 | `visit_neighbors` | [`Cartesian`](spatial.md#cartesian) |
 | `Vram` | [`wishbone::runtime::Vram`](runtime.md#vram) |
 | `VRAM` | [`wishbone::runtime::VRAM`](runtime.md#vram-constant) |
@@ -860,6 +872,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `weight_transfer` | [`IntegerWeights calculation`](calculate-integerweights.md#weight_transfer) |
 | `Weighting` | [`wishbone::random::Weighting`](random.md#weighting) |
 | `Weights` | [`Loss`](graph-projection.md#loss) |
+| `width` | [`Cells`](spatial.md#cells) |
 | `within_tolerance` | [`Scalar`](prelude.md#scalar) |
 | `WithoutReplacement` | [`wishbone::random::WithoutReplacement`](random.md#withoutreplacement) |
 | `Word` | [`wishbone::random::Word`](random.md#word) |

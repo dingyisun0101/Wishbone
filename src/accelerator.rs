@@ -115,6 +115,8 @@ pub(crate) fn enter(
                 | "frobenius_normalization"
                 | "memberwise_l2_norm"
                 | "memberwise_l2_normalization"
+                | "pair_geometry"
+                | "fourier_transform"
                 | "sample_from"
                 | "map"
                 | "stencil"

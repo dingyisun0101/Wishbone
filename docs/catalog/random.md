@@ -230,6 +230,8 @@ impl Experiment
 
 - `pub fn splitmix64(root: Seed, streams: &[Replicate<'_>]) -> Result<Self>` — Reject repeated cases at one replicate, inconsistent pairing and hash collisions. The root must be fixed. Assignment is independent of declaration order.
 - `pub fn stream(&self, case: &str, replicate: u64) -> Result<RandomStream>` — Open a fresh indexed stream for a declared case and replicate.
+- `pub fn checkpoint(&self) -> Result<Snapshot>` — Capture the root and complete pairing table as one checked dataset.
+- `pub fn restore(snapshot: &Snapshot) -> Result<Self>` — Re-derive all seeds and check them against the captured assignments.
 
 ## Exponent
 

@@ -85,6 +85,8 @@ fn wave<T: Precision>(a: &Axis, spectrum: Vec<C<T::Word>>) -> Result<Wave<T>> {
 }
 impl<T: Precision, S: Slot<Wave<T>>> Calculation<Vector<Complex, T>, S> {
     /// Execute a full complex Fourier transform, committing only finite results.
+    /// Explicit GPU placement uses cuFFT and requires ordinary arithmetic mode.
+    /// Normalized inverse output is scaled on the host in the original precision.
     pub fn fourier_transform(
         self,
         plan: &mut Fourier<T>,
@@ -94,6 +96,38 @@ impl<T: Precision, S: Slot<Wave<T>>> Calculation<Vector<Complex, T>, S> {
             x.data.observed("fourier_transform", || {
                 check(axis(x) == &plan.samples, "complex sample axis mismatch")?;
                 let _scratch = space::<C<T::Word>>(axis(x).len, 2)?;
+                #[cfg(feature = "cuda")]
+                if crate::accelerator::required() {
+                    use wishbone_cuda::Op;
+                    let n = axis(x).len;
+                    let mut input = crate::storage::buffer(n)?;
+                    for i in 0..n {
+                        let value = x.data.storage.get(i);
+                        check(value.is_finite(), "nonfinite Fourier input")?;
+                        input.push(value);
+                    }
+                    let inverse = matches!(direction, Direction::Inverse);
+                    let op = if inverse {
+                        Op::FourierInverse
+                    } else {
+                        Op::FourierForward
+                    };
+                    let mut out = crate::accelerator::dispatch::<Complex, T, Complex>(
+                        op,
+                        [n, 1, 1, 1],
+                        &input,
+                        &[],
+                        n,
+                    )?;
+                    for value in &mut out {
+                        if inverse && let Some(scale) = plan.full.scale {
+                            value.parts[0] *= scale;
+                            value.parts[1] *= scale;
+                        }
+                        check(value.is_finite(), "nonfinite Fourier result")?;
+                    }
+                    return retain::<_, _, S>(x, Vector::new(plan.samples.clone(), Values(out))?);
+                }
                 let mut z = components(x);
                 match direction {
                     Direction::Forward => plan.full.forward(&mut z),

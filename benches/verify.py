@@ -42,6 +42,7 @@ def verify():
     p.run("fmt.log", ["cargo", "fmt", "--all", "--check"])
     p.run("clippy.log", ["cargo", "clippy", *p.flags, "--all-targets", "--", "-D", "warnings"])
     tests("cpu", ["--no-fail-fast"])
+    tests("physics", ["-p", "wishbone-physics", "--no-fail-fast"])
     if args.cuda:
         workspace = ["--workspace", *p.features]
         p.run("clippy-cuda.log", ["cargo", "clippy", *p.flags, *workspace,
@@ -50,6 +51,8 @@ def verify():
     if args.hardware:
         p.run("mixed.log", ["cargo", "run", *p.flags, *p.features, "--example", "mixed"])
         tests("hardware", [*p.features, "--tests"], ["--ignored", "--nocapture"])
+        tests("physics-hardware", [*p.features, "-p", "wishbone-physics", "--test", "models"],
+              ["--ignored", "--nocapture"])
         tests("probes", ["--release", "-p", "wishbone-cuda", "--lib"], ["--ignored", "--nocapture"])
     coverage = catalog.run(p, timed=False, hardware=args.hardware)
     p.driver()

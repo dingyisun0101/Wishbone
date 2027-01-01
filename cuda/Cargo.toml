@@ -1,6 +1,6 @@
 [package]
 name = "wishbone-cuda"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2024"
 license-file.workspace = true
 description = "CUDA backend for Wishbone numerical operations"
@@ -9,4 +9,4 @@ publish = ["crates-io"]
 
 [dependencies]
 zerocopy = "0.8"
-cudarc = { version = "=0.19.10", default-features = false, features = ["std", "driver", "nvrtc", "cublas", "cusparse", "dynamic-loading", "cuda-12060"] }
+cudarc = { version = "=0.19.10", default-features = false, features = ["std", "driver", "nvrtc", "cublas", "cufft", "cusparse", "dynamic-loading", "cuda-12060"] }

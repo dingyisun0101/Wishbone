@@ -20,6 +20,19 @@ pub fn statistics() -> Result<()> {
     assert_eq!(S::additive_identity(), q(0.));
     assert!(q(1.).numeric_order(&q(2.))?.is_lt());
     assert!(q(1.).within_tolerance(&q(2.), q(-1.), q(0.)).is_err());
+    let mut values = [0.; 129];
+    values[0] = 1e20;
+    values[1] = 1.;
+    values[128] = -1e20;
+    close(
+        (&v(values))
+            .result_in(NEW_OBJ)
+            .estimate(Estimate::TreeSum)?
+            .finish(),
+        1.,
+    );
+    assert!(scalar!(Real, U64, 8)?.binary_digit(3)?);
+    assert!(scalar!(Real, U64, 0)?.binary_digit(64).is_err());
     let x = v([1., 2., 3., 4.]);
     let y = v([2., 4., 6., 8.]);
     for (kind, expected) in [
@@ -178,6 +191,25 @@ pub fn spatial() -> Result<()> {
     assert_eq!(cell.image_after_crossings(image, [o, z], [z, z])?, [z; 2]);
     assert_eq!(cell.displacement_in_image(x, y, [z; 2])?, [q(-8.), q(0.)]);
     let points = [x, y, [q(0.), q(0.)], [q(5.), q(5.)]];
+    let geometry = cell.pair_geometry(
+        &points,
+        &[[1, 2], [2, 1]],
+        wishbone::runtime::Execution::Cpu,
+    )?;
+    assert_eq!(geometry[0].displacement, [q(2.), q(0.)]);
+    assert_eq!(geometry[1].displacement, [q(-2.), q(0.)]);
+    assert!(
+        cell.pair_geometry(&points, &[[0, 4]], wishbone::runtime::Execution::Cpu)
+            .is_err()
+    );
+    let mut cells = CellList::new([q(0.); 2], [q(10.); 2], q(2.))?;
+    cells.rebuild(&points)?;
+    assert_eq!(cells.describe().shape, [5, 5]);
+    let mut candidates = Vec::new();
+    cells.visit_candidates(|pair| candidates.push(pair))?;
+    assert_eq!(candidates, [[2, 3]]);
+    cells.rebuild(&[])?;
+    assert_eq!(cells.describe().points, 0);
     let list = |search, mode| {
         let mut out = vec![];
         cell.visit_neighbors(&points, q(2.), mode, search, |hit| {
@@ -279,6 +311,11 @@ pub fn declarations() -> Result<()> {
         group: (case != "control").then_some("paired"),
     });
     let rng = Experiment::splitmix64(Seed::fixed(111), &assignments)?;
+    let restored = Experiment::restore(&rng.checkpoint()?)?;
+    assert_eq!(
+        rng.stream("left", 1)?.describe(),
+        restored.stream("left", 1)?.describe()
+    );
     let left = rng.stream("left", 1)?.describe().seed;
     assert_eq!(left, rng.stream("right", 1)?.describe().seed);
     assert_ne!(left, rng.stream("control", 1)?.describe().seed);

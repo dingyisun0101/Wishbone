@@ -18,6 +18,12 @@ impl Precision {
     }
     pub fn supports(self, op: Op) -> bool {
         use Op::*;
+        if matches!(op, FourierForward | FourierInverse) {
+            return matches!(self, Self::F32 | Self::F64);
+        }
+        if op == Cartesian {
+            return self == Self::F64;
+        }
         !self.storage_only()
             || matches!(
                 op,
@@ -107,6 +113,12 @@ pub enum Op {
     Local,
     /// Indexed Philox with a 96-bit prefix per output and a fixed descriptor.
     Sample,
+    /// Pairs of binary64 points, one per row, followed by a period vector.
+    Cartesian,
+    /// Unscaled negative-exponent complex transform.
+    FourierForward,
+    /// Unscaled positive-exponent complex transform.
+    FourierInverse,
 }
 #[derive(Debug, Clone, Copy)]
 pub struct Plan {
@@ -260,6 +272,24 @@ impl Plan {
         let left = mul(if self.op == SharedMatrix { r } else { group }, k)?;
         let (len_x, len_y, len_out) = match self.op {
             Add | Subtract | Multiply | Divide => (left, if y == width { 1 } else { left }, left),
+            FourierForward | FourierInverse
+                if k == 1
+                    && b == 1
+                    && c == 1
+                    && self.format.complex
+                    && matches!(self.format.component, Precision::F32 | Precision::F64) =>
+            {
+                (r, 0, r)
+            }
+            Cartesian
+                if b == 1
+                    && self.format.component == Precision::F64
+                    && !self.format.complex
+                    && k.is_multiple_of(2)
+                    && c == k / 2 + 1 =>
+            {
+                (left, k / 2, mul(r, c)?)
+            }
             Local if k == 1 && b == 1 => (r, c, r),
             Sample
                 if k == 1

@@ -327,7 +327,11 @@ impl<T: DType, A: Field<T>, V: Dispersion<T>> Law<Real, T> for Normal<A, V> {
                             let k = $n + 1;
                             let scale = (1u64 << k) as $float;
                             (
-                                ((words.bits(64)? >> (64 - k)) as $float + 0.5) / scale,
+                                if $n == 23 {
+                                    ((words.bits(64)? >> 41) as $float + 0.5) / grid
+                                } else {
+                                    ((words.bits(64)? >> (64 - k)) as $float + 0.5) / scale
+                                },
                                 (words.bits(64)? >> (64 - k)) as $float / scale,
                             )
                         } else {

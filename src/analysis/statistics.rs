@@ -186,3 +186,28 @@ pub fn correlation_time<R: Float + Sum>(v: &[R], until: usize, window: R) -> Opt
     }
     Some(t)
 }
+
+/// Fixed arity reduction, including the final partial group at each level.
+pub(super) fn tree_sum<R: Float + std::ops::AddAssign>(x: &[R]) -> R {
+    fn node<R: Float + std::ops::AddAssign>(x: &[R], stride: usize) -> R {
+        let mut work = [R::zero(); 256];
+        for (i, chunk) in x.chunks(stride).enumerate() {
+            work[i] = if stride == 1 {
+                chunk[0]
+            } else {
+                node(chunk, stride / 256)
+            };
+        }
+        for width in [128, 64, 32, 16, 8, 4, 2, 1] {
+            for i in 0..width {
+                work[i] += work[i + width]
+            }
+        }
+        work[0]
+    }
+    let mut stride = 1;
+    while x.len().div_ceil(stride) > 256 {
+        stride *= 256
+    }
+    node(x, stride)
+}

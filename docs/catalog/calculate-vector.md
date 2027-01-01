@@ -325,7 +325,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
 impl<T: Precision, S: Slot<Vector<Complex, T>>> Calculation<Vector<Complex, T>, S>
 ```
 
-- `pub fn fourier_transform(self, plan: &mut Fourier<T>, direction: Direction) -> Result<Calculation<Vector<Complex, T>, <S as Slot<Vector<Complex, T>>>::Next>>` — Execute a full complex Fourier transform, committing only finite results.
+- `pub fn fourier_transform(self, plan: &mut Fourier<T>, direction: Direction) -> Result<Calculation<Vector<Complex, T>, <S as Slot<Vector<Complex, T>>>::Next>>` — Execute a full complex Fourier transform, committing only finite results. Explicit GPU placement uses cuFFT and requires ordinary arithmetic mode. Normalized inverse output is scaled on the host in the original precision.
 
 ## grid_integral
 

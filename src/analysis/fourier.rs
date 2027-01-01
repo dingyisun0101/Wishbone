@@ -30,7 +30,7 @@ pub struct FourierPlan<F: FftNum> {
     forward: Arc<dyn Fft<F>>,
     inverse: Arc<dyn Fft<F>>,
     scratch: Vec<Complex<F>>,
-    scale: Option<F>,
+    pub(super) scale: Option<F>,
 }
 fn scale<F: FftNum>(n: usize, normalization: Normalization) -> Result<Option<F>, FourierError> {
     if n == 0 || n > isize::MAX as usize / size_of::<Complex<F>>() {
@@ -92,7 +92,7 @@ pub struct RealFourierPlan<F: FftNum> {
     forward: Arc<dyn RealToComplex<F>>,
     inverse: Arc<dyn ComplexToReal<F>>,
     scratch: Vec<Complex<F>>,
-    scale: Option<F>,
+    pub(super) scale: Option<F>,
 }
 impl<F: FftNum + Float> RealFourierPlan<F> {
     /// Prepare a fixed real length. Odd and even inputs are supported.
