@@ -1,0 +1,14 @@
+[workspace]
+
+[package]
+name = "wishbone-registry-check"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+cuda = ["wishbone-physics/cuda"]
+
+[dependencies]
+wishbone-physics = "=0.0.2"
+wishbone = "=0.0.3"

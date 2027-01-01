@@ -4,6 +4,8 @@
 
 Each record describes the named revision, machine, workload, logging level and measurement procedure. Check initialization cost separately from sustained execution. A diagnostic target and a release comparison can have different outcomes on the same build.
 
+The [documentation release](c2b7a2d/README.md) records package verification, executable guides and the six superseded versions. Timings remain attached to their original studies.
+
 | Study | What it measures |
 | --- | --- |
 | [0.0.2 and physics 0.0.1](a94382a/README.md) | All 21 large workloads passed. The record includes the 2,443-entry numerical catalog, model checks, release archives and remaining PiP replay costs. |

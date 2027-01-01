@@ -1,0 +1,75 @@
+{
+  "archived_study": {
+    "new_timings": false,
+    "report_and_replay_tables_reproduced": true,
+    "revision": "a94382a7c1a7341d862ef721e33a839279330e63",
+    "unchanged_numerical_source": true,
+    "unchanged_third_party_lock": true
+  },
+  "consumer": {
+    "default_excludes_cuda": true,
+    "extracted": [
+      "cpu",
+      "cuda"
+    ],
+    "fresh_after_yanks": [
+      "cpu",
+      "cuda"
+    ],
+    "registry": [
+      "cpu",
+      "cuda"
+    ],
+    "registry_docs_built": [
+      "cpu",
+      "cuda"
+    ],
+    "registry_readme_examples": 3
+  },
+  "hosted_source_files_matched": 46,
+  "license": "MITNA-1.1.471",
+  "registry": [
+    {
+      "checksum": "2b843403f2e0be0ec5f881d7ee5aa36c8e18fefe73a0d1520bf822b29433a605",
+      "crate": "wishbone-cuda",
+      "crate_size": 74309,
+      "created_at": "2027-01-01T10:10:57.439566Z",
+      "num": "0.0.3",
+      "yanked": false
+    },
+    {
+      "checksum": "25e52095b6a1c43d18aa72d1e321b872a9aa9ff575526b32aff1d524861d5ff8",
+      "crate": "wishbone",
+      "crate_size": 1002779,
+      "created_at": "2027-01-01T10:11:19.523958Z",
+      "num": "0.0.3",
+      "yanked": false
+    },
+    {
+      "checksum": "76297dd13711fd76ba6b03969e9494be40ae529f927adb6ef336e06f4b279cc6",
+      "crate": "wishbone-physics",
+      "crate_size": 63515,
+      "created_at": "2027-01-01T10:11:39.473855Z",
+      "num": "0.0.2",
+      "yanked": false
+    }
+  ],
+  "revision": "c2b7a2de6a3a5b8af2ccd8586db96ad80f003c61",
+  "yank_status": {
+    "wishbone": {
+      "0.0.0-reserved": true,
+      "0.0.1": true,
+      "0.0.2": true,
+      "0.0.3": false
+    },
+    "wishbone-cuda": {
+      "0.0.1": true,
+      "0.0.2": true,
+      "0.0.3": false
+    },
+    "wishbone-physics": {
+      "0.0.1": true,
+      "0.0.2": false
+    }
+  }
+}

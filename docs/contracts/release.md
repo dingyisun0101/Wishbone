@@ -88,6 +88,8 @@ A separate consumer ran the [0.0.1 complex multiplication example](https://docs.
 
 ### Packaging the current workspace
 
+The [documentation release](../measurements/c2b7a2d/README.md) records archive checks, the fresh dependency resolution and the registry status after publication.
+
 The [main manifest](../../Cargo.toml), [CUDA manifest](../../cuda/Cargo.toml) and [physics manifest](../../physics/Cargo.toml) inherit the [MIT + NO ANTHROPIC License (MITNA-1.1.471)](../../LICENSE) from the workspace. Check that all three packages include the complete license text and third-party notices.
 
 All three manifests target crates.io. The checkout uses local dependencies. Wishbone Physics 0.0.2 requires exactly Wishbone 0.0.3, which selects exactly wishbone-cuda 0.0.3 with the CUDA feature. The main archive includes the public catalog, examples, tests and benchmark tools. Historical measurement files stay in the repository. The [crate guide](../readme/crates.md), [physics guide](../../physics/docs/readme/crates.md) and [CUDA guide](../../cuda/docs/readme/crates.md) are generated from the repository READMEs. Run `python3 tools/user_docs.py` after changing a guide or release version. Verify the public links and execute the examples before packaging.
