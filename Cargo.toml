@@ -20,6 +20,9 @@ exclude = ["/docs/measurements/"]
 cuda = ["dep:wishbone-cuda"]
 
 [dependencies]
+nalgebra = { version = "0.35.0", default-features = false, features = ["std"] }
+realfft = "3.5.1"
+rustfft = "6.4.1"
 rug = {version = "1.28",default-features = false,features = ["std","integer","float","complex"]}
 rand = "=0.10.4"
 rand_distr = "=0.6.0"

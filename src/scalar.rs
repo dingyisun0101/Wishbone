@@ -154,6 +154,14 @@ impl<D: Domain, T: DType> Scalar<D, T> {
         }
         Ok(s)
     }
+    /// Additive identity in the declared domain and dtype.
+    pub fn additive_identity() -> Self {
+        Self::zero()
+    }
+    /// Multiplicative identity in the declared domain and dtype.
+    pub fn multiplicative_identity() -> Self {
+        Self::one()
+    }
     pub(crate) fn zero() -> Self {
         Self {
             parts: D::array(|_| T::Word::default()),

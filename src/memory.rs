@@ -104,7 +104,7 @@ impl Budget {
         self.changed.notify_all();
         Ok(())
     }
-    fn claim(self: &Arc<Self>, bytes: usize, temporary: bool) -> Result<Claim> {
+    pub(crate) fn claim(self: &Arc<Self>, bytes: usize, temporary: bool) -> Result<Claim> {
         let mut s = self.state.lock().unwrap();
         loop {
             if bytes > s.limit - s.live {

@@ -18,6 +18,7 @@
 mod accelerator;
 mod address;
 mod adjacency;
+pub mod analysis;
 mod contraction;
 mod conversion;
 mod cpu;
