@@ -46,7 +46,7 @@ impl Table {
         Ok(self.positions[self.cumulative.partition_point(|end| end <= &x)])
     }
 }
-trait Kernel {
+pub(super) trait Kernel {
     fn support(&self, start: &Axis) -> Result<Axis>;
     fn bind(self, start: Axis) -> Result<impl Fn(usize, &mut Words) -> Result<usize> + Sync>;
 }

@@ -1,6 +1,8 @@
 //! Reproducible indexed sampling on mathematical axes. Preparations and
 //! commits are separate so an invalid destination cannot consume a draw.
 mod conditional;
+mod pairs;
+pub use pairs::{LatticePair, Origin, PairSequence, Quantization, StepLaw};
 mod distributions;
 pub use conditional::{ConditionalRows, Increments, Joint};
 mod engine;
