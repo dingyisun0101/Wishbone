@@ -8,6 +8,7 @@ The [0.0.4 release record](2cd9668/README.md) covers the published guides, packa
 
 | Study | What it measures |
 | --- | --- |
+| [0.0.5 and physics 0.0.4](0d74ea6/README.md) | All 21 large workloads passed. Includes whole-set axis timings, 2,491 catalog entries, all-size diagnostic results and a migration guide. |
 | [0.0.2 and physics 0.0.1](a94382a/README.md) | All 21 large workloads passed. The record includes the 2,443-entry numerical catalog, model checks, release archives and remaining PiP replay costs. |
 | [0.0.1 qualification](882c1a0/README.md) | All 21 large workloads passed with default logging. The complete catalog and 174 workload checks passed. |
 | [Runtime, logging and CPU scheduling](dd0da9c/README.md) | The [retrospective assessment](../contracts/release.md) of this earlier campaign gave 19 passes, one failure and one inconclusive result. |

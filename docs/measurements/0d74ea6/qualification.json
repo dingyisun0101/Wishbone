@@ -1,0 +1,169 @@
+{
+  "axis_construction_median_ns": {
+    "1024": {
+      "checked": 44109.738281,
+      "prior": 51597.230469,
+      "shared": 47.756445
+    },
+    "65536": {
+      "checked": 3240222.75,
+      "prior": 4070326.125,
+      "shared": 47.837307499999994
+    },
+    "8": {
+      "checked": 414.676178,
+      "prior": 469.131073,
+      "shared": 47.714425000000006
+    }
+  },
+  "campaign": {
+    "checks": 174,
+    "diagnostics": 172,
+    "processes": 2940,
+    "reproduced": true
+  },
+  "catalog": {
+    "checked": 890,
+    "contract": "1e587c85bf2ba561d95be881a13a18931a1dea0f31f83eb081ce08e137f803f3",
+    "declarations": 1601,
+    "entries": 2491,
+    "groups": [
+      {
+        "checked": 688,
+        "entries": 688,
+        "group": "Methods",
+        "timed": 688
+      },
+      {
+        "checked": 10,
+        "entries": 10,
+        "group": "Functions",
+        "timed": 10
+      },
+      {
+        "checked": 2,
+        "entries": 2,
+        "group": "Macros",
+        "timed": 2
+      },
+      {
+        "checked": 136,
+        "entries": 136,
+        "group": "Constructors and markers",
+        "timed": 136
+      },
+      {
+        "checked": 54,
+        "entries": 54,
+        "group": "Constants",
+        "timed": 54
+      }
+    ],
+    "hardware": true,
+    "kinds": {
+      "associatedconstant": 40,
+      "associatedtype": 12,
+      "constant": 14,
+      "enum": 59,
+      "fn": 10,
+      "impl": 917,
+      "macro": 2,
+      "method": 688,
+      "reexport": 7,
+      "struct": 211,
+      "structfield": 290,
+      "trait": 22,
+      "type": 5,
+      "variant": 214
+    },
+    "pending": [],
+    "scenarios": 472,
+    "timed": 890
+  },
+  "consumer": {
+    "default_excludes_cuda": true,
+    "extracted": [
+      "cpu",
+      "cuda"
+    ],
+    "registry": [
+      "cpu",
+      "cuda"
+    ],
+    "registry_docs_built": [
+      "cpu",
+      "cuda"
+    ],
+    "registry_readme_examples": 3,
+    "unpinned": [
+      "cpu",
+      "cuda"
+    ]
+  },
+  "full_summaries": {
+    "collection": {
+      "failed": 35,
+      "passed": 15,
+      "unverified": 13
+    },
+    "dispatch": {
+      "failed": 8,
+      "passed": 43,
+      "unverified": 12
+    },
+    "overall": {
+      "failed": 33,
+      "passed": 26,
+      "unverified": 4
+    }
+  },
+  "hosted_source_files_matched": 49,
+  "license": "MITNA-1.1.471",
+  "optimization_targets": {
+    "collection": {
+      "failed": 27,
+      "passed": 19,
+      "unverified": 17
+    },
+    "dispatch": {
+      "failed": 8,
+      "passed": 43,
+      "unverified": 12
+    },
+    "overall": {
+      "failed": 32,
+      "passed": 28,
+      "unverified": 3
+    }
+  },
+  "registry": [
+    {
+      "checksum": "821e4c9f38174154c0f4ed209fe0c0e529f5c11f5a7a0d09511762383c88fb03",
+      "crate": "wishbone-cuda",
+      "crate_size": 75357,
+      "created_at": "2027-01-01T14:42:17.575294Z",
+      "num": "0.0.5",
+      "yanked": false
+    },
+    {
+      "checksum": "209d0e996049b5c3a545f009f1726806fe69254530a4b484014ae97d72c4655d",
+      "crate": "wishbone",
+      "crate_size": 1011400,
+      "created_at": "2027-01-01T14:42:40.198859Z",
+      "num": "0.0.5",
+      "yanked": false
+    },
+    {
+      "checksum": "e97c2b7dc6d57b31d2b58354a34a22935567c61ff9e6fe0f91f29ec3fbd0dffb",
+      "crate": "wishbone-physics",
+      "crate_size": 66288,
+      "created_at": "2027-01-01T14:43:02.158697Z",
+      "num": "0.0.4",
+      "yanked": false
+    }
+  ],
+  "revision": "0d74ea6a67fc93cede3eb5b92b62335c604b2ac4",
+  "sustained": {
+    "passed": 21
+  }
+}

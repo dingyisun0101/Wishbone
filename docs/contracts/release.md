@@ -1,5 +1,7 @@
 # Release criteria
 
+[Wishbone 0.0.5 and Wishbone Physics 0.0.4](../measurements/0d74ea6/README.md) passed the package checks and all 21 sustained comparisons. The [report](../measurements/0d74ea6/report/README.md) separates these results from the optimization targets across three sizes.
+
 [Wishbone 0.0.2 and Wishbone Physics 0.0.1](../measurements/a94382a/README.md) passed the sustained comparisons and package checks. The record distinguishes those comparisons from full logging and the separate PiP workloads.
 
 Wishbone 0.0.1 must support correct, reproducible scientific calculations through a coherent public API and deliver competitive performance under sustained load. The [benchmark plan](benchmark-plan.md) defines how to collect the evidence.
@@ -90,7 +92,7 @@ A separate consumer ran the [0.0.1 complex multiplication example](https://docs.
 
 Open each crate README with the shared principle of explicit scientific choices, how the crate puts it into practice and a measured result from a named study. Explain why the API uses the precise vocabulary and conventions of mathematics and physics. Present individual methods as examples of that principle. State the workload and comparison clearly. Distinguish recurring costs from first use and whole scenarios from single steps. Introduce the worked example later as a demonstration of the design.
 
-The [0.0.4 release record](../measurements/2cd9668/README.md) and [previous record](../measurements/c2b7a2d/README.md) document archive checks, fresh dependency resolution and registry status after publication.
+The [0.0.5 release record](../measurements/0d74ea6/README.md) documents archive checks, fresh dependency resolution and registry status after publication. Earlier records remain in the [study index](../measurements/README.md).
 
 The [main manifest](../../Cargo.toml), [CUDA manifest](../../cuda/Cargo.toml) and [physics manifest](../../physics/Cargo.toml) inherit the [MIT + NO ANTHROPIC License (MITNA-1.1.471)](../../LICENSE) from the workspace. Check that all three packages include the complete license text and third-party notices.
 

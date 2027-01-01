@@ -1,0 +1,99 @@
+{
+  "catalog": {
+    "checked": 890,
+    "contract": "1e587c85bf2ba561d95be881a13a18931a1dea0f31f83eb081ce08e137f803f3",
+    "declarations": 1601,
+    "entries": 2491,
+    "groups": [
+      {
+        "checked": 688,
+        "entries": 688,
+        "group": "Methods",
+        "timed": 0
+      },
+      {
+        "checked": 10,
+        "entries": 10,
+        "group": "Functions",
+        "timed": 0
+      },
+      {
+        "checked": 2,
+        "entries": 2,
+        "group": "Macros",
+        "timed": 0
+      },
+      {
+        "checked": 136,
+        "entries": 136,
+        "group": "Constructors and markers",
+        "timed": 0
+      },
+      {
+        "checked": 54,
+        "entries": 54,
+        "group": "Constants",
+        "timed": 0
+      }
+    ],
+    "hardware": true,
+    "kinds": {
+      "associatedconstant": 40,
+      "associatedtype": 12,
+      "constant": 14,
+      "enum": 59,
+      "fn": 10,
+      "impl": 917,
+      "macro": 2,
+      "method": 688,
+      "reexport": 7,
+      "struct": 211,
+      "structfield": 290,
+      "trait": 22,
+      "type": 5,
+      "variant": 214
+    },
+    "pending": [],
+    "scenarios": 472,
+    "timed": 0
+  },
+  "comparison_checks": 174,
+  "hardware": true,
+  "suites": {
+    "cpu": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 115
+    },
+    "cuda-hidden": {
+      "failed": 0,
+      "ignored": 20,
+      "passed": 143
+    },
+    "hardware": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 9
+    },
+    "memos": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 13
+    },
+    "physics": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 3
+    },
+    "physics-hardware": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 1
+    },
+    "probes": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 10
+    }
+  }
+}

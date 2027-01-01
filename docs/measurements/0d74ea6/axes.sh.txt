@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# From Wishbone's repository root, pass a fresh output path. Use one admitted CPU for timing.
+set -euo pipefail
+out="${1:?output directory required}"
+mkdir -p "$out"
+out="$(realpath "$out")"
+src="$(dirname "$(realpath "$0")")"
+export CARGO_TARGET_DIR="$PWD/target" CARGO_INCREMENTAL=0
+for spec in previous:eb12dab current:0d74ea6; do
+    name="${spec%:*}"
+    rev="${spec#*:}"
+    mkdir -p "$out/$name"
+    git archive "$rev" | tar -x -C "$out/$name"
+done
+cat > "$out/Cargo.toml" <<'EOF'
+[workspace]
+exclude = ["current", "previous"]
+[package]
+name = "compare-axes"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+previous = { package = "wishbone", path = "previous", features = ["cuda"] }
+current = { package = "wishbone", path = "current", features = ["cuda"] }
+EOF
+mkdir -p "$out/src"
+cp "$src/axes.rs.txt" "$out/src/main.rs"
+cp "$out/current/Cargo.lock" "$out/Cargo.lock"
+cargo build --release --offline --manifest-path "$out/Cargo.toml"
+cpu=$(python3 -c 'import os;print(min(os.sched_getaffinity(0)))')
+taskset -c "$cpu" "$CARGO_TARGET_DIR/release/compare-axes" > "$out/axes.csv"
+python3 - "$out/axes.csv" <<'PY'
+import csv,statistics,sys
+groups={}
+for x in csv.DictReader(open(sys.argv[1])):
+    groups.setdefault((int(x['members']),x['constructor']),[]).append(float(x['ns_per_axis']))
+assert len(groups)==9
+for k,v in groups.items():
+    assert len(v)==12
+    print(*k, 'median ns', statistics.median(v), 'range', min(v), max(v))
+PY

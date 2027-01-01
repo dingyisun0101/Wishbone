@@ -1,0 +1,61 @@
+//! Compare the cost of declaring an axis over one already validated set.
+//! Both paths include the new axis and its destruction, with no tensor work.
+use std::{hint::black_box, time::Instant};
+
+fn sample<A>(repeats: usize, mut make: impl FnMut() -> A) -> f64 {
+    let start = Instant::now();
+    for _ in 0..repeats {
+        drop(black_box(make()));
+    }
+    start.elapsed().as_secs_f64() * 1e9 / repeats as f64
+}
+
+fn main() {
+    use current::prelude::{Axis, IndexSet};
+    use previous::prelude::{Axis as OldAxis, IndexSet as OldSet};
+    println!("members,block,position,constructor,iterations,ns_per_axis");
+    for n in [8_usize, 1024, 65536] {
+        let keys = || 0_i64..i64::try_from(n).unwrap();
+        let old = OldSet::new(keys()).unwrap();
+        let set = IndexSet::new(keys()).unwrap();
+        let prior = || {
+            let source = black_box(&old);
+            OldAxis::new(n, Some((source, source.members().to_vec())), Some("mode")).unwrap()
+        };
+        let shared = || Axis::new(black_box(&set), Some("mode"));
+        let checked = || {
+            let source = black_box(&set);
+            Axis::new((source, source.members()), Some("mode")).unwrap()
+        };
+        assert_eq!(prior().describe(), (n, Some(old.members()), Some("mode")));
+        assert_eq!(shared(), checked());
+        assert!(std::ptr::eq(
+            shared().describe().indices.unwrap(),
+            set.members()
+        ));
+        let count = (131072 / n).max(4);
+        let measure = |kind| match kind {
+            0 => ("prior", count, sample(count, prior)),
+            1 => ("shared", 200000, sample(200000, shared)),
+            _ => ("checked", count, sample(count, checked)),
+        };
+        // One warm-up then twelve balanced blocks, all six orders twice.
+        for k in 0..3 {
+            black_box(measure(k));
+        }
+        let orders = [
+            [0, 1, 2],
+            [2, 1, 0],
+            [1, 2, 0],
+            [0, 2, 1],
+            [2, 0, 1],
+            [1, 0, 2],
+        ];
+        for (b, order) in orders.into_iter().cycle().take(12).enumerate() {
+            for (p, k) in order.into_iter().enumerate() {
+                let (kind, r, ns) = measure(k);
+                println!("{n},{b},{p},{kind},{r},{ns:.6}");
+            }
+        }
+    }
+}
