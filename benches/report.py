@@ -57,6 +57,9 @@ def load(directory):
 
 def checked(directory, name, expected, settings, env):
     ram = env["limits"]["ram_bytes"] or float("inf")
+    # Archives before the package field use the reviewed numerical inventory.
+    legacy = "0.0.2" if env.get("catalog", {}).get("contract") == catalog.CORE_02 else "0.0.1"
+    package = env.get("package", legacy)
     callers = set()
     for (block, cmd), row in zip(expected, records(directory, name), strict=True):
         if settings.get("paired_logging"):
@@ -65,7 +68,7 @@ def checked(directory, name, expected, settings, env):
             require("minimum_severity" in row, "missing severity control")
             require(row.get("caller_warmup_ns", 0) >= 15_000_000, "missing caller warmup")
         require(row["block"] == block, f"unexpected {name} block order")
-        verify_run(row, cmd, cpu_only=settings["cpu_only"], historical=False, ram=ram)
+        verify_run(row, cmd, cpu_only=settings["cpu_only"], historical=False, ram=ram, package=package)
         for sample in row["samples"]:
             require(sample["setup_ns"] >= 0 and sample["first_ns"] > 0, "missing setup or first use")
             if row["backend"] == "Wishbone":
@@ -357,7 +360,7 @@ def generate(directory, output, *, sustained=False):
             file.rename(output / file.name)
     if "sustained" in summary:
         timing = summary["sustained"]
-        print("Sustained performance for 0.0.1", timing["status"], timing["counts"])
+        print("Sustained performance", timing["status"], timing["counts"])
     print("Report", output / "README.md")
 
 

@@ -61,7 +61,7 @@ def table(path):
 
 
 def verify_run(run, command, *, fixed=False, cpu_only=False, ram=11 << 30,
-               historical=True):
+               historical=True, package="0.0.1"):
     _, case, size, backend, workers, steps, samples, stats = command
     where = " ".join(command)
     require(run["arguments"] == command and not run.get("error"), where)
@@ -72,7 +72,7 @@ def verify_run(run, command, *, fixed=False, cpu_only=False, ram=11 << 30,
             and run["case"].lower() == case and run["size"].lower() == size
             and run["workers"] == int(workers) and run["steps"] == int(steps)
             and matches_mode(run, stats) and run["shape"]
-            and run["dtype"] and run["package"] == "0.0.1", f"wrong control {where}")
+            and run["dtype"] and run["package"] == package, f"wrong control {where}")
     if control:
         log = run["audit"]
         require(log and log["requests"] and log["kernels"]

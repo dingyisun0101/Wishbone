@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tomllib
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -161,7 +162,8 @@ class Procedure:
                 "CUDA_VISIBLE_DEVICES", "CARGO_BUILD_JOBS", "RAYON_NUM_THREADS", "OMP_NUM_THREADS",
                 "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "CARGO_PROFILE_TEST_DEBUG",
                 "CARGO_INCREMENTAL", "WISHBONE_MEASURE", "WISHBONE_MEMORY_AUDIT")
-        self.info = dict(started=stamp(), kind=kind, revision=describe("git", "rev-parse", "HEAD"),
+        version = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
+        self.info = dict(package=version, started=stamp(), kind=kind, revision=describe("git", "rev-parse", "HEAD"),
                          changes=describe("git", "status", "--porcelain"),
                          cargo=describe("cargo", "-V"), rustc=describe("rustc", "-Vv"),
                          lock_sha256=digest(ROOT / "Cargo.lock"), platform=platform.platform(),

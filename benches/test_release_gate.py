@@ -40,6 +40,15 @@ def controls():
 
 
 class ReleaseChecks(unittest.TestCase):
+    def test_package_must_match_the_campaign(self):
+        cmd, run = fixture()
+        with self.assertRaises(ValueError):
+            verify_run(run, cmd, package="0.0.2")
+        run["package"] = "0.0.2"
+        verify_run(run, cmd, package="0.0.2")
+        with self.assertRaises(ValueError):
+            verify_run(run, cmd, package="0.0.1")
+
     def test_full_order_including_independent_reference(self):
         base = release_schedule()
         supplement = release_schedule(True)
