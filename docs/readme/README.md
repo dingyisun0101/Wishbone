@@ -18,6 +18,10 @@ Start with the [two-particle example](../../README.md#quick-start). These memos 
 7. [CPU, GPU and mixed execution](execution.md) — Where will each operation run?
 8. [The shared runtime](runtime.md) — Who owns resource limits and diagnostics?
 
+### NVIDIA acceleration
+
+Use the [CUDA guide](cuda/README.md) for both Wishbone and Wishbone Physics. Start with [setup and a verified GPU operation](cuda/setup.md). Check [operations and precision](cuda/operations.md), [memory and transfers](cuda/memory.md), [timings](cuda/performance.md) or [diagnostics](cuda/diagnostics.md) as needed.
+
 ## Repeat and diagnose
 
 9. [Reproducible randomness](randomness.md) — Which inputs identify a draw?

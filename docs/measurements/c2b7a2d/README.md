@@ -5,7 +5,7 @@ The three packages below were published from clean revision `c2b7a2de6a3a5b8af2c
 | Published guide | User memos | Superseded versions yanked |
 | --- | ---: | --- |
 | [Wishbone 0.0.3](https://crates.io/crates/wishbone/0.0.3) | [12](../../readme/README.md) | 0.0.2, 0.0.1, 0.0.0-reserved |
-| [Wishbone CUDA 0.0.3](https://crates.io/crates/wishbone-cuda/0.0.3) | [5](../../../cuda/docs/readme/README.md) | 0.0.2, 0.0.1 |
+| [Wishbone CUDA 0.0.3](https://crates.io/crates/wishbone-cuda/0.0.3) | [5](https://github.com/dingyisun0101/Wishbone/blob/c2b7a2de6a3a5b8af2ccd8586db96ad80f003c61/cuda/docs/readme/README.md) | 0.0.2, 0.0.1 |
 | [Wishbone Physics 0.0.2](https://crates.io/crates/wishbone-physics/0.0.2) | [11](../../../physics/docs/readme/README.md) | 0.0.1 |
 
 ## Verification
@@ -18,7 +18,7 @@ The numerical implementation, feature definitions and third-party dependency ver
 
 ## Reproduce the consumer check
 
-Create an empty directory and place the [manifest](consumer.toml.txt) at `Cargo.toml`, the [lockfile](consumer.lock.txt) at `Cargo.lock` and the [program](consumer.rs.txt) at `src/main.rs`. Use a host with the [CUDA libraries](../../../cuda/docs/readme/setup.md) for the GPU run.
+Create an empty directory and place the [manifest](consumer.toml.txt) at `Cargo.toml`, the [lockfile](consumer.lock.txt) at `Cargo.lock` and the [program](consumer.rs.txt) at `src/main.rs`. Use a host with the [CUDA libraries](https://github.com/dingyisun0101/Wishbone/blob/c2b7a2de6a3a5b8af2ccd8586db96ad80f003c61/cuda/docs/readme/setup.md) for the GPU run.
 
 ```sh
 cargo tree --locked -e features

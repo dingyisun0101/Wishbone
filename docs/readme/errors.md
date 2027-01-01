@@ -33,4 +33,4 @@ The first addition commits 125. The second cannot represent 128. With `NEW_OBJ` 
 
 Inspect the operation and failure reason directly. Logging is optional and its threshold can omit context. Changing logging never repairs an invalid dtype or coordinate.
 
-[Error contract](../contracts/api/README.md#failure-information) · [Recovering a conversion](result-in.md#what-survives-a-failed-step) · [State transitions](../catalog/types.md#state)
+[Error contract](../contracts/api/README.md#failure-information) · [GPU diagnostics](cuda/diagnostics.md) · [Recovering a conversion](result-in.md#what-survives-a-failed-step) · [State transitions](../catalog/types.md#state)

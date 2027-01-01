@@ -32,6 +32,8 @@ fn main() -> Result<()> {
 
 Use `limit(CPU, threads(4))` to cap workers and `limit(RAM, gib(2))` for numerical memory. Leave headroom for application allocations, external libraries and the rest of the process. A numerical budget alone cannot enforce a whole-process memory ceiling.
 
+For an NVIDIA device, set the device count, permitted streaming multiprocessors and numerical memory per device separately. The [placement example](cuda/setup.md#verify-placement) sets all three. Check [memory and transfers](cuda/memory.md) when a workload reuses inputs.
+
 A scheduler can instead call `start_managed` once and grant a scope to each task. Enter the scope on a worker before calling numerical methods. A retained numerical owner can keep its grant alive after a task returns. Check outstanding owners before retrying a denied grant.
 
 [Runtime setup](../contracts/api/runtime.md) · [Managed workloads](../contracts/immediate.md#hosts) · [Measuring a workload](performance.md)

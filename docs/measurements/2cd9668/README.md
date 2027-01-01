@@ -20,7 +20,7 @@ The numerical implementation, feature definitions and third-party dependency ver
 
 ## Reproduce the consumer check
 
-In an empty directory, save the [manifest](consumer.toml.txt) as `Cargo.toml`, the [lockfile](consumer.lock.txt) as `Cargo.lock` and the [program](consumer.rs.txt) as `src/main.rs`. The GPU run requires the [CUDA libraries](../../../cuda/docs/readme/setup.md).
+In an empty directory, save the [manifest](consumer.toml.txt) as `Cargo.toml`, the [lockfile](consumer.lock.txt) as `Cargo.lock` and the [program](consumer.rs.txt) as `src/main.rs`. The GPU run requires the [CUDA libraries](https://github.com/dingyisun0101/Wishbone/blob/2cd96680ef7b7c72952f6e90b68ea2055b62feea/cuda/docs/readme/setup.md).
 
 ```sh
 cargo tree --locked -e features

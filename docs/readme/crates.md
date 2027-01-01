@@ -13,7 +13,7 @@ Wishbone is a [data-facing scientific computing library](https://docs.rs/crate/w
 
 **Measured under load.** In the [0.0.2 study](#performance-measurements), Wishbone recorded a lower median time per step than the fastest independent reference tested on **18 of 21 large workloads**. On the other three, its median was within **2.5%**. These runs used automatic placement and default logging.
 
-[Scientific indexing](#scientific-indexing) · [Quick start](#quick-start) · [User memos](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/README.md) · [API catalog](https://docs.rs/crate/wishbone/0.0.5/source/docs/catalog/README.md) · [Physics](https://crates.io/crates/wishbone-physics/0.0.4) · [CUDA](https://crates.io/crates/wishbone-cuda/0.0.5)
+[Scientific indexing](#scientific-indexing) · [Quick start](#quick-start) · [User memos](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/README.md) · [API catalog](https://docs.rs/crate/wishbone/0.0.5/source/docs/catalog/README.md) · [Wishbone Physics](https://crates.io/crates/wishbone-physics/0.0.4) · [GPU execution](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/README.md)
 
 ## Why the API reads this way
 
@@ -66,7 +66,7 @@ See [choosing an object](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme
 
 Wishbone manages uniform, sparse and dense storage. A write can trigger a change in representation. The CPU backend uses Rayon, SIMD and specialized matrix kernels. On a GPU, reusing unchanged inputs can save an upload on every subsequent call.
 
-Start with [automatic placement](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/execution.md) and a resource budget. Use [runtime diagnostics](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/runtime.md) to see transfers, allocations and layout changes. The [mixed example](https://docs.rs/crate/wishbone/0.0.5/source/examples/mixed.rs) shows how to require different processors for successive operations. The [storage guide](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/layout.md) distinguishes the current layout choices from longer-term plans for optimization based on access history.
+Start with [automatic placement](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/execution.md) and a resource budget. Use [runtime diagnostics](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/runtime.md) to see transfers, allocations and layout changes. The [mixed example](https://docs.rs/crate/wishbone/0.0.5/source/examples/mixed.rs) shows how to require different processors for successive operations. The [CUDA guide](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/README.md) explains how to check which steps ran on the GPU and what moved between processors. The [storage guide](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/layout.md) distinguishes the current layout choices from longer-term plans for optimization based on access history.
 
 ## Scientific reliability
 
@@ -92,19 +92,29 @@ The particle benchmark measures a complete update. Wishbone matches the particle
 
 Workload size and logging matter. With full diagnostic summaries across three sizes, 27 comparisons passed, 34 failed and two were inconclusive. Separate ordered-ring and stochastic trajectory replays matched the reference values but took longer than the direct loops. See [how to measure your workload](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/performance.md).
 
-## Ecosystem
+## Wishbone and Wishbone Physics
 
-[Wishbone Physics](https://crates.io/crates/wishbone-physics/0.0.4) adds physical laws, integration, thermal baths, evolving networks and discrete models. [Wishbone CUDA](https://crates.io/crates/wishbone-cuda/0.0.5) supplies NVIDIA acceleration. Both share the same numerical objects and runtime. Enable `cuda` on your application dependency to select the matching backend.
+Use Wishbone for numerical calculations. [Wishbone Physics](https://crates.io/crates/wishbone-physics/0.0.4) adds physical laws, integration, thermal baths, evolving networks and discrete models. Both use the same numerical objects and runtime. NVIDIA acceleration is an optional feature of either dependency.
 
 ## Quick start
 
 Use `scalar!` for literals and values supplied by your application. A matching native value such as `scalar!(Real, F64, config.dt)` produces a scalar directly. [Input types and bit widths](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/dtype.md) are checked at compile time. Unplaced scalar arithmetic works on the CPU before setup. The [runtime](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/runtime.md) takes over calculations once you start it.
 
-Add the CPU library to a Rust application. The first build requires a C toolchain, Make and M4 for GMP, MPFR and MPC.
+The default build uses the CPU. The first build requires a C toolchain, Make and M4 for GMP, MPFR and MPC.
 
 ```sh
 cargo add wishbone@=0.0.5
 ```
+
+### Enable NVIDIA acceleration
+
+For GPU execution, use this command in place of the default installation command.
+
+```sh
+cargo add wishbone@=0.0.5 --features cuda
+```
+
+Cargo selects the matching backend. Keep writing the same Wishbone operations. The runtime can choose an eligible processor with `AUTOMATIC` or enforce a placement with `execute_on(GPU)`. See [setup and verification](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/setup.md) for a runnable calculation that checks the GPU event and its numerical result.
 
 ### Matching particles across two fields
 
@@ -165,6 +175,8 @@ A arrives at **(2, 2, 2)** and B at **(4, 4, 8)**. The assertions check their th
 | --- | --- |
 | Understand how to design a calculation | [User memos](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/README.md) |
 | Find an operation and its exact Rust signature | [API catalog](https://docs.rs/crate/wishbone/0.0.5/source/docs/catalog/README.md) and [name index](https://docs.rs/crate/wishbone/0.0.5/source/docs/catalog/names.md) |
+| Check GPU support, memory limits or transfer costs | [Supported operations](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/operations.md), [device memory](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/memory.md) and [timing](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/performance.md) |
+| Diagnose a GPU request | [CUDA diagnostics](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/diagnostics.md) |
 | Check the rules for an operation | [Public contracts](https://docs.rs/crate/wishbone/0.0.5/source/docs/contracts/api/README.md) |
 | Understand implementation scope and execution limits | [Specification](https://docs.rs/crate/wishbone/0.0.5/source/docs/contracts/README.md) and [immediate execution guide](https://docs.rs/crate/wishbone/0.0.5/source/docs/contracts/immediate.md) |
 

@@ -12,7 +12,7 @@ Run the commands below from the repository root. Each command creates a new dire
 
 ## Check a checkout
 
-Verification checks all three package guides against the repository READMEs. It runs the Rust examples in the READMEs and user memos in separate processes. The destination memo runs as one example with shared inputs and checks for its expected errors. The required GPU example runs with `--hardware`. To repeat just these checks, run `python3 tools/user_docs.py --check` and `python3 tools/test_memos.py`. Append `--hardware` to the second command on an admitted GPU host.
+Verification checks all three package guides against the repository READMEs. It runs the Rust examples in the READMEs and user memos in separate processes. The destination memo runs as one example with shared inputs and checks for its expected errors. The [GPU placement example](../docs/readme/cuda/setup.md#verify-placement) runs with `--hardware`. To repeat just these checks, run `python3 tools/user_docs.py --check` and `python3 tools/test_memos.py`. Append `--hardware` to the second command on an admitted GPU host.
 
 ```sh
 python3 benches/verify.py

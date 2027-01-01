@@ -12,7 +12,7 @@ Wishbone is a [data-facing scientific computing library](docs/readme/data-facing
 
 **Measured under load.** In the [0.0.2 study](#performance-measurements), Wishbone recorded a lower median time per step than the fastest independent reference tested on **18 of 21 large workloads**. On the other three, its median was within **2.5%**. These runs used automatic placement and default logging.
 
-[Scientific indexing](#scientific-indexing) · [Quick start](#quick-start) · [User memos](docs/readme/README.md) · [API catalog](docs/catalog/README.md) · [Physics](physics/README.md) · [CUDA](cuda/README.md)
+[Scientific indexing](#scientific-indexing) · [Quick start](#quick-start) · [User memos](docs/readme/README.md) · [API catalog](docs/catalog/README.md) · [Wishbone Physics](physics/README.md) · [GPU execution](docs/readme/cuda/README.md)
 
 ## Why the API reads this way
 
@@ -65,7 +65,7 @@ See [choosing an object](docs/readme/objects.md) and [index identity](docs/readm
 
 Wishbone manages uniform, sparse and dense storage. A write can trigger a change in representation. The CPU backend uses Rayon, SIMD and specialized matrix kernels. On a GPU, reusing unchanged inputs can save an upload on every subsequent call.
 
-Start with [automatic placement](docs/readme/execution.md) and a resource budget. Use [runtime diagnostics](docs/readme/runtime.md) to see transfers, allocations and layout changes. The [mixed example](examples/mixed.rs) shows how to require different processors for successive operations. The [storage guide](docs/readme/layout.md) distinguishes the current layout choices from longer-term plans for optimization based on access history.
+Start with [automatic placement](docs/readme/execution.md) and a resource budget. Use [runtime diagnostics](docs/readme/runtime.md) to see transfers, allocations and layout changes. The [mixed example](examples/mixed.rs) shows how to require different processors for successive operations. The [CUDA guide](docs/readme/cuda/README.md) explains how to check which steps ran on the GPU and what moved between processors. The [storage guide](docs/readme/layout.md) distinguishes the current layout choices from longer-term plans for optimization based on access history.
 
 ## Scientific reliability
 
@@ -95,19 +95,29 @@ Workload size and logging matter. With full diagnostic summaries across three si
 [Release evidence](docs/measurements/a94382a/README.md) · [All studies](docs/measurements/README.md) · [Reproduce the checks](benches/README.md)
 <!-- end-repository-only -->
 
-## Ecosystem
+## Wishbone and Wishbone Physics
 
-[Wishbone Physics](physics/README.md) adds physical laws, integration, thermal baths, evolving networks and discrete models. [Wishbone CUDA](cuda/README.md) supplies NVIDIA acceleration. Both share the same numerical objects and runtime. Enable `cuda` on your application dependency to select the matching backend.
+Use Wishbone for numerical calculations. [Wishbone Physics](physics/README.md) adds physical laws, integration, thermal baths, evolving networks and discrete models. Both use the same numerical objects and runtime. NVIDIA acceleration is an optional feature of either dependency.
 
 ## Quick start
 
 Use `scalar!` for literals and values supplied by your application. A matching native value such as `scalar!(Real, F64, config.dt)` produces a scalar directly. [Input types and bit widths](docs/readme/dtype.md#bring-values-into-a-model) are checked at compile time. Unplaced scalar arithmetic works on the CPU before setup. The [runtime](docs/readme/runtime.md) takes over calculations once you start it.
 
-Add the CPU library to a Rust application. The first build requires a C toolchain, Make and M4 for GMP, MPFR and MPC.
+The default build uses the CPU. The first build requires a C toolchain, Make and M4 for GMP, MPFR and MPC.
 
 ```sh
 cargo add --git https://github.com/dingyisun0101/Wishbone wishbone
 ```
+
+### Enable NVIDIA acceleration
+
+For GPU execution, use this command in place of the default installation command.
+
+```sh
+cargo add --git https://github.com/dingyisun0101/Wishbone wishbone --features cuda
+```
+
+Cargo selects the matching backend. Keep writing the same Wishbone operations. The runtime can choose an eligible processor with `AUTOMATIC` or enforce a placement with `execute_on(GPU)`. See [setup and verification](docs/readme/cuda/setup.md) for a runnable calculation that checks the GPU event and its numerical result.
 
 ### Matching particles across two fields
 
@@ -168,6 +178,8 @@ A arrives at **(2, 2, 2)** and B at **(4, 4, 8)**. The assertions check their th
 | --- | --- |
 | Understand how to design a calculation | [User memos](docs/readme/README.md) |
 | Find an operation and its exact Rust signature | [API catalog](docs/catalog/README.md) and [name index](docs/catalog/names.md) |
+| Check GPU support, memory limits or transfer costs | [Supported operations](docs/readme/cuda/operations.md), [device memory](docs/readme/cuda/memory.md) and [timing](docs/readme/cuda/performance.md) |
+| Diagnose a GPU request | [CUDA diagnostics](docs/readme/cuda/diagnostics.md) |
 | Check the rules for an operation | [Public contracts](docs/contracts/api/README.md) |
 | Understand implementation scope and execution limits | [Specification](docs/contracts/README.md) and [immediate execution guide](docs/contracts/immediate.md) |
 

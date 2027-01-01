@@ -13,6 +13,8 @@ Three choices determine where an update can run. Cargo builds the available back
 
 An explicit requirement that cannot be satisfied returns an error. Automatic placement can keep work on the CPU even in a CUDA build.
 
+For NVIDIA devices, [enable the `cuda` feature and verify placement](cuda/setup.md). Check [operation coverage](cuda/operations.md) for the required domain, dtype and shape. A device requirement stays in effect until the chain changes placement or ends.
+
 ## Follow the data across a boundary
 
 The [mixed example](../../examples/mixed.rs) rotates a family of vectors on the GPU and multiplies the result by a scalar on the CPU. It repeats the operation and reports bytes transferred for each step. Compare the two passes. Reusing unchanged inputs can avoid another upload, while the host calculation can still require a download.

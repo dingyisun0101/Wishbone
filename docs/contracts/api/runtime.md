@@ -92,7 +92,7 @@ With several admitted GPUs, simultaneous calls that require `GPU` use the device
 
 ### CUDA execution
 
-Enable the `cuda` feature for NVIDIA devices. The backend loads the driver at run time. Make NVRTC available for compiled kernels, cuBLAS for dense products, cuSPARSE for sparse matrix–vector products and cuFFT for full complex Fourier transforms. The CUDA libraries and their dependencies must be discoverable through the system loader. To qualify a host, run `cargo test --locked --features cuda --test cuda --test cuda_driver --test local --test domains --test value_math --test initialization --test random -- --ignored --test-threads=1`. These tests need a device that supports a partition of at most 70% of its streaming multiprocessors.
+Enable the `cuda` feature for NVIDIA devices. See [setup and verification](../../readme/cuda/setup.md) for a complete example. The backend loads the driver at run time. Make NVRTC available for compiled kernels, cuBLAS for dense products, cuSPARSE for sparse matrix–vector products and cuFFT for full complex Fourier transforms. The CUDA libraries and their dependencies must be discoverable through the system loader. To qualify a host, run `cargo test --locked --features cuda --test cuda --test cuda_driver --test local --test domains --test value_math --test initialization --test random -- --ignored --test-threads=1`. These tests need a device that supports a partition of at most 70% of its streaming multiprocessors.
 
 ```rust
 let rt = Runtime::DEFAULT

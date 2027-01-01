@@ -1,6 +1,6 @@
 # Diagnosing failures
 
-[Wishbone CUDA](../../README.md) · [All memos](README.md)
+[CUDA in Wishbone](README.md) · [All user memos](../README.md)
 
 Find the first failing boundary with a small input of the same domain and dtype.
 
@@ -14,4 +14,4 @@ Find the first failing boundary with a small input of the same domain and dtype.
 
 Keep the smallest reproducer with the exact dependency versions, enabled features, device model and resource limits. Return to the default critical threshold for production timing.
 
-[Setup](setup.md) · [Runtime observations](../../../docs/readme/runtime.md)
+[Setup](setup.md) · [Runtime observations](../runtime.md)

@@ -23,4 +23,4 @@ If initialization costs an extra 40 ms and saves 2 µs per step, the savings equ
 
 In the 0.0.2 study, automatic field updates took 10.54 µs per step versus 13.33 µs for a 12-worker Rust reference. In a separate ordered-ring workload, a 12-worker Wishbone composition took 122.11 µs versus 10.83 µs for a direct loop. The equivalent output and measured operating conditions matter when choosing a library for a specific calculation.
 
-[Runtime diagnostics](runtime.md) · [Execution choices](execution.md) · [Benchmark procedure](../../benches/README.md)
+[Runtime diagnostics](runtime.md) · [Execution choices](execution.md) · [Measuring GPU performance](cuda/performance.md) · [Benchmark procedure](../../benches/README.md)

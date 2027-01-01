@@ -1,6 +1,6 @@
 # Operations and precision
 
-[Wishbone CUDA](../../README.md) · [All memos](README.md)
+[CUDA in Wishbone](README.md) · [All user memos](../README.md)
 
 Choose a mathematical operation, domain and dtype first. Then check the placement contract for that combination. A GPU implementation of one method on a tensor gives no guarantee about another method on the same object.
 
@@ -16,4 +16,8 @@ Conversion and data movement cover more encodings than arithmetic. For example, 
 
 Compare values against a CPU reference with a stated tolerance or an applicable bitwise contract. Keep the same normalization, ordering and boundary conditions.
 
-[CUDA execution](../../../docs/contracts/api/runtime.md#cuda-execution) · [Immediate operations](../../../docs/contracts/immediate.md)
+## Physics workloads
+
+[Wishbone Physics](../../../physics/README.md) uses the same placement policy. Whole-field chain arithmetic and stencils can run on the GPU. Chain energy observations and noise preparation run on the host. In a particle network, the F64 nearest-image batch can use the GPU. Topology decisions, radial laws and accumulation run on the host. Budget host memory for application-owned particle lists and topology as well as runtime buffers.
+
+[CUDA execution](../../contracts/api/runtime.md#cuda-execution) · [Immediate operations](../../contracts/immediate.md)

@@ -11,13 +11,19 @@ from user_docs import CRATES, ROOT
 
 
 def examples(hardware):
+    gpu_example = ROOT / "docs/readme/cuda/setup.md"
+    if not gpu_example.is_file():
+        raise ValueError(f"Missing placement example: {gpu_example}")
     for base in CRATES:
-        if base == ROOT / "cuda" and not hardware:
-            continue
-        for path in [base / "README.md", *sorted((base / "docs/readme").glob("*.md"))]:
+        for path in [base / "README.md", *sorted((base / "docs/readme").rglob("*.md"))]:
             if path.name == "crates.md":  # Generated copies are checked by user_docs.py.
                 continue
             blocks = re.findall(r"^```rust\n(.*?)^```$", path.read_text(), re.M | re.S)
+            if path == gpu_example:
+                if not blocks:
+                    raise ValueError("Expected a runnable GPU placement example")
+                if not hardware:
+                    continue
             if path == ROOT / "docs/readme/result-in.md":
                 fixture = Path(__file__).with_name("result_in.rs.in").read_text()
                 slots = r"// fragment (\d+)$"

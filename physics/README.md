@@ -46,7 +46,7 @@ For a spring chain, site order also determines which masses are neighbors. Put b
 
 Record the model, integration settings and units alongside the [checkpoint](docs/readme/restart.md). Compare the next accepted state after restoration with an uninterrupted run.
 
-The `cuda` feature enables [eligible NVIDIA operations](../cuda/README.md). Whole-field chain arithmetic and stencils can use the GPU. Chain energy observations and noise preparation run on the host. Network acceleration covers the nearest-image batch. Topology decisions, radial laws and accumulation run on the host. Allow memory for application-owned particle lists and topology in addition to runtime buffers.
+For GPU work, check [which parts of a physics step can run on the device](../docs/readme/cuda/operations.md#physics-workloads). Include the host stages when timing a complete step.
 
 ## Performance measurements
 
@@ -74,6 +74,8 @@ Add the model layer to a Rust application. It re-exports Wishbone as `wishbone_p
 ```sh
 cargo add --git https://github.com/dingyisun0101/Wishbone wishbone-physics
 ```
+
+For NVIDIA acceleration, add `--features cuda` to that command. Wishbone Physics forwards the feature to Wishbone. Follow [Wishbone’s setup and verification guide](../docs/readme/cuda/setup.md) to check the device and the runtime limits.
 
 ## One step of a harmonic oscillator
 
