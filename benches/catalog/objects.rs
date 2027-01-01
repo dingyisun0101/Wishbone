@@ -52,7 +52,7 @@ fn storage() {
         }
     );
     case!("Formula Symbol.equal Equality.choose prelude.scalar!", {
-        let a = wishbone::prelude::scalar!(Real, F64, 1.)?;
+        let a = wishbone::prelude::scalar!(Real, F64, 1.);
         let z = real!(0.);
         let t = Tensor::new(
             [axis(), axis()],
@@ -189,7 +189,7 @@ fn tensor_views() {
             t.write_component(Canonical([1, 1]), real!(3.))?;
             assert_eq!(t.describe().shape, [3, 3]);
             assert!(t.is_finite()?);
-            let bad = Tensor::new([axis()], Fill(Scalar::<Real, F64>::__literal([f64::NAN])?))?;
+            let bad = Tensor::new([axis()], Fill(scalar!(Real, F64, f64::NAN)))?;
             assert!(!bad.is_finite()?);
             assert_eq!(t.read_component(Flat(1))?, real!(3.));
             assert_eq!(t.read_component(Flat(2))?, real!(1.));

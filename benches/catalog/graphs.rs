@@ -141,7 +141,7 @@ pub fn check() {
             let s = Incidence::SIGNED.encode(&g, Fidelity::LOSSLESS)?.finish();
             assert_eq!(
                 s.matrix.read_component(ByIndex([&a, &e]))?,
-                scalar!(Real, I64, -1)?
+                scalar!(Real, I64, -1)
             );
             let r = GraphInput::<Directed, Binary>::records(s, Interpretation::INCIDENCE)?;
             assert_eq!(r.incidences, g.records().incidences);
@@ -155,11 +155,11 @@ pub fn check() {
                 .finish();
             assert_eq!(
                 m.matrix.read_component(ByIndex([&b, &e]))?,
-                scalar!(Real, U8, 1)?
+                scalar!(Real, U8, 1)
             );
             assert_eq!(
                 c.matrix.read_component(ByIndex([&b, &e]))?,
-                scalar!(Real, U64, 1)?
+                scalar!(Real, U64, 1)
             );
         }
     );
@@ -176,7 +176,7 @@ pub fn check() {
                 .finish();
             assert_eq!(
                 m.matrix.read_component(ByIndex([&a, &b]))?,
-                scalar!(Real, U8, 1)?
+                scalar!(Real, U8, 1)
             );
             let c = (&g)
                 .result_in(NEW_OBJ)

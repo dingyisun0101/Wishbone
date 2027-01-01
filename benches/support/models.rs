@@ -75,7 +75,7 @@ pub fn particles(t: &Trial) -> Result<()> {
                 let xyz = Axis::new(3, None, Some("component"))?;
                 let family =
                     |members| Particles::new(members, xyz.clone(), Values(numbers(3 * n)?));
-                Ok((family(x)?, family(v)?, scalar!(Real, F64, 0.5)?))
+                Ok((family(x)?, family(v)?, scalar!(Real, F64, 0.5)))
             },
             |(x, v, dt)| {
                 let displacement = (&*v).result_in(NEW_OBJ).scalar_multiplication(dt)?.finish();
@@ -182,9 +182,9 @@ pub fn field(t: &Trial) -> Result<()> {
             &[n],
             || {
                 let mut v = numbers(n)?;
-                v[0] = scalar!(Real, F64, 0.0)?;
+                v[0] = scalar!(Real, F64, 0.0);
                 v[n - 1] = v[0];
-                let half = scalar!(Real, F64, 0.5)?;
+                let half = scalar!(Real, F64, 0.5);
                 let kernel = if t.case == Case::Convolution {
                     Some(Tensor::new([axis(3)?], Values([half, v[0], half]))?)
                 } else {
@@ -281,8 +281,8 @@ pub fn map(t: &Trial) -> Result<()> {
             || {
                 Ok((
                     Tensor::new([axis(n)?], Values(numbers(n)?))?,
-                    scalar!(Real, F64, -1.0)?,
-                    scalar!(Real, F64, 0.25)?,
+                    scalar!(Real, F64, -1.0),
+                    scalar!(Real, F64, 0.25),
                 ))
             },
             |(x, k, b)| {
@@ -358,9 +358,9 @@ pub fn graph(t: &Trial) -> Result<()> {
                 for g in 0..n {
                     let a = g * 3;
                     labels.extend([
-                        scalar!(Real, F64, 2.0)?,
-                        scalar!(Real, F64, -2.0)?,
-                        scalar!(Real, F64, 0.0)?,
+                        scalar!(Real, F64, 2.0),
+                        scalar!(Real, F64, -2.0),
+                        scalar!(Real, F64, 0.0),
                     ]);
                     for j in 0..3 {
                         list.push((
@@ -442,7 +442,7 @@ pub fn checkpoint(t: &Trial) -> Result<()> {
         || {
             Ok((
                 Tensor::new([axis(n)?], Values(numbers(n)?))?,
-                scalar!(Real, F64, 2.0)?,
+                scalar!(Real, F64, 2.0),
             ))
         },
         |(x, factor)| {

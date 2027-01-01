@@ -25,16 +25,16 @@ fn contiguous_results_survive_reuse_and_overlap() -> Result<()> {
         ($ty:ident, $n:expr) => {{
             let n = $n;
             let values = [
-                scalar!(Real, $ty, 5.25)?,
-                scalar!(Real, $ty, -0.0)?,
-                scalar!(Real, $ty, 0.0)?,
-                scalar!(Real, $ty, bits 1)?,
-                scalar!(Real, $ty, -2.75)?,
+                scalar!(Real, $ty, 5.25),
+                scalar!(Real, $ty, -0.0),
+                scalar!(Real, $ty, 0.0),
+                scalar!(Real, $ty, bits 1),
+                scalar!(Real, $ty, -2.75),
             ];
             let v = values.into_iter().cycle().take(n).collect::<Vec<_>>();
             let mut x = Tensor::new([Axis::new(n, None, None)?], Values(v))?;
             let mut expected = (&x).result_in(NEW_OBJ).copy()?.finish();
-            let k = scalar!(Real, $ty, -0.375)?;
+            let k = scalar!(Real, $ty, -0.375);
             let range = |start| Selection([AxisSelection::range(start, start + n - 3, 1)]);
             for _ in 0..5 {
                 let a: View<_, _, 1> = (&x).borrow_slice(range(1), Access::READ)?;
@@ -94,7 +94,7 @@ fn contiguous_results_survive_reuse_and_overlap() -> Result<()> {
         ..config
     })?;
     assert_eq!(rt.memory_usage().0, 0);
-    let small = scalar!(Real, F64, 1.0)?;
+    let small = scalar!(Real, F64, 1.0);
     let error = Tensor::new([Axis::new(9, None, None)?], Values([small; 9])).unwrap_err();
     assert_eq!(error.category, Category::Resources);
     Ok(())

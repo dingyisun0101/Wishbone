@@ -7,13 +7,13 @@ fn axis(n: usize) -> Result<Axis> {
 fn joint() -> Result<()> {
     Runtime::DEFAULT.start()?;
     let root = RandomStream::new(Seed::fixed(3))?;
-    let z = scalar!(Real, F64, 0.)?;
-    let a = scalar!(Real, F64, 1.)?;
-    let b = scalar!(Real, F64, 2.)?;
+    let z = scalar!(Real, F64, 0.);
+    let a = scalar!(Real, F64, 1.);
+    let b = scalar!(Real, F64, 2.);
     let v = Vector::new(axis(2)?, Values([a, b]))?;
     let freq = Vector::new(
         axis(2)?,
-        Values([scalar!(Real, U16, 5)?, scalar!(Real, U16, 8)?]),
+        Values([scalar!(Real, U16, 5), scalar!(Real, U16, 8)]),
     )?;
     let mut s = root.branch("finite")?;
     let result = Vector::new(
@@ -51,7 +51,7 @@ fn joint() -> Result<()> {
     let cov = Matrix::new(
         axis(2)?,
         axis(2)?,
-        Values([a, b, b, scalar!(Real, F64, 4.)?]),
+        Values([a, b, b, scalar!(Real, F64, 4.)]),
         Property::SYMMETRIC,
     )?;
     let factor = Matrix::new(axis(2)?, axis(1)?, Values([a, b]), Property::GENERAL)?;
@@ -136,7 +136,7 @@ fn joint() -> Result<()> {
             .sample_from(Random(
                 &mut rng,
                 Draw::NEXT,
-                Normal(z, Variance(scalar!(Real, F64, -1.)?))
+                Normal(z, Variance(scalar!(Real, F64, -1.)))
             ))
             .is_err()
     );
@@ -149,8 +149,8 @@ fn joint() -> Result<()> {
         assert_eq!(field.read_component(Canonical([i, 2]))?, z)
     }
     let unit: Vector<Real, F64> = Vector::new(axis(1)?, Random(&s, Draw::at(0), UniformDirection))?;
-    assert!([a, scalar!(Real, F64, -1.)?].contains(&unit.read_component(Flat(1))?));
-    let mean = scalar!(Complex, F64, 1., 2.)?;
+    assert!([a, scalar!(Real, F64, -1.)].contains(&unit.read_component(Flat(1))?));
+    let mean = scalar!(Complex, F64, 1., 2.);
     let sampled: Scalar<Complex, F64> = Scalar::new(Random(
         &root.branch("complex")?,
         Draw::at(0),

@@ -4,9 +4,9 @@ use wishbone::{Category, Result, discrete::Expression, prelude::*};
 fn labelled_and_positional_construction() -> Result<()> {
     Runtime::DEFAULT.start()?;
     let [a, b, z] = [
-        scalar!(Real, I16, 2)?,
-        scalar!(Real, I16, -1)?,
-        scalar!(Real, I16, 0)?,
+        scalar!(Real, I16, 2),
+        scalar!(Real, I16, -1),
+        scalar!(Real, I16, 0),
     ];
     let set = IndexSet::new(["A", "B"])?;
     let axis = Axis::new(2, Some((&set, set.members().to_vec())), None)?;
@@ -110,7 +110,7 @@ fn required_device_rejects_unavailable_initializer() -> Result<()> {
         .limit(VRAM, per_device(gib(8)))
         .execute_on(GPU)
         .start()?;
-    let a = scalar!(Real, I16, 1)?;
+    let a = scalar!(Real, I16, 1);
     let err = Vector::new(
         Axis::new(2, None, None)?,
         Formula(|[i]| i.equal(&i).choose(&a, &a)),

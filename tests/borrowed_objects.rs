@@ -7,11 +7,11 @@ fn update_borrowed_members_and_compute_independent_results() -> Result<()> {
     let member = Axis::new(2, None, Some("member"))?;
     let xy = Axis::new(2, None, Some("component"))?;
     let (z, a, b, m, big) = (
-        scalar!(Real, I8, 0)?,
-        scalar!(Real, I8, 1)?,
-        scalar!(Real, I8, 2)?,
-        scalar!(Real, I8, -1)?,
-        scalar!(Real, I8, 100)?,
+        scalar!(Real, I8, 0),
+        scalar!(Real, I8, 1),
+        scalar!(Real, I8, 2),
+        scalar!(Real, I8, -1),
+        scalar!(Real, I8, 100),
     );
     let mut family: Family<Vector<Real, I8>> =
         Family::new(member.clone(), xy.clone(), Values([b, b, a, big]))?;
@@ -40,7 +40,7 @@ fn update_borrowed_members_and_compute_independent_results() -> Result<()> {
         .scalar_multiplication(&b)?
         .finish();
     assert_eq!(changed.read_component(Flat(1))?, z);
-    assert_eq!(changed.read_component(Flat(2))?, scalar!(Real, I8, 8)?);
+    assert_eq!(changed.read_component(Flat(2))?, scalar!(Real, I8, 8));
     let wrong_axis = Matrix::new(
         Axis::new(2, None, Some("different"))?,
         xy.clone(),
@@ -64,7 +64,7 @@ fn update_borrowed_members_and_compute_independent_results() -> Result<()> {
     assert_eq!(family.read_component(Canonical([2, 2]))?, big);
     assert_eq!(
         family.read_component(Canonical([1, 2]))?,
-        scalar!(Real, I8, 8)?
+        scalar!(Real, I8, 8)
     );
     assert_eq!(family.describe().storage.id, id);
     let mut matrices: Family<Matrix<Real, I8>, 3> =

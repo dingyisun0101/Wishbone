@@ -5,10 +5,10 @@ use wishbone::{Reason, Result, prelude::*, runtime::*};
 fn typed_slices() -> Result<()> {
     let rt = Runtime::DEFAULT.log_from(NORMAL).collect(TRACE).start()?;
     let (z, one, two, three) = (
-        scalar!(Real, I16, 0)?,
-        scalar!(Real, I16, 1)?,
-        scalar!(Real, I16, 2)?,
-        scalar!(Real, I16, 3)?,
+        scalar!(Real, I16, 0),
+        scalar!(Real, I16, 1),
+        scalar!(Real, I16, 2),
+        scalar!(Real, I16, 3),
     );
     let axis = Axis::new(3, None, None)?;
     let mut a = Matrix::new(
@@ -30,7 +30,7 @@ fn typed_slices() -> Result<()> {
         .matrix_multiplication(&col, Pairing::ALIGNED)?
         .finish();
     assert_eq!(dot.describe().tensor.shape, [1, 1]);
-    assert_eq!(dot.read_component(Flat(1))?, scalar!(Real, I16, 14)?);
+    assert_eq!(dot.read_component(Flat(1))?, scalar!(Real, I16, 14));
     let copy = (&a)
         .result_in(NEW_OBJ)
         .extract_slice(Block(2..=3, 2..=3))?
@@ -164,8 +164,8 @@ fn typed_slices() -> Result<()> {
 
 // A slice of a slice must use the immediate parent's row and column order.
 fn nested_edits() -> Result<()> {
-    let z = scalar!(Real, I16, 0)?;
-    let one = scalar!(Real, I16, 1)?;
+    let z = scalar!(Real, I16, 0);
+    let one = scalar!(Real, I16, 1);
     let axis = Axis::new(4, None, None)?;
     let props = Property::from([Property::DIAGONAL, Property::SYMMETRIC]);
     let mut a = Matrix::new(axis.clone(), axis, Fill(z), props)?;
@@ -200,8 +200,8 @@ fn labelled_submatrices() -> Result<()> {
         Some((&set, vec![c.clone(), a.clone(), b.clone()])),
         Some("columns"),
     )?;
-    let z = scalar!(Complex, F64, 0.0, 0.0)?;
-    let i = scalar!(Complex, F64, 0.0, 1.0)?;
+    let z = scalar!(Complex, F64, 0.0, 0.0);
+    let i = scalar!(Complex, F64, 0.0, 1.0);
     let props = Property::from([
         Property::HERMITIAN,
         Property::DIAGONAL,

@@ -21,10 +21,10 @@ fn reverse_and_nearly_reverse_correspondences() -> Result<()> {
     let mut order: Vec<_> = (0..n).rev().collect();
     macro_rules! check {
         ($ty:ident) => {{
-            let one = scalar!(Real, $ty, 1.0)?;
-            let two = scalar!(Real, $ty, 2.0)?;
-            let three = scalar!(Real, $ty, 3.0)?;
-            let zero = scalar!(Real, $ty, 0.0)?;
+            let one = scalar!(Real, $ty, 1.0);
+            let two = scalar!(Real, $ty, 2.0);
+            let three = scalar!(Real, $ty, 3.0);
+            let zero = scalar!(Real, $ty, 0.0);
             let row = axis(&order)?;
             for width in 1..=4 {
                 let column = Axis::new(width, None, None)?;

@@ -20,13 +20,13 @@ fn sharing_selection_and_observables() -> Result<()> {
     let xy = Axis::new(2, None, Some("component"))?;
     let times = IndexSet::new([0, 1])?;
     let t = Axis::new(2, Some((&times, times.members().to_vec())), Some("time"))?;
-    let z = scalar!(Real, I16, 0)?;
-    let one = scalar!(Real, I16, 1)?;
-    let two = scalar!(Real, I16, 2)?;
-    let three = scalar!(Real, I16, 3)?;
-    let four = scalar!(Real, I16, 4)?;
-    let five = scalar!(Real, I16, 5)?;
-    let minus = scalar!(Real, I16, -1)?;
+    let z = scalar!(Real, I16, 0);
+    let one = scalar!(Real, I16, 1);
+    let two = scalar!(Real, I16, 2);
+    let three = scalar!(Real, I16, 3);
+    let four = scalar!(Real, I16, 4);
+    let five = scalar!(Real, I16, 5);
+    let minus = scalar!(Real, I16, -1);
     let mut v: Family<Vector<Real, I16>, 3> = Family::new(
         [t, p.clone()],
         xy.clone(),
@@ -47,7 +47,7 @@ fn sharing_selection_and_observables() -> Result<()> {
         .finish();
     assert_eq!(
         shared.read_component(Canonical([1, 1, 1]))?,
-        scalar!(Real, I16, 9)?
+        scalar!(Real, I16, 9)
     );
     assert_eq!(shared.read_component(Canonical([2, 2, 2]))?, three);
     let mut ambiguous: Family<Vector<Real, I16>, 3> =
@@ -69,7 +69,7 @@ fn sharing_selection_and_observables() -> Result<()> {
     assert_eq!(runtime.statistics().since(&start)?.operations().count(), 1);
     assert_eq!(
         speeds.borrow_member(Canonical([1, 1]), Access::READ)?,
-        scalar!(Real, I16, 25)?
+        scalar!(Real, I16, 25)
     );
     assert_eq!(
         speeds.borrow_member(ByIndex([&times.index(0)?, &b]), Access::READ)?,
@@ -86,7 +86,7 @@ fn sharing_selection_and_observables() -> Result<()> {
         .result_in(NEW_OBJ)
         .reduce(Reduction::SUM, [1, 2])?
         .finish();
-    assert_eq!(sum, scalar!(Real, I16, 34)?);
+    assert_eq!(sum, scalar!(Real, I16, 34));
     let totals: Family<Vector<Real, I16>> = (&v)
         .result_in(NEW_OBJ)
         .reduce(Reduction::SUM, [1])?
@@ -148,7 +148,7 @@ fn sharing_selection_and_observables() -> Result<()> {
         products
             .borrow_member(ByIndex([&a]), Access::READ)?
             .read_component(Flat(1))?,
-        scalar!(Real, I16, -4)?
+        scalar!(Real, I16, -4)
     );
     let outer: Family<Matrix<Real, I16>, 4> = (&v)
         .result_in(NEW_OBJ)
@@ -158,7 +158,7 @@ fn sharing_selection_and_observables() -> Result<()> {
         outer
             .borrow_member(Canonical([1, 1]), Access::READ)?
             .read_component(Flat(1))?,
-        scalar!(Real, I16, 9)?
+        scalar!(Real, I16, 9)
     );
     let subset = Selection([AxisSelection::fix(1), AxisSelection::ALL]);
     let mut first: Family<Vector<Real, I16>, 2, ViewMut<'_, Real, I16, 2>> =
@@ -183,8 +183,8 @@ fn sharing_selection_and_observables() -> Result<()> {
         .result_in(NEW_OBJ)
         .matrix_vector_product(&matrix_view, Pairing::ALIGNED)?
         .finish();
-    assert_eq!(changed.read_component(Flat(1))?, scalar!(Real, I16, -4)?);
-    let factor = scalar!(Real, I16, 10_000)?;
+    assert_eq!(changed.read_component(Flat(1))?, scalar!(Real, I16, -4));
+    let factor = scalar!(Real, I16, 10_000);
     let err = (&mut first)
         .result_in(SAME_OBJ)
         .scalar_multiplication(&factor)
@@ -197,7 +197,7 @@ fn sharing_selection_and_observables() -> Result<()> {
         .componentwise_subtraction(&w, Pairing::ALIGNED)?
         .matrix_vector_product(&matrix_view, Pairing::ALIGNED)?
         .finish();
-    assert_eq!(first.read_component(Flat(1))?, scalar!(Real, I16, -4)?);
+    assert_eq!(first.read_component(Flat(1))?, scalar!(Real, I16, -4));
     assert_eq!(first.read_component(Flat(2))?, one);
     assert_eq!(copy.read_component(Flat(1))?, one);
     first.write_slice(

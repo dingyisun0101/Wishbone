@@ -1,7 +1,7 @@
 use wishbone::{Result, analysis::*, prelude::*};
 type S = Scalar<Real, F64>;
 fn q(x: f64) -> S {
-    S::__literal([x]).unwrap()
+    scalar!(Real, F64, x)
 }
 fn a(n: usize) -> Axis {
     Axis::new(n, None, None).unwrap()
@@ -31,8 +31,8 @@ pub fn statistics() -> Result<()> {
             .finish(),
         1.,
     );
-    assert!(scalar!(Real, U64, 8)?.binary_digit(3)?);
-    assert!(scalar!(Real, U64, 0)?.binary_digit(64).is_err());
+    assert!(scalar!(Real, U64, 8).binary_digit(3)?);
+    assert!(scalar!(Real, U64, 0).binary_digit(64).is_err());
     let x = v([1., 2., 3., 4.]);
     let y = v([2., 4., 6., 8.]);
     for (kind, expected) in [
@@ -160,7 +160,7 @@ pub fn fourier() -> Result<()> {
                 if i == 1 { 1. } else { 0. },
             );
         }
-        let mut z = Vector::new(a(n), Fill(scalar!(Complex, F64, 1., -1.)?))?;
+        let mut z = Vector::new(a(n), Fill(scalar!(Complex, F64, 1., -1.)))?;
         let id = z.describe().storage.id;
         (&mut z)
             .result_in(SAME_OBJ)
@@ -184,8 +184,8 @@ pub fn spatial() -> Result<()> {
     assert_eq!(cell.periods(), Some([q(10.); 2]));
     assert_eq!(cell.displacement(x, y)?, [q(2.), q(0.)]);
     close(cell.distance(x, y)?, 2.);
-    let z = scalar!(Real, I64, 0)?;
-    let o = scalar!(Real, I64, 1)?;
+    let z = scalar!(Real, I64, 0);
+    let o = scalar!(Real, I64, 1);
     let image = cell.nearest_image(x, y)?;
     assert_eq!(image, [o, z]);
     assert_eq!(cell.image_after_crossings(image, [o, z], [z, z])?, [z; 2]);
@@ -240,12 +240,12 @@ pub fn spatial() -> Result<()> {
         degree_matching(&caps, &ranked, MatchingRule::MaximumCardinality)?,
         [false, true, true]
     );
-    let signs = Matrix::new(a(3), a(3), Fill(scalar!(Real, I32, 1)?), Property::GENERAL)?;
+    let signs = Matrix::new(a(3), a(3), Fill(scalar!(Real, I32, 1)), Property::GENERAL)?;
     let products = (&signs)
         .result_in(NEW_OBJ)
         .periodic_sign_products(3)?
         .finish();
-    assert_eq!(products.read_component(Flat(3))?, scalar!(Real, I32, 18)?);
+    assert_eq!(products.read_component(Flat(3))?, scalar!(Real, I32, 18));
     Ok(())
 }
 pub fn pairs() -> Result<()> {
@@ -258,7 +258,7 @@ pub fn pairs() -> Result<()> {
     sequence.fill_pairs(8, 16, &mut batch)?;
     assert_eq!(sequence.pair_at(8)?, batch[0]);
     assert_eq!(sequence.pairs(8, 16)?.collect::<Result<Vec<_>>>()?, batch);
-    let w = scalar!(Real, U64, 1)?;
+    let w = scalar!(Real, U64, 1);
     let law = StepLaw::Mixture(vec![
         (
             w,
@@ -268,7 +268,7 @@ pub fn pairs() -> Result<()> {
             w,
             StepLaw::UniformRadius(q(0.), q(2.), Quantization::Truncate, Origin::Include),
         ),
-        (w, StepLaw::Fixed([scalar!(Real, I128, -1)?; 2])),
+        (w, StepLaw::Fixed([scalar!(Real, I128, -1); 2])),
     ]);
     let grid = a(2);
     let sequence = Random(&seed, Draw::at(2), Joint(&weights, law))
@@ -285,8 +285,8 @@ pub fn declarations() -> Result<()> {
         random::{Experiment, Replicate, Seed},
         runtime::{Alternative, Calibration, Cost},
     };
-    let two = scalar!(Real, I128, 2)?;
-    let one = scalar!(Real, I128, 1)?;
+    let two = scalar!(Real, I128, 2);
+    let one = scalar!(Real, I128, 1);
     let h = Rational::new(one, two)?;
     let mut total = h;
     (&mut total)

@@ -4,7 +4,6 @@ use crate::{
     destination::{Independent, Output, Recovery, SameObject, Slot, Transfer},
     dtype::Op,
     encoding::convert,
-    runtime::run,
 };
 use std::fmt::Debug;
 
@@ -119,9 +118,14 @@ impl<D: Domain, T: DType> PartialEq for Scalar<D, T> {
     }
 }
 impl<D: Domain, T: DType> Scalar<D, T> {
-    /// Assemble wrapped components in mathematical order, or sample one scalar.
-    pub fn new(parts: impl crate::random::ScalarInput<D, T>) -> Result<Self> {
-        run("scalar.new", None, T::NAME, 1, || parts.build())
+    /// Assemble one or two wrapped real components directly. Sampling from
+    /// `Random` instead returns `Result` and requires an active runtime.
+    #[expect(
+        clippy::new_ret_no_self,
+        reason = "the sealed input selects Self or Result<Self>"
+    )]
+    pub fn new<I: crate::random::ScalarInput<D, T>>(parts: I) -> I::Output {
+        parts.build()
     }
     /// Ordered real components with the original bits.
     pub fn components(&self) -> D::Parts<Scalar<Real, T>> {
@@ -130,29 +134,17 @@ impl<D: Domain, T: DType> Scalar<D, T> {
         })
     }
     #[doc(hidden)]
-    pub fn __literal(parts: D::Parts<T::Word>) -> Result<Self>
+    pub fn __native(parts: D::Parts<T::Word>) -> Self
     where
         T: NativeLiteral,
     {
-        crate::Runtime::active().map_err(|e| e.during("scalar"))?;
-        Ok(Self { parts })
+        Self { parts }
     }
     #[doc(hidden)]
-    pub fn __bits(parts: D::Parts<u128>) -> Result<Self> {
-        crate::Runtime::active().map_err(|e| e.during("scalar"))?;
-        let mut s = Self::zero();
-        for (out, &bits) in s.parts.as_mut().iter_mut().zip(parts.as_ref()) {
-            if bits.checked_shr(T::FORMAT.bits()).unwrap_or(0) != 0 {
-                return Err(Error::new(
-                    "scalar",
-                    Category::Conversion,
-                    Reason::OutOfRange,
-                    T::NAME,
-                ));
-            }
-            *out = T::decode(bits);
+    pub fn __bits(parts: D::Parts<T::Bits>) -> Self {
+        Self {
+            parts: D::array(|i| T::from_bits(parts.as_ref()[i])),
         }
-        Ok(s)
     }
     /// Additive identity in the declared domain and dtype.
     pub fn additive_identity() -> Self {
@@ -333,27 +325,50 @@ native!(
     I8, I16, I32, I64, I128, Isize, U8, U16, U32, U64, U128, Usize, F32, F64
 );
 
-/// Construct a checked numerical literal. Use the bits form for explicit encodings.
+/// Construct a scalar directly from literals or native expressions of the exact
+/// component type. Each expression is evaluated once, in mathematical order.
+/// The `bits` form accepts unsigned words of exactly the encoded width.
+/// Construction never starts or consults the runtime.
 ///
 /// ```
-/// # use wishbone::prelude::*;
-/// # fn main()->wishbone::Result<()> {
-/// Runtime::DEFAULT.start()?;
-/// let a = scalar!(Real, F64, 0.5)?;
-/// let z = scalar!(Complex, F32, 3.0, 4.0)?;
-/// let h = scalar!(Real, F16, bits 0x3c00)?;
-/// # Ok(()) }
+/// use wishbone::prelude::*;
+/// let amplitude = 0.5_f64;
+/// let a = scalar!(Real, F64, amplitude);
+/// let z = scalar!(Complex, F32, 3.0, 4.0);
+/// let word = 0x3c00_u16;
+/// let h = scalar!(Real, F16, bits word);
 /// ```
 /// ```compile_fail
 /// use wishbone::prelude::*;
-/// let a = scalar!(Real, F32, 1.0).unwrap();
-/// let b = scalar!(Real, F64, 1.0).unwrap();
+/// let x = 1.0_f32;
+/// let _ = scalar!(Real, F64, x);
+/// ```
+/// ```compile_fail
+/// use wishbone::prelude::*;
+/// let _ = scalar!(Real, F16, bits 1_u32);
+/// ```
+/// ```compile_fail
+/// use wishbone::prelude::*;
+/// let _ = scalar!(Real, F16, 1_u16);
+/// ```
+/// ```compile_fail
+/// use wishbone::prelude::*;
+/// let _ = scalar!(Complex, F64, 1.0);
+/// ```
+/// ```compile_fail
+/// use wishbone::prelude::*;
+/// let a = scalar!(Real, F32, 1.0);
+/// let b = scalar!(Real, F64, 1.0);
 /// let _ = (&a).result_in(NEW_OBJ).scalar_addition(&b);
 /// ```
 #[macro_export]
-macro_rules! scalar{
-    ($d:ty,$t:ty,bits $($n:literal),+ $(,)?)=>{ $crate::prelude::Scalar::<$d,$t>::__bits([$($n),+]) };
-    ($d:ty,$t:ty,$($n:literal),+ $(,)?)=>{ $crate::prelude::Scalar::<$d,$t>::__literal([$($n),+]) };
+macro_rules! scalar {
+    ($d:ty, $t:ty, bits $($word:expr),+ $(,)?) => {
+        $crate::prelude::Scalar::<$d, $t>::__bits([$($word),+])
+    };
+    ($d:ty, $t:ty, $($value:expr),+ $(,)?) => {
+        $crate::prelude::Scalar::<$d, $t>::__native([$($value),+])
+    };
 }
 impl<D: Domain, T: DType> ResultIn<SameObject> for Scalar<D, T> {
     type Chain = Calculation<Self, Transfer<Self>>;
@@ -364,46 +379,38 @@ impl<D: Domain, T: DType> ResultIn<SameObject> for Scalar<D, T> {
 type Next<D, T, S> = Calculation<Scalar<D, T>, <S as Slot<Scalar<D, T>>>::Next>;
 impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
     fn binary(self, rhs: &Scalar<D, T>, op: Op) -> Result<Next<D, T, S>> {
-        self.step(op.name(), |x| {
-            run(op.name(), None, T::NAME, 1, || {
-                #[cfg(feature = "cuda")]
-                if crate::accelerator::required() {
-                    return Ok(crate::accelerator::dispatch::<D, T, D>(
-                        crate::accelerator::binary_op(op),
-                        [1; 4],
-                        &[*x],
-                        &[*rhs],
-                        1,
-                    )?[0]);
-                }
-                x.binary(op, *rhs)
-            })
+        self.scalar_step(op.name(), T::NAME, |x| {
+            #[cfg(feature = "cuda")]
+            if crate::accelerator::required() {
+                return Ok(crate::accelerator::dispatch::<D, T, D>(
+                    crate::accelerator::binary_op(op),
+                    [1; 4],
+                    &[*x],
+                    &[*rhs],
+                    1,
+                )?[0]);
+            }
+            x.binary(op, *rhs)
         })
     }
     /// Negate all components without changing their dtype.
     pub fn additive_inverse(self) -> Result<Next<D, T, S>> {
-        self.step("additive_inverse", |x| {
-            run("additive_inverse", None, T::NAME, 1, || {
-                #[cfg(feature = "cuda")]
-                if crate::accelerator::required() {
-                    return Ok(crate::accelerator::unary(&[*x], crate::unary::Unary::Negate)?[0]);
-                }
-                x.negated()
-            })
+        self.scalar_step("additive_inverse", T::NAME, |x| {
+            #[cfg(feature = "cuda")]
+            if crate::accelerator::required() {
+                return Ok(crate::accelerator::unary(&[*x], crate::unary::Unary::Negate)?[0]);
+            }
+            x.negated()
         })
     }
     /// Reverse only the imaginary component's sign.
     pub fn complex_conjugate(self) -> Result<Next<D, T, S>> {
-        self.step("complex_conjugate", |x| {
-            run("complex_conjugate", None, T::NAME, 1, || {
-                #[cfg(feature = "cuda")]
-                if crate::accelerator::required() {
-                    return Ok(
-                        crate::accelerator::unary(&[*x], crate::unary::Unary::Conjugate)?[0],
-                    );
-                }
-                x.conjugate()
-            })
+        self.scalar_step("complex_conjugate", T::NAME, |x| {
+            #[cfg(feature = "cuda")]
+            if crate::accelerator::required() {
+                return Ok(crate::accelerator::unary(&[*x], crate::unary::Unary::Conjugate)?[0]);
+            }
+            x.conjugate()
         })
     }
     /// Sum two values of the same type.
@@ -426,55 +433,34 @@ impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
 impl<D: Domain, T: DType, S: Independent<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
     /// Convert to another encoding, rounding in-range values to nearest with ties to even.
     pub fn convert<U: DType>(self, _: U) -> Result<Output<Scalar<D, U>>> {
-        let _placement = self.enter("convert")?;
-        run("convert", None, T::NAME, 1, || {
-            self.slot.get().cast().map(Output::ready)
-        })
+        self.scalar_output("convert", T::NAME, |input| input.cast())
     }
     /// Create an independent value with identical component bits.
     pub fn copy(self) -> Result<Output<Scalar<D, T>>> {
-        let _placement = self.enter("copy")?;
-        #[cfg(feature = "cuda")]
-        if crate::accelerator::required() {
-            return run("copy", None, T::NAME, 1, || {
-                self.slot.get().cast().map(Output::ready)
-            });
-        }
-        Ok(Output::ready(*self.slot.get()))
+        self.scalar_output("copy", T::NAME, |input| {
+            #[cfg(feature = "cuda")]
+            if crate::accelerator::required() {
+                return input.cast();
+            }
+            Ok(*input)
+        })
     }
 }
 impl<D: Domain, T: DType> Calculation<Scalar<D, T>, Transfer<Scalar<D, T>>> {
     /// Keep the mathematical object and change its component dtype. Failure returns the input.
-    pub fn convert<U: DType>(self, _: U) -> Recovery<Scalar<D, T>, Scalar<D, U>> {
-        self.transfer("convert", |input| {
-            run("convert", None, T::NAME, 1, || input.cast())
-        })
+    pub fn convert<U: DType>(self, dtype: U) -> Recovery<Scalar<D, T>, Scalar<D, U>> {
+        self.recover_scalar(|x| x.convert(dtype))
     }
     fn arithmetic(self, rhs: &Scalar<D, T>, op: Op) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
-        self.update_owner(op.name(), |input| {
-            input
-                .result_in(crate::SAME_OBJ)
-                .binary(rhs, op)
-                .map(|x| x.finish())
-        })
+        self.recover_scalar(|x| x.binary(rhs, op))
     }
     /// Negate this value, retaining ownership on failure.
     pub fn additive_inverse(self) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
-        self.update_owner("additive_inverse", |input| {
-            input
-                .result_in(crate::SAME_OBJ)
-                .additive_inverse()
-                .map(|x| x.finish())
-        })
+        self.recover_scalar(|x| x.additive_inverse())
     }
     /// Conjugate this value, retaining ownership on failure.
     pub fn complex_conjugate(self) -> Recovery<Scalar<D, T>, Scalar<D, T>> {
-        self.update_owner("complex_conjugate", |input| {
-            input
-                .result_in(crate::SAME_OBJ)
-                .complex_conjugate()
-                .map(|x| x.finish())
-        })
+        self.recover_scalar(|x| x.complex_conjugate())
     }
     /// Add to the transferred value, retaining ownership on failure.
     pub fn scalar_addition(self, rhs: &Scalar<D, T>) -> Recovery<Scalar<D, T>, Scalar<D, T>> {

@@ -92,7 +92,7 @@ For a sum of selected edge weights, choose the denominator explicitly. Suppose t
 The following example uses total degree. On the same vertex axis, `zero_counts` is a zero-filled `Family<Scalar<Real, U64>, 1>` and `totals` is a zero-filled `Family<Scalar<Real, I8>, 1>`. The edge weights are real `I8` scalars. The caller wants an isolate to retain zero and explicitly chooses a divisor of one there.
 
 ```rust
-let one = scalar!(Real, U64, 1)?;
+let one = scalar!(Real, U64, 1);
 let divisors = (&zero_counts)
     .result_in(NEW_OBJ)
     .ordered_neighborhood_reduction((&graph, Traversal::EITHER), |n, _| {

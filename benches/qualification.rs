@@ -16,15 +16,15 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     }
     let stream = RandomStream::new(Seed::fixed(731))?.branch("qualification")?;
     let axis = Axis::new(131072, None, None)?;
-    let z = scalar!(Real, F64, 0.)?;
-    let q = scalar!(Real, F64, 0.25)?;
-    let a = scalar!(Real, F64, 1.)?;
-    let b = scalar!(Real, F64, 2.)?;
-    let c = scalar!(Real, F64, 3.)?;
-    let t = scalar!(Real, U32, 2)?;
+    let z = scalar!(Real, F64, 0.);
+    let q = scalar!(Real, F64, 0.25);
+    let a = scalar!(Real, F64, 1.);
+    let b = scalar!(Real, F64, 2.);
+    let c = scalar!(Real, F64, 3.);
+    let t = scalar!(Real, U32, 2);
     let p = Vector::new(
         Axis::new(3, None, None)?,
-        Values([q, q, scalar!(Real, F64, 0.5)?]),
+        Values([q, q, scalar!(Real, F64, 0.5)]),
     )?;
     println!("workers,draw,samples,elapsed_ns");
     macro_rules! case {
@@ -52,15 +52,15 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     case!(5, F64, Beta(b, c));
     case!(6, F64, Weibull(b, Scale(a)));
     case!(7, F64, Cauchy(z, Scale(a)));
-    case!(8, F64, StudentT(scalar!(Real, F64, 5.)?));
+    case!(8, F64, StudentT(scalar!(Real, F64, 5.)));
     case!(9, F64, ChiSquared(b));
     case!(
         10,
         F64,
-        PowerLaw(Included(a), Excluded(scalar!(Real, F64, 4.)?), Exponent(a))
+        PowerLaw(Included(a), Excluded(scalar!(Real, F64, 4.)), Exponent(a))
     );
     case!(11, U32, Bernoulli(q));
-    case!(12, U32, Binomial(scalar!(Real, U32, 8)?, q));
+    case!(12, U32, Binomial(scalar!(Real, U32, 8), q));
     case!(13, U32, Poisson(Mean(c)));
     case!(14, U32, Geometric(q, Count::FAILURES));
     case!(15, U32, NegativeBinomial(t, q, Count::FAILURES));
@@ -68,9 +68,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         16,
         U32,
         Hypergeometric(
-            scalar!(Real, U32, 10)?,
-            scalar!(Real, U32, 4)?,
-            scalar!(Real, U32, 3)?
+            scalar!(Real, U32, 10),
+            scalar!(Real, U32, 4),
+            scalar!(Real, U32, 3)
         )
     );
     case!(17, U32, Categorical(&p, Outcome::POSITION));
@@ -78,8 +78,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         18,
         U32,
         Uniform(
-            Included(scalar!(Real, U32, 0)?),
-            Included(scalar!(Real, U32, 6)?)
+            Included(scalar!(Real, U32, 0)),
+            Included(scalar!(Real, U32, 6))
         )
     );
     case!(19, F64, Normal(z, Variance(a)));
@@ -93,12 +93,12 @@ fn joint(workers: usize, dir: PathBuf) -> std::result::Result<(), Box<dyn std::e
     let members = RandomStream::new(Seed::fixed(731))?.branch("joint-qualification")?;
     let axis = Axis::new(131072, None, None)?;
     let two = Axis::new(2, None, None)?;
-    let z = scalar!(Real, F64, 0.)?;
-    let a = scalar!(Real, F64, 1.)?;
-    let neg = scalar!(Real, F64, -1.)?;
-    let half = scalar!(Real, F64, 0.5)?;
-    let q = scalar!(Real, F64, 0.25)?;
-    let t = scalar!(Real, F64, 0.75)?;
+    let z = scalar!(Real, F64, 0.);
+    let a = scalar!(Real, F64, 1.);
+    let neg = scalar!(Real, F64, -1.);
+    let half = scalar!(Real, F64, 0.5);
+    let q = scalar!(Real, F64, 0.25);
+    let t = scalar!(Real, F64, 0.75);
     let mean = Vector::new(two.clone(), Values([z, z]))?;
     let cov = Matrix::new(
         two.clone(),
@@ -155,7 +155,7 @@ fn joint(workers: usize, dir: PathBuf) -> std::result::Result<(), Box<dyn std::e
         axis.clone(),
         two.clone()
     );
-    group!(members, 2, Vector<Complex,F64>, CircularNormal(scalar!(Complex,F64,0.,0.)?,Variance(scalar!(Real,F64,2.)?)),axis.clone());
+    group!(members, 2, Vector<Complex,F64>, CircularNormal(scalar!(Complex,F64,0.,0.),Variance(scalar!(Real,F64,2.))),axis.clone());
     group!(
         stream,
         3,
@@ -177,10 +177,7 @@ fn joint(workers: usize, dir: PathBuf) -> std::result::Result<(), Box<dyn std::e
     let (x, y) = Random(&members, Draw::at(5), Joint(&p, &m))
         .sample_pair([axis.clone()], Outcome::POSITION)?;
     store(5, start, &[&x, &y])?;
-    let steps = Vector::new(
-        two,
-        Values([scalar!(Real, I32, 1)?, scalar!(Real, I32, 0)?]),
-    )?;
+    let steps = Vector::new(two, Values([scalar!(Real, I32, 1), scalar!(Real, I32, 0)]))?;
     let start = Instant::now();
     let (x, y) = Random(
         &members,

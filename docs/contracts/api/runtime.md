@@ -4,7 +4,19 @@
 
 [Imports](imports.md) · Default startup needs only `Runtime` from the prelude. Add `wishbone::runtime::*` for configuration and [explicit diagnostics](imports.md#explicit-specialist-imports) when naming individual event types. Each setup example below starts a separate process.
 
-The application explicitly sets up [one runtime per process](../runtime.md#lifetime-and-scope) before any Wishbone work. Libraries and workers then share it automatically. Concurrent startup attempts take turns validating and acquiring resources, so only the winning configuration creates a lasting worker pool and device allocation. A failed attempt releases its resources and permits a retry. Ordinary calculations execute immediately without a runtime argument.
+The application explicitly sets up [one runtime per process](../runtime.md#lifetime-and-scope) before requesting managed execution. Libraries and workers then share it automatically. Concurrent startup attempts take turns validating and acquiring resources, so only the winning configuration creates a lasting worker pool and device allocation. A failed attempt releases its resources and permits a retry. Ordinary calculations execute immediately without a runtime argument.
+
+## When setup is required
+
+| Request | Before setup | After setup |
+| --- | --- | --- |
+| `scalar!`, typed component assembly and inspection | Direct value | Direct value |
+| Index sets, axes, mappings, attribute keys, uniform grid and Cartesian declarations | Validate locally | Validate locally |
+| Ordinary scalar arithmetic and explicit dtype conversion without placement | Direct CPU execution | Apply the active execution policy and record eligible events |
+| Explicit `execute_on`, including `CPU` and `AUTOMATIC` | `NotInitialized` | Honor the requested placement or report an error |
+| Managed numerical storage, random sampling, serialization and reports | Require setup | Enforce applicable resource and task limits |
+
+No operation starts a runtime implicitly. Values keep their type and identity across startup. Earlier operations are never replayed or added to a report. With `start_managed`, arithmetic must run inside an admitted scope. The absence of a grant cannot restore the pre-start path. Logging thresholds have no effect on these rules.
 
 ## Runtime access
 

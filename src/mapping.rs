@@ -1,6 +1,6 @@
 //! Checked mapping preparation. Rules inspect identities once and never run in numerical kernels.
 use crate::{
-    Axis, Index, Reason, Result, Runtime,
+    Axis, Index, Reason, Result,
     index::{coords, flat, length, position, problem},
     selection::Lineage,
 };
@@ -160,7 +160,6 @@ impl<const N: usize, const S: usize> Indexer<N, S> {
     /// Check a finite rule over the full source domain. The function receives the
     /// original indices and the matching one-based positions. No closure is retained.
     pub fn new(source: [Axis; S], target: [Axis; N], mut rule: impl Rule<S, N>) -> Result<Self> {
-        Runtime::active()?;
         validate(&source)?;
         let count = length(&source)?;
         length(&target)?;

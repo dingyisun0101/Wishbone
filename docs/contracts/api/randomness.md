@@ -19,8 +19,8 @@ Use the existing [runtime setup](runtime.md#runtime-access) once. Choose a seed,
 ```rust
 let root = RandomStream::new(Seed::fixed(731))?;
 let noise = root.branch("example.normal")?;
-let mean = scalar!(Real, F64, 0.0)?;
-let sigma = scalar!(Real, F64, 1.0)?;
+let mean = scalar!(Real, F64, 0.0);
+let sigma = scalar!(Real, F64, 1.0);
 
 let mut x: Family<Vector<Real, F64>> = Family::new(
     members,
@@ -44,7 +44,7 @@ For sequential sampling, borrow the stream exclusively. The following example us
 
 ```rust
 let mut events = root.branch("example.counts")?;
-let probability = scalar!(Real, F64, 0.25)?;
+let probability = scalar!(Real, F64, 0.25);
 let counts: Vector<Real, U32> = Vector::new(
     intervals,
     Random(&mut events, Draw::NEXT, Bernoulli(probability)),

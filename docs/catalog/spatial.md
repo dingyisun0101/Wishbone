@@ -37,7 +37,7 @@ pub struct Cartesian<T: Precision, const N: usize>(/* private fields */);
 impl<T: Precision<Word: Coordinate>, const N: usize> Cartesian<T, N>
 ```
 
-- `pub fn new(periods: Option<Point<T, N>>) -> Result<Self>` — Positive periods for a rectangular cell, or None for open space.
+- `pub fn new(periods: Option<Point<T, N>>) -> Result<Self>` — Declare positive periods for a rectangular cell, or None for open space. No numerical buffers or execution resources are acquired.
 - `pub fn periods(&self) -> Option<Point<T, N>>` — Validated side lengths, absent for open space.
 - `pub fn displacement(&self, from: Point<T, N>, to: Point<T, N>) -> Result<Point<T, N>>` — Nearest-image offset, preserving the orientation at half-period ties.
 - `pub fn distance(&self, from: Point<T, N>, to: Point<T, N>) -> Result<Scalar<Real, T>>` — Nearest-image distance.

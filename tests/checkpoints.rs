@@ -23,20 +23,20 @@ fn checkpoint_and_restart() -> Result<()> {
     )?;
     let xyz = Axis::new(3, None, Some("component"))?;
     let (z, a, b, c, d, e, f, g, h, m) = (
-        scalar!(Real, F64, 0.0)?,
-        scalar!(Real, F64, 1.0)?,
-        scalar!(Real, F64, 2.0)?,
-        scalar!(Real, F64, 3.0)?,
-        scalar!(Real, F64, 4.0)?,
-        scalar!(Real, F64, 5.0)?,
-        scalar!(Real, F64, 6.0)?,
-        scalar!(Real, F64, 8.0)?,
-        scalar!(Real, F64, 10.0)?,
-        scalar!(Real, F64, -2.0)?,
+        scalar!(Real, F64, 0.0),
+        scalar!(Real, F64, 1.0),
+        scalar!(Real, F64, 2.0),
+        scalar!(Real, F64, 3.0),
+        scalar!(Real, F64, 4.0),
+        scalar!(Real, F64, 5.0),
+        scalar!(Real, F64, 6.0),
+        scalar!(Real, F64, 8.0),
+        scalar!(Real, F64, 10.0),
+        scalar!(Real, F64, -2.0),
     );
     let mut r: Positions = Family::new(ab, xyz.clone(), Values([a, b, c, d, e, f]))?;
     let v: Positions = Family::new(ba, xyz, Values([z, m, d, b, z, m]))?;
-    let dt = scalar!(Real, F64, 0.5)?;
+    let dt = scalar!(Real, F64, 0.5);
     step(&mut r, &v, &dt)?;
     let capture = |r: &Positions| {
         Dataset::new(

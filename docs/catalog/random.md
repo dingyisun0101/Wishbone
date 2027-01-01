@@ -751,11 +751,15 @@ impl<'a> Debug for Replicate<'a>
 
 ## ScalarInput
 
-Scalar construction keeps raw machine words outside the numerical interface.
+Inputs to `Scalar::new`. The input determines whether construction can fail.
 
 ```text
-pub trait ScalarInput<D: Domain, T: DType> { }
+pub trait ScalarInput<D: Domain, T: DType>: Sealed {
+    type Output;
+}
 ```
+
+- `type Output` — A scalar for component arrays, or a fallible scalar for a random draw.
 
 ## Scale
 

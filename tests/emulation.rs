@@ -6,8 +6,8 @@ fn short_component_arithmetic() -> Result<()> {
         collection: Collection::TRACE,
         ..Runtime::DEFAULT.log_from(NORMAL)
     })?;
-    let one = scalar!(Real,F16,bits 0x3c00)?;
-    let half_ulp = scalar!(Real,F16,bits 0x1000)?;
+    let one = scalar!(Real,F16,bits 0x3c00);
+    let half_ulp = scalar!(Real,F16,bits 0x1000);
     let before = rt.statistics();
     let sum = (&one)
         .result_in(NEW_OBJ)
@@ -22,37 +22,37 @@ fn short_component_arithmetic() -> Result<()> {
             .events()
             .all(|event| event.emulated && event.dtype == "F16")
     );
-    let max = scalar!(Real,F16,bits 0x7bff)?;
-    let two = scalar!(Real,F16,bits 0x4000)?;
+    let max = scalar!(Real,F16,bits 0x7bff);
+    let two = scalar!(Real,F16,bits 0x4000);
     let inf = (&max)
         .result_in(NEW_OBJ)
         .scalar_multiplication(&two)?
         .finish();
-    assert_eq!(inf, scalar!(Real,F16,bits 0x7c00)?);
-    let smallest = scalar!(Real,F16,bits 1)?;
+    assert_eq!(inf, scalar!(Real,F16,bits 0x7c00));
+    let smallest = scalar!(Real,F16,bits 1);
     assert_eq!(
         (&smallest)
             .result_in(NEW_OBJ)
             .scalar_division(&two)?
             .finish(),
-        scalar!(Real,F16,bits 0)?
+        scalar!(Real,F16,bits 0)
     );
-    let bf = scalar!(Real,BF16,bits 0x3f80)?;
+    let bf = scalar!(Real,BF16,bits 0x3f80);
     assert_eq!(
         (&bf).result_in(NEW_OBJ).scalar_addition(&bf)?.finish(),
-        scalar!(Real,BF16,bits 0x4000)?
+        scalar!(Real,BF16,bits 0x4000)
     );
-    let eight = scalar!(Real,F8E5M2,bits 0x3c)?;
+    let eight = scalar!(Real,F8E5M2,bits 0x3c);
     assert_eq!(
         (&eight)
             .result_in(NEW_OBJ)
             .scalar_addition(&eight)?
             .finish(),
-        scalar!(Real,F8E5M2,bits 0x40)?
+        scalar!(Real,F8E5M2,bits 0x40)
     );
-    let negzero = scalar!(Real,F16,bits 0x8000)?;
-    assert_eq!(negzero, scalar!(Real,F16,bits 0)?);
-    let nan = scalar!(Real,F16,bits 0x7e01)?;
+    let negzero = scalar!(Real,F16,bits 0x8000);
+    assert_eq!(negzero, scalar!(Real,F16,bits 0));
+    let nan = scalar!(Real,F16,bits 0x7e01);
     assert_ne!(nan, nan);
     let values = Tensor::new([Axis::new(2, None, None)?], Values([two, one]))?;
     let min: Scalar<Real, F16> = (&values)

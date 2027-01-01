@@ -5,10 +5,10 @@ fn fixed_entries_and_strided_calculations() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;
     let two = Axis::new(2, None, None)?;
     let three = Axis::new(3, None, None)?;
-    let z = scalar!(Real, I8, 0)?;
-    let a = scalar!(Real, I8, 1)?;
-    let b = scalar!(Real, I8, 2)?;
-    let big = scalar!(Real, I8, 127)?;
+    let z = scalar!(Real, I8, 0);
+    let a = scalar!(Real, I8, 1);
+    let b = scalar!(Real, I8, 2);
+    let big = scalar!(Real, I8, 127);
     let mut t = Tensor::new([two.clone(), three.clone()], Values([a, b, a, z, b, b]))?;
     let cell = Selection([AxisSelection::fix(2), AxisSelection::fix(1)]);
     let independent: Scalar<_, _> = (&t)
@@ -52,12 +52,12 @@ fn fixed_entries_and_strided_calculations() -> Result<()> {
         .result_in(NEW_OBJ)
         .reduce(Reduction::SUM, [1])?
         .finish();
-    assert_eq!(sum, scalar!(Real, I8, 5)?);
+    assert_eq!(sum, scalar!(Real, I8, 5));
     let sel: Scalar<_, _> = (&c)
         .result_in(NEW_OBJ)
         .extract_slice(Selection([AxisSelection::fix(2)]))?
         .finish();
-    assert_eq!(sel, scalar!(Real, I8, 4)?);
+    assert_eq!(sel, scalar!(Real, I8, 4));
     let column: View<_, _, 1> = t.borrow_slice(writes, Access::READ)?;
     let diff = (&column)
         .result_in(NEW_OBJ)
@@ -68,12 +68,12 @@ fn fixed_entries_and_strided_calculations() -> Result<()> {
         .result_in(NEW_OBJ)
         .componentwise_multiplication(&row, Pairing::ALIGNED)?
         .finish();
-    assert_eq!(product.read_component(Flat(2))?, scalar!(Real, I8, 8)?);
+    assert_eq!(product.read_component(Flat(2))?, scalar!(Real, I8, 8));
     let from_view = (&row)
         .result_in(NEW_OBJ)
         .componentwise_addition(&column, Pairing::ALIGNED)?
         .finish();
-    assert_eq!(from_view.read_component(Flat(2))?, scalar!(Real, I8, 6)?);
+    assert_eq!(from_view.read_component(Flat(2))?, scalar!(Real, I8, 6));
     let item = (&column)
         .result_in(NEW_OBJ)
         .broadcast([three, two], [2])?

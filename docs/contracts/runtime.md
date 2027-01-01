@@ -4,11 +4,13 @@ This contract specifies how operation frequencies must guide [Wishbone's automat
 
 ## Lifetime and scope
 
-The application must [start Wishbone](api/runtime.md#runtime-access) once before any workload. `Runtime::DEFAULT.start()?` calls `Runtime::setup` with the default policy. Even an application using all defaults must do this explicitly. This gives the application control of memory, measurement and numerical policy before a library or worker can begin work.
+The application must [start Wishbone](api/runtime.md#runtime-access) once before managed work. `Runtime::DEFAULT.start()?` calls `Runtime::setup` with the default policy. An application using only ordinary scalar arithmetic and declarative inputs can omit setup. Managed work requires explicit setup even with the defaults.
 
 The process permits one successful setup. Validate the initial configuration and make the complete runtime available atomically. A failed attempt leaves no partial runtime and permits a corrected retry. Concurrent setup attempts must serialize. Once one succeeds, reject every other attempt, even with identical settings. No caller can replace or reset the runtime.
 
-Preparing the configuration requires no runtime. Until setup succeeds, runtime lookup and workload requests, including object construction, numerical work and serialization, fail with `Configuration` before they have any effect. Neither access nor observation can start Wishbone. Check readiness at the public operation boundary, outside numerical loops.
+The [setup boundary](api/runtime.md#when-setup-is-required) separates data declarations from execution. Native inputs, wrapped components and index declarations are available without a runtime. Invalid declarations still report errors. An ordinary scalar step that observes no installed runtime executes once on the CPU. Once a runtime is installed, every subsequent scalar step uses the active policy. Explicit placement always requires setup. Neither access nor observation starts Wishbone.
+
+A missing task scope, a rejected policy or an exhausted resource cannot select direct execution. The runtime checks readiness at the public operation boundary, outside numerical loops. Construction produces no operation event. Sampling via `Scalar::new(Random(...))` remains a managed request.
 
 All four layers, libraries and parallel workers share the same runtime. Ordinary calculations need no runtime argument. The process can execute independent operations concurrently. Dropping any or all handles leaves the runtime available until process exit.
 
@@ -155,7 +157,7 @@ Sort by count to find frequent conversions, by total time to find the largest cu
 
 ### Checking the shared runtime
 
-In a fresh process, try `Runtime::current()` and object creation before setup. Both must report `NotInitialized`. Reject an invalid configuration, confirm the runtime remains unavailable and retry with valid settings. Repeat setup with identical settings and then different settings. Both must report `AlreadyInitialized` and preserve the original policy, measurements and ongoing operations.
+In a fresh process, construct scalar inputs and labelled axes. Check scalar arithmetic and conversion. Confirm that `Runtime::current()`, explicit placement and tensor allocation still report `NotInitialized`. Reuse the values and axes after startup and check that measurements begin with the first managed operation. Reject an invalid configuration, confirm the runtime remains unavailable and retry with valid settings. Repeat setup with identical settings and then different settings. Both must report `AlreadyInitialized` and preserve the original policy, measurements and ongoing operations.
 
 In another fresh process, race two valid setup calls with different statistics modes. Exactly one must succeed. Check that callers see the winner's complete configuration. Drop all handles and retrieve the same runtime again.
 

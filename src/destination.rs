@@ -77,6 +77,29 @@ impl<T> Calculation<T, Transfer<T>> {
             }),
         }
     }
+    /// A scalar fits in the result itself. Reuse the borrowed calculation so
+    /// the consuming path enters the same placement and observation scope once.
+    pub(crate) fn recover_scalar<U>(
+        self,
+        work: impl FnOnce(Calculation<T, &T>) -> Result<Output<U>>,
+    ) -> Recovery<T, U> {
+        let borrowed = Calculation {
+            slot: &self.slot.0,
+            placement: self.placement,
+            marker: PhantomData,
+        };
+        match work(borrowed) {
+            Ok(output) => Ok(Calculation {
+                placement: output.placement,
+                slot: Transfer(output.finish()),
+                marker: PhantomData,
+            }),
+            Err(error) => Err(Failed {
+                input: self.slot.0,
+                error: Box::new(error),
+            }),
+        }
+    }
     /// Reuse an atomic in-place step and recover the last successful owner on error.
     pub(crate) fn update_owner(
         mut self,
@@ -213,6 +236,35 @@ impl<T> Slot<T> for &mut T {
     }
 }
 impl<T, S: Slot<T>> Calculation<T, S> {
+    /// Execute a single scalar calculation, preserving explicit placement on
+    /// the next step. Commit only after a successful kernel return.
+    pub(crate) fn scalar_step(
+        self,
+        operation: &'static str,
+        dtype: &'static str,
+        work: impl FnOnce(&T) -> Result<T>,
+    ) -> Result<Calculation<T, S::Next>> {
+        crate::runtime::run_scalar(self.placement, operation, dtype, || {
+            let value = work(self.slot.get())?;
+            Ok(Calculation::new(self.slot.commit(value)))
+        })
+    }
+
+    /// Scalar calculation that can change the static type of its result.
+    pub(crate) fn scalar_output<U>(
+        self,
+        operation: &'static str,
+        dtype: &'static str,
+        work: impl FnOnce(&T) -> Result<U>,
+    ) -> Result<Output<U>>
+    where
+        S: Independent<T>,
+    {
+        crate::runtime::run_scalar(self.placement, operation, dtype, || {
+            work(self.slot.get()).map(Output::ready)
+        })
+    }
+
     pub(crate) fn dispatch<A>(
         self,
         operation: &'static str,

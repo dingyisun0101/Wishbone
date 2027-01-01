@@ -125,8 +125,8 @@ macro_rules! owned {
         entries!($r, slot, $other);
         entries!($r, transfer, $other);
         local!($r, slot, $n);
-        component!($r, new, convert(F32), scalar!(Real, F32, 2.)?);
-        component!($r, transfer, convert(F32), scalar!(Real, F32, 2.)?);
+        component!($r, new, convert(F32), scalar!(Real, F32, 2.));
+        component!($r, transfer, convert(F32), scalar!(Real, F32, 2.));
         component!($r, new, copy(), real!(2.));
     };
 }
@@ -472,14 +472,14 @@ fn views() {
     local!(View, new, 2);
     transformations!(View);
     component!(View, new, copy(), real!(2.));
-    component!(View, new, convert(F32), scalar!(Real, F32, 2.)?);
+    component!(View, new, convert(F32), scalar!(Real, F32, 2.));
     entries!(ViewMut, new, tensor());
     entries!(ViewMut, mutate, tensor());
     local!(ViewMut, new, 2);
     local!(ViewMut, mutate, 2);
     transformations!(ViewMut);
     component!(ViewMut, new, copy(), real!(2.));
-    component!(ViewMut, new, convert(F32), scalar!(Real, F32, 2.)?);
+    component!(ViewMut, new, convert(F32), scalar!(Real, F32, 2.));
     component!(
         ViewMut,
         mutate,

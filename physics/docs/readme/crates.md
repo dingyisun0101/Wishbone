@@ -66,7 +66,7 @@ These measurements give a baseline for checking changes to the models. They cove
 
 ## Installation
 
-Add the model layer to a Rust application. It re-exports Wishbone 0.0.4 as `wishbone_physics::wishbone` and shares its process-wide runtime. The numerical dependency needs a C toolchain, Make and M4 for the first build.
+Add the model layer to a Rust application. It re-exports Wishbone as `wishbone_physics::wishbone` and shares its process-wide runtime. The numerical dependency needs a C toolchain, Make and M4 for the first build.
 
 ```sh
 cargo add wishbone-physics@=0.0.3
@@ -76,21 +76,21 @@ cargo add wishbone-physics@=0.0.3
 
 A unit mass starts at rest one unit from equilibrium. A spring with unit stiffness gives it acceleration **a = −x**. With velocity Verlet and a time step of 1, the first half kick gives velocity −½. The drift brings the mass to ½. Evaluating the spring there gives a final velocity of −¾.
 
-Paste this experiment into `src/main.rs` and run `cargo run`.
+Paste this experiment into `src/main.rs` and run `cargo run`. The scalar values can be prepared before startup. `Mass::new(one)?` still validates that the mass is finite and positive.
 
 ```rust
 use wishbone_physics::{prelude::*, wishbone::Result};
 
 fn main() -> Result<()> {
-    Runtime::DEFAULT.start()?;
-    let zero = scalar!(Real, F64, 0.0)?;
-    let one = scalar!(Real, F64, 1.0)?;
+    let zero = scalar!(Real, F64, 0.0);
+    let one = scalar!(Real, F64, 1.0);
     let particle = Particle {
         position: [one],
         velocity: [zero],
         mass: Mass::new(one)?,
         status: Status::Mobile,
     };
+    Runtime::DEFAULT.start()?;
     let mut state = Motion::new(vec![particle], zero, 0)?;
     let springs = SpringChain {
         tether: Stiffness::new(one)?,
@@ -103,8 +103,8 @@ fn main() -> Result<()> {
     })?.finish();
 
     let p = state.particles()[0];
-    assert_eq!(p.position, [scalar!(Real, F64, 0.5)?]);
-    assert_eq!(p.velocity, [scalar!(Real, F64, -0.75)?]);
+    assert_eq!(p.position, [scalar!(Real, F64, 0.5)]);
+    assert_eq!(p.velocity, [scalar!(Real, F64, -0.75)]);
     assert_eq!(state.clock(), (one, 1));
     Ok(())
 }

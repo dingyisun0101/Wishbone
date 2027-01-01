@@ -13,8 +13,8 @@ fn main() -> Result<()> {
     Runtime::DEFAULT.start()?;
     let root = RandomStream::new(Seed::fixed(731))?;
     let kicks = root.branch("velocity.kick")?;
-    let mean = scalar!(Real, F64, 0.)?;
-    let sigma = StandardDeviation(scalar!(Real, F64, 1.)?);
+    let mean = scalar!(Real, F64, 0.);
+    let sigma = StandardDeviation(scalar!(Real, F64, 1.));
     let at = |step| Scalar::<Real, F64>::new(
         Random(&kicks, Draw::at(step), Normal(mean, sigma))
     );

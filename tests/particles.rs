@@ -34,18 +34,18 @@ fn reordered_and_aligned_particle_steps() -> Result<()> {
         ten,
         minus_two,
     ] = [
-        scalar!(Real, F64, 0.0)?,
-        scalar!(Real, F64, 1.0)?,
-        scalar!(Real, F64, 2.0)?,
-        scalar!(Real, F64, 3.0)?,
-        scalar!(Real, F64, 4.0)?,
-        scalar!(Real, F64, 5.0)?,
-        scalar!(Real, F64, 6.0)?,
-        scalar!(Real, F64, 8.0)?,
-        scalar!(Real, F64, 10.0)?,
-        scalar!(Real, F64, -2.0)?,
+        scalar!(Real, F64, 0.0),
+        scalar!(Real, F64, 1.0),
+        scalar!(Real, F64, 2.0),
+        scalar!(Real, F64, 3.0),
+        scalar!(Real, F64, 4.0),
+        scalar!(Real, F64, 5.0),
+        scalar!(Real, F64, 6.0),
+        scalar!(Real, F64, 8.0),
+        scalar!(Real, F64, 10.0),
+        scalar!(Real, F64, -2.0),
     ];
-    let dt = scalar!(Real, F64, 0.5)?;
+    let dt = scalar!(Real, F64, 0.5);
     for (axis, v) in [
         (reverse, [zero, minus_two, four, two, zero, minus_two]),
         (p.clone(), [two, zero, minus_two, zero, minus_two, four]),

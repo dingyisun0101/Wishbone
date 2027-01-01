@@ -15,10 +15,10 @@ fn sparse_index_obeys_budget_and_owner_lifetime() -> Result<()> {
     let initial = rt.statistics().config();
     let n = 8195;
     let axis = Axis::new(n, None, None)?;
-    let zero = scalar!(Real, F64, 0.0)?;
-    let one = scalar!(Real, F64, 1.0)?;
-    let two = scalar!(Real, F64, 2.0)?;
-    let three = scalar!(Real, F64, 3.0)?;
+    let zero = scalar!(Real, F64, 0.0);
+    let one = scalar!(Real, F64, 1.0);
+    let two = scalar!(Real, F64, 2.0);
+    let three = scalar!(Real, F64, 3.0);
     let mut terms = Vec::with_capacity(n + 1);
     // Empty last row. The transpose has distinct empty and multi-term rows.
     for i in 0..n - 1 {
@@ -36,9 +36,9 @@ fn sparse_index_obeys_budget_and_owner_lifetime() -> Result<()> {
     let live = rt.memory_usage().0;
     let check = |m: &Matrix<Real, F64>, edited: bool| -> Result<()> {
         let first = if edited {
-            scalar!(Real, F64, 5.0)?
+            scalar!(Real, F64, 5.0)
         } else {
-            scalar!(Real, F64, 6.0)?
+            scalar!(Real, F64, 6.0)
         };
         let a = m
             .result_in(NEW_OBJ)

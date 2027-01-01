@@ -6,8 +6,8 @@ fn logging_is_inclusive_and_applies_before_publication() -> Result<()> {
     let rt = Runtime::DEFAULT.start()?;
     let default = rt.statistics();
     assert_eq!(default.config().minimum_severity, CRITICAL);
-    let one = scalar!(Real, F64, 1.0)?;
-    let zero = scalar!(Real, F64, 0.0)?;
+    let one = scalar!(Real, F64, 1.0);
+    let zero = scalar!(Real, F64, 0.0);
     let mut data = Storage::new(16, Fill(zero))?;
     data.write_entry(1, one)?;
     assert_eq!(data.read_entry(1)?, one);

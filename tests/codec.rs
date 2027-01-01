@@ -3,8 +3,8 @@ use wishbone::{Result, prelude::*, serialization::region::ImmutableRegion, seria
 #[test]
 fn packets() -> Result<()> {
     Runtime::DEFAULT.start()?;
-    let x = scalar!(Complex,F64,bits 0x8000000000000000,0x7ff8000000000042)?;
-    let y = scalar!(Complex,F64,bits 0,0x7ff8000000000043)?;
+    let x = scalar!(Complex,F64,bits 0x8000000000000000,0x7ff8000000000042);
+    let y = scalar!(Complex,F64,bits 0,0x7ff8000000000043);
     let mut data = vec![x; 8193];
     for i in (10..data.len()).step_by(173) {
         data[i] = y

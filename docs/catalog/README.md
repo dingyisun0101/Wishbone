@@ -48,9 +48,9 @@ use wishbone::prelude::*;
 fn main() -> wishbone::Result<()> {
     Runtime::DEFAULT.start()?;
     let axis = Axis::new(3, None, None)?;
-    let x = Vector::new(axis.clone(), Fill(scalar!(Real, F64, 2.0)?))?;
-    let mut y = Vector::new(axis, Fill(scalar!(Real, F64, 1.0)?))?;
-    let alpha = scalar!(Real, F64, 3.0)?;
+    let x = Vector::new(axis.clone(), Fill(scalar!(Real, F64, 2.0)))?;
+    let mut y = Vector::new(axis, Fill(scalar!(Real, F64, 1.0)))?;
+    let alpha = scalar!(Real, F64, 3.0);
 
     let increment = (&x)
         .result_in(NEW_OBJ)
@@ -62,7 +62,7 @@ fn main() -> wishbone::Result<()> {
         .componentwise_addition(&increment, Pairing::ALIGNED)?
         .finish();
 
-    assert_eq!(y.read_component(Flat(1))?, scalar!(Real, F64, 7.0)?);
+    assert_eq!(y.read_component(Flat(1))?, scalar!(Real, F64, 7.0));
     Ok(())
 }
 ```

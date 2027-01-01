@@ -12,10 +12,10 @@ fn ties_unordered_terms_and_grouped_products() -> Result<()> {
     let config = runtime.statistics().config();
     let n = 65_539;
     let axis = Axis::new(n, None, None)?;
-    let inf = scalar!(Real,F64,bits 0x7ff0000000000000)?;
-    let neg_inf = scalar!(Real,F64,bits 0xfff0000000000000)?;
-    let pos = scalar!(Real, F64, 0.0)?;
-    let neg = scalar!(Real, F64, -0.0)?;
+    let inf = scalar!(Real,F64,bits 0x7ff0000000000000);
+    let neg_inf = scalar!(Real,F64,bits 0xfff0000000000000);
+    let pos = scalar!(Real, F64, 0.0);
+    let neg = scalar!(Real, F64, -0.0);
     for (op, filler) in [(Reduction::MINIMUM, inf), (Reduction::MAXIMUM, neg_inf)] {
         let mut data = vec![filler; n];
         data[125] = neg;
@@ -29,7 +29,7 @@ fn ties_unordered_terms_and_grouped_products() -> Result<()> {
         assert_eq!(neg.as_bytes(), out.as_bytes());
         assert!(runtime.statistics().events().last().unwrap().simd);
     }
-    let nan = scalar!(Real,F64,bits 0x7ff8000000000001)?;
+    let nan = scalar!(Real,F64,bits 0x7ff8000000000001);
     for (first, failure) in [(0, 1), (12, 12), (4096, 4096), (n - 1, n - 1)] {
         let mut data = vec![pos; 2 * n];
         data[2 * first + 1] = nan;
@@ -50,8 +50,8 @@ fn ties_unordered_terms_and_grouped_products() -> Result<()> {
         }
     }
 
-    let a = scalar!(Real, F32, 1.00001)?;
-    let b = scalar!(Real, F32, 0.99999)?;
+    let a = scalar!(Real, F32, 1.00001);
+    let b = scalar!(Real, F32, 0.99999);
     let x = Tensor::new(
         [axis.clone()],
         Values([a, b].into_iter().cycle().take(n).collect::<Vec<_>>()),

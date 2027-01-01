@@ -5,16 +5,16 @@ fn axis(n: usize) -> Result<Axis> {
     Axis::new(n, None, None)
 }
 fn exercise() -> Result<()> {
-    let z = scalar!(Real, I8, 0)?;
-    let a = scalar!(Real, I8, 1)?;
-    let b = scalar!(Real, I8, 2)?;
-    let c = scalar!(Real, I8, 3)?;
-    let d = scalar!(Real, I8, 4)?;
-    let five = scalar!(Real, I8, 5)?;
-    let six = scalar!(Real, I8, 6)?;
-    let seven = scalar!(Real, I8, 7)?;
-    let eight = scalar!(Real, I8, 8)?;
-    let ten = scalar!(Real, I8, 10)?;
+    let z = scalar!(Real, I8, 0);
+    let a = scalar!(Real, I8, 1);
+    let b = scalar!(Real, I8, 2);
+    let c = scalar!(Real, I8, 3);
+    let d = scalar!(Real, I8, 4);
+    let five = scalar!(Real, I8, 5);
+    let six = scalar!(Real, I8, 6);
+    let seven = scalar!(Real, I8, 7);
+    let eight = scalar!(Real, I8, 8);
+    let ten = scalar!(Real, I8, 10);
     let mut x = Tensor::new([axis(4)?], Values([a, b, c, d]))?;
     let k = Tensor::new([axis(3)?], Values([a, z, b]))?;
     for (boundary, period) in [
@@ -117,7 +117,7 @@ fn exercise() -> Result<()> {
         .result_in(NEW_OBJ)
         .convolution(&k, [("space", Boundary::ZERO)])?
         .finish();
-    assert_eq!(y.read_component(Flat(5))?, scalar!(Real, I8, 8)?);
+    assert_eq!(y.read_component(Flat(5))?, scalar!(Real, I8, 8));
     let corner = Tensor::new([axis(3)?, axis(3)?], Values([z, z, z, z, z, z, z, a, z]))?;
     let corner_out = (&grid)
         .result_in(NEW_OBJ)
@@ -156,7 +156,7 @@ fn exercise() -> Result<()> {
     assert_eq!(grid.read_component(Flat(2))?, c);
     assert_eq!(grid.read_component(Flat(5))?, b);
     assert_eq!(grid.read_component(Flat(6))?, d);
-    let big = scalar!(Real, I8, 127)?;
+    let big = scalar!(Real, I8, 127);
     let mut v = Vector::new(axis(3)?, Values([z, b, big]))?;
     let err = (&mut v)
         .result_in(SAME_OBJ)
@@ -174,7 +174,7 @@ fn exercise() -> Result<()> {
     assert_eq!(family.read_component(Canonical([1, 1]))?, eight);
     assert_eq!(
         family.read_component(Canonical([2, 1]))?,
-        scalar!(Real, I8, 11)?
+        scalar!(Real, I8, 11)
     );
     let mut matrix = Matrix::new(axis(2)?, axis(2)?, Values([a, z, z, b]), Property::DIAGONAL)?;
     (&mut matrix)
@@ -201,19 +201,16 @@ fn exercise() -> Result<()> {
         })?
         .finish();
     assert_eq!(preserved.read_component(Flat(2))?, a);
-    let scalar = scalar!(Complex, F32, 2.0, 3.0)?;
+    let scalar = scalar!(Complex, F32, 2.0, 3.0);
     let complex = Tensor::new([axis(2)?], Values([scalar, scalar]))?;
     let y = (&complex)
         .result_in(NEW_OBJ)
         .map(|x| x.scalar_multiplication(x.complex_conjugate()))?
         .finish();
-    assert_eq!(
-        y.read_component(Flat(1))?,
-        scalar!(Complex, F32, 13.0, 0.0)?
-    );
-    let half = scalar!(Real, F64, 0.5)?;
-    let zero = scalar!(Real, F64, 0.0)?;
-    let huge = scalar!(Real, F64, bits 0x7fef_ffff_ffff_ffff)?;
+    assert_eq!(y.read_component(Flat(1))?, scalar!(Complex, F32, 13.0, 0.0));
+    let half = scalar!(Real, F64, 0.5);
+    let zero = scalar!(Real, F64, 0.0);
+    let huge = scalar!(Real, F64, bits 0x7fef_ffff_ffff_ffff);
     let values = Tensor::new([axis(7)?], Values([huge; 7]))?;
     let weights = Tensor::new([axis(3)?], Values([half, zero, half]))?;
     let sum = (&values)
@@ -232,21 +229,21 @@ fn exercise() -> Result<()> {
         assert_ne!(sum.read_component(Flat(i))?, huge);
         assert_eq!(weighted.read_component(Flat(i))?, huge);
     }
-    let one = scalar!(Real,F16,bits 0x3c00)?;
-    let two = scalar!(Real,F16,bits 0x4000)?;
+    let one = scalar!(Real,F16,bits 0x3c00);
+    let two = scalar!(Real,F16,bits 0x4000);
     let short = Tensor::new([axis(4)?], Values([one; 4]))?;
     let y = (&short)
         .result_in(NEW_OBJ)
         .map(|v| v.scalar_addition(&one))?
         .finish();
     assert_eq!(y.read_component(Flat(1))?, two);
-    let u = scalar!(Real, U128, 1)?;
+    let u = scalar!(Real, U128, 1);
     let huge = Tensor::new([axis(2)?], Values([u, u]))?;
     let y = (&huge)
         .result_in(NEW_OBJ)
         .map(|v| v.scalar_addition(&u))?
         .finish();
-    assert_eq!(y.read_component(Flat(1))?, scalar!(Real, U128, 2)?);
+    assert_eq!(y.read_component(Flat(1))?, scalar!(Real, U128, 2));
     packets_and_edges()
 }
 
@@ -254,10 +251,10 @@ fn packets_and_edges() -> Result<()> {
     // Include crosses of row, packet and parallel work boundaries.
     let width = 137;
     let rows = 37;
-    let a = scalar!(Real, F32, 1.0)?;
-    let b = scalar!(Real, F32, 2.0)?;
-    let c = scalar!(Real, F32, 3.0)?;
-    let d = scalar!(Real, F32, 4.0)?;
+    let a = scalar!(Real, F32, 1.0);
+    let b = scalar!(Real, F32, 2.0);
+    let c = scalar!(Real, F32, 3.0);
+    let d = scalar!(Real, F32, 4.0);
     let values: Vec<_> = (0..width * rows).map(|i| [a, b, c, d][i % 4]).collect();
     let t = Tensor::new([axis(rows)?, axis(width)?], Values(values))?;
     let out = (&t)
@@ -295,7 +292,7 @@ fn local_cpu() -> Result<()> {
         .collect(TRACE)
         .start()?;
     exercise()?;
-    let a = scalar!(Real, F64, 1.0)?;
+    let a = scalar!(Real, F64, 1.0);
     let mut t = Tensor::new([axis(8)?], Values([a; 8]))?;
     let snap = Dataset::new([("t", &t)], Metadata::new())?.serialize(Purpose::CHECKPOINT)?;
     (&mut t)
@@ -321,7 +318,7 @@ fn local_cpu() -> Result<()> {
         ..rt.statistics().config()
     })?;
     assert_eq!(rt.memory_usage().0, 64);
-    let two = scalar!(Real, F64, 2.0)?;
+    let two = scalar!(Real, F64, 2.0);
     (&mut t)
         .result_in(SAME_OBJ)
         .map(|x| x.scalar_multiplication(&two).scalar_addition(&a))?
@@ -331,7 +328,7 @@ fn local_cpu() -> Result<()> {
         .stencil([Boundary::ZERO], |n| n.offset([1]))
         .unwrap_err();
     assert_eq!(err.category, Category::Resources);
-    assert_eq!(t.read_component(Flat(4))?, scalar!(Real, F64, 9.0)?);
+    assert_eq!(t.read_component(Flat(4))?, scalar!(Real, F64, 9.0));
     Ok(())
 }
 #[cfg(feature = "cuda")]

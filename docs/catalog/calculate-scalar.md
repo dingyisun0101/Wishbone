@@ -75,7 +75,7 @@ impl<D: Domain, T: DType, S: Independent<Scalar<D, T>>> Calculation<Scalar<D, T>
 impl<D: Domain, T: DType> Calculation<Scalar<D, T>, Transfer<Scalar<D, T>>>
 ```
 
-- `pub fn convert<U: DType>(self, _: U) -> Result<Calculation<Scalar<D, U>, Transfer<Scalar<D, U>>>, Failed<Scalar<D, T>>>` — Keep the mathematical object and change its component dtype. Failure returns the input.
+- `pub fn convert<U: DType>(self, dtype: U) -> Result<Calculation<Scalar<D, U>, Transfer<Scalar<D, U>>>, Failed<Scalar<D, T>>>` — Keep the mathematical object and change its component dtype. Failure returns the input.
 
 ## copy
 

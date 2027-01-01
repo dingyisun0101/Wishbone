@@ -22,11 +22,11 @@ fn main() -> Result<()> {
 
     let xyz = Axis::new(3, None, Some("component"))?;
     let count = 32_771;
-    let zero = scalar!(Real, F64, 0.0)?;
-    let one = scalar!(Real, F64, 1.0)?;
-    let two = scalar!(Real, F64, 2.0)?;
-    let minus_one = scalar!(Real, F64, -1.0)?;
-    let half = scalar!(Real, F64, 0.5)?;
+    let zero = scalar!(Real, F64, 0.0);
+    let one = scalar!(Real, F64, 1.0);
+    let two = scalar!(Real, F64, 2.0);
+    let minus_one = scalar!(Real, F64, -1.0);
+    let half = scalar!(Real, F64, 0.5);
     // A quarter turn about the positive z axis maps (x,y,z) to (-y,x,z).
     let rotation = Matrix::new(
         xyz.clone(),

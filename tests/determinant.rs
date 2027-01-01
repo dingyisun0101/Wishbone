@@ -5,11 +5,11 @@ use wishbone::{Category, Reason, Result, prelude::*, runtime::*};
 fn ordered_determinants() -> Result<()> {
     let rt = Runtime::setup(RuntimeConfig::default())?;
     let axis = |len| Axis::new(len, None, None);
-    let a = scalar!(Real, I16, 1)?;
-    let b = scalar!(Real, I16, 2)?;
-    let c = scalar!(Real, I16, 3)?;
-    let d = scalar!(Real, I16, 4)?;
-    let z = scalar!(Real, I16, 0)?;
+    let a = scalar!(Real, I16, 1);
+    let b = scalar!(Real, I16, 2);
+    let c = scalar!(Real, I16, 3);
+    let d = scalar!(Real, I16, 4);
+    let z = scalar!(Real, I16, 0);
     let integer = Matrix::new(
         axis(3)?,
         axis(3)?,
@@ -18,7 +18,7 @@ fn ordered_determinants() -> Result<()> {
     )?;
     let base = rt.memory_usage().0;
     let det = (&integer).result_in(NEW_OBJ).determinant()?.finish();
-    assert_eq!(det, scalar!(Real, I16, -8)?);
+    assert_eq!(det, scalar!(Real, I16, -8));
     assert_eq!(rt.memory_usage().0, base);
     let permuted = Matrix::new(
         axis(3)?,
@@ -28,7 +28,7 @@ fn ordered_determinants() -> Result<()> {
     )?;
     assert_eq!(
         (&permuted).result_in(NEW_OBJ).determinant()?.finish(),
-        scalar!(Real, I16, 8)?
+        scalar!(Real, I16, 8)
     );
     let singular = Matrix::new(axis(3)?, axis(3)?, Fill(b), Property::GENERAL)?;
     assert_eq!((&singular).result_in(NEW_OBJ).determinant()?.finish(), z);
@@ -43,7 +43,7 @@ fn ordered_determinants() -> Result<()> {
             .category,
         Category::Shape
     );
-    let big = scalar!(Real, I16, 300)?;
+    let big = scalar!(Real, I16, 300);
     let overflowing = Matrix::new(
         axis(2)?,
         axis(2)?,
@@ -66,16 +66,16 @@ fn ordered_determinants() -> Result<()> {
     // the spacing on the larger-magnitude side of the exact result -8.
     let measured = (&real).result_in(NEW_OBJ).determinant()?.finish();
     let within_bound = [
-        scalar!(Real, F64, -8.000000000000002)?,
-        scalar!(Real, F64, -8.0)?,
-        scalar!(Real, F64, -7.999999999999999)?,
-        scalar!(Real, F64, -7.999999999999998)?,
+        scalar!(Real, F64, -8.000000000000002),
+        scalar!(Real, F64, -8.0),
+        scalar!(Real, F64, -7.999999999999999),
+        scalar!(Real, F64, -7.999999999999998),
     ];
     assert!(within_bound.contains(&measured), "determinant {measured:?}");
-    let z = scalar!(Complex, F64, 0.0, 0.0)?;
-    let i = scalar!(Complex, F64, 0.0, 1.0)?;
-    let a = scalar!(Complex, F64, 1.0, 0.0)?;
-    let b = scalar!(Complex, F64, 2.0, 0.0)?;
+    let z = scalar!(Complex, F64, 0.0, 0.0);
+    let i = scalar!(Complex, F64, 0.0, 1.0);
+    let a = scalar!(Complex, F64, 1.0, 0.0);
+    let b = scalar!(Complex, F64, 2.0, 0.0);
     let complex = Matrix::new(
         axis(3)?,
         axis(3)?,
@@ -84,7 +84,7 @@ fn ordered_determinants() -> Result<()> {
     )?;
     assert_eq!(
         (&complex).result_in(NEW_OBJ).determinant()?.finish(),
-        scalar!(Complex, F64, -4.0, 0.0)?
+        scalar!(Complex, F64, -4.0, 0.0)
     );
     Ok(())
 }

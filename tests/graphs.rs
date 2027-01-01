@@ -33,9 +33,9 @@ fn graph_round_trips() -> Result<()> {
     let weights = Tensor::new(
         [Axis::new(3, Some((&e, e.members().to_vec())), None)?],
         Values([
-            scalar!(Real, I8, 2)?,
-            scalar!(Real, I8, -2)?,
-            scalar!(Real, I8, 0)?,
+            scalar!(Real, I8, 2),
+            scalar!(Real, I8, -2),
+            scalar!(Real, I8, 0),
         ]),
     )?;
     graph.edit(|r| r.set_attribute(Entity::Edges, key, weights))?;
@@ -48,11 +48,11 @@ fn graph_round_trips() -> Result<()> {
     let loop_entry = ByIndex([&b, &loop_edge]);
     assert_eq!(
         endpoints.tail.read_component(loop_entry)?,
-        scalar!(Real, U64, 1)?
+        scalar!(Real, U64, 1)
     );
     assert_eq!(
         endpoints.head.read_component(loop_entry)?,
-        scalar!(Real, U64, 1)?
+        scalar!(Real, U64, 1)
     );
     let order = Selection([
         AxisSelection::members([3, 2, 1]),
@@ -90,7 +90,7 @@ fn graph_round_trips() -> Result<()> {
         .finish();
     assert_eq!(
         signed.matrix.read_component(loop_entry)?,
-        scalar!(Real, I64, 0)?
+        scalar!(Real, I64, 0)
     );
     let restored = Graph::<Directed, Binary>::new(signed, Interpretation::INCIDENCE)?;
     assert_eq!(restored.records().incidences, graph.records().incidences);
@@ -100,11 +100,11 @@ fn graph_round_trips() -> Result<()> {
         .finish();
     assert_eq!(
         counts.matrix.read_component(loop_entry)?,
-        scalar!(Real, U64, 2)?
+        scalar!(Real, U64, 2)
     );
     counts
         .matrix
-        .write_component(loop_entry, scalar!(Real, U64, 0)?)?;
+        .write_component(loop_entry, scalar!(Real, U64, 0))?;
     assert_eq!(
         Graph::<Directed, Binary>::new(counts, Interpretation::INCIDENCE)
             .unwrap_err()
@@ -117,7 +117,7 @@ fn graph_round_trips() -> Result<()> {
         .finish();
     endpoints
         .head
-        .write_component(Canonical([3, 1]), scalar!(Real, U64, 1)?)?;
+        .write_component(Canonical([3, 1]), scalar!(Real, U64, 1))?;
     assert!(Graph::<Directed, Binary>::new(endpoints, Interpretation::ENDPOINTS).is_err());
     let spec =
         |allowed: Vec<Loss>| Projection::new(AdjacencyAxes::SOURCE_ROWS, LoopCount::ONCE, allowed);
@@ -130,15 +130,15 @@ fn graph_round_trips() -> Result<()> {
         .finish();
     assert_eq!(
         multiplicity.matrix.read_component(ByIndex([&a, &b]))?,
-        scalar!(Real, U64, 2)?
+        scalar!(Real, U64, 2)
     );
     assert_eq!(
         multiplicity.matrix.read_component(ByIndex([&b, &b]))?,
-        scalar!(Real, U64, 1)?
+        scalar!(Real, U64, 1)
     );
     assert_eq!(
         multiplicity.matrix.read_component(ByIndex([&c, &c]))?,
-        scalar!(Real, U64, 0)?
+        scalar!(Real, U64, 0)
     );
     let weights = || Adjacency::weight(key, Reduction::SUM);
     let mut allowed = vec![Loss::Identities, Loss::Multiplicity, Loss::Weights];
@@ -157,7 +157,7 @@ fn graph_round_trips() -> Result<()> {
     for pos in 1..=9 {
         assert_eq!(
             projection.matrix.read_component(Flat(pos))?,
-            scalar!(Real, I8, 0)?
+            scalar!(Real, I8, 0)
         );
     }
     assert_eq!(graph.records().incidences.len(), 6);
@@ -173,15 +173,15 @@ fn graph_round_trips() -> Result<()> {
     assert_eq!(
         (&mut w)
             .result_in(SAME_OBJ)
-            .scalar_multiplication(&scalar!(Real, I8, -64)?)
+            .scalar_multiplication(&scalar!(Real, I8, -64))
             .unwrap_err()
             .coordinate,
         [2]
     );
-    assert_eq!(w.read_component(Flat(1))?, scalar!(Real, I8, 2)?);
+    assert_eq!(w.read_component(Flat(1))?, scalar!(Real, I8, 2));
     (&mut w)
         .result_in(SAME_OBJ)
-        .scalar_multiplication(&scalar!(Real, I8, 3)?)?
+        .scalar_multiplication(&scalar!(Real, I8, 3))?
         .finish();
     let bad = graph.edit(|r| {
         r.incidences.remove(0);
@@ -200,22 +200,22 @@ fn graph_round_trips() -> Result<()> {
         restored
             .attribute(Entity::Edges, key, Access::READ)?
             .read_component(Flat(2))?,
-        scalar!(Real, I8, -6)?
+        scalar!(Real, I8, -6)
     );
     let mut rep = (&graph)
         .result_in(NEW_OBJ)
         .represent(Occurrences, Fidelity::LOSSLESS)?
         .finish();
-    rep.tensor.write_component(Flat(1), scalar!(Real, U8, 0)?)?;
+    rep.tensor.write_component(Flat(1), scalar!(Real, U8, 0))?;
     assert!(Graph::<Directed, Binary>::new(rep, Interpretation::OCCURRENCES).is_err());
     // The weight order differs from the graph's edge order.
     let reversed = e.members().iter().rev().cloned().collect();
     let data = Tensor::new(
         [Axis::new(3, Some((&e, reversed)), None)?],
         Values([
-            scalar!(Real, I8, 3)?,
-            scalar!(Real, I8, 2)?,
-            scalar!(Real, I8, 7)?,
+            scalar!(Real, I8, 3),
+            scalar!(Real, I8, 2),
+            scalar!(Real, I8, 7),
         ]),
     )?;
     graph.edit(|r| r.set_attribute(Entity::Edges, key, data))?;
@@ -232,15 +232,15 @@ fn graph_round_trips() -> Result<()> {
         .finish();
     assert_eq!(
         projected.matrix.read_component(Canonical([2, 1]))?,
-        scalar!(Real, I8, 9)?
+        scalar!(Real, I8, 9)
     );
     assert_eq!(
         projected.matrix.read_component(Canonical([2, 2]))?,
-        scalar!(Real, I8, 3)?
+        scalar!(Real, I8, 3)
     );
     assert_eq!(
         projected.matrix.read_component(Canonical([1, 2]))?,
-        scalar!(Real, I8, 0)?
+        scalar!(Real, I8, 0)
     );
     let undirected = Graph::<Undirected, Binary>::from_edges(
         v.clone(),
@@ -275,12 +275,12 @@ fn graph_round_trips() -> Result<()> {
     for coords in [[1, 2], [2, 1]] {
         assert_eq!(
             counts.matrix.read_component(Canonical(coords))?,
-            scalar!(Real, U64, 1)?
+            scalar!(Real, U64, 1)
         );
     }
     assert_eq!(
         counts.matrix.read_component(Canonical([2, 2]))?,
-        scalar!(Real, U64, 2)?
+        scalar!(Real, U64, 2)
     );
     assert_eq!(
         (&undirected)
@@ -303,7 +303,7 @@ fn graph_round_trips() -> Result<()> {
         .finish();
     assert_eq!(
         presence.matrix.read_component(Canonical([2, 2]))?,
-        scalar!(Real, U8, 1)?
+        scalar!(Real, U8, 1)
     );
     let hyper = Edge {
         index: e.index(1)?,
@@ -322,7 +322,7 @@ fn graph_round_trips() -> Result<()> {
         .finish();
     assert_eq!(
         endpoints.tail.read_component(Flat(1))?,
-        scalar!(Real, U64, 2)?
+        scalar!(Real, U64, 2)
     );
     let signed = (&h)
         .result_in(NEW_OBJ)
@@ -330,7 +330,7 @@ fn graph_round_trips() -> Result<()> {
         .finish();
     assert_eq!(
         signed.matrix.read_component(Flat(1))?,
-        scalar!(Real, I64, -2)?
+        scalar!(Real, I64, -2)
     );
     let members = (&h)
         .result_in(NEW_OBJ)
@@ -338,7 +338,7 @@ fn graph_round_trips() -> Result<()> {
         .finish();
     assert_eq!(
         members.matrix.read_component(Flat(1))?,
-        scalar!(Real, U8, 1)?
+        scalar!(Real, U8, 1)
     );
     let restored = Graph::<Directed, Hyper>::new(members, Interpretation::INCIDENCE)?;
     assert_eq!(restored.records().incidences, h.records().incidences);

@@ -19,7 +19,7 @@ Each layer works without the layers above it. The [public API reference](api/REA
 
 ## Rules across layers
 
-- Set up the [shared runtime](api/runtime.md#runtime-access) once at application startup. The caller specifies mathematical intent. Wishbone selects the physical layout and execution path.
+- Set up the [shared runtime](api/runtime.md#runtime-access) once before the application requests managed execution. The caller specifies mathematical intent. Wishbone selects the physical layout and execution path.
 - Use [wrapped numerical values](api/README.md#domain-and-dtype) and explicit mathematical methods. Infer a type only when the local inputs or expected result determine it unambiguously.
 - Choose [`NEW_OBJ` or `SAME_OBJ`](api/README.md#where-a-result-goes) once per calculation. Construction, observations, borrowing, direct edits and serialization have their own calls.
 - Each step [reports its own failure](api/README.md#failure-information) and leaves the last successful state intact. A caller never needs to read statistics to discover an error.

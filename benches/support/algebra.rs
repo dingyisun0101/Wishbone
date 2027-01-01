@@ -56,11 +56,11 @@ pub fn add(t: &Trial) -> Result<()> {
             &[n],
             || {
                 let table = [
-                    scalar!(Real, F32, -2.0)?,
-                    scalar!(Real, F32, -1.0)?,
-                    scalar!(Real, F32, 0.0)?,
-                    scalar!(Real, F32, 1.0)?,
-                    scalar!(Real, F32, 2.0)?,
+                    scalar!(Real, F32, -2.0),
+                    scalar!(Real, F32, -1.0),
+                    scalar!(Real, F32, 0.0),
+                    scalar!(Real, F32, 1.0),
+                    scalar!(Real, F32, 2.0),
                 ];
                 let values = |i| table[key(i)];
                 let x = Vector::new(axis(n)?, Values((0..n).map(values).collect::<Vec<_>>()))?;
@@ -129,7 +129,7 @@ pub fn scale(t: &Trial) -> Result<()> {
             || {
                 Ok((
                     Tensor::new([axis(n)?], Values(numbers(n)?))?,
-                    scalar!(Real, F64, 0.5)?,
+                    scalar!(Real, F64, 0.5),
                 ))
             },
             |(x, k)| Ok((&*x).result_in(NEW_OBJ).scalar_multiplication(k)?.finish()),
@@ -248,13 +248,13 @@ pub fn reduce(t: &Trial) -> Result<()> {
         Backend::Wishbone => {
             let mut entries = numbers(n)?;
             if t.case == Case::Product {
-                let unit = scalar!(Real, F64, 1.0)?;
-                let negative = scalar!(Real, F64, -1.0)?;
+                let unit = scalar!(Real, F64, 1.0);
+                let negative = scalar!(Real, F64, -1.0);
                 for (out, value) in entries.iter_mut().zip(&values) {
                     *out = if *value < 0. { negative } else { unit };
                 }
-                entries[1] = scalar!(Real, F64, 2.0)?;
-                entries[n - 1] = scalar!(Real, F64, 0.5)?;
+                entries[1] = scalar!(Real, F64, 2.0);
+                entries[n - 1] = scalar!(Real, F64, 0.5);
             }
             t.run(
                 &[n],
@@ -803,8 +803,8 @@ pub fn sparse(t: &Trial) -> Result<()> {
             &shape,
             || {
                 let mut entries = Vec::with_capacity(2 * n);
-                let a = scalar!(Real, F64, 2.0)?;
-                let b = scalar!(Real, F64, -1.0)?;
+                let a = scalar!(Real, F64, 2.0);
+                let b = scalar!(Real, F64, -1.0);
                 for i in 0..n {
                     let (p, q) = positions(i);
                     entries.extend([(p + 1, a), (q + 1, b)]);
@@ -813,7 +813,7 @@ pub fn sparse(t: &Trial) -> Result<()> {
                     Matrix::new(
                         axis(n)?,
                         axis(n)?,
-                        Exceptions(scalar!(Real, F64, 0.0)?, entries),
+                        Exceptions(scalar!(Real, F64, 0.0), entries),
                         Property::GENERAL,
                     )?,
                     Vector::new(axis(n)?, Values(numbers(n)?))?,

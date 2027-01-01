@@ -44,13 +44,13 @@ These are median times with runtime initialization measured separately. If the i
 Choose the dependency that owns your calculation.
 
 ```sh
-cargo add wishbone@=0.0.4 --features cuda
+cargo add --git https://github.com/dingyisun0101/Wishbone wishbone --features cuda
 ```
 
 For a physics application, use the model layer.
 
 ```sh
-cargo add wishbone-physics@=0.0.3 --features cuda
+cargo add --git https://github.com/dingyisun0101/Wishbone wishbone-physics --features cuda
 ```
 
 Device execution needs a compatible NVIDIA driver and loadable CUDA libraries. Check [installation](docs/readme/setup.md) before requesting a device. The backend interface is internal to the matching release.
@@ -73,7 +73,7 @@ fn main() -> Result<()> {
         .log_from(NORMAL)
         .collect(TRACE)
         .start()?;
-    let two = scalar!(Real, F64, 2.0)?;
+    let two = scalar!(Real, F64, 2.0);
     let axis = Axis::new(4096, None, None)?;
     let x = Tensor::new([axis], Values(vec![two; 4096]))?;
     let before = runtime.statistics();
@@ -81,7 +81,7 @@ fn main() -> Result<()> {
         .scalar_multiplication(&two)?.finish();
     let step = runtime.statistics().since(&before)?;
     assert!(step.events().any(|e| e.operation == "scalar_multiplication" && e.device.is_some()));
-    assert_eq!(y.read_component(Flat(1))?, scalar!(Real, F64, 4.0)?);
+    assert_eq!(y.read_component(Flat(1))?, scalar!(Real, F64, 4.0));
     Ok(())
 }
 ```

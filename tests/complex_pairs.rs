@@ -12,11 +12,11 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
         .start()?;
     macro_rules! verify {
         ($dtype:ident) => {{
-            let a = scalar!(Complex, $dtype, 0.1, -0.3)?;
-            let b = scalar!(Complex, $dtype, 0.5, 1.25)?;
-            let z = scalar!(Complex, $dtype, -0.0, 0.0)?;
-            let c = scalar!(Complex, $dtype, 0.0, -1.0)?;
-            let d = scalar!(Complex, $dtype, 0.5, -0.1)?;
+            let a = scalar!(Complex, $dtype, 0.1, -0.3);
+            let b = scalar!(Complex, $dtype, 0.5, 1.25);
+            let z = scalar!(Complex, $dtype, -0.0, 0.0);
+            let c = scalar!(Complex, $dtype, 0.0, -1.0);
+            let d = scalar!(Complex, $dtype, 0.5, -0.1);
             let data = [a, b, z, c, d];
             let n = 32_771;
             let right = [c, d, b, a, b];
@@ -127,7 +127,7 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
             )?;
             let mut expected = Vec::new();
             for j in 0..19 {
-                let mut sum = scalar!(Complex, $dtype, 0.0, 0.0)?;
+                let mut sum = scalar!(Complex, $dtype, 0.0, 0.0);
                 for (i, x) in data.iter().enumerate() {
                     let term = x
                         .result_in(NEW_OBJ)
@@ -173,9 +173,9 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
     });
     macro_rules! payloads {
         ($dtype:ident, $a:literal, $b:literal) => {{
-            let a = scalar!(Complex,$dtype,bits $a,$b)?;
-            let b = scalar!(Complex,$dtype,bits $b,$a)?;
-            let unit = scalar!(Complex,$dtype,1.0,0.0)?;
+            let a = scalar!(Complex,$dtype,bits $a,$b);
+            let b = scalar!(Complex,$dtype,bits $b,$a);
+            let unit = scalar!(Complex,$dtype,1.0,0.0);
             let n = 32_771;
             let vector = |data: [Scalar<Complex,$dtype>; 3]| {
                 Tensor::new([Axis::new(n, None, None)?], Values(data.into_iter().cycle().take(n).collect::<Vec<_>>()))

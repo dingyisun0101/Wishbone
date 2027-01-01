@@ -4,9 +4,9 @@ use wishbone::{Result, discrete::Boundary, prelude::*, random::*};
 fn probability_kernels() -> Result<()> {
     Runtime::DEFAULT.start()?;
     product_steps_follow_component_boundaries_and_global_addresses()?;
-    let z = scalar!(Real, F64, 0.)?;
-    let a = scalar!(Real, F64, 1.)?;
-    let half = scalar!(Real, F64, 0.5)?;
+    let z = scalar!(Real, F64, 0.);
+    let a = scalar!(Real, F64, 1.);
+    let half = scalar!(Real, F64, 0.5);
     let left = IndexSet::new(["a", "b"])?;
     let right = IndexSet::new(["x", "y"])?;
     let axis = |set: &IndexSet| Axis::new(2, Some((set, set.members().to_vec())), None);
@@ -35,16 +35,13 @@ fn probability_kernels() -> Result<()> {
     let batch = [Axis::new(32769, None, None)?];
     let grid = Axis::new(2, None, None)?;
     let flat = Vector::new(Axis::new(4, None, None)?, Values([a, z, z, z]))?;
-    let weight = scalar!(Real, U64, 1)?;
+    let weight = scalar!(Real, U64, 1);
     let product = [(&grid, Boundary::PERIODIC); 2];
-    let fixed = StepLaw::Fixed([scalar!(Real, I128, -1)?, scalar!(Real, I128, 3)?]);
+    let fixed = StepLaw::Fixed([scalar!(Real, I128, -1), scalar!(Real, I128, 3)]);
     let seq = Random(&stream, Draw::at(0), Joint(&flat, fixed)).lattice_pairs(product)?;
     let event = seq.pair_at(95)?;
     assert_eq!(event.source.0, [1, 1]);
-    assert_eq!(
-        event.raw,
-        [scalar!(Real, I128, 0)?, scalar!(Real, I128, 4)?]
-    );
+    assert_eq!(event.raw, [scalar!(Real, I128, 0), scalar!(Real, I128, 4)]);
     assert_eq!(event.target.0, [2, 2]);
     let mixture = StepLaw::Mixture(vec![
         (
@@ -55,7 +52,7 @@ fn probability_kernels() -> Result<()> {
             weight,
             StepLaw::PowerRadius(
                 a,
-                scalar!(Real, F64, 9.)?,
+                scalar!(Real, F64, 9.),
                 half,
                 Quantization::Truncate,
                 Origin::Exclude,
@@ -96,7 +93,7 @@ fn probability_kernels() -> Result<()> {
     .sample_pair(batch.clone(), Outcome::POSITION)?;
     let steps = Vector::new(
         rows.clone(),
-        Values([scalar!(Real, I32, 1)?, scalar!(Real, I32, -1)?]),
+        Values([scalar!(Real, I32, 1), scalar!(Real, I32, -1)]),
     )?;
     let (i, j) = Random(
         &stream,
@@ -127,8 +124,8 @@ fn probability_kernels() -> Result<()> {
             j.borrow_member(Flat(k), Access::READ)?,
             &left.members()[1 - s]
         );
-        let one = scalar!(Real, Usize, 1)?;
-        let two = scalar!(Real, Usize, 2)?;
+        let one = scalar!(Real, Usize, 1);
+        let two = scalar!(Real, Usize, 2);
         assert_eq!(first.read_component(Flat(k))?, [one, two][s]);
         assert_eq!(second.read_component(Flat(k))?, [two, one][s]);
     }
@@ -173,8 +170,8 @@ fn probability_kernels() -> Result<()> {
 }
 
 fn product_steps_follow_component_boundaries_and_global_addresses() -> Result<()> {
-    let z = scalar!(Real, F64, 0.)?;
-    let one = scalar!(Real, F64, 1.)?;
+    let z = scalar!(Real, F64, 0.);
+    let one = scalar!(Real, F64, 1.);
     let grid = Axis::new(6, None, None)?;
     let rows = Axis::new(2, None, None)?;
     let cols = Axis::new(3, None, None)?;
@@ -191,10 +188,10 @@ fn product_steps_follow_component_boundaries_and_global_addresses() -> Result<()
         permuted,
         rows.clone(),
         Values([
-            scalar!(Real, I32, -1)?,
-            scalar!(Real, I32, 2)?,
-            scalar!(Real, I32, 0)?,
-            scalar!(Real, I32, 0)?,
+            scalar!(Real, I32, -1),
+            scalar!(Real, I32, 2),
+            scalar!(Real, I32, 0),
+            scalar!(Real, I32, 0),
         ]),
     )?;
     let mut stream = RandomStream::new(Seed::fixed(355))?;
@@ -219,11 +216,8 @@ fn product_steps_follow_component_boundaries_and_global_addresses() -> Result<()
             Random(&stream, Draw::at(4), law()).sample_pair([n.clone()], Outcome::POSITION)?;
         let (x, y) = Random(&stream, Draw::at(4).origin(Canonical([13])), law())
             .sample_pair([Axis::new(1, None, None)?], Outcome::POSITION)?;
-        assert_eq!(x.read_component(Flat(1))?, scalar!(Real, Usize, 3)?);
-        assert_eq!(
-            y.read_component(Flat(1))?,
-            Scalar::<Real, Usize>::__literal([expected])?
-        );
+        assert_eq!(x.read_component(Flat(1))?, scalar!(Real, Usize, 3));
+        assert_eq!(y.read_component(Flat(1))?, scalar!(Real, Usize, expected));
         for k in 1..=17 {
             assert_eq!(a.read_component(Flat(k))?, x.read_component(Flat(1))?);
             assert_eq!(b.read_component(Flat(k))?, y.read_component(Flat(1))?);

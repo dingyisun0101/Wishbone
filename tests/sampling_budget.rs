@@ -6,8 +6,8 @@ fn cold_failure_cache_eviction_and_recovery() -> Result<()> {
     let config = Runtime::DEFAULT.limit(CPU, threads(1)).execute_on(CPU);
     let rt = config.limit(RAM, bytes(900)).start()?;
     let mut s = RandomStream::new(Seed::fixed(7))?;
-    let z = scalar!(Real, F64, 0.)?;
-    let law = Uniform(Included(z), Excluded(scalar!(Real, F64, 1.)?));
+    let z = scalar!(Real, F64, 0.);
+    let law = Uniform(Included(z), Excluded(scalar!(Real, F64, 1.)));
     let axis = Axis::new(32, None, None)?;
     // Counters with their collision scratch require 768 bytes. The output
     // requires another 256. Each alone fits 900 bytes.

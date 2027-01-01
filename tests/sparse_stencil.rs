@@ -21,11 +21,11 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
     let axis = Axis::new(n, None, None)?;
     macro_rules! check {
         ($dtype:ident, $native:ty) => {{
-            let zero = scalar!(Real, $dtype, 0.0)?;
-            let minus_zero = scalar!(Real, $dtype, -0.0)?;
-            let small = scalar!(Real, $dtype, 1.0)?;
-            let large = scalar!(Real, $dtype, 1.0e20)?;
-            let other = scalar!(Real, $dtype, -1.0e20)?;
+            let zero = scalar!(Real, $dtype, 0.0);
+            let minus_zero = scalar!(Real, $dtype, -0.0);
+            let small = scalar!(Real, $dtype, 1.0);
+            let large = scalar!(Real, $dtype, 1.0e20);
+            let other = scalar!(Real, $dtype, -1.0e20);
             let input = [small, minus_zero, zero, small, small, small, large, small];
             let values = (0..n).map(|i| input[i % input.len()]).collect::<Vec<_>>();
             let v = Vector::new(axis.clone(), Values(values.clone()))?;
@@ -148,9 +148,9 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
     let m = 4099usize;
     let rows = Axis::new(m, None, None)?;
     let cols = Axis::new(m + 6, None, None)?;
-    let one = scalar!(Real, F64, 1.0)?;
-    let zero = scalar!(Real, F64, 0.0)?;
-    let two = scalar!(Real, F64, 2.0)?;
+    let one = scalar!(Real, F64, 1.0);
+    let zero = scalar!(Real, F64, 0.0);
+    let two = scalar!(Real, F64, 2.0);
     let x = Vector::new(
         cols.clone(),
         Values(
@@ -180,9 +180,9 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
         assert_eq!(rt.statistics().events().last().unwrap().simd, shift == 0);
         for i in 0..m {
             let want = if pos(i).is_multiple_of(2) {
-                scalar!(Real, F64, 7.0)?
+                scalar!(Real, F64, 7.0)
             } else {
-                scalar!(Real, F64, 8.0)?
+                scalar!(Real, F64, 8.0)
             };
             assert_eq!(y.read_component(Flat(i + 1))?, want);
         }

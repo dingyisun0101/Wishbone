@@ -533,29 +533,46 @@ impl<D: Domain, T: DType, const N: usize, L: Law<D, T>> Contents<D, T, N>
     }
 }
 
-/// Scalar construction keeps raw machine words outside the numerical interface.
-pub trait ScalarInput<D: Domain, T: DType> {
+// Keep the output tied to the requested scalar. An external implementation
+// must not turn Scalar::new into an unchecked conversion or arbitrary builder.
+mod scalar_input {
+    use super::*;
+    pub trait Sealed {}
+    impl<T: DType> Sealed for [Scalar<Real, T>; 1] {}
+    impl<T: DType> Sealed for [Scalar<Real, T>; 2] {}
+    impl<S, B, L> Sealed for Random<S, B, L> {}
+}
+
+/// Inputs to `Scalar::new`. The input determines whether construction can fail.
+pub trait ScalarInput<D: Domain, T: DType>: scalar_input::Sealed {
+    /// A scalar for component arrays, or a fallible scalar for a random draw.
+    type Output;
     #[doc(hidden)]
-    fn build(self) -> Result<Scalar<D, T>>;
+    fn build(self) -> Self::Output;
 }
 impl<T: DType> ScalarInput<Real, T> for [Scalar<Real, T>; 1] {
-    fn build(self) -> Result<Scalar<Real, T>> {
-        Ok(self[0])
+    type Output = Scalar<Real, T>;
+    fn build(self) -> Self::Output {
+        self[0]
     }
 }
 impl<T: DType> ScalarInput<crate::Complex, T> for [Scalar<Real, T>; 2] {
-    fn build(self) -> Result<Scalar<crate::Complex, T>> {
-        Ok(Scalar {
+    type Output = Scalar<crate::Complex, T>;
+    fn build(self) -> Self::Output {
+        Scalar {
             parts: self.map(|x| x.parts[0]),
-        })
+        }
     }
 }
 impl<D: Domain, T: DType, S, B, L> ScalarInput<D, T> for Random<S, B, L>
 where
     Self: Contents<D, T, 0>,
 {
-    fn build(self) -> Result<Scalar<D, T>> {
-        self.initialize(&[], 1, |v| Ok(v.get(0)))
+    type Output = Result<Scalar<D, T>>;
+    fn build(self) -> Self::Output {
+        run("scalar.new", None, T::NAME, 1, || {
+            self.initialize(&[], 1, |v| Ok(v.get(0)))
+        })
     }
 }
 

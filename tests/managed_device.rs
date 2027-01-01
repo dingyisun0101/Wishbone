@@ -22,14 +22,14 @@ fn exclusive_device_grant() -> Result<()> {
     assert!(host.grant(gpu, ()).is_err());
     let other = host.grant(cfg, ())?;
     let compute = || {
-        let x = scalar!(Real, F64, 2.0)?;
+        let x = scalar!(Real, F64, 2.0);
         let t = Tensor::new([Axis::new(512, None, None)?], Values([x; 512]))?;
         let out = (&t)
             .result_in(NEW_OBJ)
             .execute_on(GPU)
             .scalar_multiplication(&x)?
             .finish();
-        assert_eq!(out.read_component(Flat(1))?, scalar!(Real, F64, 4.0)?);
+        assert_eq!(out.read_component(Flat(1))?, scalar!(Real, F64, 4.0));
         Ok(out)
     };
     assert!(other.run(compute).is_err());
@@ -41,8 +41,8 @@ fn exclusive_device_grant() -> Result<()> {
             ($dtype:ident, $n:literal, $tol:literal, $normalization:expr) => {{
                 let axis = Axis::new($n, None, None)?;
                 let mut plan = Fourier::<$dtype>::new(&axis, $normalization)?;
-                let unit = scalar!(Complex, $dtype, 1.0, 0.5)?;
-                let mut data = vec![scalar!(Complex, $dtype, 0.0, 0.0)?; $n];
+                let unit = scalar!(Complex, $dtype, 1.0, 0.5);
+                let mut data = vec![scalar!(Complex, $dtype, 0.0, 0.0); $n];
                 data[1] = unit;
                 let z = Vector::new(axis, Values(data))?;
                 for direction in [true, false] {
@@ -61,7 +61,7 @@ fn exclusive_device_grant() -> Result<()> {
                     };
                     let a = execute(Execution::Cpu)?;
                     let b = execute(Execution::Gpu)?;
-                    let tol = scalar!(Real, $dtype, $tol)?;
+                    let tol = scalar!(Real, $dtype, $tol);
                     for i in 1..=$n {
                         let left = a.read_component(Flat(i))?.components();
                         let right = b.read_component(Flat(i))?.components();
@@ -74,8 +74,8 @@ fn exclusive_device_grant() -> Result<()> {
         }
         compare_spectrum!(F64, 257, 1e-11, Normalization::Inverse);
         compare_spectrum!(F32, 128, 1e-5, Normalization::Unnormalized);
-        let cell = Cartesian::<F64, 3>::new(Some([scalar!(Real, F64, 10.)?; 3]))?;
-        let f = |v| Scalar::<Real, F64>::__literal([v]).unwrap();
+        let cell = Cartesian::<F64, 3>::new(Some([scalar!(Real, F64, 10.); 3]))?;
+        let f = |v| scalar!(Real, F64, v);
         let points: Vec<_> = (0..=257)
             .map(|i| {
                 [

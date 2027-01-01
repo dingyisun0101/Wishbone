@@ -1,5 +1,5 @@
 //! Mathematical indices and the correspondence between axes. Positions begin at one.
-use crate::{Category, Error, ObjectId, Reason, Result, Runtime};
+use crate::{Category, Error, ObjectId, Reason, Result};
 use std::{collections::HashMap, sync::Arc};
 
 /// An integer, label or ordered compound key within an index set.
@@ -67,9 +67,9 @@ pub(crate) fn mismatch(detail: impl Into<String>) -> Error {
     Error::new("shape", Category::Shape, Reason::Mismatch, detail)
 }
 impl IndexSet {
-    /// Give these keys a new set identity. Duplicate keys fail construction.
+    /// Give these keys a new set identity without starting a runtime.
+    /// Duplicate keys fail construction.
     pub fn new<K: Into<Key>>(keys: impl IntoIterator<Item = K>) -> Result<Self> {
-        Runtime::active().map_err(|e| e.during("IndexSet.new"))?;
         Self::with_id(ObjectId::fresh(), keys)
     }
     pub(crate) fn with_id<K: Into<Key>>(
@@ -192,13 +192,13 @@ impl Axis {
         });
         Self::build(positions.len(), labels, self.role.clone())
     }
-    /// Specify extent, optional set and ordered active indices, and optional mathematical role.
+    /// Specify extent, optional set and ordered active indices, and optional
+    /// mathematical role. Check membership and extent independently of execution.
     pub fn new(
         extent: usize,
         labels: Option<(&IndexSet, Vec<Index>)>,
         role: Option<&str>,
     ) -> Result<Self> {
-        Runtime::active().map_err(|e| e.during("Axis.new"))?;
         Self::build(extent, labels.map(|(s, v)| (s.id, v)), role.map(Into::into))
     }
     pub(crate) fn build(

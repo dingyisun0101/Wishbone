@@ -17,15 +17,15 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
         None,
     )?;
     let (z, o, t, three, four, five, six, m, neg) = (
-        scalar!(Real, F64, 0.0)?,
-        scalar!(Real, F64, 1.0)?,
-        scalar!(Real, F64, 2.0)?,
-        scalar!(Real, F64, 3.0)?,
-        scalar!(Real, F64, 4.0)?,
-        scalar!(Real, F64, 5.0)?,
-        scalar!(Real, F64, 6.0)?,
-        scalar!(Real, F64, -1.0)?,
-        scalar!(Real, F64, -2.0)?,
+        scalar!(Real, F64, 0.0),
+        scalar!(Real, F64, 1.0),
+        scalar!(Real, F64, 2.0),
+        scalar!(Real, F64, 3.0),
+        scalar!(Real, F64, 4.0),
+        scalar!(Real, F64, 5.0),
+        scalar!(Real, F64, 6.0),
+        scalar!(Real, F64, -1.0),
+        scalar!(Real, F64, -2.0),
     );
     let mut sources = [
         Vector::new(components.clone(), Values([z, neg, four]))?,
@@ -46,7 +46,7 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
     )?;
     let dr = (&velocities)
         .result_in(NEW_OBJ)
-        .scalar_multiplication(&scalar!(Real, F64, 0.5)?)?
+        .scalar_multiplication(&scalar!(Real, F64, 0.5))?
         .finish();
     (&mut positions)
         .result_in(SAME_OBJ)
@@ -62,7 +62,7 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
             .0
             .iter()
             .collect::<Vec<_>>(),
-        [six, six, scalar!(Real, F64, 10.0)?]
+        [six, six, scalar!(Real, F64, 10.0)]
     );
     assert_eq!(
         positions
@@ -165,7 +165,7 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
             t,
             m,
             three,
-            scalar!(Real, F64, -5.0)?,
+            scalar!(Real, F64, -5.0),
             four,
             six
         ]

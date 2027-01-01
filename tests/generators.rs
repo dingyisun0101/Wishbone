@@ -19,8 +19,8 @@ fn reference<R: Rng + SeedableRng>(kind: Native) -> Result<()> {
     let mut master = SmallRng::seed_from_u64(731);
     let mut lanes: Vec<_> = (0..32).map(|_| R::from_rng(&mut master)).collect();
     let mut s = NativeStream::new(kind, Seed::fixed(731))?;
-    let z = scalar!(Real, F64, 0.0)?;
-    let u = scalar!(Real, F64, 1.0)?;
+    let z = scalar!(Real, F64, 0.0);
+    let u = scalar!(Real, F64, 1.0);
     for n in [0usize, 17, 65539, 1024] {
         let v = Vector::new(
             axis(n)?,
@@ -29,7 +29,7 @@ fn reference<R: Rng + SeedableRng>(kind: Native) -> Result<()> {
         let d = rand_distr::Uniform::new(0.0f64, 1.0).unwrap();
         for i in 0..n {
             let x = d.sample(&mut lanes[i / n.div_ceil(32)]);
-            assert_eq!(v.read_component(Flat(i + 1))?, Scalar::__literal([x])?);
+            assert_eq!(v.read_component(Flat(i + 1))?, scalar!(Real, F64, x));
         }
     }
     let snap = Dataset::new([("rng", &s as &dyn Capture)], Metadata::new())?
@@ -58,8 +58,8 @@ fn reference<R: Rng + SeedableRng>(kind: Native) -> Result<()> {
     let d = rand_distr::Normal::new(0.0f64, 1.0).unwrap();
     for i in 0..133 {
         let x = d.sample(&mut lanes[i / 5]);
-        assert_eq!(a.read_component(Flat(i + 1))?, Scalar::__literal([x])?);
-        assert_eq!(b.read_component(Flat(i + 1))?, Scalar::__literal([x])?);
+        assert_eq!(a.read_component(Flat(i + 1))?, scalar!(Real, F64, x));
+        assert_eq!(b.read_component(Flat(i + 1))?, scalar!(Real, F64, x));
     }
     Ok(())
 }
@@ -72,7 +72,7 @@ fn profiles() -> Result<()> {
         Draw::at(5).coordinates("hello", Component(7, 2, 0)),
         Word,
     ))?;
-    assert_eq!(v, scalar!(Real, U64, 0xf29cf1a3268a5853)?);
+    assert_eq!(v, scalar!(Real, U64, 0xf29cf1a3268a5853));
     let direct = RandomStream::new(G::INDEXED_SPLITMIX64.seeded(Seed::fixed(731)))?;
     let v: Vector<Real, U64> = Vector::new(
         axis(6)?,
@@ -80,7 +80,7 @@ fn profiles() -> Result<()> {
     )?;
     assert_eq!(
         v.read_component(Flat(3))?,
-        scalar!(Real, U64, 0xf29cf1a3268a5853)?
+        scalar!(Real, U64, 0xf29cf1a3268a5853)
     );
     assert!(
         Vector::<Real, U64>::new(
@@ -90,15 +90,15 @@ fn profiles() -> Result<()> {
         .is_err()
     );
     let unit = Uniform(
-        Included(scalar!(Real, F64, 0.0)?),
-        Excluded(scalar!(Real, F64, 1.0)?),
+        Included(scalar!(Real, F64, 0.0)),
+        Excluded(scalar!(Real, F64, 1.0)),
     );
     let v = Vector::new(
         axis(6)?,
         Random(&direct, Draw::at(5).coordinates("hello", Items(7, 3)), unit),
     )?;
     let x = (0xf29cf1a3268a5853u64 >> 11) as f64 / (1u64 << 53) as f64;
-    assert_eq!(v.read_component(Flat(3))?, Scalar::__literal([x])?);
+    assert_eq!(v.read_component(Flat(3))?, scalar!(Real, F64, x));
     // Native staged-math 6e964b9 indexed.rs, host v1 at the explicit item addresses.
     let standard = || Draw::at(5).coordinates("hello", Items(7, 3));
     let left = Vector::new(
@@ -107,8 +107,8 @@ fn profiles() -> Result<()> {
             &direct,
             standard(),
             Normal(
-                scalar!(Real, F32, 0.)?,
-                StandardDeviation(scalar!(Real, F32, 1.)?),
+                scalar!(Real, F32, 0.),
+                StandardDeviation(scalar!(Real, F32, 1.)),
             ),
         ),
     )?;
@@ -118,8 +118,8 @@ fn profiles() -> Result<()> {
             &direct,
             standard(),
             Normal(
-                scalar!(Real, F64, 0.)?,
-                StandardDeviation(scalar!(Real, F64, 1.)?),
+                scalar!(Real, F64, 0.),
+                StandardDeviation(scalar!(Real, F64, 1.)),
             ),
         ),
     )?;
@@ -136,11 +136,11 @@ fn profiles() -> Result<()> {
     {
         assert_eq!(
             left.read_component(Flat(i + 1))?,
-            Scalar::__literal([f32::from_bits(f)])?
+            scalar!(Real, F32, bits f)
         );
         assert_eq!(
             right.read_component(Flat(i + 1))?,
-            Scalar::__literal([f64::from_bits(d)])?
+            scalar!(Real, F64, bits d)
         );
     }
     reference::<Pcg64>(G::PCG64)?;

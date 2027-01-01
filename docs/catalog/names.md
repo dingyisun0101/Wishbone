@@ -560,7 +560,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `OUTGOING` | [`Traversal`](graph.md#traversal) |
 | `outgoing` | [`DegreeLimits`](spatial.md#degreelimits) |
 | `OutOfRange` | [`Reason`](root.md#reason) |
-| `Output` | [`AttributeAccess`](graph.md#attributeaccess) · [`FamilyAccess`](prelude.md#familyaccess) · [`SliceAccess`](prelude.md#sliceaccess) |
+| `Output` | [`AttributeAccess`](graph.md#attributeaccess) · [`FamilyAccess`](prelude.md#familyaccess) · [`ScalarInput`](random.md#scalarinput) · [`SliceAccess`](prelude.md#sliceaccess) |
 | `output_bytes` | [`LayoutChanges`](runtime-diagnostics.md#layoutchanges) |
 | `Overflow` | [`Reason`](root.md#reason) |
 | `owner_coordinate` | [`Error`](root.md#error) |

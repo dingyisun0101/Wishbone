@@ -6,6 +6,28 @@ A velocity component might be a real number stored in binary32. A Fourier amplit
 
 `Scalar<Real, F32>` and `Scalar<Complex, F32>` share a dtype and have different domains. Ordinary arithmetic preserves the selected dtype. A conversion is an explicit calculation.
 
+## Bring values into a model
+
+Use `scalar!` for a literal, a configuration field or a value supplied by another library. The Rust type must match the named dtype exactly. For example, an `f32` value requires `F32` even if a wider representation would preserve it.
+
+```rust
+use wishbone::prelude::*;
+
+fn main() -> Result<(), std::num::ParseFloatError> {
+    let measured = "3.5";
+    let x = scalar!(Real, F64, measured.parse::<f64>()?);
+    let y = scalar!(Real, F64, 2.0);
+    let z = Scalar::<Complex, F64>::new([x, y]);
+    assert_eq!(z, scalar!(Complex, F64, 3.5, 2.0));
+
+    let encoding = 0x3c00_u16;
+    assert_eq!(scalar!(Real, F16, bits encoding), Scalar::multiplicative_identity());
+    Ok(())
+}
+```
+
+Parsing may fail, so `?` belongs on the parse call. Once Rust knows the exact type and number of components, construction returns the value directly. To consume a bit pattern, supply the exact unsigned word for the [encoding](../contracts/api/values.md#scalars). A random draw can still fail and uses `Scalar::new(Random(...))?`.
+
 ## Choose the precision before the operation
 
 The values 120 and 20 both fit in a signed byte. Their sum does not. If the sum belongs in a wider dtype, widen the operands first.
@@ -14,14 +36,13 @@ The values 120 and 20 both fit in a signed byte. Their sum does not. If the sum 
 use wishbone::{prelude::*, Result};
 
 fn main() -> Result<()> {
-    Runtime::DEFAULT.start()?;
-    let a = scalar!(Real, I8, 120)?;
-    let b = scalar!(Real, I8, 20)?;
+    let a = scalar!(Real, I8, 120);
+    let b = scalar!(Real, I8, 20);
     assert!((&a).result_in(NEW_OBJ).scalar_addition(&b).is_err());
 
     let wide = (&b).result_in(NEW_OBJ).convert(I64)?.finish();
     let sum = (&a).result_in(NEW_OBJ).convert(I64)?.scalar_addition(&wide)?.finish();
-    assert_eq!(sum, scalar!(Real, I64, 140)?);
+    assert_eq!(sum, scalar!(Real, I64, 140));
     Ok(())
 }
 ```

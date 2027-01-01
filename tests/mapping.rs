@@ -21,8 +21,8 @@ fn composed_positions_and_original_identities() -> Result<()> {
         Some((&components, components.members().to_vec())),
         Some("component"),
     )?;
-    let zero = scalar!(Real, I16, 0)?;
-    let one = scalar!(Real, I16, 1)?;
+    let zero = scalar!(Real, I16, 0);
+    let one = scalar!(Real, I16, 1);
     let ay = [particles.index("A")?, components.index("y")?];
     let by = [particles.index("B")?, components.index("y")?];
     let mut t = Tensor::new([p.clone(), c.clone()], Fill(zero))?;

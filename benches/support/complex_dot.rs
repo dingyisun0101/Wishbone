@@ -105,11 +105,11 @@ pub fn run(t: &Trial) -> Result<()> {
                 ),
                 Backend::Wishbone => {
                     let table = [
-                        scalar!(Complex, $dtype, -2.0, 1.0)?,
-                        scalar!(Complex, $dtype, -1.0, -2.0)?,
-                        scalar!(Complex, $dtype, 0.0, 2.0)?,
-                        scalar!(Complex, $dtype, 1.0, 0.0)?,
-                        scalar!(Complex, $dtype, 2.0, -1.0)?,
+                        scalar!(Complex, $dtype, -2.0, 1.0),
+                        scalar!(Complex, $dtype, -1.0, -2.0),
+                        scalar!(Complex, $dtype, 0.0, 2.0),
+                        scalar!(Complex, $dtype, 1.0, 0.0),
+                        scalar!(Complex, $dtype, 2.0, -1.0),
                     ];
                     let vector = |side| {
                         Vector::new(

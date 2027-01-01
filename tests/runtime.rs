@@ -6,8 +6,10 @@ fn setup_once_and_measure_only_actual_calls() -> Result<()> {
         Runtime::current().unwrap_err().reason,
         Reason::NotInitialized
     );
+    let unit = scalar!(Real, I8, 1);
+    assert_eq!(unit, Scalar::multiplicative_identity());
     assert_eq!(
-        scalar!(Real, I8, 1).unwrap_err().reason,
+        Runtime::current().unwrap_err().reason,
         Reason::NotInitialized
     );
     let bad = RuntimeConfig {
@@ -67,20 +69,20 @@ fn setup_once_and_measure_only_actual_calls() -> Result<()> {
         ..winner
     })?;
     let before = rt.statistics();
-    let mut x = scalar!(Real, I8, 120)?;
+    let mut x = scalar!(Real, I8, 120);
     let error = (&mut x)
         .result_in(SAME_OBJ)
-        .scalar_addition(&scalar!(Real, I8, 5)?)?
-        .scalar_addition(&scalar!(Real, I8, 3)?)
+        .scalar_addition(&scalar!(Real, I8, 5))?
+        .scalar_addition(&scalar!(Real, I8, 3))
         .unwrap_err();
     assert_eq!(
         (error.operation, error.reason),
         ("scalar_addition", Reason::Overflow)
     );
-    assert_eq!(x, scalar!(Real, I8, 125)?);
+    assert_eq!(x, scalar!(Real, I8, 125));
     (&mut x)
         .result_in(SAME_OBJ)
-        .scalar_subtraction(&scalar!(Real, I8, 1)?)?
+        .scalar_subtraction(&scalar!(Real, I8, 1))?
         .finish();
     let now = rt.statistics();
     let period = now.since(&before)?;
@@ -97,7 +99,7 @@ fn setup_once_and_measure_only_actual_calls() -> Result<()> {
     })?;
     assert_eq!(
         (&x).result_in(NEW_OBJ)
-            .scalar_division(&scalar!(Real, I8, 0)?)
+            .scalar_division(&scalar!(Real, I8, 0))
             .unwrap_err()
             .reason,
         Reason::DivisionByZero

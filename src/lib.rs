@@ -1,6 +1,7 @@
 //! Typed numerical objects with explicit result identity.
-//! Use [prelude] for ordinary calculations. The application starts one
-//! [runtime::Runtime] before creating values or invoking operations.
+//! Use [prelude] for ordinary calculations. Scalar values and indices can be
+//! prepared before setup. Start one [runtime::Runtime] for managed work such
+//! as tensor allocation, sampling or explicit processor selection.
 //!
 //! Specialist names require an import from their owning module.
 //! ```compile_fail
@@ -9,7 +10,7 @@
 //! ```
 //! ```compile_fail
 //! use wishbone::prelude::*;
-//! let x = scalar!(Real, F64, 1.0).unwrap();
+//! let x = scalar!(Real, F64, 1.0);
 //! let _ = x.scalar_addition(&x);
 //! ```
 #![forbid(unsafe_code)]

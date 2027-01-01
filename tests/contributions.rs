@@ -7,7 +7,7 @@ fn field<const N: usize>(set: &IndexSet, entries: [f32; N]) -> Result<Field> {
     Family::new(
         Axis::new(N, Some((set, set.members().to_vec())), None)?,
         [],
-        Values(entries.map(|v| Scalar::<Real, F32>::__literal([v]).unwrap())),
+        Values(entries.map(|v| scalar!(Real, F32, v))),
     )
 }
 

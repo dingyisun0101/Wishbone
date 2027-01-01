@@ -2,11 +2,9 @@
 //! A common exponent avoids overflow and preserves parity across the full
 //! range of component formats. Rounding occurs only at the result boundary.
 use crate::{
-    Calculation, Category, Complex, DType, Domain, Error, Format, Real, Reason, Result, ResultIn,
-    Scalar,
+    Calculation, Category, Complex, DType, Domain, Error, Format, Real, Reason, Result, Scalar,
     destination::{Independent, Output, Recovery, Slot, Transfer},
     encoding::{Magnitude, split},
-    runtime::run,
 };
 use num_bigint::{BigInt, BigUint, Sign};
 use std::cmp::Ordering;
@@ -611,10 +609,15 @@ impl<D: Domain, T: DType> Scalar<D, T> {
 impl<T: DType> Scalar<Real, T> {
     /// Parity of the number of strict boundary crossings in unfolded coordinates.
     pub fn has_odd_reflection_count(&self, a: &Self, b: &Self) -> Result<bool> {
-        run("has_odd_reflection_count", None, T::NAME, 1, || {
-            cpu::<T>()?;
-            Ok(interval::<T>(self.parts[0], a.parts[0], b.parts[0], true)?.1)
-        })
+        crate::runtime::run_scalar(
+            crate::policy::selection(),
+            "has_odd_reflection_count",
+            T::NAME,
+            || {
+                cpu::<T>()?;
+                Ok(interval::<T>(self.parts[0], a.parts[0], b.parts[0], true)?.1)
+            },
+        )
     }
 }
 
@@ -626,23 +629,20 @@ macro_rules! functions {
             $($(#[$doc])*
             pub fn $name(self,$($arg:&Scalar<$domain,T>),*)->Result<Next<$domain,T,S>>{
                 let name=stringify!($name);
-                self.step(name,|x|run(name,None,T::NAME,1,||{
+                self.scalar_step(name,T::NAME,|x|{
                     let values=[*x,$(*$arg),*];
                     #[cfg(feature="cuda")]
                     if crate::accelerator::required(){
                         return crate::accelerator::scalar_function(Function::$function,&values);
                     }
                     Function::$function.evaluate(&values)
-                }))
+                })
             })*
         }
         impl<$($generic:$bound,)* T:DType> Calculation<Scalar<$domain,T>,Transfer<Scalar<$domain,T>>> {
             $($(#[$doc])*
             pub fn $name(self,$($arg:&Scalar<$domain,T>),*)->Recovery<Scalar<$domain,T>,Scalar<$domain,T>>{
-                self.update_owner(stringify!($name),|x|{
-                    x.result_in(crate::SAME_OBJ).$name($($arg),*)?.finish();
-                    Ok(())
-                })
+                self.recover_scalar(|x| x.$name($($arg),*))
             })*
         }
         impl<$($generic:$bound,)* T:DType,const N:usize> crate::Expression<$domain,T,N>{
@@ -715,10 +715,9 @@ pub(crate) fn modulus<T: DType>(x: Scalar<Complex, T>, squared: bool) -> Result<
 }
 impl<T: DType, S: Independent<Scalar<Complex, T>>> Calculation<Scalar<Complex, T>, S> {
     fn length(self, name: &'static str, squared: bool) -> Result<Output<Scalar<Real, T>>> {
-        let _placement = self.enter(name)?;
-        run(name, None, T::NAME, 1, || {
+        self.scalar_output(name, T::NAME, |x| {
             cpu::<T>()?;
-            modulus(*self.slot.get(), squared).map(Output::ready)
+            modulus(*x, squared)
         })
     }
     /// Real modulus. A change of domain requires an independent destination.

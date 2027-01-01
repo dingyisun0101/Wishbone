@@ -3,6 +3,26 @@
 use super::{Collection, ObjectId, Runtime, tracking};
 use crate::Result;
 
+/// Only unplaced scalar work can run directly before process setup. Test the
+/// installation itself, so a missing task grant can never select this path.
+/// Explicit placements require a runtime even if they request the CPU.
+pub(crate) fn run_scalar<T>(
+    placement: Option<crate::Execution>,
+    operation: &'static str,
+    dtype: &'static str,
+    work: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    if placement.is_none() && super::management::PROCESS.get().is_none() {
+        return work().map_err(|e| e.during(operation));
+    }
+    if placement.is_some() {
+        Runtime::active().map_err(|e| e.during(operation))?;
+    }
+    let _scope =
+        crate::accelerator::enter(placement, operation).map_err(|e| e.during(operation))?;
+    run(operation, None, dtype, 1, work)
+}
+
 /// Observe a complete operation exactly once. No per-entry dispatch or timing.
 pub(crate) fn run<T>(
     operation: &'static str,

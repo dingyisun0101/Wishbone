@@ -23,8 +23,8 @@ impl<T: Precision, const N: usize> Motion<T, N> {
             rows.clone(),
             Values(self.particles.iter().map(|p| p.mass.0).collect::<Vec<_>>()),
         )?;
-        let mobile = scalar!(Real, U8, 1)?;
-        let fixed = scalar!(Real, U8, 2)?;
+        let mobile = scalar!(Real, U8, 1);
+        let fixed = scalar!(Real, U8, 2);
         let status = Vector::<Real, U8>::new(
             rows,
             Values(
@@ -97,7 +97,7 @@ impl<T: Precision, const N: usize> Motion<T, N> {
                 Status::Inactive
             } else if code == one() {
                 Status::Mobile
-            } else if code == scalar!(Real, U8, 2)? {
+            } else if code == scalar!(Real, U8, 2) {
                 Status::Rigid
             } else {
                 return Err(invalid("invalid particle status"));

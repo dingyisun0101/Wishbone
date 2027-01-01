@@ -71,8 +71,8 @@ fn main() -> Result<()> {
     println!("{mode},setup,0,{setup},-,0");
     let axis = Axis::new(N, None, None)?;
     let root = RandomStream::new(Seed::fixed(731))?;
-    let zero = scalar!(Real, F64, 0.)?;
-    let one = scalar!(Real, F64, 1.)?;
+    let zero = scalar!(Real, F64, 0.);
+    let one = scalar!(Real, F64, 1.);
     macro_rules! measure {
         ($name:literal, $ty:ty, $law:expr) => {{
             let mut stream = root.branch($name)?;
@@ -127,10 +127,10 @@ fn main() -> Result<()> {
         "integer",
         I32,
         Uniform(
-            Included(scalar!(Real, I32, -13)?),
-            Included(scalar!(Real, I32, 53)?)
+            Included(scalar!(Real, I32, -13)),
+            Included(scalar!(Real, I32, 53))
         )
     );
-    measure!("bernoulli", U32, Bernoulli(scalar!(Real, F64, 0.25)?));
+    measure!("bernoulli", U32, Bernoulli(scalar!(Real, F64, 0.25)));
     Ok(())
 }

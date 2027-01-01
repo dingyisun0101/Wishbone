@@ -7,8 +7,8 @@ fn one_execution_and_independent_profiles() -> Result<()> {
         ..Runtime::DEFAULT.log_from(NORMAL).limit(CPU, threads(2))
     };
     let rt = Runtime::setup(config)?;
-    let x = scalar!(Real, F64, 3.)?;
-    let two = scalar!(Real, F64, 2.)?;
+    let x = scalar!(Real, F64, 3.);
+    let two = scalar!(Real, F64, 2.);
     let mut a = Vector::new(Axis::new(65536, None, None)?, Values(vec![x; 65536]))?;
     let mut b = Vector::new(Axis::new(65536, None, None)?, Values(vec![x; 65536]))?;
     let run = |v: &mut Vector<Real, F64>| -> Result<()> {
@@ -19,13 +19,13 @@ fn one_execution_and_independent_profiles() -> Result<()> {
         run(&mut a)?
     }
     run(&mut b)?;
-    assert_eq!(b.read_component(Flat(1))?, scalar!(Real, F64, 6.)?);
+    assert_eq!(b.read_component(Flat(1))?, scalar!(Real, F64, 6.));
     for _ in 0..32 {
         run(&mut a)?
     }
     assert_eq!(
         a.read_component(Flat(65536))?,
-        scalar!(Real, F64, 3298534883328.)?
+        scalar!(Real, F64, 3298534883328.)
     );
     let stats = rt.statistics();
     let mut calls = stats

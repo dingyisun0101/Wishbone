@@ -17,7 +17,7 @@ pub use crate::policy::{
     PerDevice, Percent, RAM, Ram, SUMMARY, TRACE, Threads, Units, VRAM, Vram, bytes, devices, gib,
     mib, per_device, percent, threads, units,
 };
-pub(crate) use execution::run;
+pub(crate) use execution::{run, run_scalar};
 pub use identity::ObjectId;
 pub(crate) use identity::Owner;
 pub use logging::{CRITICAL, IMPORTANT, NORMAL, Severity};

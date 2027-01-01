@@ -160,7 +160,7 @@ def summarize(directory, out, *, sustained=False):
         require(settings.get("paired_logging"), "sustained comparison requires critical-only profiles")
     evidence = catalog.read(directory)
     coverage = catalog.describe(evidence, out, timed=True, hardware=env["cuda"],
-                                archived="paired_logging" not in settings or catalog.contract(evidence["entries"]) in {catalog.RELEASE_001, catalog.CORE_02})
+                                archived="paired_logging" not in settings or catalog.contract(evidence["entries"]) in {catalog.RELEASE_001, catalog.CORE_02, catalog.SCALAR_LITERALS})
     require(coverage == env["catalog"], "catalog summary mismatch")
     automatic = defaultdict(list)
     operations = defaultdict(list)

@@ -14,14 +14,14 @@ use wishbone_physics::wishbone::{random::{RandomStream, Seed}, Result};
 
 fn main() -> Result<()> {
     Runtime::DEFAULT.start()?;
-    let zero = scalar!(Real, F64, 0.)?;
-    let one = scalar!(Real, F64, 1.)?;
+    let zero = scalar!(Real, F64, 0.);
+    let one = scalar!(Real, F64, 1.);
     let stream = RandomStream::new(Seed::fixed(218))?;
     let bath = Bath {
-        rate: FrictionRate::new(scalar!(Real, F64, 0.5)?)?,
+        rate: FrictionRate::new(scalar!(Real, F64, 0.5))?,
         energy: ThermalEnergy::new(one)?,
     };
-    let dt = TimeStep::new(scalar!(Real, F64, 0.1)?)?;
+    let dt = TimeStep::new(scalar!(Real, F64, 0.1))?;
     let initial = Motion::new(vec![Particle {
         position: [zero], velocity: [zero],
         mass: Mass::new(one)?, status: Status::Mobile,

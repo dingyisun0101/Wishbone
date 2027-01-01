@@ -1847,15 +1847,17 @@ impl Entry {
         let width = size_of::<Scalar<D, T>>();
         let scalar = |chunk: &[u8]| {
             let w = T::FORMAT.bits() as usize / 8;
-            let bits = D::array(|i| {
-                let mut word = [0u8; 16];
-                word[..w].copy_from_slice(&chunk[i * w..(i + 1) * w]);
-                u128::from_le_bytes(word)
-            });
-            Scalar::<D, T>::__bits(bits)
+            // The verified descriptor fixes the byte width of each component.
+            Scalar::<D, T> {
+                parts: D::array(|i| {
+                    let mut word = [0u8; 16];
+                    word[..w].copy_from_slice(&chunk[i * w..(i + 1) * w]);
+                    T::decode(u128::from_le_bytes(word))
+                }),
+            }
         };
         let data = match spec.layout {
-            Layout::Uniform => Buffer::Uniform(scalar(bytes)?),
+            Layout::Uniform => Buffer::Uniform(scalar(bytes)),
             Layout::Dense => {
                 let region: Arc<dyn Any + Send + Sync> = self.region.0.clone();
                 if let Ok(existing) = region.downcast::<Allocation<Scalar<D, T>>>() {
@@ -1863,7 +1865,7 @@ impl Entry {
                 } else {
                     let mut values = buffer(spec.entries)?;
                     for word in bytes.chunks_exact(width) {
-                        values.push(scalar(word)?)
+                        values.push(scalar(word))
                     }
                     Buffer::Dense(Arc::new(Allocation::from_vec(values)?))
                 }
@@ -1873,10 +1875,10 @@ impl Entry {
                 for item in bytes[width..].chunks_exact(width + 8) {
                     let index = usize::try_from(u64::from_le_bytes(item[..8].try_into().unwrap()))
                         .map_err(|_| format_error("sparse index width"))?;
-                    entries.push((index, scalar(&item[8..])?));
+                    entries.push((index, scalar(&item[8..])));
                 }
                 Buffer::Sparse(
-                    scalar(&bytes[..width])?,
+                    scalar(&bytes[..width]),
                     Box::new(crate::storage::Entries::new(entries)?),
                 )
             }

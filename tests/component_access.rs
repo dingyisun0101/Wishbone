@@ -10,9 +10,9 @@ fn addresses_borrows_and_independent_slices() -> Result<()> {
         let labels = IndexSet::new(keys)?;
         let axis = Axis::new(3, Some((&labels, labels.members().to_vec())), None)?;
         let values = [
-            scalar!(Real, I32, 1)?,
-            scalar!(Real, I32, 2)?,
-            scalar!(Real, I32, 3)?,
+            scalar!(Real, I32, 1),
+            scalar!(Real, I32, 2),
+            scalar!(Real, I32, 3),
         ];
         let data = Tensor::new([axis], Values(values))?;
         for (id, expected) in labels.members().iter().zip(values) {
@@ -33,8 +33,8 @@ fn addresses_borrows_and_independent_slices() -> Result<()> {
         Some("particle"),
     )?;
     let components = Axis::new(2, None, Some("component"))?;
-    let zero = scalar!(Complex, F64, 0.0, 0.0)?;
-    let v = scalar!(Complex, F64, 2.0, -3.0)?;
+    let zero = scalar!(Complex, F64, 0.0, 0.0);
+    let v = scalar!(Complex, F64, 2.0, -3.0);
     let mut x: Family<Vector<Complex, F64>> =
         Family::new(particles.clone(), components.clone(), Fill(zero))?;
     let id = x.describe().storage.id;

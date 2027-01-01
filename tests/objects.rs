@@ -7,12 +7,12 @@ fn matrix_application_and_declarations() -> Result<()> {
     let axis = Axis::new(2, Some((&xy, xy.members().to_vec())), None)?;
     let rev = Axis::new(2, Some((&xy, vec![xy.index("y")?, xy.index("x")?])), None)?;
     let (a, b, c, d, z, m) = (
-        scalar!(Real, I16, 1)?,
-        scalar!(Real, I16, 2)?,
-        scalar!(Real, I16, 3)?,
-        scalar!(Real, I16, 4)?,
-        scalar!(Real, I16, 0)?,
-        scalar!(Real, I16, -1)?,
+        scalar!(Real, I16, 1),
+        scalar!(Real, I16, 2),
+        scalar!(Real, I16, 3),
+        scalar!(Real, I16, 4),
+        scalar!(Real, I16, 0),
+        scalar!(Real, I16, -1),
     );
     let mut v = Vector::new(axis.clone(), Values([a, b]))?;
     let rot = Matrix::new(
@@ -46,7 +46,7 @@ fn matrix_application_and_declarations() -> Result<()> {
             .matrix_vector_product(&reverse, Pairing::ALIGNED)?
             .finish(),
     ] {
-        assert_eq!(result.read_component(Flat(1))?, scalar!(Real, I16, -2)?);
+        assert_eq!(result.read_component(Flat(1))?, scalar!(Real, I16, -2));
         assert_eq!(result.read_component(Flat(2))?, a);
         assert_ne!(result.describe().storage.id, original);
     }
@@ -61,7 +61,7 @@ fn matrix_application_and_declarations() -> Result<()> {
         .matrix_vector_product(&rot, Pairing::ALIGNED)?
         .finish();
     assert_eq!(v.describe().storage.id, original);
-    assert_eq!(v.read_component(Flat(1))?, scalar!(Real, I16, -2)?);
+    assert_eq!(v.read_component(Flat(1))?, scalar!(Real, I16, -2));
     assert_eq!(v.read_component(Flat(2))?, a);
     let mut symmetric = Matrix::new(axis.clone(), rev, Values([b, a, c, b]), Property::SYMMETRIC)?;
     symmetric.write_component(Canonical([1, 1]), d)?;
@@ -110,14 +110,14 @@ fn matrix_application_and_declarations() -> Result<()> {
     );
     assert_eq!(
         tx.into_tensor().into_storage().0.iter().collect::<Vec<_>>(),
-        [scalar!(Real, I16, 9)?, b, z]
+        [scalar!(Real, I16, 9), b, z]
     );
     let q = Axis::new(1, None, None)?;
-    let iv = Vector::new(q.clone(), Fill(scalar!(Complex, F64, 1.0, 1.0)?))?;
+    let iv = Vector::new(q.clone(), Fill(scalar!(Complex, F64, 1.0, 1.0)))?;
     let im = Matrix::new(
         q.clone(),
         q,
-        Fill(scalar!(Complex, F64, 0.0, 1.0)?),
+        Fill(scalar!(Complex, F64, 0.0, 1.0)),
         Property::GENERAL,
     )?;
     let value = (&iv)
@@ -126,13 +126,13 @@ fn matrix_application_and_declarations() -> Result<()> {
         .finish();
     assert_eq!(
         value.read_component(Flat(1))?,
-        scalar!(Complex, F64, -1.0, 1.0)?
+        scalar!(Complex, F64, -1.0, 1.0)
     );
     let inner = (&iv)
         .result_in(NEW_OBJ)
         .inner_product(&iv, Pairing::ALIGNED, InnerProduct::LEFT)?
         .finish();
-    assert_eq!(inner, scalar!(Complex, F64, 2.0, 0.0)?);
+    assert_eq!(inner, scalar!(Complex, F64, 2.0, 0.0));
     let velocities = Matrix::new(
         Axis::new(2, None, None)?,
         Axis::new(3, None, None)?,
@@ -167,7 +167,7 @@ fn matrix_application_and_declarations() -> Result<()> {
             .0
             .iter()
             .collect::<Vec<_>>(),
-        [scalar!(Real, I16, 25)?, d, d, a]
+        [scalar!(Real, I16, 25), d, d, a]
     );
     let gram = (&velocities)
         .result_in(NEW_OBJ)
@@ -179,7 +179,7 @@ fn matrix_application_and_declarations() -> Result<()> {
             .0
             .iter()
             .collect::<Vec<_>>(),
-        [scalar!(Real, I16, 25)?, d, d, a]
+        [scalar!(Real, I16, 25), d, d, a]
     );
     Ok(())
 }

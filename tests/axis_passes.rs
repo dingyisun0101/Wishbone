@@ -10,10 +10,10 @@ fn middle_axes_and_affine_steps() -> Result<()> {
         .execute_on(CPU)
         .start()?;
     let axis = |n| Axis::new(n, None, None);
-    let high = scalar!(Complex, F64, 1.0e20, -1.0e20)?;
-    let neg = scalar!(Complex, F64, -1.0e20, 1.0e20)?;
-    let small = scalar!(Complex, F64, 1.0, 2.0)?;
-    let zero = scalar!(Complex, F64, 0.0, 0.0)?;
+    let high = scalar!(Complex, F64, 1.0e20, -1.0e20);
+    let neg = scalar!(Complex, F64, -1.0e20, 1.0e20);
+    let small = scalar!(Complex, F64, 1.0, 2.0);
+    let zero = scalar!(Complex, F64, 0.0, 0.0);
     let n = 4099;
     for k in [2, 4, 7] {
         let mut data = vec![zero; 3 * 2 * n * k];

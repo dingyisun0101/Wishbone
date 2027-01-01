@@ -90,7 +90,8 @@ def contract(entries):
 
 
 # Review changed signatures and fixture coverage before updating this digest.
-REVIEWED = "929c3807d4fe6b0b9625c7678691658ed4d6d56ff1ae9ffd1eef906566e14c16"
+REVIEWED = "a18b8f516cc95e36156cfc3237f8b6e1c2a54587f9e791426184061461e09559"
+SCALAR_LITERALS = "929c3807d4fe6b0b9625c7678691658ed4d6d56ff1ae9ffd1eef906566e14c16"
 CORE_02 = "04997f621ae3aa4905620c5281371bdcf03bf8fc1dc400ddfda26de896e77e82"
 RELEASE_001 = "dbe98b33ae19c9fbf9d240b849e532adbd1aff3bee2c1bbe97b895fe4fd9e77a"
 # Replay may use the pinned pre-threshold inventory for its original plan only.
@@ -125,7 +126,7 @@ def validate(data, timed, hardware, *, archived=False):
         raise ValueError(f"catalog coverage mismatch, missing {sorted(missing)}, "
                          f"unexpected {sorted(extra)}, unknown device entries {sorted(deferred - expected)}")
     signature = contract(data["entries"])
-    if signature not in ({ARCHIVED, RELEASE_001, CORE_02} if archived else {REVIEWED}):
+    if signature not in ({ARCHIVED, RELEASE_001, CORE_02, SCALAR_LITERALS} if archived else {REVIEWED}):
         raise ValueError(f"catalog declaration changes need fixture review, found {signature}")
     return active
 

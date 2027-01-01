@@ -29,7 +29,7 @@ fn streams() {
                 Coordinates::Component(Component(7, 2, 0)),
             );
             let x: Scalar<Real, U64> = Scalar::new(Random(&make()?, d, Word))?;
-            assert_eq!(x, scalar!(Real, U64, 0xf29cf1a3268a5853)?);
+            assert_eq!(x, scalar!(Real, U64, 0xf29cf1a3268a5853));
             let d =
                 Draw::at(5).coordinates(Namespace::Numeric(59), Coordinates::Items(Items(7, 3)));
             let v: Vector<Real, U64> = Vector::new(axis(), Random(&make()?, d, Word))?;
@@ -83,7 +83,7 @@ fn laws() {
     let a = real!(1.);
     let b = real!(2.);
     let q = real!(0.25);
-    let n = scalar!(Real, U32, 2).unwrap();
+    let n = scalar!(Real, U32, 2);
     macro_rules! replay {
         ($labels:literal,$t:ident,$law:expr) => {
             case!($labels, {
@@ -134,12 +134,12 @@ fn laws() {
     replay!(
         "ctor.Hypergeometric",
         U32,
-        Hypergeometric(scalar!(Real, U32, 6).unwrap(), n, n)
+        Hypergeometric(scalar!(Real, U32, 6), n, n)
     );
     replay!("ctor.UniformDirection", F64, UniformDirection);
     case!("ctor.Cartesian ctor.CircularNormal ctor.Variance", {
         let r = RandomStream::new(Seed::fixed(3))?;
-        let m = scalar!(Complex, F64, 1., 2.)?;
+        let m = scalar!(Complex, F64, 1., 2.);
         let x: Scalar<Complex, F64> =
             Scalar::new(Random(&r, Draw::at(0), CircularNormal(m, Variance(z))))?;
         let y: Scalar<Complex, F64> = Scalar::new(Random(
@@ -162,7 +162,7 @@ fn joint() {
         {
             let mut r = RandomStream::new(Seed::fixed(4))?;
             let v = Vector::new(two(), Values([a, b]))?;
-            let u = scalar!(Real, U16, 1)?;
+            let u = scalar!(Real, U16, 1);
             let counts = Vector::new(two(), Fill(u))?;
             for sample in [
                 Vector::new(
@@ -236,7 +236,7 @@ fn joint() {
             let rows = [&dest, &p];
             let steps = Vector::new(
                 two(),
-                Values([scalar!(Real, I32, 1)?, scalar!(Real, I32, -1)?]),
+                Values([scalar!(Real, I32, 1), scalar!(Real, I32, -1)]),
             )?;
             let (x, y) = Random(&r, Draw::at(0), Joint(&p, ConditionalRows(&two(), &rows)))
                 .sample_pair([axis()], Outcome::POSITION)?;
@@ -246,8 +246,8 @@ fn joint() {
                 Joint(&p, Increments(&steps, &p, Boundary::PERIODIC)),
             )
             .sample_pair([axis()], Outcome::POSITION)?;
-            assert_eq!(x.read_component(Flat(1))?, scalar!(Real, Usize, 1)?);
-            assert_eq!(y.read_component(Flat(1))?, scalar!(Real, Usize, 2)?);
+            assert_eq!(x.read_component(Flat(1))?, scalar!(Real, Usize, 1));
+            assert_eq!(y.read_component(Flat(1))?, scalar!(Real, Usize, 2));
             assert_eq!(u.read_component(Flat(2))?, x.read_component(Flat(1))?);
             assert_eq!(v.read_component(Flat(2))?, y.read_component(Flat(1))?);
         }

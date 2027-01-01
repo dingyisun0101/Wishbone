@@ -20,9 +20,9 @@ fn indexed_matrix_pairs() -> Result<()> {
     let time = Axis::new(5, None, Some("time"))?;
     macro_rules! verify {
         ($domain:ident,$dtype:ident,$zero:expr, $one:expr, $factor:expr) => {{
-            let zero = $zero?;
-            let one = $one?;
-            let factor = $factor?;
+            let zero = $zero;
+            let one = $one;
+            let factor = $factor;
             let square = (&factor)
                 .result_in(NEW_OBJ)
                 .scalar_multiplication(&factor)?

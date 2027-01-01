@@ -12,10 +12,10 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
         .collect(TRACE)
         .start()?;
     let a = Axis::new(2, None, None)?;
-    let i = scalar!(Complex, F64, 0.0, 1.0)?;
-    let x = scalar!(Complex, F64, 1.0, 0.0)?;
-    let y = scalar!(Complex, F64, 2.0, 0.0)?;
-    let z = scalar!(Complex, F64, 0.0, 0.0)?;
+    let i = scalar!(Complex, F64, 0.0, 1.0);
+    let x = scalar!(Complex, F64, 1.0, 0.0);
+    let y = scalar!(Complex, F64, 2.0, 0.0);
+    let z = scalar!(Complex, F64, 0.0, 0.0);
     let m = Matrix::new(a.clone(), a, Values([x, i, z, y]), Property::GENERAL)?;
     let doubled = (&m)
         .result_in(NEW_OBJ)
@@ -25,17 +25,17 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
     assert_eq!(doubled.read_component(Flat(1))?, x);
     assert_eq!(
         doubled.read_component(Flat(2))?,
-        scalar!(Complex, F64, 0.0, 3.0)?
+        scalar!(Complex, F64, 0.0, 3.0)
     );
     assert_eq!(doubled.read_component(Flat(3))?, z);
     assert_eq!(
         doubled.read_component(Flat(4))?,
-        scalar!(Complex, F64, 4.0, 0.0)?
+        scalar!(Complex, F64, 4.0, 0.0)
     );
 
     let width = 96;
     let axis = Axis::new(width, None, None)?;
-    let unit = scalar!(Real, F32, 1.0)?;
+    let unit = scalar!(Real, F32, 1.0);
     let b = Matrix::new(
         axis.clone(),
         axis,
@@ -58,7 +58,7 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
     assert!(event.workers <= workers);
     assert_eq!(
         out.read_component(Flat(width * width))?,
-        scalar!(Real, F32, 96.0)?
+        scalar!(Real, F32, 96.0)
     );
     rt.configure(RuntimeConfig {
         bitwise: true,
@@ -80,10 +80,10 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
     // including a partial last work block and a scalar-sized row.
     macro_rules! verify_rows {
         ($dtype:ident) => {{
-            let big = scalar!(Real, $dtype, 1.0e20)?;
-            let small = scalar!(Real, $dtype, 1.0)?;
-            let neg = scalar!(Real, $dtype, -1.0e20)?;
-            let zero = scalar!(Real, $dtype, 0.0)?;
+            let big = scalar!(Real, $dtype, 1.0e20);
+            let small = scalar!(Real, $dtype, 1.0);
+            let neg = scalar!(Real, $dtype, -1.0e20);
+            let zero = scalar!(Real, $dtype, 0.0);
             for k in [1, 2, 3, 4, 5, 8, 9, 12, 16, 17, 129] {
                 let rows = if k == 12 { 8195 } else { 19 };
                 let axis = Axis::new(k, None, None)?;

@@ -199,11 +199,11 @@ pub fn run(t: &Trial) -> Result<()> {
             faer::c32,
             faer::c32::new,
             [
-                scalar!(Complex, F32, -2.0, 1.0)?,
-                scalar!(Complex, F32, -1.0, -2.0)?,
-                scalar!(Complex, F32, 0.0, 2.0)?,
-                scalar!(Complex, F32, 1.0, 0.0)?,
-                scalar!(Complex, F32, 2.0, -1.0)?
+                scalar!(Complex, F32, -2.0, 1.0),
+                scalar!(Complex, F32, -1.0, -2.0),
+                scalar!(Complex, F32, 0.0, 2.0),
+                scalar!(Complex, F32, 1.0, 0.0),
+                scalar!(Complex, F32, 2.0, -1.0)
             ]
         )
     } else {
@@ -214,11 +214,11 @@ pub fn run(t: &Trial) -> Result<()> {
             f64,
             |r: f64, _: f64| r,
             [
-                scalar!(Real, F64, -2.0)?,
-                scalar!(Real, F64, -1.0)?,
-                scalar!(Real, F64, 0.0)?,
-                scalar!(Real, F64, 1.0)?,
-                scalar!(Real, F64, 2.0)?
+                scalar!(Real, F64, -2.0),
+                scalar!(Real, F64, -1.0),
+                scalar!(Real, F64, 0.0),
+                scalar!(Real, F64, 1.0),
+                scalar!(Real, F64, 2.0)
             ]
         )
     }

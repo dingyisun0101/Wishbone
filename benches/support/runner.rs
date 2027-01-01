@@ -611,11 +611,11 @@ pub fn value(i: usize) -> f64 {
 }
 pub fn numbers(n: usize) -> Result<Vec<Number>> {
     let table = [
-        scalar!(Real, F64, -2.0)?,
-        scalar!(Real, F64, -1.0)?,
-        scalar!(Real, F64, 0.0)?,
-        scalar!(Real, F64, 1.0)?,
-        scalar!(Real, F64, 2.0)?,
+        scalar!(Real, F64, -2.0),
+        scalar!(Real, F64, -1.0),
+        scalar!(Real, F64, 0.0),
+        scalar!(Real, F64, 1.0),
+        scalar!(Real, F64, 2.0),
     ];
     Ok((0..n).map(|i| table[key(i)]).collect())
 }

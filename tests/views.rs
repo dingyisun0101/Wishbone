@@ -6,12 +6,12 @@ fn views_and_field_evolution() -> Result<()> {
     let a = Axis::new(2, None, None)?;
     let b = Axis::new(3, None, None)?;
     let (one, two, three, four, five, sixty_three) = (
-        scalar!(Real, I8, 1)?,
-        scalar!(Real, I8, 2)?,
-        scalar!(Real, I8, 3)?,
-        scalar!(Real, I8, 4)?,
-        scalar!(Real, I8, 5)?,
-        scalar!(Real, I8, 63)?,
+        scalar!(Real, I8, 1),
+        scalar!(Real, I8, 2),
+        scalar!(Real, I8, 3),
+        scalar!(Real, I8, 4),
+        scalar!(Real, I8, 5),
+        scalar!(Real, I8, 63),
     );
     let mut t = Tensor::new(
         [a.clone(), b.clone()],
@@ -41,7 +41,7 @@ fn views_and_field_evolution() -> Result<()> {
         )
     );
     assert_eq!(t.read_component(Flat(1))?, two);
-    assert_eq!(t.read_component(Flat(4))?, scalar!(Real, I8, 126)?);
+    assert_eq!(t.read_component(Flat(4))?, scalar!(Real, I8, 126));
     let v: View<_, _, 1> = t.borrow_slice(first, Access::READ)?;
     assert!((&v).result_in(NEW_OBJ).scalar_multiplication(&two).is_err());
     let tr = t.permute([2, 1], Access::READ)?;
@@ -53,7 +53,7 @@ fn views_and_field_evolution() -> Result<()> {
             flat.read_component(Flat(i))?
         )
     }
-    assert_eq!(flat.read_component(Flat(2))?, scalar!(Real, I8, 126)?);
+    assert_eq!(flat.read_component(Flat(2))?, scalar!(Real, I8, 126));
     assert!(tr.reshape([b.clone()], Access::READ).is_err());
     let mut edited = (&mut t).permute([2, 1], Access::WRITE)?;
     edited.write_component(Canonical([2, 1]), one)?;
@@ -74,12 +74,12 @@ fn views_and_field_evolution() -> Result<()> {
     assert_eq!(dest.read_component(Flat(1))?, one);
     dest.write_slice(dup, &row, Conflict::SUM)?;
     assert_eq!(dest.read_component(Flat(1))?, three);
-    let z = scalar!(Real, F64, 0.0)?;
-    let h = scalar!(Real, F64, 0.5)?;
-    let y = scalar!(Real, F64, 2.0)?;
+    let z = scalar!(Real, F64, 0.0);
+    let h = scalar!(Real, F64, 0.5);
+    let y = scalar!(Real, F64, 2.0);
     let mut field = Tensor::new(
         [Axis::new(5, None, None)?],
-        Values([z, z, scalar!(Real, F64, 4.0)?, z, z]),
+        Values([z, z, scalar!(Real, F64, 4.0), z, z]),
     )?;
     for expected in [[z, y, z, y, z], [z, z, y, z, z]] {
         let left = field.borrow_slice::<View<'_, _, _, 1>>(

@@ -4,9 +4,9 @@ use wishbone::{Reason, Result, prelude::*, runtime::*};
 #[test]
 fn arithmetic_distinguishes_scalar_componentwise_and_matrix_operations() -> Result<()> {
     let runtime = Runtime::DEFAULT.log_from(NORMAL).collect(TRACE).start()?;
-    let one = scalar!(Real, I8, 1)?;
-    let two = scalar!(Real, I8, 2)?;
-    let four = scalar!(Real, I8, 4)?;
+    let one = scalar!(Real, I8, 1);
+    let two = scalar!(Real, I8, 2);
+    let four = scalar!(Real, I8, 4);
     let axis = Axis::new(2, None, None)?;
     let a = Matrix::new(
         axis.clone(),
@@ -62,12 +62,12 @@ fn arithmetic_distinguishes_scalar_componentwise_and_matrix_operations() -> Resu
     );
 
     assert_eq!(b.read_component(Flat(2))?, four);
-    assert_eq!(c.read_component(Flat(1))?, scalar!(Real, I8, 5)?);
+    assert_eq!(c.read_component(Flat(1))?, scalar!(Real, I8, 5));
     assert_eq!(a.read_component(Flat(1))?, one);
 
     let mut x = Tensor::new(
         [Axis::new(2, None, None)?],
-        Values([one, scalar!(Real, I8, 127)?]),
+        Values([one, scalar!(Real, I8, 127)]),
     )?;
     let increment = Tensor::new([Axis::new(2, None, None)?], Fill(one))?;
     let err = (&mut x)

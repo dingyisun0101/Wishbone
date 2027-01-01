@@ -2,11 +2,10 @@
 use wishbone::{Result, prelude::*, runtime::*};
 macro_rules! check {
     ($t:ty,[$one:literal,$two:literal,$three:literal,$half:literal],$expected:expr,$limits:expr)=>{{
-        type S=Scalar<Real,$t>;
-        let x=scalar!(Real,$t,bits $one)?;
-        let y=scalar!(Real,$t,bits $two)?;
-        let z=scalar!(Real,$t,bits $three)?;
-        let h=scalar!(Real,$t,bits $half)?;
+        let x=scalar!(Real,$t,bits $one);
+        let y=scalar!(Real,$t,bits $two);
+        let z=scalar!(Real,$t,bits $three);
+        let h=scalar!(Real,$t,bits $half);
         let result=[
             (&x).result_in(NEW_OBJ).exponential()?.finish(),
             (&y).result_in(NEW_OBJ).natural_logarithm()?.finish(),
@@ -19,7 +18,7 @@ macro_rules! check {
         for (i,v) in result.iter().enumerate(){
             let n=expected[i];
             let tol=limits[i];
-            assert!((n-tol..=n+tol).any(|b|*v==S::__bits([b]).unwrap()),"{} function {i} {v:?}",stringify!($t));
+            assert!((n-tol..=n+tol).any(|b|*v==scalar!(Real, $t, bits b.try_into().unwrap())),"{} function {i} {v:?}",stringify!($t));
         }
         let map=Vector::new(Axis::new(2,None,None)?,Values([x,y]))?;
         let exp=(&map).result_in(NEW_OBJ).map(|s|s.exponential())?.finish();
@@ -97,26 +96,26 @@ fn cpu() -> Result<()> {
         [1, 1, 1, 1, 2]
     );
     native()?;
-    let p = scalar!(Complex, F64, -1., 0.)?;
-    let n = scalar!(Complex, F64, -1., -0.)?;
+    let p = scalar!(Complex, F64, -1., 0.);
+    let n = scalar!(Complex, F64, -1., -0.);
     let pi = std::f64::consts::PI;
     assert_eq!(
         (&p).result_in(NEW_OBJ).natural_logarithm()?.finish(),
-        Scalar::__literal([0., pi])?
+        scalar!(Complex, F64, 0., pi)
     );
     assert_eq!(
         (&n).result_in(NEW_OBJ).natural_logarithm()?.finish(),
-        Scalar::__literal([0., -pi])?
+        scalar!(Complex, F64, 0., -pi)
     );
-    let z = scalar!(Complex, F64, 0., 0.)?;
+    let z = scalar!(Complex, F64, 0., 0.);
     assert!((&z).result_in(NEW_OBJ).power(&z).is_err());
     assert!((&z).result_in(NEW_OBJ).natural_logarithm().is_err());
-    let x = scalar!(Complex, F64, 3., 4.)?;
+    let x = scalar!(Complex, F64, 3., 4.);
     assert_eq!(
         (&x).result_in(NEW_OBJ)
-            .power(&scalar!(Complex, F64, 2., 0.)?)?
+            .power(&scalar!(Complex, F64, 2., 0.))?
             .finish(),
-        scalar!(Complex, F64, -7., 24.)?
+        scalar!(Complex, F64, -7., 24.)
     );
     let r = Axis::new(2, None, None)?;
     let a = Matrix::new(
@@ -130,17 +129,17 @@ fn cpu() -> Result<()> {
         .map(|v| v.magnitude())?
         .reduce(Reduction::MAXIMUM, [1, 2])?
         .finish();
-    assert_eq!(largest, scalar!(Real, F64, 5.)?);
+    assert_eq!(largest, scalar!(Real, F64, 5.));
     let v = Vector::new(
         r,
-        Values([scalar!(Complex, I16, 1, 1)?, scalar!(Complex, I16, 5, 0)?]),
+        Values([scalar!(Complex, I16, 1, 1), scalar!(Complex, I16, 5, 0)]),
     )?;
     assert!((&v).result_in(NEW_OBJ).map(|x| x.magnitude()).is_err());
     let sq = (&v)
         .result_in(NEW_OBJ)
         .map(|x| x.squared_magnitude())?
         .finish();
-    assert_eq!(sq.read_component(Flat(1))?, scalar!(Real, I16, 2)?);
+    assert_eq!(sq.read_component(Flat(1))?, scalar!(Real, I16, 2));
     Ok(())
 }
 #[cfg(feature = "cuda")]

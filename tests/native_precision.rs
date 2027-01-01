@@ -9,15 +9,15 @@ fn explicit_changes_match_scalar_bits_and_preserve_the_first_failure() -> Result
         .collect(TRACE)
         .start()?;
     let cases = [
-        scalar!(Real, F64, 16777217.0)?,
-        scalar!(Real, F64, -0.0)?,
-        scalar!(Real,F64,bits 0x47efffffe0000000)?, // largest F32
-        scalar!(Real,F64,bits 0x3690000000000000)?, // halfway to the smallest subnormal
-        scalar!(Real,F64,bits 0xb690000000000001)?,
-        scalar!(Real,F64,bits 0x7ff0000000000000)?,
-        scalar!(Real,F64,bits 0xfff0000000000001)?,
-        scalar!(Real,F64,bits 0x7ff9000000000001)?,
-        scalar!(Real, F64, 0.1)?,
+        scalar!(Real, F64, 16777217.0),
+        scalar!(Real, F64, -0.0),
+        scalar!(Real,F64,bits 0x47efffffe0000000), // largest F32
+        scalar!(Real,F64,bits 0x3690000000000000), // halfway to the smallest subnormal
+        scalar!(Real,F64,bits 0xb690000000000001),
+        scalar!(Real,F64,bits 0x7ff0000000000000),
+        scalar!(Real,F64,bits 0xfff0000000000001),
+        scalar!(Real,F64,bits 0x7ff9000000000001),
+        scalar!(Real, F64, 0.1),
     ];
     let n = 83;
     let x = Tensor::new(
@@ -40,8 +40,8 @@ fn explicit_changes_match_scalar_bits_and_preserve_the_first_failure() -> Result
             restored.read_component(Flat(i + 1))?.as_bytes()
         );
     }
-    let small = scalar!(Complex, F64, 0.1, -0.0)?;
-    let high = scalar!(Complex,F64,bits 0x3ff0000000000000,0x47efffffe0000001)?;
+    let small = scalar!(Complex, F64, 0.1, -0.0);
+    let high = scalar!(Complex,F64,bits 0x3ff0000000000000,0x47efffffe0000001);
     let mut data = vec![small; 257 * 257];
     for i in [2, 32769, 65536, 257 * 257 - 1] {
         data[i] = high;

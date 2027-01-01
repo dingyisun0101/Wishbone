@@ -5,9 +5,9 @@ fn independent_declarations() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;
     use Property as P;
     let a = Axis::new(2, None, None)?;
-    let z = scalar!(Complex, F64, -0.0, 0.0)?;
-    let i = scalar!(Complex, F64, 0.0, 1.0)?;
-    let m = scalar!(Complex, F64, 0.0, -1.0)?;
+    let z = scalar!(Complex, F64, -0.0, 0.0);
+    let i = scalar!(Complex, F64, 0.0, 1.0);
+    let m = scalar!(Complex, F64, 0.0, -1.0);
     let mut x = Matrix::new(
         a.clone(),
         a.clone(),
@@ -41,8 +41,8 @@ fn independent_declarations() -> Result<()> {
         &roundtrip.parts().regions["x"].bytes()[..8],
         &(-0.0_f64).to_le_bytes()
     );
-    let min = scalar!(Real, I8, -128)?;
-    let zero = scalar!(Real, I8, 0)?;
+    let min = scalar!(Real, I8, -128);
+    let zero = scalar!(Real, I8, 0);
     assert!(
         Matrix::new(
             a.clone(),
@@ -52,8 +52,8 @@ fn independent_declarations() -> Result<()> {
         )
         .is_err()
     );
-    let u = scalar!(Real, U8, 0)?;
-    let v = scalar!(Real, U8, 1)?;
+    let u = scalar!(Real, U8, 0);
+    let v = scalar!(Real, U8, 1);
     assert!(
         Matrix::new(
             a.clone(),
@@ -65,7 +65,7 @@ fn independent_declarations() -> Result<()> {
     );
     Matrix::new(a.clone(), a, Fill(u), P::SKEW_SYMMETRIC)?;
     let a = Axis::new(3, None, None)?;
-    let choices = [scalar!(Real, I8, -1)?, zero, scalar!(Real, I8, 1)?];
+    let choices = [scalar!(Real, I8, -1), zero, scalar!(Real, I8, 1)];
     for mut code in 0..3_usize.pow(9) {
         let entries: [_; 9] = std::array::from_fn(|_| {
             let x = choices[code % 3];

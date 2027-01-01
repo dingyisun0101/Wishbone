@@ -18,8 +18,8 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
     let mut graph = Graph::<Mixed, Hyper>::from_edges(vertices.clone(), records)?;
     let weights = AttributeKey::<Real, I16, 1>::new("weight")?;
     let phases = AttributeKey::<Complex, F64, 2>::new("phase")?;
-    let scale = scalar!(Real, I16, 2)?;
-    let phase = scalar!(Complex, F64, 0.5, -1.0)?;
+    let scale = scalar!(Real, I16, 2);
+    let phase = scalar!(Complex, F64, 0.5, -1.0);
     let axis = Axis::new(3, Some((&edges, edges.members().to_vec())), None)?;
     graph.edit(|r| {
         r.set_attribute(
@@ -27,7 +27,7 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
             weights,
             Tensor::new(
                 [axis.clone()],
-                Values([scale, scalar!(Real, I16, -2)?, scalar!(Real, I16, 0)?]),
+                Values([scale, scalar!(Real, I16, -2), scalar!(Real, I16, 0)]),
             )?,
         )?;
         r.set_attribute(
@@ -132,7 +132,7 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
         .result_in(SAME_OBJ)
         .scalar_multiplication(&scale)?
         .finish();
-    assert_eq!(w.read_component(Flat(1))?, scalar!(Real, I16, 4)?);
+    assert_eq!(w.read_component(Flat(1))?, scalar!(Real, I16, 4));
     assert_eq!(
         g.attribute(Entity::Edges, phases, Access::READ)?
             .read_component(Canonical([2, 2]))?,
@@ -144,7 +144,7 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
     assert_eq!(
         g2.attribute(Entity::Edges, weights, Access::READ)?
             .read_component(Flat(1))?,
-        scalar!(Real, I16, 4)?
+        scalar!(Real, I16, 4)
     );
     assert_eq!(
         g2.attribute(Entity::Edges, phases, Access::READ)?

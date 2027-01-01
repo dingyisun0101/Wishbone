@@ -196,7 +196,7 @@ let original = match x.result_in(SAME_OBJ).convert(U8) {
     Ok(_) => unreachable!("256 does not fit in U8"),
     Err(failure) => failure.input,
 };
-assert_eq!(original, scalar!(Real, I32, 256)?);
+assert_eq!(original, scalar!(Real, I32, 256));
 ```
 
 ## Can a contraction update the same tensor?

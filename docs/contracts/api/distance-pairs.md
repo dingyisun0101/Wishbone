@@ -19,8 +19,8 @@ For a member $i$, its neighbors are the members $j$ with $\{i,j\}\in P$. A membe
 ```rust
 use std::ops::Bound::Excluded;
 
-let zero = scalar!(Real, F32, 0.0)?;
-let radius = scalar!(Real, F32, 2.0)?;
+let zero = scalar!(Real, F32, 0.0);
+let radius = scalar!(Real, F32, 2.0);
 let pairs: UnorderedPairs = (&points)
     .result_in(NEW_OBJ)
     .unordered_pairs_by_distance(

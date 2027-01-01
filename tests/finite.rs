@@ -3,9 +3,9 @@ use wishbone::{Result, prelude::*, random::*, serialization::*};
 #[test]
 fn finite() -> Result<()> {
     Runtime::DEFAULT.start()?;
-    let z = scalar!(Real, U128, 0)?;
-    let one = scalar!(Real, U128, 1)?;
-    let max = scalar!(Real, U128, 340282366920938463463374607431768211455)?;
+    let z = scalar!(Real, U128, 0);
+    let one = scalar!(Real, U128, 1);
+    let max = scalar!(Real, U128, 340282366920938463463374607431768211455);
     let ids = IndexSet::new(["red", "green", "blue"])?;
     let names = ids.members();
     let forward = Axis::new(3, Some((&ids, names.to_vec())), None)?;
@@ -52,9 +52,9 @@ fn finite() -> Result<()> {
     let restored: IntegerWeights<U128> = state.take("weights")?;
     assert_eq!(restored.describe().total, max);
     assert_eq!(restored.describe().capacity, max);
-    let a = scalar!(Real, F64, 0.25)?;
-    let b = scalar!(Real, F64, 0.75)?;
-    let zero = scalar!(Real, F64, 0.0)?;
+    let a = scalar!(Real, F64, 0.25);
+    let b = scalar!(Real, F64, 0.75);
+    let zero = scalar!(Real, F64, 0.0);
     let probs = Vector::new(forward.clone(), Values([a, zero, b]))?;
     let reversed = Vector::new(reverse.clone(), Values([b, zero, a]))?;
     let m = Axis::new(1024, None, None)?;
@@ -91,9 +91,9 @@ fn finite() -> Result<()> {
         assert_eq!(
             pos.read_component(Flat(i))?,
             if red {
-                scalar!(Real, U8, 1)?
+                scalar!(Real, U8, 1)
             } else {
-                scalar!(Real, U8, 3)?
+                scalar!(Real, U8, 3)
             }
         );
         assert_eq!(choices.read_component(Flat(i))?, if red { z } else { one });
@@ -101,10 +101,10 @@ fn finite() -> Result<()> {
     assert!((185..330).contains(&reds));
     let q = Vector::new(
         forward.clone(),
-        LargestRemainder(&probs, scalar!(Real, U8, 10)?),
+        LargestRemainder(&probs, scalar!(Real, U8, 10)),
     )?;
-    assert_eq!(q.read_component(Flat(1))?, scalar!(Real, U8, 3)?);
-    assert_eq!(q.read_component(Flat(3))?, scalar!(Real, U8, 7)?);
+    assert_eq!(q.read_component(Flat(1))?, scalar!(Real, U8, 3));
+    assert_eq!(q.read_component(Flat(3))?, scalar!(Real, U8, 7));
     let bad = Vector::new(forward, Values([b, b, b]))?;
     assert!(
         Vector::<Real, U8>::new(

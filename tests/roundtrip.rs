@@ -12,7 +12,7 @@ fn immutable_regions_preserve_bits_and_meaning() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;
     macro_rules! check{
         ($($dtype:ty),+)=>{$({
-            let value=scalar!(Complex,$dtype,bits 0xaa,0x55)?;
+            let value=scalar!(Complex,$dtype,bits 0xaa,0x55);
             let snapshot=Dataset::new([("x",&value)],Metadata::new())?.serialize(Purpose::ARCHIVE)?;
             let mut parts=snapshot.parts();
             let bytes=parts.regions["x"].bytes().to_vec();
@@ -26,9 +26,9 @@ fn immutable_regions_preserve_bits_and_meaning() -> Result<()> {
         U8, U16, U32, U64, U128, Usize, I8, I16, I32, I64, I128, Isize, F8E4M3FN, F8E5M2, F16,
         BF16, F32, F64, F128
     );
-    let neg_zero = scalar!(Real,F64,bits 0x8000000000000000)?;
-    let nan = scalar!(Real,F64,bits 0x7ff8000000000042)?;
-    let zero = scalar!(Real, F64, 0.0)?;
+    let neg_zero = scalar!(Real,F64,bits 0x8000000000000000);
+    let nan = scalar!(Real,F64,bits 0x7ff8000000000042);
+    let zero = scalar!(Real, F64, 0.0);
     let source = Tensor::new([Axis::new(3, None, None)?], Values([nan, zero, neg_zero]))?;
     let selected = source.borrow_slice::<View<'_, _, _, 1>>(
         Selection([AxisSelection::members([3, 1])]),

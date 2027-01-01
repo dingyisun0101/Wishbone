@@ -89,11 +89,11 @@ fn centered_updates_are_simultaneous() -> Result<()> {
     macro_rules! exercise {
         ($t:ident, $n:expr) => {
             check(rt, $n, [
-                scalar!(Real, $t, -0.0)?, scalar!(Real, $t, 0.3125)?,
-                scalar!(Real, $t, -13.75)?, scalar!(Real, $t, 0.0)?,
-                scalar!(Real, $t, bits 1)?, scalar!(Real, $t, 0.1)?,
-                scalar!(Real, $t, 1.75)?,
-            ], scalar!(Real, $t, -0.375)?, scalar!(Real, $t, 0.8125)?)?
+                scalar!(Real, $t, -0.0), scalar!(Real, $t, 0.3125),
+                scalar!(Real, $t, -13.75), scalar!(Real, $t, 0.0),
+                scalar!(Real, $t, bits 1), scalar!(Real, $t, 0.1),
+                scalar!(Real, $t, 1.75),
+            ], scalar!(Real, $t, -0.375), scalar!(Real, $t, 0.8125))?
         };
     }
     exercise!(F64, 655_373);

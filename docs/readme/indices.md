@@ -26,15 +26,15 @@ Suppose a spectrum contains the modes 0, +1, −1 in that order, with two measur
 use wishbone::{indexing::mapping::Mapped, prelude::*, Result};
 
 fn main() -> Result<()> {
-    Runtime::DEFAULT.start()?;
     let modes = IndexSet::new([0, 1, -1])?;
     let components = IndexSet::new(["x", "y"])?;
     let minus = modes.index(-1)?;
     let y = components.index("y")?;
     let rows = Axis::new(3, Some((&modes, modes.members().to_vec())), Some("mode"))?;
     let columns = Axis::new(2, Some((&components, components.members().to_vec())), Some("component"))?;
-    let mut power = Tensor::new([rows, columns], Fill(scalar!(Real, F64, 0.)?))?;
-    let measured = scalar!(Real, F64, 7.)?;
+    Runtime::DEFAULT.start()?;
+    let mut power = Tensor::new([rows, columns], Fill(scalar!(Real, F64, 0.)))?;
+    let measured = scalar!(Real, F64, 7.);
     power.write_component(ByIndex([&minus, &y]), measured)?;
 
     let map = power.indexer(["component", "mode"])?;
@@ -51,7 +51,7 @@ fn main() -> Result<()> {
     )?;
     assert_eq!(sorted.read_component(ByIndex([&minus, &y]))?, measured);
     assert_eq!(sorted.read_component(Canonical([1, 2]))?, measured);
-    assert_eq!(sorted.read_component(Canonical([3, 2]))?, scalar!(Real, F64, 0.)?);
+    assert_eq!(sorted.read_component(Canonical([3, 2]))?, scalar!(Real, F64, 0.));
     Ok(())
 }
 ```

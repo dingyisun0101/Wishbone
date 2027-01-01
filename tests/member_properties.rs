@@ -10,8 +10,8 @@ fn distinct_members() -> Result<()> {
     let labels = index.members();
     let members = Axis::new(2, Some((&index, labels[..2].to_vec())), None)?;
     let a = Axis::new(2, None, None)?;
-    let z = scalar!(Real, F64, 0.0)?;
-    let o = scalar!(Real, F64, 1.0)?;
+    let z = scalar!(Real, F64, 0.0);
+    let o = scalar!(Real, F64, 1.0);
     let left = M::new(
         a.clone(),
         a.clone(),

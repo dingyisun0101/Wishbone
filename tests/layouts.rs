@@ -13,8 +13,8 @@ fn observed_layouts_are_committed_and_costs_are_separate() -> Result<()> {
         ..Runtime::DEFAULT.log_from(NORMAL)
     };
     let rt = Runtime::setup(config)?;
-    let zero = scalar!(Real, F64, 0.0)?;
-    let one = scalar!(Real, F64, 1.0)?;
+    let zero = scalar!(Real, F64, 0.0);
+    let one = scalar!(Real, F64, 1.0);
     let mut s = Storage::new(16, Fill(zero))?;
     let id = s.describe().id;
     let before = rt.statistics();

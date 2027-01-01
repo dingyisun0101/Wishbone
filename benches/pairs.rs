@@ -38,9 +38,9 @@ fn main() -> Result<()> {
         .limit(CPU, threads(1))
         .limit(RAM, gib(2))
         .start()?;
-    let zero = scalar!(Real, I32, 0)?;
-    let one = scalar!(Real, I32, 1)?;
-    let ten = scalar!(Real, I32, 10)?;
+    let zero = scalar!(Real, I32, 0);
+    let one = scalar!(Real, I32, 1);
+    let ten = scalar!(Real, I32, 10);
     let mut values = vec![zero];
     for i in 0..4095 {
         values.push(
@@ -145,7 +145,7 @@ fn main() -> Result<()> {
 fn scalar_checks(reverse: bool) -> Result<()> {
     let n = 8193;
     let axis = Axis::new(n, None, None)?;
-    let real = |x| Scalar::<Real, F64>::__literal([x]).unwrap();
+    let real = |x| scalar!(Real, F64, x);
     let raw = (0..n)
         .map(|i| f64::from(i32::try_from(i).unwrap() - 4096) / 8.)
         .collect::<Vec<_>>();

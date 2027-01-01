@@ -36,7 +36,7 @@ pub struct Axis { /* private fields */ }
 impl Axis
 ```
 
-- `pub fn new(extent: usize, labels: Option<(&IndexSet, Vec<Index>)>, role: Option<&str>) -> Result<Self>` — Specify extent, optional set and ordered active indices, and optional mathematical role.
+- `pub fn new(extent: usize, labels: Option<(&IndexSet, Vec<Index>)>, role: Option<&str>) -> Result<Self>` — Specify extent, optional set and ordered active indices, and optional mathematical role. Check membership and extent independently of execution.
 - `pub fn describe(&self) -> (usize, Option<&[Index]>, Option<&str>)` — Extent, active indices if labelled and optional role.
 
 Direct trait implementations
@@ -648,7 +648,7 @@ pub struct IndexSet { /* private fields */ }
 impl IndexSet
 ```
 
-- `pub fn new<K: Into<Key>>(keys: impl IntoIterator<Item = K>) -> Result<Self>` — Give these keys a new set identity. Duplicate keys fail construction.
+- `pub fn new<K: Into<Key>>(keys: impl IntoIterator<Item = K>) -> Result<Self>` — Give these keys a new set identity without starting a runtime. Duplicate keys fail construction.
 - `pub fn members(&self) -> &[Index]` — Ordered identities, including members absent from any particular axis.
 - `pub fn index(&self, key: impl Into<Key>) -> Result<Index>` — Look up an existing key.
 
@@ -964,12 +964,12 @@ pub const SAME_OBJ: SameObject;
 
 ## scalar macro
 
-Construct a checked numerical literal. Use the bits form for explicit encodings.
+Construct a scalar directly from literals or native expressions of the exact component type. Each expression is evaluated once, in mathematical order. The `bits` form accepts unsigned words of exactly the encoded width. Construction never starts or consults the runtime.
 
 ```text
 macro_rules! scalar {
-    ($d:ty,$t:ty,bits $($n:literal),+ $(,)?) => { ... };
-    ($d:ty,$t:ty,$($n:literal),+ $(,)?) => { ... };
+    ($d:ty, $t:ty, bits $($word:expr),+ $(,)?) => { ... };
+    ($d:ty, $t:ty, $($value:expr),+ $(,)?) => { ... };
 }
 ```
 
@@ -1004,7 +1004,7 @@ impl Scalar<Real, U64>
 impl<D: Domain, T: DType> Scalar<D, T>
 ```
 
-- `pub fn new(parts: impl ScalarInput<D, T>) -> Result<Self>` — Assemble wrapped components in mathematical order, or sample one scalar.
+- `pub fn new<I: ScalarInput<D, T>>(parts: I) -> I::Output` — Assemble one or two wrapped real components directly. Sampling from `Random` instead returns `Result` and requires an active runtime.
 - `pub fn components(&self) -> D::Parts<Scalar<Real, T>>` — Ordered real components with the original bits.
 - `pub fn additive_identity() -> Self` — Additive identity in the declared domain and dtype.
 - `pub fn multiplicative_identity() -> Self` — Multiplicative identity in the declared domain and dtype.

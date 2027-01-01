@@ -7,8 +7,8 @@ fn observations_keep_their_coverage() -> Result<()> {
         ..Runtime::DEFAULT.log_from(NORMAL)
     };
     let rt = Runtime::setup(config)?;
-    let x = scalar!(Real, I8, 4)?;
-    let z = scalar!(Real, I8, 0)?;
+    let x = scalar!(Real, I8, 4);
+    let z = scalar!(Real, I8, 0);
     let start = rt.statistics();
     (&x).result_in(NEW_OBJ).scalar_division(&x)?.finish();
     assert!((&x).result_in(NEW_OBJ).scalar_division(&z).is_err());

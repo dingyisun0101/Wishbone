@@ -45,7 +45,7 @@ fn axis() -> Axis {
 
 macro_rules! real {
     ($x:literal) => {
-        scalar!(Real, F64, $x).unwrap()
+        scalar!(Real, F64, $x)
     };
 }
 

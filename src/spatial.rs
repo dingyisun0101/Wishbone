@@ -89,16 +89,15 @@ fn unpack<T: DType, const N: usize>(x: Point<T, N>) -> [T::Word; N] {
     x.map(|v| v.parts[0])
 }
 impl<T: Precision<Word: Coordinate>, const N: usize> Cartesian<T, N> {
-    /// Positive periods for a rectangular cell, or None for open space.
+    /// Declare positive periods for a rectangular cell, or None for open
+    /// space. No numerical buffers or execution resources are acquired.
     pub fn new(periods: Option<Point<T, N>>) -> Result<Self> {
-        cpu::<T, _>("cartesian.new", N, || {
-            match periods {
-                Some(x) => CoordinateSpace::periodic(unpack(x)),
-                None => CoordinateSpace::open(),
-            }
-            .map(Self)
-            .map_err(invalid)
-        })
+        match periods {
+            Some(x) => CoordinateSpace::periodic(unpack(x)),
+            None => CoordinateSpace::open(),
+        }
+        .map(Self)
+        .map_err(invalid)
     }
     /// Validated side lengths, absent for open space.
     pub fn periods(&self) -> Option<Point<T, N>> {

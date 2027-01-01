@@ -15,9 +15,9 @@ fn conjugated_vectors() -> Result<()> {
         ($dtype:ident, $f:ty, $tolerance:expr) => {{
             let n = 131_075;
             let axis = Axis::new(n, None, None)?;
-            let x = scalar!(Complex, $dtype, 0.1, -1.5)?;
-            let a = scalar!(Complex, $dtype, 0.25, 0.5)?;
-            let b = scalar!(Complex, $dtype, 1.0, -2.0)?;
+            let x = scalar!(Complex, $dtype, 0.1, -1.5);
+            let a = scalar!(Complex, $dtype, 0.25, 0.5);
+            let b = scalar!(Complex, $dtype, 1.0, -2.0);
             let data = [a, b].into_iter().cycle().take(n).collect::<Vec<_>>();
             let lhs = Vector::new(axis.clone(), Values(vec![x; n]))?;
             let rhs = Vector::new(axis.clone(), Values(data.clone()))?;

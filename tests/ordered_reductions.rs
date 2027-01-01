@@ -10,10 +10,10 @@ fn fixed_partitions() -> Result<()> {
         .collect(TRACE)
         .start()?;
     let n = 131_075;
-    let z = scalar!(Real, F32, -0.0)?;
-    let p = scalar!(Real, F32, 0.1)?;
-    let q = scalar!(Real, F32, 1.5)?;
-    let r = scalar!(Real, F32, -0.25)?;
+    let z = scalar!(Real, F32, -0.0);
+    let p = scalar!(Real, F32, 0.1);
+    let q = scalar!(Real, F32, 1.5);
+    let r = scalar!(Real, F32, -0.25);
     let v = Axis::new(n, None, None)?;
     let x = Vector::new(v.clone(), Values(vec![p; n]))?;
     let values: Vec<_> = [p, q, r, z].into_iter().cycle().take(n).collect();

@@ -40,9 +40,9 @@ pub fn check() {
     scalar_case!(real!(-2.), magnitude(), b);
     scalar_case!(real!(-2.), squared_magnitude(), real!(4.));
     scalar_case!(
-        scalar!(Real, I32, 9).unwrap(),
+        scalar!(Real, I32, 9),
         integer_square_root(),
-        scalar!(Real, I32, 3).unwrap()
+        scalar!(Real, I32, 3)
     );
     scalar_case!(c, hypotenuse(&real!(4.)), real!(5.));
     scalar_case!(a, minimum(&b), a);
@@ -56,12 +56,12 @@ pub fn check() {
     scalar_case!(a, next_down(), real!(0.9999999999999999));
     scalar_case!(a, next_up(), real!(1.0000000000000002));
     scalar_case!(
-        scalar!(Real, I32, -3).unwrap(),
-        euclidean_remainder(&scalar!(Real, I32, 2).unwrap()),
-        scalar!(Real, I32, 1).unwrap()
+        scalar!(Real, I32, -3),
+        euclidean_remainder(&scalar!(Real, I32, 2)),
+        scalar!(Real, I32, 1)
     );
 
-    let x = scalar!(Complex, F64, 3., 4.).unwrap();
+    let x = scalar!(Complex, F64, 3., 4.);
     let v = Tensor::new([axis()], Fill(x)).unwrap();
     case!("Scalar.complex.magnitude Expression.complex.magnitude", {
         assert_eq!((&x).result_in(NEW_OBJ).magnitude()?.finish(), real!(5.));
@@ -92,11 +92,17 @@ pub fn check() {
     case!(
         "Scalar.new Scalar.components Scalar.is_finite scalar! Scalar.has_odd_reflection_count",
         {
-            let p = Scalar::<Complex, F64>::new([c, real!(4.)])?;
+            let p = Scalar::<Complex, F64>::new([c, real!(4.)]);
             assert_eq!(p.components(), [c, real!(4.)]);
             assert!(p.is_finite());
             assert!(c.has_odd_reflection_count(&z, &b)?);
-            assert_eq!(p, wishbone::scalar!(Complex, F64, 3., 4.)?);
+            let components = [3.0_f64, 4.0];
+            assert_eq!(
+                p,
+                wishbone::scalar!(Complex, F64, components[0], components[1])
+            );
+            assert_eq!(c, scalar!(Real, F64, bits components[0].to_bits()));
+            assert_eq!(Scalar::<Real, F64>::new([c]), c);
         }
     );
     case!(
@@ -108,13 +114,13 @@ pub fn check() {
     case!("Scalar.new.convert", {
         assert_eq!(
             (&b).result_in(NEW_OBJ).convert(F32)?.finish(),
-            scalar!(Real, F32, 2.)?
+            scalar!(Real, F32, 2.)
         );
     });
     case!("Scalar.transfer.convert Calculation.transfer.finish", {
         assert_eq!(
             b.result_in(SAME_OBJ).convert(F32).unwrap().finish(),
-            scalar!(Real, F32, 2.)?
+            scalar!(Real, F32, 2.)
         );
     });
     case!("Calculation.mut.finish", {

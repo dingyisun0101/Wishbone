@@ -8,7 +8,7 @@ use wishbone_physics::{discrete::*, prelude::*, *};
 
 macro_rules! q {
     ($v:literal) => {
-        scalar!(Real, F64, $v).unwrap()
+        scalar!(Real, F64, $v)
     };
 }
 type Q = Quantity<F64>;
@@ -168,7 +168,7 @@ pub fn integrators() -> Result<()> {
         .transition(|old| old.advance(dt, Integrator::ExplicitEuler, |p| Ok(chain.totals(p)?.0)))?
         .finish();
     assert_eq!(s.clock(), (q!(1.), 1));
-    let f = scalar!(Real, F32, 1.)?;
+    let f = scalar!(Real, F32, 1.);
     let x = Motion::new(
         vec![Particle {
             mass: Mass::new(f)?,
@@ -181,7 +181,7 @@ pub fn integrators() -> Result<()> {
     )?;
     assert_eq!(
         x.drift(f)?.particles()[0].position[0],
-        scalar!(Real, F32, 2.)?
+        scalar!(Real, F32, 2.)
     );
     Ok(())
 }
@@ -237,8 +237,8 @@ pub fn stochastic() -> Result<()> {
 pub fn network() -> Result<()> {
     let stream = RandomStream::new(Seed::fixed(3))?;
     let mut b = bond()?;
-    let z = scalar!(Real, I64, 0)?;
-    let o = scalar!(Real, I64, 1)?;
+    let z = scalar!(Real, I64, 0);
+    let o = scalar!(Real, I64, 1);
     b.image = ImageRule::Continuous([z]);
     assert!(Network::trial(&stream, 0, &b, true, q!(1.))?);
     assert!(!Network::trial(&stream, 0, &b, false, q!(0.))?);
@@ -346,7 +346,7 @@ pub fn discrete() -> Result<()> {
         next.population()
             .borrow_histogram()
             .read_component(Canonical([2]))?,
-        scalar!(Real, U64, 2)?
+        scalar!(Real, U64, 2)
     );
     Ok(())
 }

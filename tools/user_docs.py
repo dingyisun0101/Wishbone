@@ -38,6 +38,12 @@ def registry_guide(base):
     text = PRIVATE.sub("", (base / "README.md").read_text())
     if "Before implementing anything" not in text or "docs/catalog/" not in text:
         raise ValueError(f"{base}: missing catalog instructions")
+    # The checkout can contain breaking changes since the last registry release.
+    # Each packaged example installs the exact version shipped with its guide.
+    for package in PACKAGES.values():
+        source = f"cargo add --git {PACKAGES[ROOT]['repository']} {package['name']}"
+        pinned = f"cargo add {package['name']}@={package['version']}"
+        text = re.sub(re.escape(source) + r"(?=\s|$)", pinned, text)
     for name, version in re.findall(r"cargo add ([\w-]+)@=([\d.]+)", text):
         if not any((p["name"], p["version"]) == (name, version) for p in PACKAGES.values()):
             raise ValueError(f"{base}: stale installation command for {name}")

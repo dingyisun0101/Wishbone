@@ -33,6 +33,16 @@ pub trait Kernel {
         + zerocopy::FromBytes
         + zerocopy::Immutable
         + 'static;
+    /// Unsigned word of exactly the encoded component width.
+    type Bits: Copy
+        + Debug
+        + PartialEq
+        + Send
+        + Sync
+        + zerocopy::IntoBytes
+        + zerocopy::FromBytes
+        + zerocopy::Immutable;
+    fn from_bits(word: Self::Bits) -> Self::Word;
     const ONE: Self::Word;
     // Native floating kernels can use SIMD after validating the operand domain.
     const NATIVE_FLOAT: bool = false;
@@ -112,6 +122,8 @@ macro_rules! integers{
         marker!($name,Format::$family(<$word>::BITS));
         impl Kernel for $name{
             type Word=$word;
+            type Bits=$bits;
+            fn from_bits(word: $bits) -> $word { <$word>::from_ne_bytes(word.to_ne_bytes()) }
             const ONE:$word=1;
             fn bits(v:$word)->u128{(v as $bits) as u128}
             fn decode(v:u128)->$word{v as $word}
@@ -144,6 +156,8 @@ macro_rules! floating {
         );
         impl Kernel for $name {
             type Word = $word;
+            type Bits = $raw;
+            fn from_bits(word: $raw) -> $word { <$word>::from_bits(word) }
             const ONE: $word = 1.0;
             const NATIVE_FLOAT: bool = true;
             fn hypot(a:$word,b:$word)->Result<$word>{Ok(a.hypot(b))}
@@ -287,6 +301,10 @@ macro_rules! encoded {
         );
         impl Kernel for $name {
             type Word = $raw;
+            type Bits = $raw;
+            fn from_bits(word: $raw) -> $raw {
+                word
+            }
             const ONE: $raw = ((1 << ($e - 1)) - 1) << $f;
             fn bits(v: $raw) -> u128 {
                 v as u128

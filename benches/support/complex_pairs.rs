@@ -132,11 +132,11 @@ pub fn run(t: &Trial) -> Result<()> {
                 );
             }
             let table = [
-                scalar!(Complex, $dtype, -2.0, 1.0)?,
-                scalar!(Complex, $dtype, -1.0, -2.0)?,
-                scalar!(Complex, $dtype, 0.0, 2.0)?,
-                scalar!(Complex, $dtype, 1.0, 0.0)?,
-                scalar!(Complex, $dtype, 2.0, -1.0)?,
+                scalar!(Complex, $dtype, -2.0, 1.0),
+                scalar!(Complex, $dtype, -1.0, -2.0),
+                scalar!(Complex, $dtype, 0.0, 2.0),
+                scalar!(Complex, $dtype, 1.0, 0.0),
+                scalar!(Complex, $dtype, 2.0, -1.0),
             ];
             let tensor = |rhs| {
                 Tensor::new(

@@ -182,11 +182,11 @@ pub type Result<T> = Result<T, Error>;
 
 ## scalar
 
-Construct a checked numerical literal. Use the bits form for explicit encodings.
+Construct a scalar directly from literals or native expressions of the exact component type. Each expression is evaluated once, in mathematical order. The `bits` form accepts unsigned words of exactly the encoded width. Construction never starts or consults the runtime.
 
 ```text
 macro_rules! scalar {
-    ($d:ty,$t:ty,bits $($n:literal),+ $(,)?) => { ... };
-    ($d:ty,$t:ty,$($n:literal),+ $(,)?) => { ... };
+    ($d:ty, $t:ty, bits $($word:expr),+ $(,)?) => { ... };
+    ($d:ty, $t:ty, $($value:expr),+ $(,)?) => { ... };
 }
 ```

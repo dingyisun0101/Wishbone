@@ -9,8 +9,8 @@ fn categories(k: usize) -> Result<(Vec<Index>, Axis)> {
     let axis = Axis::new(k, Some((&set, labels.clone())), None)?;
     Ok((labels, axis))
 }
-fn number(n: usize) -> Result<Scalar<Real, U8>> {
-    Scalar::__literal([n.try_into().unwrap()])
+fn number(n: usize) -> Scalar<Real, U8> {
+    scalar!(Real, U8, n.try_into().unwrap())
 }
 fn digits(mut code: usize, n: usize, k: usize) -> Vec<usize> {
     (0..n)
@@ -54,7 +54,7 @@ fn exhaustive() -> Result<()> {
                         for j in 0..k {
                             assert_eq!(
                                 h.borrow_histogram().read_component(Canonical([j + 1]))?,
-                                number(x.iter().filter(|&&v| v == j).count())?
+                                number(x.iter().filter(|&&v| v == j).count())
                             )
                         }
                         x[i] = old;
@@ -105,7 +105,7 @@ fn exhaustive() -> Result<()> {
                             } else {
                                 r.read_component(Canonical([g + 1, j + 1]))?
                             };
-                            assert_eq!(actual, number(expected)?);
+                            assert_eq!(actual, number(expected));
                         }
                     }
                     x[i] = old;
@@ -138,7 +138,7 @@ fn capacity_and_recovery() -> Result<()> {
     assert!(h.replace_member(Flat(1), &categories(2)?.0[1]).is_err());
     assert_eq!(
         h.borrow_histogram().read_component(Canonical([1, 1]))?,
-        number(128)?
+        number(128)
     );
     assert!(CountedAssignment::new(make(1, 1)?, U8, [1, 1]).is_err());
     assert!(CountedAssignment::new(make(1, 1)?, U8, [3]).is_err());
@@ -162,12 +162,12 @@ fn capacity_and_recovery() -> Result<()> {
         for row in 1..=r {
             assert_eq!(
                 h.borrow_histogram().read_component(Canonical([row, 1]))?,
-                number(s)?
+                number(s)
             )
         }
         assert_eq!(
             t.borrow_histogram().read_component(Canonical([1]))?,
-            Scalar::__literal([(r * s).try_into().unwrap()])?
+            scalar!(Real, U16, (r * s).try_into().unwrap())
         );
     }
     Ok(())
@@ -202,7 +202,7 @@ fn growth_and_conversion() -> Result<()> {
     );
     assert_eq!(
         h.borrow_histogram().read_component(Canonical([2]))?,
-        number(127)?
+        number(127)
     );
     let mut h = h.result_in(SAME_OBJ).convert(U16)?.finish();
     Family::edit_membership(wishbone::types::Change::counted(
@@ -214,7 +214,7 @@ fn growth_and_conversion() -> Result<()> {
     assert!((&h).result_in(NEW_OBJ).convert(U8).is_err());
     assert_eq!(
         h.borrow_histogram().read_component(Canonical([2]))?,
-        scalar!(Real, U16, 128)?
+        scalar!(Real, U16, 128)
     );
     Family::edit_membership(wishbone::types::Change::counted(
         &mut h,
@@ -225,7 +225,7 @@ fn growth_and_conversion() -> Result<()> {
     let x = h.result_in(SAME_OBJ).convert(U8)?.finish();
     assert_eq!(
         x.borrow_histogram().read_component(Canonical([1]))?,
-        number(127)?
+        number(127)
     );
     Ok(())
 }

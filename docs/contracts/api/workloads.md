@@ -16,7 +16,7 @@ Update two Cartesian positions with $\Delta t=1/2$. Both objects use the same pa
 
 | Step | Caller request | Expected effect |
 | --- | --- | --- |
-| Declare values | Use `Tensor<Real, F64, 2>` for positions and velocities. Declare the step size with `scalar!(Real, F64, 0.5)?`. | A `Scalar<Real, F64>` equal to 0.5, matching the entries of both tensors |
+| Declare values | Use `Tensor<Real, F64, 2>` for positions and velocities. Declare the step size with `scalar!(Real, F64, 0.5)`. | A `Scalar<Real, F64>` equal to 0.5, matching the entries of both tensors |
 | Declare axes | Use `IndexSet.new` once for particles $A,B$ and once for components $x,y,z$. Use `Axis.new` to request particle orders $A,B$ and $B,A$ over the same set. | Two valid particle orders with one shared component axis |
 | Create positions | Use `Tensor.new` with the position axes and `Values` in order $(1,2,3,4,5,6)$. | Positions $A=(1,2,3)$ and $B=(4,5,6)$ |
 | Create velocities | Use `Tensor.new` with the reversed particle axis and `Values` in order $(0,-2,4,2,0,-2)$. | Velocities $B=(0,-2,4)$ and $A=(2,0,-2)$ |

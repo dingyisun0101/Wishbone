@@ -98,7 +98,7 @@ For a graph with signed 8-bit weights, read the weight at `edge_address` before 
 
 ```rust
 let weight = AttributeKey::<Real, I8, 1>::new("weight")?;
-let factor = scalar!(Real, I8, 3)?;
+let factor = scalar!(Real, I8, 3);
 let before = graph.attribute(edges, weight, Access::READ)?
     .read_component(edge_address)?;
 

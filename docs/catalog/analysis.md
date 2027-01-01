@@ -126,7 +126,7 @@ pub struct Grid<T: Precision> { /* private fields */ }
 impl<T: Precision> Grid<T>
 ```
 
-- `pub fn uniform(axis: &Axis, lower: Scalar<Real, T>, upper: Scalar<Real, T>, nodes: Nodes) -> Result<Self>` — Compute a positive spacing from finite, increasing bounds.
+- `pub fn uniform(axis: &Axis, lower: Scalar<Real, T>, upper: Scalar<Real, T>, nodes: Nodes) -> Result<Self>` — Compute a positive spacing from finite, increasing bounds. The grid is a declaration. Only materializing its coordinates needs a runtime.
 - `pub fn spacing(&self) -> Scalar<Real, T>` — Mesh width.
 - `pub fn coordinates(&self) -> Result<Vector<Real, T>>` — Coordinates in logical order. Use a pointwise map to sample a function.
 

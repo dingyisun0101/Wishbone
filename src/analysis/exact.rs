@@ -56,19 +56,17 @@ impl<S: Slot<Rational>> Calculation<Rational, S> {
         op: RationalOperation,
         rhs: &Rational,
     ) -> Result<Calculation<Rational, S::Next>> {
-        self.step("rational_arithmetic", |x| {
-            cpu::<I128, _>("rational_arithmetic", 1, || {
-                let a = x.ratio();
-                let b = rhs.ratio();
-                Rational::reduce(match op {
-                    RationalOperation::Addition => a + b,
-                    RationalOperation::Subtraction => a - b,
-                    RationalOperation::Multiplication => a * b,
-                    RationalOperation::Division => {
-                        check(!b.is_zero(), "zero rational divisor")?;
-                        a / b
-                    }
-                })
+        self.scalar_step("rational_arithmetic", I128::NAME, |x| {
+            let a = x.ratio();
+            let b = rhs.ratio();
+            Rational::reduce(match op {
+                RationalOperation::Addition => a + b,
+                RationalOperation::Subtraction => a - b,
+                RationalOperation::Multiplication => a * b,
+                RationalOperation::Division => {
+                    check(!b.is_zero(), "zero rational divisor")?;
+                    a / b
+                }
             })
         })
     }
@@ -76,9 +74,7 @@ impl<S: Slot<Rational>> Calculation<Rational, S> {
 impl<S: Independent<Rational>> Calculation<Rational, S> {
     /// Explicit binary approximation. Round the ratio directly in the target precision.
     pub fn rational_approximation<T: Precision>(self, _: T) -> Result<Output<R<T>>> {
-        let _placement = self.enter("rational_approximation")?;
-        let value = self.slot.get();
-        cpu::<T, _>("rational_approximation", 1, || {
+        self.scalar_output("rational_approximation", T::NAME, |value| {
             let mut x = rug::Float::with_val(256, value.numerator.parts[0]);
             x /= value.denominator.parts[0];
 
@@ -89,19 +85,17 @@ impl<S: Independent<Rational>> Calculation<Rational, S> {
             }
             .ok_or_else(|| invalid("unrepresentable ratio"))?;
             check(out.is_finite(), "unrepresentable ratio")?;
-            Ok(Output::ready(r(out)))
+            Ok(r(out))
         })
     }
 }
 impl<T: Precision, S: Slot<Scalar<Real, T>>> Calculation<Scalar<Real, T>, S> {
     /// exp(x) − 1 evaluated without cancellation near zero.
     pub fn exponential_minus_one(self) -> Result<Calculation<R<T>, S::Next>> {
-        self.step("exponential_minus_one", |v| {
-            cpu::<T, _>("exponential_minus_one", 1, || {
-                let y = v.parts[0].exp_m1();
-                check(y.is_finite() && v.is_finite(), "nonfinite exponential")?;
-                Ok(r(y))
-            })
+        self.scalar_step("exponential_minus_one", T::NAME, |v| {
+            let y = v.parts[0].exp_m1();
+            check(y.is_finite() && v.is_finite(), "nonfinite exponential")?;
+            Ok(r(y))
         })
     }
 }

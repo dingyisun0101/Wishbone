@@ -71,12 +71,12 @@ fn alternating_axes_preserve_group_order_ties_and_error_positions() -> Result<()
         .collect(TRACE)
         .start()?;
     let table = [
-        scalar!(Real, F64, 0.0)?,
-        scalar!(Real, F64, -0.0)?,
-        scalar!(Real, F64, 1.0)?,
-        scalar!(Real, F64, -2.0)?,
-        scalar!(Real, F64, 0.25)?,
-        scalar!(Real, F64, 1.5)?,
+        scalar!(Real, F64, 0.0),
+        scalar!(Real, F64, -0.0),
+        scalar!(Real, F64, 1.0),
+        scalar!(Real, F64, -2.0),
+        scalar!(Real, F64, 0.25),
+        scalar!(Real, F64, 1.5),
     ];
     for shape in [
         [2, 3, 1, 4, 5],
@@ -107,9 +107,9 @@ fn alternating_axes_preserve_group_order_ties_and_error_positions() -> Result<()
         }
     }
     let n = 8195;
-    let nan = scalar!(Real,F32,bits 0x7fc00003)?;
-    let neg = scalar!(Real, F32, -0.0)?;
-    let pos = scalar!(Real, F32, 0.0)?;
+    let nan = scalar!(Real,F32,bits 0x7fc00003);
+    let neg = scalar!(Real, F32, -0.0);
+    let pos = scalar!(Real, F32, 0.0);
     for kind in [Reduction::MINIMUM, Reduction::MAXIMUM] {
         let singles = Tensor::new([axis(2)?, axis(1)?], Values([nan, neg]))?;
         let y = (&singles)
@@ -157,9 +157,9 @@ fn alternating_axes_preserve_group_order_ties_and_error_positions() -> Result<()
 }
 
 fn edits_and_slices() -> Result<()> {
-    let finite = scalar!(Real, F64, 0.125)?;
-    let nan = scalar!(Real,F64,bits 0x7ff8000000000012)?;
-    let inf = scalar!(Real,F64,bits 0x7ff0000000000000)?;
+    let finite = scalar!(Real, F64, 0.125);
+    let nan = scalar!(Real,F64,bits 0x7ff8000000000012);
+    let inf = scalar!(Real,F64,bits 0x7ff0000000000000);
     let mut x = Tensor::new([axis(5)?, axis(4)?], Values(vec![finite; 20]))?;
     let maximum = |x: &Tensor<Real, F64, 2>| {
         x.result_in(NEW_OBJ)
@@ -186,9 +186,9 @@ fn edits_and_slices() -> Result<()> {
 }
 
 fn complex_products() -> Result<()> {
-    let a = scalar!(Complex, F64, 1.0, 0.25)?;
-    let b = scalar!(Complex, F64, 0.5, -1.0)?;
-    let c = scalar!(Complex, F64, 0.3, 0.6)?;
+    let a = scalar!(Complex, F64, 1.0, 0.25);
+    let b = scalar!(Complex, F64, 0.5, -1.0);
+    let c = scalar!(Complex, F64, 0.3, 0.6);
     let values = [a, b, c]
         .into_iter()
         .cycle()
@@ -204,7 +204,7 @@ fn complex_products() -> Result<()> {
         .finish();
     for i in 0..7 {
         for j in 0..5 {
-            let mut acc = scalar!(Complex, F64, 1.0, 0.0)?;
+            let mut acc = scalar!(Complex, F64, 1.0, 0.0);
             for p in 0..2 {
                 for q in 0..3 {
                     let v = &values[((p * 7 + i) * 3 + q) * 5 + j];
@@ -229,10 +229,10 @@ fn grouped_outputs(rt: &Runtime) -> Result<()> {
         .build()
         .unwrap();
     let table = [
-        scalar!(Real, F64, 1.0)?,
-        scalar!(Real, F64, 1e16)?,
-        scalar!(Real, F64, -1e16)?,
-        scalar!(Real, F64, -0.0)?,
+        scalar!(Real, F64, 1.0),
+        scalar!(Real, F64, 1e16),
+        scalar!(Real, F64, -1e16),
+        scalar!(Real, F64, -0.0),
     ];
     for slabs in 1..=4 {
         let n = 8192 + slabs - 1;

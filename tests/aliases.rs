@@ -6,7 +6,7 @@ use wishbone::{Category, Result, prelude::*, runtime::*, serialization::*};
 fn repeated_roots_share_one_checked_binding() -> Result<()> {
     Runtime::setup(RuntimeConfig::default())?;
     type T = Tensor<Real, I32, 1>;
-    let v = scalar!(Real, I32, 4)?;
+    let v = scalar!(Real, I32, 4);
     let t = T::new([Axis::new(2, None, None)?], Values([v, v]))?;
     let copy = (&t).result_in(NEW_OBJ).copy()?.finish();
     let snapshot = Dataset::new(
@@ -47,7 +47,7 @@ fn repeated_roots_share_one_checked_binding() -> Result<()> {
     let mut extracted = work.take::<T>("position")?;
     assert!(work.get::<T>("position").is_err());
     assert!(work.take::<T>("x").is_err());
-    extracted.write_component(Flat(1), scalar!(Real, I32, 6)?)?;
+    extracted.write_component(Flat(1), scalar!(Real, I32, 6))?;
     assert_eq!(work.get::<T>("copy")?.read_component(Flat(1))?, v);
     assert_eq!(read.get::<T>("x")?.read_component(Flat(1))?, v);
     Ok(())

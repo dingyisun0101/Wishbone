@@ -9,8 +9,8 @@ use wishbone_physics::{prelude::*, discrete::{Reduction, Threshold}, wishbone::R
 
 fn main() -> Result<()> {
     Runtime::DEFAULT.start()?;
-    let zero = scalar!(Real, F64, 0.)?;
-    let one = scalar!(Real, F64, 1.)?;
+    let zero = scalar!(Real, F64, 0.);
+    let one = scalar!(Real, F64, 1.);
     let mut sites = Threshold::new(
         vec![true, false], vec![zero; 2], vec![([1, 2], one)], Reduction::DegreeMean,
     )?;

@@ -20,9 +20,9 @@ fn labelled(p: &UnorderedPairs) -> Vec<(&Index, &Index)> {
 #[test]
 fn exact_membership_and_reconstruction() -> Result<()> {
     Runtime::DEFAULT.start()?;
-    let z = scalar!(Real, F32, 0.)?;
-    let a = scalar!(Real, F32, 1.)?;
-    let b = scalar!(Real, F32, 2.)?;
+    let z = scalar!(Real, F32, 0.);
+    let a = scalar!(Real, F32, 1.);
+    let b = scalar!(Real, F32, 2.);
     let indices = IndexSet::new(["D", "A", "B", "C", "inactive"])?;
     let m = indices.members();
     let order = vec![m[1].clone(), m[2].clone(), m[3].clone(), m[0].clone()];
@@ -49,8 +49,8 @@ fn exact_membership_and_reconstruction() -> Result<()> {
     assert_eq!(coincident.neighbors(Position(4))?.count(), 0);
     assert_eq!(search(Excluded(&z), Included(&z))?.describe().count, 0);
     assert!(search(Included(&a), Excluded(&z)).is_err());
-    assert!(search(Unbounded, Included(&scalar!(Real,F32,bits 0x7f800000)?)).is_err());
-    assert!(search(Included(&scalar!(Real, F32, -1.)?), Unbounded).is_err());
+    assert!(search(Unbounded, Included(&scalar!(Real,F32,bits 0x7f800000))).is_err());
+    assert!(search(Included(&scalar!(Real, F32, -1.)), Unbounded).is_err());
     let adj = open
         .neighbors(Identity(&m[3]))?
         .map(|c| match c {
@@ -131,8 +131,8 @@ fn exact_membership_and_reconstruction() -> Result<()> {
 
     // These pairs would be lost by rounded subtraction or squaring.
     for values in [
-        [scalar!(Real,F32,bits 0x32800000)?, a],
-        [z, scalar!(Real,F32,bits 0x0d800000)?],
+        [scalar!(Real,F32,bits 0x32800000), a],
+        [z, scalar!(Real,F32,bits 0x0d800000)],
     ] {
         let input: Family<Vector<Real, F32>> = Family::new(axis(2)?, axis(1)?, Values(values))?;
         let pairs = (&input)
@@ -162,9 +162,9 @@ fn exact_membership_and_reconstruction() -> Result<()> {
     let complex: Family<Vector<Complex, I8>> = Family::new(
         axis(2)?,
         axis(1)?,
-        Values([scalar!(Complex, I8, 0, 0)?, scalar!(Complex, I8, 3, 4)?]),
+        Values([scalar!(Complex, I8, 0, 0), scalar!(Complex, I8, 3, 4)]),
     )?;
-    let five = scalar!(Real, I8, 5)?;
+    let five = scalar!(Real, I8, 5);
     assert_eq!(
         (&complex)
             .result_in(NEW_OBJ)
@@ -178,8 +178,8 @@ fn exact_membership_and_reconstruction() -> Result<()> {
         axis(2)?,
         axis(1)?,
         Values([
-            scalar!(Real, I128, -170141183460469231731687303715884105728)?,
-            scalar!(Real, I128, 170141183460469231731687303715884105727)?,
+            scalar!(Real, I128, -170141183460469231731687303715884105728),
+            scalar!(Real, I128, 170141183460469231731687303715884105727),
         ]),
     )?;
     assert_eq!(
@@ -191,7 +191,7 @@ fn exact_membership_and_reconstruction() -> Result<()> {
                     Real,
                     I128,
                     170141183460469231731687303715884105727
-                )?),
+                )),
                 Unbounded
             )?
             .finish()
@@ -212,7 +212,7 @@ fn exact_membership_and_reconstruction() -> Result<()> {
         );
     }
     let invalid: Family<Vector<Real, F32>> =
-        Family::new(axis(1)?, axis(1)?, Fill(scalar!(Real,F32,bits 0x7fc00000)?))?;
+        Family::new(axis(1)?, axis(1)?, Fill(scalar!(Real,F32,bits 0x7fc00000)))?;
     let err = (&invalid)
         .result_in(NEW_OBJ)
         .unordered_pairs_by_distance(Distance::EUCLIDEAN, Unbounded, Unbounded)
@@ -314,7 +314,7 @@ fn reference_trajectory() -> Result<()> {
                 [i as f64 * 0.31, (i % 3) as f64 * 0.2]
             };
             for c in coords {
-                values.push(Scalar::<Real, F64>::__bits([u128::from(c.to_bits())])?);
+                values.push(scalar!(Real, F64, c));
             }
         }
         let input: Family<Vector<Real, F64>> = Family::new(
@@ -326,8 +326,8 @@ fn reference_trajectory() -> Result<()> {
             .result_in(NEW_OBJ)
             .unordered_pairs_by_distance(
                 Distance::EUCLIDEAN,
-                Excluded(&scalar!(Real, F64, 0.)?),
-                Excluded(&scalar!(Real, F64, 0.75)?),
+                Excluded(&scalar!(Real, F64, 0.)),
+                Excluded(&scalar!(Real, F64, 0.75)),
             )?
             .finish();
         assert_eq!(
@@ -344,9 +344,9 @@ fn reference_trajectory() -> Result<()> {
 // Each ordering of four coordinates with repeats, including isolated members.
 fn exhaustive() -> Result<()> {
     let values = [
-        scalar!(Real, I8, 0)?,
-        scalar!(Real, I8, 1)?,
-        scalar!(Real, I8, 2)?,
+        scalar!(Real, I8, 0),
+        scalar!(Real, I8, 1),
+        scalar!(Real, I8, 2),
     ];
     for code in 0..81usize {
         let positions: [usize; 4] = std::array::from_fn(|i| code / 3usize.pow(i as u32) % 3);

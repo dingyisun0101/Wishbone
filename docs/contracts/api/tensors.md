@@ -23,7 +23,7 @@ An `IndexSet` gives keys a shared mathematical identity. A key can be an integer
 When constructing a tensor, vector, matrix or family from initial values, supply one explicit `Axis` for each dimension. For example, to construct a zero tensor with two positional axes, use
 
 ```rust
-let zero = scalar!(Real, F64, 0.0)?;
+let zero = scalar!(Real, F64, 0.0);
 let t: Tensor<Real, F64, 2> = Tensor::new(
     [Axis::new(100, None, None)?, Axis::new(200, None, None)?],
     Fill(zero),

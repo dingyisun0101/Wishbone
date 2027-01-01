@@ -50,7 +50,7 @@ pub fn check() {
             assert_eq!(h.borrow_histogram().axes().1, &classes);
             assert_eq!(
                 h.borrow_histogram().read_component(Canonical([2]))?,
-                scalar!(Real, U8, 2)?
+                scalar!(Real, U8, 2)
             );
         }
     );
@@ -61,12 +61,12 @@ pub fn check() {
             let wide = (&h).result_in(NEW_OBJ).convert(U16)?.finish();
             assert_eq!(
                 wide.borrow_histogram().read_component(Canonical([1]))?,
-                scalar!(Real, U16, 1)?
+                scalar!(Real, U16, 1)
             );
             let small = wide.result_in(SAME_OBJ).convert(U8)?.finish();
             assert_eq!(
                 small.borrow_histogram().read_component(Canonical([1]))?,
-                scalar!(Real, U8, 1)?
+                scalar!(Real, U8, 1)
             );
         }
     );
@@ -85,7 +85,7 @@ pub fn check() {
             assert_eq!(f.borrow_member(Flat(3), Access::READ)?, &a);
             assert_eq!(
                 h.borrow_histogram().read_component(Canonical([1]))?,
-                scalar!(Real, U8, 2)?
+                scalar!(Real, U8, 2)
             );
         }
     );
@@ -97,10 +97,10 @@ pub fn check() {
             "Outcome.IDENTITY ctor.Categorical",
         ),
         {
-            let one = scalar!(Real, U128, 1)?;
-            let two = scalar!(Real, U128, 2)?;
+            let one = scalar!(Real, U128, 1);
+            let two = scalar!(Real, U128, 2);
             let v = Vector::new(classes.clone(), Values([two, one]))?;
-            let mut w = IntegerWeights::new(&v)?.bounded(scalar!(Real, U128, 4)?)?;
+            let mut w = IntegerWeights::new(&v)?.bounded(scalar!(Real, U128, 4))?;
             (&mut w)
                 .result_in(SAME_OBJ)
                 .weight_transfer(1, 2, one)?
@@ -123,18 +123,18 @@ pub fn check() {
         "ctor.LargestRemainder ctor.RelativeWeights ctor.Choice Outcome.POSITION",
         {
             let p = Vector::new(classes.clone(), Values([real!(0.), real!(1.)]))?;
-            let counts = Vector::new(classes.clone(), LargestRemainder(&p, scalar!(Real, U8, 7)?))?;
+            let counts = Vector::new(classes.clone(), LargestRemainder(&p, scalar!(Real, U8, 7)))?;
             let root = RandomStream::new(Seed::fixed(9))?;
             let draw = Vector::new(
                 axis(),
                 Random(&root, Draw::at(0), Choice(&counts, RelativeWeights(&p))),
             )?;
-            assert_eq!(draw.read_component(Flat(1))?, scalar!(Real, U8, 7)?);
+            assert_eq!(draw.read_component(Flat(1))?, scalar!(Real, U8, 7));
             let index: Vector<Real, U8> = Vector::new(
                 axis(),
                 Random(&root, Draw::at(0), Categorical(&p, Outcome::POSITION)),
             )?;
-            assert_eq!(index.read_component(Flat(1))?, scalar!(Real, U8, 2)?);
+            assert_eq!(index.read_component(Flat(1))?, scalar!(Real, U8, 2));
         }
     );
 }

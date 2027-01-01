@@ -39,11 +39,11 @@ pub fn convert(t: &Trial) -> Result<()> {
             &[n],
             || {
                 let table = [
-                    scalar!(Real, F64, -16777217.0)?,
-                    scalar!(Real, F64, -0.0)?,
-                    scalar!(Real, F64, 0.1)?,
-                    scalar!(Real, F64, -2.5)?,
-                    scalar!(Real, F64, 3.3)?,
+                    scalar!(Real, F64, -16777217.0),
+                    scalar!(Real, F64, -0.0),
+                    scalar!(Real, F64, 0.1),
+                    scalar!(Real, F64, -2.5),
+                    scalar!(Real, F64, 3.3),
                 ];
                 Tensor::new(
                     [axis(n)?],

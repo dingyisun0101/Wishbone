@@ -70,7 +70,7 @@ fn main() -> Result<()> {
         .log_from(NORMAL)
         .collect(TRACE)
         .start()?;
-    let two = scalar!(Real, F64, 2.0)?;
+    let two = scalar!(Real, F64, 2.0);
     let axis = Axis::new(4096, None, None)?;
     let x = Tensor::new([axis], Values(vec![two; 4096]))?;
     let before = runtime.statistics();
@@ -78,7 +78,7 @@ fn main() -> Result<()> {
         .scalar_multiplication(&two)?.finish();
     let step = runtime.statistics().since(&before)?;
     assert!(step.events().any(|e| e.operation == "scalar_multiplication" && e.device.is_some()));
-    assert_eq!(y.read_component(Flat(1))?, scalar!(Real, F64, 4.0)?);
+    assert_eq!(y.read_component(Flat(1))?, scalar!(Real, F64, 4.0));
     Ok(())
 }
 ```

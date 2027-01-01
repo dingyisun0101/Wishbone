@@ -13,7 +13,7 @@ use wishbone::{prelude::*, random::*, serialization::*, Result};
 
 fn main() -> Result<()> {
     Runtime::DEFAULT.start()?;
-    let z = scalar!(Real, F64, 8.)?;
+    let z = scalar!(Real, F64, 8.);
     let stream = RandomStream::new(Seed::fixed(731))?;
     let meta = Metadata::from([("next_step".into(), "18".into())]);
     let saved = Dataset::new([("z", &z), ("noise", &stream)], meta)?

@@ -171,11 +171,11 @@ pub fn run(t: &Trial) -> Result<()> {
                 $c,
                 <$c>::new,
                 [
-                    scalar!(Complex, $dtype, -2.0, 1.0)?,
-                    scalar!(Complex, $dtype, -1.0, -2.0)?,
-                    scalar!(Complex, $dtype, 0.0, 2.0)?,
-                    scalar!(Complex, $dtype, 1.0, 0.0)?,
-                    scalar!(Complex, $dtype, 2.0, -1.0)?,
+                    scalar!(Complex, $dtype, -2.0, 1.0),
+                    scalar!(Complex, $dtype, -1.0, -2.0),
+                    scalar!(Complex, $dtype, 0.0, 2.0),
+                    scalar!(Complex, $dtype, 1.0, 0.0),
+                    scalar!(Complex, $dtype, 2.0, -1.0),
                 ]
             )
         }};
@@ -188,11 +188,11 @@ pub fn run(t: &Trial) -> Result<()> {
             f32,
             |a: f32, _: f32| a,
             [
-                scalar!(Real, F32, -2.0)?,
-                scalar!(Real, F32, -1.0)?,
-                scalar!(Real, F32, 0.0)?,
-                scalar!(Real, F32, 1.0)?,
-                scalar!(Real, F32, 2.0)?
+                scalar!(Real, F32, -2.0),
+                scalar!(Real, F32, -1.0),
+                scalar!(Real, F32, 0.0),
+                scalar!(Real, F32, 1.0),
+                scalar!(Real, F32, 2.0)
             ]
         ),
         Case::ComplexF32 => complex!(F32, f32, faer::c32),

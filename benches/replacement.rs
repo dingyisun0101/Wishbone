@@ -58,11 +58,11 @@ fn main() -> Result<()> {
         [],
         Values(
             (0..N)
-                .map(|i| Scalar::<Real, F64>::__literal([(i % 37) as f64 / 64.]).unwrap())
+                .map(|i| scalar!(Real, F64, (i % 37) as f64 / 64.))
                 .collect::<Vec<_>>(),
         ),
     )?;
-    let minus_quarter = scalar!(Real, F64, -0.25)?;
+    let minus_quarter = scalar!(Real, F64, -0.25);
     report("prepare_ring", 0, prep);
     for step in 0..65 {
         let now = Instant::now();
@@ -96,10 +96,10 @@ fn main() -> Result<()> {
         ),
     )?;
     let mut rng = RandomStream::new(Generator::INDEXED_SPLITMIX64.seeded(Seed::fixed(731)))?;
-    let half = scalar!(Real, F64, 0.5)?;
+    let half = scalar!(Real, F64, 0.5);
     let law = Uniform(
-        Included(scalar!(Real, F64, 0.)?),
-        Excluded(scalar!(Real, F64, 1.)?),
+        Included(scalar!(Real, F64, 0.)),
+        Excluded(scalar!(Real, F64, 1.)),
     );
     let la = Axis::new(N, None, None)?;
     for step in 0..65 {
@@ -167,7 +167,7 @@ fn main() -> Result<()> {
         for (i, c) in counts.into_iter().enumerate() {
             assert_eq!(
                 h.borrow_histogram().read_component(Canonical([i + 1]))?,
-                Scalar::__literal([c])?
+                scalar!(Real, U32, c)
             );
         }
         let now = Instant::now();
@@ -198,10 +198,8 @@ fn main() -> Result<()> {
 /// byte vector models a caller-owned import. File I/O is outside Wishbone.
 fn checkpoint(rt: &Runtime) -> Result<()> {
     use wishbone::serialization::region::ImmutableRegion;
-    let factor = scalar!(Real, F64, 2.)?;
-    let real = |i: usize| {
-        Scalar::<Real, F64>::__literal([f64::from(i32::try_from(i % 73).unwrap())]).unwrap()
-    };
+    let factor = scalar!(Real, F64, 2.);
+    let real = |i: usize| scalar!(Real, F64, f64::from(i32::try_from(i % 73).unwrap()));
     println!(
         "n,mode,sample,capture_ns,supply_ns,verify_ns,rebuild_ns,update_ns,shares_input,shares_import,peak_bytes"
     );

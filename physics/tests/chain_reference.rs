@@ -11,7 +11,7 @@ struct State {
     v: Vec<f64>,
 }
 fn q(x: f64) -> Scalar<Real, F64> {
-    Scalar::__literal([x]).unwrap()
+    scalar!(Real, F64, x)
 }
 
 #[test]

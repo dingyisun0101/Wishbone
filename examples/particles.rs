@@ -25,27 +25,27 @@ fn main() -> Result<()> {
         ab,
         xyz.clone(),
         Values([
-            scalar!(Real, F64, 1.0)?,
-            scalar!(Real, F64, 2.0)?,
-            scalar!(Real, F64, 3.0)?,
-            scalar!(Real, F64, 4.0)?,
-            scalar!(Real, F64, 5.0)?,
-            scalar!(Real, F64, 6.0)?,
+            scalar!(Real, F64, 1.0),
+            scalar!(Real, F64, 2.0),
+            scalar!(Real, F64, 3.0),
+            scalar!(Real, F64, 4.0),
+            scalar!(Real, F64, 5.0),
+            scalar!(Real, F64, 6.0),
         ]),
     )?;
     let velocities: Field = Family::new(
         ba,
         xyz,
         Values([
-            scalar!(Real, F64, 0.0)?,
-            scalar!(Real, F64, -2.0)?,
-            scalar!(Real, F64, 4.0)?,
-            scalar!(Real, F64, 2.0)?,
-            scalar!(Real, F64, 0.0)?,
-            scalar!(Real, F64, -2.0)?,
+            scalar!(Real, F64, 0.0),
+            scalar!(Real, F64, -2.0),
+            scalar!(Real, F64, 4.0),
+            scalar!(Real, F64, 2.0),
+            scalar!(Real, F64, 0.0),
+            scalar!(Real, F64, -2.0),
         ]),
     )?;
-    let dt = scalar!(Real, F64, 0.5)?;
+    let dt = scalar!(Real, F64, 0.5);
 
     let start = runtime.statistics();
     let displacement = (&velocities)
@@ -58,11 +58,11 @@ fn main() -> Result<()> {
         .finish();
     let step = runtime.statistics().since(&start)?;
 
-    let two = scalar!(Real, F64, 2.0)?;
-    let four = scalar!(Real, F64, 4.0)?;
+    let two = scalar!(Real, F64, 2.0);
+    let four = scalar!(Real, F64, 4.0);
     for (index, expected) in [
         (a, [two, two, two]),
-        (b, [four, four, scalar!(Real, F64, 8.0)?]),
+        (b, [four, four, scalar!(Real, F64, 8.0)]),
     ] {
         let position = positions.borrow_member(ByIndex([&index]), Access::READ)?;
         for (i, component) in expected.into_iter().enumerate() {

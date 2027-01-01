@@ -4,25 +4,32 @@
 
 ## Scalars
 
-**Every numerical value uses a Wishbone wrapper.** Callers supply and receive `Scalar` values, including individual components, collection elements and the results of reads. A raw primitive, a slice of primitives or an implicit conversion from either is never a valid substitute. This rule holds even for the simplest single-component native arithmetic.
+**Numerical operations accept and return Wishbone scalars.** The `scalar!` macro is the boundary for native Rust inputs. After construction, a raw primitive or slice of primitives cannot replace wrapped values in an operation or a collection.
 
 `DType` identifies the representation of one component. Choose a named encoding from the [component table](../../readme/dtype.md#component-dtypes). A width alone cannot distinguish the two 16-bit floating-point formats or the 8-bit formats. A pointer-sized integer retains its original width through serialization.
 
-Declare the scalar directly with [domain and dtype](README.md#domain-and-dtype) as separate parameters. Wishbone derives its [internal description](../scalar.md#one-entry) from that pair. The literal follows the same parameter order as the result type. Use `?` to propagate setup or encoding errors, for example `let dt = scalar!(Real, F64, 0.5)?;`. The table gives the successful value type.
+Declare the [domain and dtype](README.md#domain-and-dtype) in that order. Wishbone derives its [internal description](../scalar.md#one-entry) from the pair. A literal and an expression of the same Rust type follow the same [construction rule](../../../src/scalar.rs).
 
-| Literal | Result type | Meaning |
+| Construction | Result type | Meaning |
 | --- | --- | --- |
-| `scalar!(Real, F64, 3.0)?` | `Scalar<Real, F64>` | The real number $3$ in binary64 |
-| `scalar!(Complex, F64, 3.0, 4.0)?` | `Scalar<Complex, F64>` | The complex number $3+4i$ with binary64 components |
+| `scalar!(Real, F64, 3.0)` | `Scalar<Real, F64>` | A real number in binary64 |
+| `scalar!(Real, F64, config.dt)` | `Scalar<Real, F64>` | A supplied `f64` time step |
+| `scalar!(Complex, F64, re, im)` | `Scalar<Complex, F64>` | Two `f64` components in real, imaginary order |
+| `scalar!(Real, F16, bits word)` | `Scalar<Real, F16>` | An exact binary16 encoding supplied as a `u16` |
 
-Two real scalars remain separate until the caller constructs a complex value. A complex scalar whose imaginary part is zero keeps its domain. Numerals belong to the literal syntax. Arithmetic methods require wrapped values.
+Construction returns a scalar directly. It performs no runtime lookup, sampling, logging, allocation of numerical storage or dtype conversion. Evaluate each supplied expression once in component order. If acquiring a value can fail, propagate the error at its source, as in `scalar!(Real, F64, input.parse::<f64>()?)`.
 
-The [literal implementation](../../../src/scalar.rs) accepts ordinary numerals for integer dtypes, `F32` and `F64`. Use explicit bits for the other encodings. Interpret a supported floating-point numeral directly in its declared component dtype at compile time. Constructing the wrapped value is fallible and requires runtime setup. When an in-range numeral falls between representable values, round to nearest with ties to even. For example, `scalar!(Real, F32, 16777217.0)?` represents 16,777,216. An exact bit-pattern literal must identify its encoding and fit its width, as in `scalar!(Real, F16, bits 0x3c00)?`.
+Ordinary input requires the matching native integer type, `f32` or `f64`. Unsuffixed numerals take the declared component type. For example, `scalar!(Real, F32, 16777217.0)` represents 16,777,216. An existing `f32` variable cannot supply an `F64` component. Wrap the value as `F32` and explicitly `convert(F64)`.
+
+The `bits` form requires an exact unsigned word for each component. Use `u8`, `u16`, `u32`, `u64` or `u128` for fixed widths and `usize` for pointer-sized integers. This form preserves signed zero and NaN payloads. Non-native encodings require explicit bits. Width, component count and Rust type mismatches are compile-time errors.
+
+Use `Scalar::new([re, im])` to combine two already wrapped real values. A zero imaginary part preserves the complex domain. The sealed input determines the return type. A component array returns the scalar directly. A random request can fail and requires the [runtime](runtime.md#runtime-access).
 
 | Owner | Operation | Arguments | Result |
 | --- | --- | --- | --- |
 | DType | `describe` | — | Component family, width, signedness where applicable and exact encoding |
-| Scalar | `new` | Ordered single-component `Scalar` values | One owned scalar of the requested type. Check the component count and encoding. |
+| Scalar | `new` | Array of one or two wrapped real values | `Scalar` with the corresponding domain and unchanged dtype |
+| Scalar | `new` | `Random` request | `Result` containing a sampled scalar or a sampling or runtime error |
 | Scalar | `components` | — | Ordered single-component `Scalar` values preserving every component bit |
 | Scalar | `convert` | Target component dtype | Either destination. Preserve the domain and component roles. A `SAME_OBJ` dtype change takes ownership. |
 | Scalar | `additive_inverse`, `complex_conjugate` | — | Either destination. Reverse every component sign or just the imaginary sign. |

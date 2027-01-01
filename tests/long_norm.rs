@@ -10,13 +10,13 @@ fn long_norms() -> Result<()> {
         .start()?;
     let n = 65_539;
     let shape = || Axis::new(n, None, None);
-    let z = scalar!(Real, F64, 0.0)?;
-    let a = scalar!(Real, F64, 3.0)?;
-    let b = scalar!(Real, F64, 4.0)?;
-    let tiny = scalar!(Real,F64,bits 1)?;
-    let big = scalar!(Real,F64,bits 0x7fefffffffffffff)?;
-    let inf = scalar!(Real,F64,bits 0x7ff0000000000000)?;
-    let nan = scalar!(Real,F64,bits 0x7ff8000000000001)?;
+    let z = scalar!(Real, F64, 0.0);
+    let a = scalar!(Real, F64, 3.0);
+    let b = scalar!(Real, F64, 4.0);
+    let tiny = scalar!(Real,F64,bits 1);
+    let big = scalar!(Real,F64,bits 0x7fefffffffffffff);
+    let inf = scalar!(Real,F64,bits 0x7ff0000000000000);
+    let nan = scalar!(Real,F64,bits 0x7ff8000000000001);
     let items: Vec<_> = [a, b, z, tiny].into_iter().cycle().take(n).collect();
     let x = Tensor::new([shape()?], Values(items.clone()))?;
     let interleaved = Tensor::new(
@@ -75,7 +75,7 @@ fn long_norms() -> Result<()> {
             assert_eq!(t.read_component(Flat(1))?.as_bytes(), first.as_bytes());
         }
     }
-    let c = scalar!(Complex, F32, 3.0, 4.0)?;
+    let c = scalar!(Complex, F32, 3.0, 4.0);
     let family: Family<Vector<Complex, F32>> =
         Family::new(Axis::new(3, None, None)?, shape()?, Values(vec![c; 3 * n]))?;
     let lengths: Family<Scalar<Real, F32>, 1> =

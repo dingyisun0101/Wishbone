@@ -16,9 +16,9 @@ fn complex_sum_and_product() -> Result<()> {
             let n = 131_075;
             let row = Axis::new(n, None, None)?;
             let col = Axis::new(2, None, None)?;
-            let a = scalar!(Complex, $dtype, 0.6, 0.8)?;
-            let b = scalar!(Complex, $dtype, 0.6, -0.8)?;
-            let z = scalar!(Complex, $dtype, 0.0, 0.0)?;
+            let a = scalar!(Complex, $dtype, 0.6, 0.8);
+            let b = scalar!(Complex, $dtype, 0.6, -0.8);
+            let z = scalar!(Complex, $dtype, 0.0, 0.0);
             let data = [a, b].into_iter().cycle().take(n).collect::<Vec<_>>();
             let padded = Tensor::new(
                 [row.clone(), col],

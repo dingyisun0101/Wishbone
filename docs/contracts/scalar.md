@@ -17,10 +17,16 @@ The same pair of component values $(3,4)$ can have different meanings. In the `C
 
 For a homogeneous collection, resolve the value type once for the collection. A tensor of one million complex values has one million entries and two million components. Interleaving the components or separating them into two buffers preserves that type. A backend can work directly on the buffers. No per-entry runtime type tag, allocation or public method call is required.
 
+## Input boundary
+
+[Native expressions and exact encodings](api/values.md#scalars) go through `scalar!`. The domain determines the component count and the dtype determines the Rust input type. For bit patterns the matching unsigned word preserves every bit. A pre-existing value of a different precision requires its own scalar followed by an explicit conversion. The public macro evaluates its arguments once and returns the scalar directly.
+
+The component-array form of `Scalar::new` assembles an already typed value directly. Random construction needs a stream, a valid distribution and execution resources. Its output remains fallible. Neither operation infers an implicit change of domain from the numerical values.
+
 ## Operation boundary
 
 1. **Validate meaning.** Given an operation and the operand value types, check the required type relationships and whether the operation is defined. Determine the result type, arithmetic rules and possible failures independently of available hardware. For a reduction, specify any required identity or ordering. An empty sum needs a defined additive identity. Cartesian complex values have no implicit ordering for a minimum.
-2. **Select execution.** The planner matches these requirements and the active numerical policy against kernel capabilities. Follow [automatic emulation](../readme/dtype.md#automatic-software-emulation) at the requested precision. A type can support storage and exact copying even when no kernel supports the requested operation.
+2. **Select execution.** Before setup an unplaced scalar calculation uses the CPU directly. Under the [active policy](api/runtime.md#when-setup-is-required) the planner matches these requirements and the active numerical policy against kernel capabilities. Follow [automatic emulation](../readme/dtype.md#automatic-software-emulation) at the requested precision. A type can support storage and exact copying even when no kernel supports the requested operation.
 3. **Execute and report.** Apply the same rules to a standalone operation and to every participating entry of a bulk operation. Check data-dependent failures during execution. The calling layer adds the logical position when known and enforces the [destination and failure rules](api/README.md#where-a-result-goes). A failed step cannot expose a partial update.
 
 Ordinary arithmetic requires matching domains and dtypes. Enforce equality through the public static types. When a backend receives runtime type information, check compatibility before dispatch. Every arithmetic step preserves the declared dtype. Copying, changing layout and lossless serialization preserve both parameters and all component bits, including signed zeros and NaN payloads.

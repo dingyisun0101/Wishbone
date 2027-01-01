@@ -7,8 +7,8 @@ fn stable_working_set() -> Result<()> {
         .limit(CPU, threads(2))
         .execute_on(CPU)
         .start()?;
-    let one = scalar!(Real, F64, 1.)?;
-    let zero = scalar!(Real, F64, 0.)?;
+    let one = scalar!(Real, F64, 1.);
+    let zero = scalar!(Real, F64, 0.);
     let x = Axis::new(257, None, None)?;
     let y = Axis::new(3, None, None)?;
     for (axes, over) in [([x.clone(), y.clone()], 1), ([y, x], 2)] {
@@ -33,7 +33,7 @@ fn stable_working_set() -> Result<()> {
             for k in 1..=3 {
                 assert_eq!(
                     sums.read_component(Flat(k))?,
-                    Scalar::__literal([f64::from(257 * i)])?
+                    scalar!(Real, F64, f64::from(257 * i))
                 );
             }
         }

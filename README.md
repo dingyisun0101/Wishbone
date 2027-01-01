@@ -101,10 +101,12 @@ Workload size and logging matter. With full diagnostic summaries across three si
 
 ## Quick start
 
+Use `scalar!` for literals and values supplied by your application. A matching native value such as `scalar!(Real, F64, config.dt)` produces a scalar directly. [Input types and bit widths](docs/readme/dtype.md#bring-values-into-a-model) are checked at compile time. Unplaced scalar arithmetic works on the CPU before setup. The [runtime](docs/readme/runtime.md) takes over calculations once you start it.
+
 Add the CPU library to a Rust application. The first build requires a C toolchain, Make and M4 for GMP, MPFR and MPC.
 
 ```sh
-cargo add wishbone@=0.0.4
+cargo add --git https://github.com/dingyisun0101/Wishbone wishbone
 ```
 
 ### Matching particles across two fields
@@ -118,13 +120,12 @@ Two instruments report particle positions and velocities in different orders. Bo
 
 For a time interval of 0.5, advance each particle by its own velocity times the interval. The index *i* in **x**ᵢ ← **x**ᵢ + **v**ᵢ Δt identifies the same particle in both fields. With `Pairing::ALIGNED`, Wishbone matches those indices even when the rows differ.
 
-Paste this into `src/main.rs` and run `cargo run`. The application starts the runtime once. Both fields share one set of particle identities.
+Paste this into `src/main.rs` and run `cargo run`. Prepare the time step and particle identities first. Start the runtime once before allocating the two fields. Both fields share one set of particle identities.
 
 ```rust
 use wishbone::{prelude::*, Result};
 
 fn main() -> Result<()> {
-    Runtime::DEFAULT.start()?;
     type Field = Family<Vector<Real, F64>>;
     let particles = IndexSet::new(["A", "B"])?;
     let a = particles.index("A")?;
@@ -133,24 +134,26 @@ fn main() -> Result<()> {
     let ba = Axis::new(2, Some((&particles, vec![b.clone(), a.clone()])), Some("particle"))?;
     let xyz = Axis::new(3, None, Some("component"))?;
 
+    let interval = 0.5_f64;
+    let dt = scalar!(Real, F64, interval);
+    Runtime::DEFAULT.start()?;
     let mut x = Field::new(ab, xyz.clone(), Values([
-        scalar!(Real, F64, 1.)?, scalar!(Real, F64, 2.)?, scalar!(Real, F64, 3.)?,
-        scalar!(Real, F64, 4.)?, scalar!(Real, F64, 5.)?, scalar!(Real, F64, 6.)?,
+        scalar!(Real, F64, 1.), scalar!(Real, F64, 2.), scalar!(Real, F64, 3.),
+        scalar!(Real, F64, 4.), scalar!(Real, F64, 5.), scalar!(Real, F64, 6.),
     ]))?;
     let v = Field::new(ba, xyz, Values([
-        scalar!(Real, F64, 0.)?, scalar!(Real, F64, -2.)?, scalar!(Real, F64, 4.)?,
-        scalar!(Real, F64, 2.)?, scalar!(Real, F64, 0.)?, scalar!(Real, F64, -2.)?,
+        scalar!(Real, F64, 0.), scalar!(Real, F64, -2.), scalar!(Real, F64, 4.),
+        scalar!(Real, F64, 2.), scalar!(Real, F64, 0.), scalar!(Real, F64, -2.),
     ]))?;
 
-    let dt = scalar!(Real, F64, 0.5)?;
     let dx = (&v).result_in(NEW_OBJ).scalar_multiplication(&dt)?.finish();
     (&mut x).result_in(SAME_OBJ)
         .componentwise_addition(&dx, Pairing::ALIGNED)?.finish();
 
     let za = x.borrow_member(ByIndex([&a]), Access::READ)?.read_component(Flat(3))?;
     let zb = x.borrow_member(ByIndex([&b]), Access::READ)?.read_component(Flat(3))?;
-    assert_eq!(za, scalar!(Real, F64, 2.)?);
-    assert_eq!(zb, scalar!(Real, F64, 8.)?);
+    assert_eq!(za, scalar!(Real, F64, 2.));
+    assert_eq!(zb, scalar!(Real, F64, 8.));
     Ok(())
 }
 ```

@@ -27,9 +27,9 @@ fn graph_changes_preserve_surviving_identities() -> Result<()> {
         weights(
             r,
             vec![
-                scalar!(Real, I8, 2)?,
-                scalar!(Real, I8, -2)?,
-                scalar!(Real, I8, 0)?,
+                scalar!(Real, I8, 2),
+                scalar!(Real, I8, -2),
+                scalar!(Real, I8, 0),
             ],
         )
     };
@@ -45,10 +45,10 @@ fn graph_changes_preserve_surviving_identities() -> Result<()> {
         weights(
             r,
             vec![
-                scalar!(Real, I8, 5)?,
-                scalar!(Real, I8, -2)?,
-                scalar!(Real, I8, 0)?,
-                scalar!(Real, I8, 1)?,
+                scalar!(Real, I8, 5),
+                scalar!(Real, I8, -2),
+                scalar!(Real, I8, 0),
+                scalar!(Real, I8, 1),
             ],
         )
     };
@@ -65,7 +65,7 @@ fn graph_changes_preserve_surviving_identities() -> Result<()> {
         binary
             .attribute(Entity::Edges, weight, Access::READ)?
             .read_component(Flat(1))?,
-        scalar!(Real, I8, 2)?
+        scalar!(Real, I8, 2)
     );
     let mut hyper = Graph::<Directed, Hyper>::from_edges(vertices.clone(), initial)?;
     hyper.edit(original)?;
@@ -78,7 +78,7 @@ fn graph_changes_preserve_surviving_identities() -> Result<()> {
         hyper
             .attribute(Entity::Edges, weight, Access::READ)?
             .read_component(Flat(1))?,
-        scalar!(Real, I8, 5)?
+        scalar!(Real, I8, 5)
     );
     assert!(hyper.edit(insert).is_err());
 
@@ -91,7 +91,7 @@ fn graph_changes_preserve_surviving_identities() -> Result<()> {
         r.set_attribute(
             Entity::Incidences,
             field,
-            Tensor::new([axis], Fill(scalar!(Real, I8, 0)?))?,
+            Tensor::new([axis], Fill(scalar!(Real, I8, 0)))?,
         )
     })?;
     let snapshot = Dataset::new([("empty", &empty), ("set", &set)], Metadata::new())?

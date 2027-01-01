@@ -27,7 +27,7 @@ Start with the [two-particle example](../../README.md#quick-start). These memos 
 
 ## Choosing imports
 
-Begin with `use wishbone::prelude::*;`. Start the runtime once in the application. Libraries can use the existing runtime. Write `wishbone::Result<T>` if another `Result` is already in scope.
+Begin with `use wishbone::prelude::*;`. Start the runtime once for managed work. Scalar inputs and index definitions can come first. Libraries can use the existing runtime. Write `wishbone::Result<T>` if another `Result` is already in scope.
 
 Add a subject where it is used, for example `use wishbone::graph::*;` for graph operations. Name specialist options explicitly, such as `use wishbone::graph::projection::{LoopCount, Projection};`. An import makes names available. The Cargo feature determines which backends are built, and runtime policy determines which can execute a call.
 

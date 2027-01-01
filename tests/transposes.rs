@@ -13,11 +13,11 @@ fn transposes_preserve_logical_order_and_component_bits() -> Result<()> {
     let config = rt.statistics().config();
     let axis = |n, role| Axis::new(n, None, Some(role));
     let table = [
-        scalar!(Complex,F32,bits 0x80000000,0)?,
-        scalar!(Complex,F32,bits 0x7f800001,0xff800009)?,
-        scalar!(Complex,F32,bits 1,0x80000000)?,
-        scalar!(Complex,F32,bits 0x7fc00002,0x7fc000f0)?,
-        scalar!(Complex, F32, 1.0, -2.0)?,
+        scalar!(Complex,F32,bits 0x80000000,0),
+        scalar!(Complex,F32,bits 0x7f800001,0xff800009),
+        scalar!(Complex,F32,bits 1,0x80000000),
+        scalar!(Complex,F32,bits 0x7fc00002,0x7fc000f0),
+        scalar!(Complex, F32, 1.0, -2.0),
     ];
     for workers in [1, 4] {
         let pool = rayon::ThreadPoolBuilder::new()
@@ -72,8 +72,8 @@ fn transposes_preserve_logical_order_and_component_bits() -> Result<()> {
             rt.configure(config)?;
         }
     }
-    let neg = scalar!(Complex, I8, 0, -128)?;
-    let zero = scalar!(Complex, I8, 0, 0)?;
+    let neg = scalar!(Complex, I8, 0, -128);
+    let zero = scalar!(Complex, I8, 0, 0);
     let m = Matrix::new(
         axis(2, "row")?,
         axis(3, "col")?,

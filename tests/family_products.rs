@@ -7,10 +7,10 @@ fn shared_and_member_transforms() -> Result<()> {
     let members = 32_771;
     let member = Axis::new(members, None, None)?;
     let basis = [
-        scalar!(Real, F32, -2.0)?,
-        scalar!(Real, F32, 1.0)?,
-        scalar!(Real, F32, 0.0)?,
-        scalar!(Real, F32, 4.0)?,
+        scalar!(Real, F32, -2.0),
+        scalar!(Real, F32, 1.0),
+        scalar!(Real, F32, 0.0),
+        scalar!(Real, F32, 4.0),
     ];
     let pools = [1, 4].map(|n| {
         rayon::ThreadPoolBuilder::new()
@@ -80,7 +80,7 @@ fn shared_and_member_transforms() -> Result<()> {
                             .scalar_multiplication(&table[p * n + j])?
                             .finish())
                     };
-                    let mut sum = scalar!(Real, F32, 0.0)?;
+                    let mut sum = scalar!(Real, F32, 0.0);
                     for j in 0..n {
                         (&mut sum)
                             .result_in(SAME_OBJ)
@@ -102,7 +102,7 @@ fn shared_and_member_transforms() -> Result<()> {
                 for (i, t) in [(0, &same), (1, &different), (1, &reverse)] {
                     for p in [0, 1, 127, 4095, 4096, members - 1] {
                         for r in 0..m {
-                            let mut expected = scalar!(Real, F32, 0.0)?;
+                            let mut expected = scalar!(Real, F32, 0.0);
                             for j in 0..n {
                                 let term = (&table[(i * p * m + r) * n + j])
                                     .result_in(NEW_OBJ)

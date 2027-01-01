@@ -12,7 +12,7 @@ fn sample_positions() -> Result<()> {
         1 + u64::try_from(u128::from(j - 1) * u128::from(n) / u128::from(m)).unwrap()
     };
     assert_eq!(position((1 << 53) + 1, 3, 2), 3_002_399_751_580_332);
-    let real = |v| Scalar::<Real, I32>::__literal([v]).unwrap();
+    let real = |v| scalar!(Real, I32, v);
     let source = Tensor::new(
         [axis(5)?, axis(2)?],
         Values((1..=10).map(real).collect::<Vec<_>>()),
@@ -36,7 +36,7 @@ fn sample_positions() -> Result<()> {
 }
 
 fn advance() -> Result<()> {
-    let real = |v| Scalar::<Real, F64>::__literal([v]).unwrap();
+    let real = |v| scalar!(Real, F64, v);
     let x = Vector::new(axis(2)?, Values([real(1.), real(7.)]))?;
     let v = Vector::new(axis(2)?, Values([real(2.), real(8.)]))?;
     let a = Vector::new(axis(2)?, Values([real(4.), real(9.)]))?;
@@ -80,7 +80,7 @@ fn advance() -> Result<()> {
 }
 
 fn exterior_product() -> Result<()> {
-    let value = |re, im| Scalar::<Complex, F64>::__literal([re, im]).unwrap();
+    let value = |re, im| scalar!(Complex, F64, re, im);
     let u = Vector::new(axis(2)?, Values([value(0., 1.), value(0., 2.)]))?;
     let v = Vector::new(axis(2)?, Values([value(3., 0.), value(4., 0.)]))?;
     let uv = (&u)
@@ -108,7 +108,7 @@ fn continuation() -> Result<()> {
             .build()
             .unwrap()
     };
-    let law = Normal(scalar!(Real, F64, 0.)?, Variance(scalar!(Real, F64, 1.)?));
+    let law = Normal(scalar!(Real, F64, 0.), Variance(scalar!(Real, F64, 1.)));
     let mut stream = RandomStream::new(Seed::fixed(731))?.branch("continuation")?;
     let n = 65539;
     let (parts, expected) = pool(1).install(|| -> Result<_> {

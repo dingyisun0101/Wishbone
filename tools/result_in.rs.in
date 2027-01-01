@@ -4,10 +4,10 @@ use wishbone::{prelude::*, Result};
 fn main() -> Result<()> {
     Runtime::DEFAULT.start()?;
     let axes2 = || Axis::new(2, None, None);
-    let zero = scalar!(Real, F64, 0.)?;
-    let one = scalar!(Real, F64, 1.)?;
-    let two = scalar!(Real, F64, 2.)?;
-    let minus_one = scalar!(Real, F64, -1.)?;
+    let zero = scalar!(Real, F64, 0.);
+    let one = scalar!(Real, F64, 1.);
+    let two = scalar!(Real, F64, 2.);
+    let minus_one = scalar!(Real, F64, -1.);
     let mut positions = Tensor::new([axes2()?, axes2()?], Fill(zero))?;
     let displacements = Tensor::new([axes2()?, axes2()?], Fill(one))?;
     // fragment 1
@@ -21,44 +21,44 @@ fn main() -> Result<()> {
     assert!(std::ptr::eq(b, *c));
     assert_eq!(independent.read_component(Flat(1))?, one);
     let tensor = Tensor::new([axes2()?, Axis::new(3, None, None)?],
-        Values([one, two, scalar!(Real, F64, 3.)?, scalar!(Real, F64, 4.)?,
-                scalar!(Real, F64, 5.)?, scalar!(Real, F64, 6.)?]))?;
+        Values([one, two, scalar!(Real, F64, 3.), scalar!(Real, F64, 4.),
+                scalar!(Real, F64, 5.), scalar!(Real, F64, 6.)]))?;
     let order = [2, 1];
     // fragment 5
     assert_eq!(view.read_component(Canonical([2, 1]))?, two);
     // fragment 6
-    owned.write_component(Canonical([2, 1]), scalar!(Real, F64, 9.)?)?;
+    owned.write_component(Canonical([2, 1]), scalar!(Real, F64, 9.))?;
     assert_eq!(tensor.read_component(Canonical([1, 2]))?, two);
     // fragment 7
     // fragment 8
     assert_eq!(initial.read_component(Flat(1))?, one);
     assert_eq!(next.read_component(Flat(1))?, positions.read_component(Flat(1))?);
-    let x = scalar!(Real, F32, 1.)?;
+    let x = scalar!(Real, F32, 1.);
     // fragment 9
     assert_eq!(x, y);
     let axes = [1];
     let increments = Tensor::new([Axis::new(3, None, None)?],
-        Values([scalar!(Real, I8, 120)?, scalar!(Real, I8, 20)?, scalar!(Real, I8, -20)?]))?;
+        Values([scalar!(Real, I8, 120), scalar!(Real, I8, 20), scalar!(Real, I8, -20)]))?;
     // fragment 10
-    assert_eq!(total, scalar!(Real, I64, 120)?);
+    assert_eq!(total, scalar!(Real, I64, 120));
     let narrow = (|| -> Result<()> {
         // fragment 11
         let _ = total;
         Ok(())
     })();
     assert!(narrow.is_err());
-    let x = scalar!(Real, I32, 256)?;
+    let x = scalar!(Real, I32, 256);
     // fragment 12
     let labels = IndexSet::new(["x", "y"])?;
     let axis = Axis::new(2, Some((&labels, labels.members().to_vec())), None)?;
     let mut positions = Tensor::new([axes2()?, axis.clone()],
-        Values([one, two, scalar!(Real, F64, 3.)?, scalar!(Real, F64, 4.)?]))?;
+        Values([one, two, scalar!(Real, F64, 3.), scalar!(Real, F64, 4.)]))?;
     let rotation = Tensor::new([axis.clone(), axis.clone()], Values([zero, one, minus_one, zero]))?;
     let pairs = [(2, 1)];
     // fragment 13
     // fragment 14
-    for (i, value) in [scalar!(Real, F64, -2.)?, one, scalar!(Real, F64, -4.)?,
-                       scalar!(Real, F64, 3.)?].into_iter().enumerate() {
+    for (i, value) in [scalar!(Real, F64, -2.), one, scalar!(Real, F64, -4.),
+                       scalar!(Real, F64, 3.)].into_iter().enumerate() {
         assert_eq!(rotated.read_component(Flat(i + 1))?, value);
         assert_eq!(positions.read_component(Flat(i + 1))?, value);
     }
@@ -68,7 +68,7 @@ fn main() -> Result<()> {
     // fragment 15
     // fragment 16
     for rotated in [&first, &second, &v] {
-        assert_eq!(rotated.read_component(Flat(1))?, scalar!(Real, F64, -2.)?);
+        assert_eq!(rotated.read_component(Flat(1))?, scalar!(Real, F64, -2.));
         assert_eq!(rotated.read_component(Flat(2))?, one);
     }
     Ok(())

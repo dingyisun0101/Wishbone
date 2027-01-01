@@ -2,7 +2,9 @@
 
 [Wishbone](../../README.md) · [All memos](README.md)
 
-One standalone application starts one runtime before creating numerical values. A library uses the existing runtime, retrieving a handle with `Runtime::current()?` if needed. Starting a second runtime in the same process reports `AlreadyInitialized`.
+Start the runtime once in the application when you need managed work. You can prepare scalar values, index sets and axes before that point. Plain scalar arithmetic runs directly on the CPU until setup. Later steps use the configured policy. A library can retrieve the installed runtime with `Runtime::current()?`. A second startup reports `AlreadyInitialized`.
+
+Start the runtime before allocating tensor storage, sampling, serializing or using `execute_on`. When a scheduler owns resource grants, run calculations inside its execution scope. A missing grant is an error, even with logging disabled. See the [setup rules](../contracts/api/runtime.md#when-setup-is-required).
 
 ## Observe one interval
 
@@ -13,9 +15,9 @@ use wishbone::{prelude::*, runtime::*, Result};
 
 fn main() -> Result<()> {
     let runtime = Runtime::DEFAULT.log_from(NORMAL).collect(TRACE).start()?;
-    let mut v = Vector::<Real, F64>::new(Axis::new(3, None, None)?, Fill(scalar!(Real, F64, 0.)?))?;
+    let mut v = Vector::<Real, F64>::new(Axis::new(3, None, None)?, Fill(scalar!(Real, F64, 0.)))?;
     let start = runtime.statistics();
-    v.write_component(Flat(3), scalar!(Real, F64, 4.)?)?;
+    v.write_component(Flat(3), scalar!(Real, F64, 4.))?;
     let interval = runtime.statistics().since(&start)?;
     for (_, operation, dtype, record) in interval.operations() {
         println!("{operation} on {dtype} used {} layout changes", record.layout_changes);

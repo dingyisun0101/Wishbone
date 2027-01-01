@@ -13,10 +13,10 @@ fn sparse_gaps_and_complex_transpose() -> Result<()> {
     let n = 65_539;
     let r = Axis::new(n, None, None)?;
     let c = Axis::new(3, None, None)?;
-    let z = scalar!(Complex, F64, 0.0, 0.0)?;
-    let i = scalar!(Complex, F64, 0.0, 1.0)?;
-    let a = scalar!(Complex, F64, 1.0, 0.0)?;
-    let b = scalar!(Complex, F64, 2.0, 1.0)?;
+    let z = scalar!(Complex, F64, 0.0, 0.0);
+    let i = scalar!(Complex, F64, 0.0, 1.0);
+    let a = scalar!(Complex, F64, 1.0, 0.0);
+    let b = scalar!(Complex, F64, 2.0, 1.0);
     let entries = [
         (1, b),
         (2, i),
@@ -39,22 +39,22 @@ fn sparse_gaps_and_complex_transpose() -> Result<()> {
         .finish();
     let event = rt.statistics().events().last().unwrap().clone();
     assert_eq!(event.parallel, workers > 1);
-    assert_eq!(y.read_component(Flat(1))?, scalar!(Complex, F64, 3.0, 2.0)?);
+    assert_eq!(y.read_component(Flat(1))?, scalar!(Complex, F64, 3.0, 2.0));
     assert_eq!(
         y.read_component(Flat(4096))?,
-        scalar!(Complex, F64, -1.0, 2.0)?
+        scalar!(Complex, F64, -1.0, 2.0)
     );
     assert_eq!(y.read_component(Flat(4097))?, a);
     assert_eq!(y.read_component(Flat(n - 1))?, z);
-    assert_eq!(y.read_component(Flat(n))?, scalar!(Complex, F64, 1.0, 3.0)?);
+    assert_eq!(y.read_component(Flat(n))?, scalar!(Complex, F64, 1.0, 3.0));
     let t = Matrix::borrow(m.as_tensor(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
     let ones = Vector::new(r, Values(vec![a; n]))?;
     let v = (&t)
         .result_in(NEW_OBJ)
         .matrix_multiplication(&ones, Pairing::ALIGNED)?
         .finish();
-    assert_eq!(v.read_component(Flat(1))?, scalar!(Complex, F64, 3.0, 1.0)?);
-    assert_eq!(v.read_component(Flat(2))?, scalar!(Complex, F64, 2.0, 2.0)?);
+    assert_eq!(v.read_component(Flat(1))?, scalar!(Complex, F64, 3.0, 1.0));
+    assert_eq!(v.read_component(Flat(2))?, scalar!(Complex, F64, 2.0, 2.0));
     assert_eq!(v.read_component(Flat(3))?, b);
     check_empty_operator()?;
     check_implicit_zero()
@@ -63,8 +63,8 @@ fn sparse_gaps_and_complex_transpose() -> Result<()> {
 fn check_empty_operator() -> Result<()> {
     let n = 100_000;
     let axis = Axis::new(n, None, None)?;
-    let zero = scalar!(Real, I32, 0)?;
-    let one = scalar!(Real, I32, 1)?;
+    let zero = scalar!(Real, I32, 0);
+    let one = scalar!(Real, I32, 1);
     let mut matrix = Matrix::new(
         axis.clone(),
         axis.clone(),
@@ -89,9 +89,9 @@ fn check_empty_operator() -> Result<()> {
 fn check_implicit_zero() -> Result<()> {
     let row = Axis::new(1, None, None)?;
     let pair = Axis::new(2, None, None)?;
-    let z = scalar!(Real, F64, 0.0)?;
-    let one = scalar!(Real, F64, 1.0)?;
-    let infinity = scalar!(Real,F64,bits 0x7ff0000000000000)?;
+    let z = scalar!(Real, F64, 0.0);
+    let one = scalar!(Real, F64, 1.0);
+    let infinity = scalar!(Real,F64,bits 0x7ff0000000000000);
     let m = Matrix::new(
         row.clone(),
         pair.clone(),

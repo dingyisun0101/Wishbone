@@ -11,13 +11,13 @@ fn named_axes_and_reordered_roles() -> Result<()> {
     let xy = Axis::new(2, None, Some("component"))?;
     let p = Axis::new(3, None, Some("particle"))?;
     let (z, a, b, c, d, e, f) = (
-        scalar!(Real, I16, 0)?,
-        scalar!(Real, I16, 1)?,
-        scalar!(Real, I16, 2)?,
-        scalar!(Real, I16, 3)?,
-        scalar!(Real, I16, 4)?,
-        scalar!(Real, I16, 5)?,
-        scalar!(Real, I16, 6)?,
+        scalar!(Real, I16, 0),
+        scalar!(Real, I16, 1),
+        scalar!(Real, I16, 2),
+        scalar!(Real, I16, 3),
+        scalar!(Real, I16, 4),
+        scalar!(Real, I16, 5),
+        scalar!(Real, I16, 6),
     );
     let mut data = Tensor::new([xy.clone(), p.clone()], Values([a, b, c, d, e, f]))?;
     let id = data.describe().storage.id;
@@ -100,7 +100,7 @@ fn named_axes_and_reordered_roles() -> Result<()> {
             )],
         )?
         .finish();
-    assert_eq!(paired, scalar!(Real, I16, 10)?);
+    assert_eq!(paired, scalar!(Real, I16, 10));
     let repeated = Tensor::new([p.clone(), p], Fill(a))?;
     assert_eq!(
         (&repeated)

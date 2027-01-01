@@ -17,8 +17,8 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
     let root = RandomStream::new(Seed::fixed(731))?;
     assert!(root.branch("").is_err());
     let mut stream = root.branch("example.normal")?;
-    let z = scalar!(Real, F64, 0.)?;
-    let sigma = scalar!(Real, F64, 1.)?;
+    let z = scalar!(Real, F64, 0.);
+    let sigma = scalar!(Real, F64, 1.);
     let law = Normal(z, StandardDeviation(sigma));
     let make = |workers| -> Result<Vector<Real, F64>> {
         rayon::ThreadPoolBuilder::new()
@@ -49,7 +49,7 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
             Random(
                 &mut stream,
                 Draw::NEXT,
-                Normal(z, Variance(scalar!(Real, F64, -1.)?))
+                Normal(z, Variance(scalar!(Real, F64, -1.)))
             )
         )
         .is_err()
@@ -86,19 +86,19 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
             &stream,
             Draw::at(9),
             Uniform(
-                Excluded(scalar!(Real, I8, -4)?),
-                Excluded(scalar!(Real, I8, 4)?),
+                Excluded(scalar!(Real, I8, -4)),
+                Excluded(scalar!(Real, I8, 4)),
             ),
         ),
     )?;
     let support = [
-        scalar!(Real, I8, -3)?,
-        scalar!(Real, I8, -2)?,
-        scalar!(Real, I8, -1)?,
-        scalar!(Real, I8, 0)?,
-        scalar!(Real, I8, 1)?,
-        scalar!(Real, I8, 2)?,
-        scalar!(Real, I8, 3)?,
+        scalar!(Real, I8, -3),
+        scalar!(Real, I8, -2),
+        scalar!(Real, I8, -1),
+        scalar!(Real, I8, 0),
+        scalar!(Real, I8, 1),
+        scalar!(Real, I8, 2),
+        scalar!(Real, I8, 3),
     ];
     let mut frequency = [0usize; 7];
     let floats: Vector<Real, F64> = Vector::new(
@@ -166,19 +166,19 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
     same_bits(&resumed, &uninterrupted)?;
     assert_eq!(restored.describe(), indexed.describe());
     let integers = root.branch("integer")?;
-    let lo = scalar!(Real, I128, -170141183460469231731687303715884105728)?;
-    let hi = scalar!(Real, I128, 170141183460469231731687303715884105727)?;
+    let lo = scalar!(Real, I128, -170141183460469231731687303715884105728);
+    let hi = scalar!(Real, I128, 170141183460469231731687303715884105727);
     let uniform = Uniform(Included(lo), Included(hi));
     let full: Scalar<Real, I128> = Scalar::new(Random(&integers, Draw::at(10), uniform))?;
     let repeated = Scalar::new(Random(&integers, Draw::at(10), uniform))?;
     assert_eq!(full, repeated);
     let singleton = Uniform(
-        Excluded(scalar!(Real, I8, -1)?),
-        Excluded(scalar!(Real, I8, 1)?),
+        Excluded(scalar!(Real, I8, -1)),
+        Excluded(scalar!(Real, I8, 1)),
     );
     assert_eq!(
         Scalar::new(Random(&integers, Draw::at(0), singleton))?,
-        scalar!(Real, I8, 0)?
+        scalar!(Real, I8, 0)
     );
     let next = (&sigma).result_in(NEW_OBJ).next_up()?.finish();
     assert!(
@@ -197,11 +197,11 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
     assert_eq!(selected, sigma);
     assert_eq!(
         Scalar::<Real, U32>::new(Random(&integers, Draw::at(2), Bernoulli(sigma)))?,
-        scalar!(Real, U32, 1)?
+        scalar!(Real, U32, 1)
     );
     assert_eq!(
         Scalar::<Complex, F32>::new(Random(&integers, Draw::at(3), Bernoulli(z)))?,
-        scalar!(Complex, F32, 0., 0.)?
+        scalar!(Complex, F32, 0., 0.)
     );
     Ok(())
 }
@@ -222,15 +222,15 @@ fn required_device_does_not_advance_unsupported_draw() -> Result<()> {
         .start()?;
     let mut stream = RandomStream::new(Seed::fixed(731))?;
     let law = Normal(
-        scalar!(Real, F64, 0.)?,
-        StandardDeviation(scalar!(Real, F64, 1.)?),
+        scalar!(Real, F64, 0.),
+        StandardDeviation(scalar!(Real, F64, 1.)),
     );
     let err =
         Vector::<Real, F64>::new(axis(17)?, Random(&mut stream, Draw::NEXT, law)).unwrap_err();
     assert_eq!(err.category, Category::Unsupported);
     assert_eq!(stream.describe().cursor, Some(0));
-    let zero = scalar!(Real, F64, 0.)?;
-    let one = scalar!(Real, F64, 1.)?;
+    let zero = scalar!(Real, F64, 0.);
+    let one = scalar!(Real, F64, 1.);
     macro_rules! exact {
         ($ty:ty,$law:expr) => {{
             let law = $law;
@@ -260,25 +260,25 @@ fn required_device_does_not_advance_unsupported_draw() -> Result<()> {
     exact!(
         F32,
         Uniform(
-            Excluded(scalar!(Real, F32, 0.)?),
-            Included(scalar!(Real, F32, 1.)?)
+            Excluded(scalar!(Real, F32, 0.)),
+            Included(scalar!(Real, F32, 1.))
         )
     );
     exact!(
         I32,
         Uniform(
-            Included(scalar!(Real, I32, -13)?),
-            Included(scalar!(Real, I32, 53)?)
+            Included(scalar!(Real, I32, -13)),
+            Included(scalar!(Real, I32, 53))
         )
     );
     exact!(
         I64,
         Uniform(
-            Included(scalar!(Real, I64, -9223372036854775808)?),
-            Included(scalar!(Real, I64, 9223372036854775807)?)
+            Included(scalar!(Real, I64, -9223372036854775808)),
+            Included(scalar!(Real, I64, 9223372036854775807))
         )
     );
-    exact!(U32, Bernoulli(scalar!(Real, F64, 0.25)?));
+    exact!(U32, Bernoulli(scalar!(Real, F64, 0.25)));
     exact!(U64, Bernoulli(one));
     Ok(())
 }

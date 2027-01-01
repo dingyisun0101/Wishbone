@@ -13,8 +13,8 @@ $$
 For example, assign $a$ where the two indices agree and $b$ elsewhere.
 
 ```rust
-let a = scalar!(Real, F64, 2.0)?;
-let b = scalar!(Real, F64, -1.0)?;
+let a = scalar!(Real, F64, 2.0);
+let b = scalar!(Real, F64, -1.0);
 let t: Tensor<Real, F64, 2> = Tensor::new(
     [rows, columns],
     Formula(|[i, j]| i.equal(&j).choose(&a, &b)),

@@ -100,11 +100,11 @@ pub fn run(t: &Trial) -> Result<()> {
             Transpose::PLAIN,
             [-2., -1., 0., 1., 2.],
             [
-                scalar!(Real, F64, -2.0)?,
-                scalar!(Real, F64, -1.0)?,
-                scalar!(Real, F64, 0.0)?,
-                scalar!(Real, F64, 1.0)?,
-                scalar!(Real, F64, 2.0)?
+                scalar!(Real, F64, -2.0),
+                scalar!(Real, F64, -1.0),
+                scalar!(Real, F64, 0.0),
+                scalar!(Real, F64, 1.0),
+                scalar!(Real, F64, 2.0)
             ],
             |x: f64| x
         )
@@ -121,11 +121,11 @@ pub fn run(t: &Trial) -> Result<()> {
                 C::new(2., -1.)
             ],
             [
-                scalar!(Complex, F32, -2.0, 1.0)?,
-                scalar!(Complex, F32, -1.0, -2.0)?,
-                scalar!(Complex, F32, 0.0, 2.0)?,
-                scalar!(Complex, F32, 1.0, 0.0)?,
-                scalar!(Complex, F32, 2.0, -1.0)?
+                scalar!(Complex, F32, -2.0, 1.0),
+                scalar!(Complex, F32, -1.0, -2.0),
+                scalar!(Complex, F32, 0.0, 2.0),
+                scalar!(Complex, F32, 1.0, 0.0),
+                scalar!(Complex, F32, 2.0, -1.0)
             ],
             |x: C| C::new(x.re, -x.im)
         )

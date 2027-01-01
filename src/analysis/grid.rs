@@ -20,33 +20,32 @@ pub struct Grid<T: Precision> {
     nodes: Nodes,
 }
 impl<T: Precision> Grid<T> {
-    /// Compute a positive spacing from finite, increasing bounds.
+    /// Compute a positive spacing from finite, increasing bounds. The grid
+    /// is a declaration. Only materializing its coordinates needs a runtime.
     pub fn uniform(axis: &Axis, lower: R<T>, upper: R<T>, nodes: Nodes) -> Result<Self> {
         let n = axis.len;
-        cpu::<T, _>("grid.uniform", n, || {
-            check(n > 0, "empty grid")?;
-            let cells = match nodes {
-                Nodes::Closed => n - 1,
-                Nodes::Interior => n
-                    .checked_add(1)
-                    .ok_or_else(|| invalid("grid extent overflow"))?,
-                _ => n,
-            };
-            check(cells > 0, "empty interval")?;
-            let lower = lower.parts[0];
-            let h = (upper.parts[0] - lower) / count::<T::Word>(cells)?;
-            check(h.is_finite() && h > T::Word::zero(), "invalid spacing")?;
-            let origin = match nodes {
-                Nodes::Centers => lower + h / count::<T::Word>(2)?,
-                Nodes::Interior => lower + h,
-                _ => lower,
-            };
-            Ok(Self {
-                axis: axis.clone(),
-                origin,
-                spacing: h,
-                nodes,
-            })
+        check(n > 0, "empty grid")?;
+        let cells = match nodes {
+            Nodes::Closed => n - 1,
+            Nodes::Interior => n
+                .checked_add(1)
+                .ok_or_else(|| invalid("grid extent overflow"))?,
+            _ => n,
+        };
+        check(cells > 0, "empty interval")?;
+        let lower = lower.parts[0];
+        let h = (upper.parts[0] - lower) / count::<T::Word>(cells)?;
+        check(h.is_finite() && h > T::Word::zero(), "invalid spacing")?;
+        let origin = match nodes {
+            Nodes::Centers => lower + h / count::<T::Word>(2)?,
+            Nodes::Interior => lower + h,
+            _ => lower,
+        };
+        Ok(Self {
+            axis: axis.clone(),
+            origin,
+            spacing: h,
+            nodes,
         })
     }
     /// Mesh width.

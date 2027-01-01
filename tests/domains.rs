@@ -2,10 +2,10 @@
 use wishbone::{Category, Reason, prelude::*, runtime::*};
 
 fn exercise() -> wishbone::Result<()> {
-    let four = scalar!(Real, F64, 4.0)?;
-    let two = scalar!(Real, F64, 2.0)?;
+    let four = scalar!(Real, F64, 4.0);
+    let two = scalar!(Real, F64, 2.0);
     let axis = Axis::new(3, None, None)?;
-    for zero in [scalar!(Real, F64, 0.0)?, scalar!(Real, F64, -0.0)?] {
+    for zero in [scalar!(Real, F64, 0.0), scalar!(Real, F64, -0.0)] {
         let err = (&four)
             .result_in(NEW_OBJ)
             .scalar_division(&zero)
@@ -45,8 +45,8 @@ fn exercise() -> wishbone::Result<()> {
         assert_eq!(e.reason, Reason::DivisionByZero);
         assert_eq!(x.read_component(Flat(2))?, four);
     }
-    let inf = scalar!(Real,F64,bits 0x7ff0000000000000)?;
-    let zero = scalar!(Real, F64, 0.0)?;
+    let inf = scalar!(Real,F64,bits 0x7ff0000000000000);
+    let zero = scalar!(Real, F64, 0.0);
     let mut left = Tensor::new([axis.clone()], Values([four, zero, two]))?;
     let right = Tensor::new([axis.clone()], Values([two, inf, four]))?;
     let err = (&mut left)
@@ -67,8 +67,8 @@ fn exercise() -> wishbone::Result<()> {
         (err.reason, err.coordinate),
         (Reason::UndefinedProduct, vec![2])
     );
-    let c = scalar!(Complex, F64, 1.0, 2.0)?;
-    let zero = scalar!(Complex, F64, -0.0, 0.0)?;
+    let c = scalar!(Complex, F64, 1.0, 2.0);
+    let zero = scalar!(Complex, F64, -0.0, 0.0);
     assert_eq!(
         (&c).result_in(NEW_OBJ)
             .scalar_division(&zero)
@@ -76,7 +76,7 @@ fn exercise() -> wishbone::Result<()> {
             .reason,
         Reason::DivisionByZero
     );
-    let z = scalar!(Real,F16,bits 0x8000)?;
+    let z = scalar!(Real,F16,bits 0x8000);
     assert_eq!(
         (&z).result_in(NEW_OBJ)
             .scalar_division(&z)
@@ -88,9 +88,9 @@ fn exercise() -> wishbone::Result<()> {
         ($t:ty) => {{
             let n = 65539;
             let axis = Axis::new(n, None, None)?;
-            let a = scalar!(Real, $t, 4.0)?;
-            let b = scalar!(Real, $t, 2.0)?;
-            let zero = scalar!(Real, $t, 0.0)?;
+            let a = scalar!(Real, $t, 4.0);
+            let b = scalar!(Real, $t, 2.0);
+            let zero = scalar!(Real, $t, 0.0);
             let mut x = Tensor::new([axis.clone()], Values(vec![a; n]))?;
             for i in [1, 8, 32769, n] {
                 let mut divisors = vec![b; n];

@@ -11,14 +11,14 @@ use wishbone::{prelude::*, Result};
 
 fn main() -> Result<()> {
     Runtime::DEFAULT.start()?;
-    let mut n = scalar!(Real, I8, 120)?;
-    let five = scalar!(Real, I8, 5)?;
-    let three = scalar!(Real, I8, 3)?;
+    let mut n = scalar!(Real, I8, 120);
+    let five = scalar!(Real, I8, 5);
+    let three = scalar!(Real, I8, 3);
     let attempt = (&mut n).result_in(SAME_OBJ)
         .scalar_addition(&five)?
         .scalar_addition(&three);
     assert!(attempt.is_err());
-    assert_eq!(n, scalar!(Real, I8, 125)?);
+    assert_eq!(n, scalar!(Real, I8, 125));
     Ok(())
 }
 ```

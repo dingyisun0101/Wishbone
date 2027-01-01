@@ -29,7 +29,7 @@ fn visits() -> Result<()> {
         v.clone(),
         [edge(&ids[0], &m[0], &m[1]), edge(&ids[1], &m[1], &m[2])],
     )?;
-    let vi = |x| Scalar::<Real, I8>::__literal([x]).unwrap();
+    let vi = |x| scalar!(Real, I8, x);
     let rev = Axis::new(4, Some((&v, m.iter().rev().cloned().collect())), None)?;
     let values: Field<I8> = Family::new(rev.clone(), [], Values([0, -2, 1, 4].map(vi)))?;
     let weights: Field<I8> = Family::new(axis(&e)?, [], Values([2, 3].map(vi)))?;
@@ -181,7 +181,7 @@ fn large() -> Result<()> {
     )?;
     macro_rules! check {
         ($ty:ty,$f:ty) => {{
-            let num = |x| Scalar::<Real, $ty>::__literal([x]).unwrap();
+            let num = |x| scalar!(Real, $ty, x);
             let mut expected = vec![0.0 as $f; n];
             let weights: Vec<_> = edges
                 .iter()

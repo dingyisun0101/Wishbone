@@ -19,9 +19,9 @@ fn directed_and_undirected_count_imports() -> Result<()> {
         Some((&vertices, vec![c.clone(), a.clone(), b.clone()])),
         None,
     )?;
-    let zero = scalar!(Real, U64, 0)?;
-    let one = scalar!(Real, U64, 1)?;
-    let two = scalar!(Real, U64, 2)?;
+    let zero = scalar!(Real, U64, 0);
+    let one = scalar!(Real, U64, 1);
+    let two = scalar!(Real, U64, 2);
     // Rows C,A,B and columns A,B,C. Only B receives edges.
     let mut counts = Matrix::new(
         destination,
@@ -88,7 +88,7 @@ fn directed_and_undirected_count_imports() -> Result<()> {
             );
         }
     }
-    let too_many = scalar!(Real, U64, 18_446_744_073_709_551_615)?;
+    let too_many = scalar!(Real, U64, 18_446_744_073_709_551_615);
     counts.write_component(Flat(7), too_many)?;
     let error =
         Graph::<Directed, Binary>::new(&counts, rule(LoopCount::ONCE, EdgeIds::FRESH)).unwrap_err();
