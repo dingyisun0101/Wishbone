@@ -9,21 +9,6 @@
 - `wishbone::prelude::Runtime` re-exports [`wishbone::runtime::Runtime`](runtime.md#runtime).
 - `wishbone::prelude::Values` re-exports [`wishbone::storage::Values`](storage.md#values).
 
-## Access
-
-Permission arguments for a structural call.
-
-```text
-pub struct Access;
-```
-
-```text
-impl Access
-```
-
-- `pub const READ: Read` — Borrow entries for reading.
-- `pub const WRITE: Write` — Borrow entries exclusively for editing.
-
 ## Axis
 
 An immutable positional or labelled axis. Clones share its index mapping.
@@ -36,8 +21,8 @@ pub struct Axis { /* private fields */ }
 impl Axis
 ```
 
-- `pub fn new(extent: usize, labels: Option<(&IndexSet, Vec<Index>)>, role: Option<&str>) -> Result<Self>` — Specify extent, optional set and ordered active indices, and optional mathematical role. Check membership and extent independently of execution.
-- `pub fn describe(&self) -> (usize, Option<&[Index]>, Option<&str>)` — Extent, active indices if labelled and optional role.
+- `pub fn new<S: AxisSource>(source: S, role: Option<&str>) -> S::Output` — Declare a positional extent, an entire set, or an explicit ordering. Only the last form can fail, on duplicate or unrelated identities.
+- `pub fn describe(&self) -> AxisInfo<'_>` — Extent, active indices if labelled and optional role.
 
 Direct trait implementations
 
@@ -437,12 +422,20 @@ impl<const N: usize> Family<Index, N>
 ```
 
 - `pub fn assignment_axes(&self) -> (&[Axis; N], &Axis)` — Membership and category axes, including inactive groups.
-- `pub fn borrow_member(&self, at: impl Address<N>, _: Read) -> Result<&Index>` — Borrow one category identity.
+- `pub fn borrow_member(&self, at: impl Address<N>) -> Result<&Index>` — Borrow one category identity.
 - `pub fn replace_member(&mut self, at: impl Address<N>, category: &Index) -> Result<Option<Replacement>>` — Substitute a category from the same active support.
 
 Direct trait implementations
 
 ```text
+impl<'a, D: Domain, T: DType, const N: usize, B: TensorSource<D, T, N>> FamilyAccess<N> for &'a Family<Matrix<D, T>, N, B>
+impl<'a, D: Domain, T: DType, const N: usize, B: TensorSource<D, T, N>> FamilyAccess<N> for &'a Family<Scalar<D, T>, N, B>
+impl<'a, D: Domain, T: DType, const N: usize, B: TensorSource<D, T, N>> FamilyAccess<N> for &'a Family<Vector<D, T>, N, B>
+impl<'a, D: Domain, T: DType, const N: usize, B: Writable<D, T, N>> FamilyAccess<N> for &'a mut Family<Matrix<D, T>, N, B>
+impl<'a, D: Domain, T: DType, const N: usize, B: Writable<D, T, N>> FamilyAccess<N> for &'a mut Family<Scalar<D, T>, N, B>
+impl<'a, D: Domain, T: DType, const N: usize, B: Writable<D, T, N>> FamilyAccess<N> for &'a mut Family<Vector<D, T>, N, B>
+impl<'a, M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>> SliceAccess<N> for &'a Family<M, N, B>
+impl<'a, M: MemberType, const N: usize, B: Writable<M::D, M::T, N>> SliceAccess<N> for &'a mut Family<M, N, B>
 impl<M: Debug, const N: usize, B: Debug> Debug for Family<M, N, B>
 impl<M: MemberType, const N: usize> Capture for Family<M, N>
 impl<const N: usize> Capture for Family<Index, N>
@@ -453,7 +446,7 @@ impl<const N: usize> Capture for Family<Index, N>
 Borrow one member, or restrict the membership axes with a selection.
 
 ```text
-pub trait FamilyAccess<P, const N: usize>: Sized {
+pub trait FamilyAccess<const N: usize>: Sized {
     type Member: MemberType;
     type Input;
     type Output: FamilySelection<Self::Member, Self::Input, N>;
@@ -462,12 +455,10 @@ pub trait FamilyAccess<P, const N: usize>: Sized {
     fn borrow_member(
         self,
         index: impl Into<MemberLocation>,
-        permission: P,
     ) -> Result<Self::Output> { ... }
     fn borrow_members<R: FamilySelection<Self::Member, Self::Input, N>, const K: usize>(
         self,
         selection: Selection<K>,
-        permission: P,
     ) -> Result<R> { ... }
 }
 ```
@@ -475,8 +466,8 @@ pub trait FamilyAccess<P, const N: usize>: Sized {
 - `type Member: MemberType` — Mathematical type of one member.
 - `type Input` — Tensor view carrying the receiver’s permissions.
 - `type Output: FamilySelection<Self::Member, Self::Input, N>` — A single member with access inherited from the selected family.
-- `fn borrow_member(self, index: impl Into<MemberLocation>, permission: P) -> Result<Self::Output>` — Supply only the membership axes, using Canonical, ByIndex or ByAxis. The complete vector or matrix keeps its axes. A scalar read returns a value.
-- `fn borrow_members<R: FamilySelection<Self::Member, Self::Input, N>, const K: usize>(self, selection: Selection<K>, permission: P) -> Result<R>` — Select on membership axes only. The expected result determines the remaining order.
+- `fn borrow_member(self, index: impl Into<MemberLocation>) -> Result<Self::Output>` — Supply only the membership axes, using Canonical, ByIndex or ByAxis. The complete vector or matrix keeps its axes. A scalar read returns a value.
+- `fn borrow_members<R: FamilySelection<Self::Member, Self::Input, N>, const K: usize>(self, selection: Selection<K>) -> Result<R>` — Select on membership axes only. The expected result determines the remaining order.
 
 ## Flat
 
@@ -616,7 +607,7 @@ pub struct Index { /* private fields */ }
 impl Index
 ```
 
-- `pub fn describe(&self) -> (ObjectId, &Key)` — Set identity and key. Both participate in equality.
+- `pub fn describe(&self) -> IndexInfo<'_>` — Set identity and key. Both participate in equality.
 - `pub fn new<S, B, W>(source: Random<S, B, Categorical<W, Label>>) -> Result<Self> where W: Source, Random<S, B, Categorical<W, Ordinal>>: Contents<Real, Usize, 0>,` — Draw one identity from a labelled finite measure.
 
 Direct trait implementations
@@ -655,6 +646,7 @@ impl IndexSet
 Direct trait implementations
 
 ```text
+impl AxisSource for &IndexSet
 impl Capture for IndexSet
 impl Clone for IndexSet
 impl Debug for IndexSet
@@ -748,6 +740,8 @@ impl<D: Domain, T: DType> Matrix<D, T, ViewMut<'_, D, T, 2>>
 Direct trait implementations
 
 ```text
+impl<'a, D: Domain, T: DType, B: TensorSource<D, T, 2>> SliceAccess<2> for &'a Matrix<D, T, B>
+impl<'a, D: Domain, T: DType, B: Writable<D, T, 2>> SliceAccess<2> for &'a mut Matrix<D, T, B>
 impl<D: Debug + Domain, T: Debug + DType, B: Debug> Debug for Matrix<D, T, B>
 impl<D: Domain, T: DType> Capture for Matrix<D, T>
 impl<G: BinaryDirection> GraphInput<G, Binary> for &Matrix<Real, U64>
@@ -1052,56 +1046,52 @@ impl<const N: usize> Debug for Selection<N>
 Borrow a vector, matrix or family without fixing any of its axes. Use the tensor interpretation for an explicit reduction of order.
 
 ```text
-pub trait SliceAccess<P, const N: usize>: Sized {
+pub trait SliceAccess<const N: usize>: Sized {
     type Output;
 
     // Required method
     fn borrow_slice(
         self,
         selection: impl Into<Selection<N>>,
-        access: P,
     ) -> Result<Self::Output>;
 }
 ```
 
 - `type Output` — The same mathematical type with the requested borrowing permission.
-- `fn borrow_slice(self, selection: impl Into<Selection<N>>, access: P) -> Result<Self::Output>` — Retain all axes, including singleton axes, for the duration of the borrow.
+- `fn borrow_slice(self, selection: impl Into<Selection<N>>) -> Result<Self::Output>` — Retain all axes, including singleton axes, for the duration of the borrow.
 
 ## Structure
 
-Borrow a structural result. Use an explicit mutable receiver with write permission.
+A shared receiver yields read access. Borrow `(&mut tensor)` for an editable view.
 
 ```text
-pub trait Structure<P, const N: usize>: Sized {
+pub trait Structure<const N: usize>: Sized {
     type Borrowed<const M: usize>;
 
     // Required methods
     fn permute(
         self,
         order: [impl Into<AxisRef>; N],
-        access: P,
     ) -> Result<Self::Borrowed<N>>;
     fn reshape<const M: usize>(
         self,
         axes: [Axis; M],
-        access: P,
     ) -> Result<Self::Borrowed<M>>;
-    fn flatten(self, access: P) -> Result<Self::Borrowed<1>>;
+    fn flatten(self) -> Result<Self::Borrowed<1>>;
 
     // Provided method
-    fn borrow_slice<R: Selected<Self, P, N>>(
+    fn borrow_slice<R: Selected<Self, N>>(
         self,
         selection: impl Into<Selection<N>>,
-        access: P,
     ) -> Result<R> { ... }
 }
 ```
 
 - `type Borrowed<const M: usize>` — Result borrowing the original owner, with a statically determined order.
-- `fn permute(self, order: [impl Into<AxisRef>; N], access: P) -> Result<Self::Borrowed<N>>` — Reorder all axes using one-based positions.
-- `fn reshape<const M: usize>(self, axes: [Axis; M], access: P) -> Result<Self::Borrowed<M>>` — Preserve canonical flat order with new explicit axes.
-- `fn flatten(self, access: P) -> Result<Self::Borrowed<1>>` — Expose a single positional axis in canonical order.
-- `fn borrow_slice<R: Selected<Self, P, N>>(self, selection: impl Into<Selection<N>>, access: P) -> Result<R>` — The expected result fixes the number of free indices. A fully bound selection reads a Scalar or yields one exclusive entry for a write.
+- `fn permute(self, order: [impl Into<AxisRef>; N]) -> Result<Self::Borrowed<N>>` — Reorder all axes using one-based positions.
+- `fn reshape<const M: usize>(self, axes: [Axis; M]) -> Result<Self::Borrowed<M>>` — Preserve canonical flat order with new explicit axes.
+- `fn flatten(self) -> Result<Self::Borrowed<1>>` — Expose a single positional axis in canonical order.
+- `fn borrow_slice<R: Selected<Self, N>>(self, selection: impl Into<Selection<N>>) -> Result<R>` — The expected result fixes the number of free indices. A fully bound selection reads a Scalar or yields one exclusive entry for a write.
 
 ## Tensor
 
@@ -1127,6 +1117,8 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N>
 Direct trait implementations
 
 ```text
+impl<'a, D: Domain, T: DType, const N: usize> Structure<N> for &'a Tensor<D, T, N>
+impl<'a, D: Domain, T: DType, const N: usize> Structure<N> for &'a mut Tensor<D, T, N>
 impl<D: Debug + Domain, T: Debug + DType, const N: usize> Debug for Tensor<D, T, N>
 impl<D: Domain, T: DType, const N: usize> Capture for Tensor<D, T, N>
 impl<D: Domain, T: DType, const N: usize> TensorSource<D, T, N> for Tensor<D, T, N>
@@ -1316,8 +1308,8 @@ impl<D: Domain, T: DType> Vector<D, T>
 ```
 
 - `pub fn new(components: Axis, values: impl Contents<D, T, 1>) -> Result<Self>` — Build from a component axis and initial values.
-- `pub fn from_tensor(data: Tensor<D, T, 1>, roles: [Role; 1]) -> Result<Self, Failed<Tensor<D, T, 1>>>` — Transfer the source tensor without copying. Failed interpretation returns its input.
-- `pub fn borrow<B: Borrowed<D, T, 1>>(data: B, roles: [Role; 1]) -> Result<Vector<D, T, B>>` — Give a borrowed tensor a component interpretation.
+- `pub fn from_tensor(data: Tensor<D, T, 1>) -> Self` — Interpret the only axis as components and retain the original tensor.
+- `pub fn borrow<B: Borrowed<D, T, 1>>(data: B) -> Vector<D, T, B>` — Preserve the lifetime and access of a rank-one tensor view.
 - `pub fn into_tensor(self) -> Tensor<D, T, 1>` — Recover the original tensor owner.
 - `pub fn write_component(&mut self, address: impl Address<1>, value: Scalar<D, T>) -> Result<()>` — Change one vector entry.
 - `pub fn write_slice(&mut self, s: impl Into<Selection<1>>, v: &impl Assignment<D, T, 1>, c: Conflict) -> Result<()>` — Assign selected components in one checked step.
@@ -1340,6 +1332,8 @@ impl<D: Domain, T: DType> Vector<D, T, ViewMut<'_, D, T, 1>>
 Direct trait implementations
 
 ```text
+impl<'a, D: Domain, T: DType, B: TensorSource<D, T, 1>> SliceAccess<1> for &'a Vector<D, T, B>
+impl<'a, D: Domain, T: DType, B: Writable<D, T, 1>> SliceAccess<1> for &'a mut Vector<D, T, B>
 impl<D: Debug + Domain, T: Debug + DType, B: Debug> Debug for Vector<D, T, B>
 impl<D: Domain, T: DType> Capture for Vector<D, T>
 ```
@@ -1363,6 +1357,7 @@ Direct trait implementations
 
 ```text
 impl<'a, D: Debug + Domain, T: Debug + DType, const N: usize> Debug for View<'a, D, T, N>
+impl<'a, D: Domain, T: DType, const N: usize> Structure<N> for &'a View<'_, D, T, N>
 impl<D: Domain, T: DType, const N: usize> Capture for View<'_, D, T, N>
 impl<D: Domain, T: DType, const N: usize> TensorSource<D, T, N> for View<'_, D, T, N>
 ```
@@ -1388,6 +1383,8 @@ Direct trait implementations
 
 ```text
 impl<'a, D: Debug + Domain, T: Debug + DType, const N: usize> Debug for ViewMut<'a, D, T, N>
+impl<'a, D: Domain, T: DType, const N: usize> Structure<N> for &'a ViewMut<'_, D, T, N>
+impl<'a, D: Domain, T: DType, const N: usize> Structure<N> for &'a mut ViewMut<'_, D, T, N>
 impl<D: Domain, T: DType, const N: usize> Capture for ViewMut<'_, D, T, N>
 impl<D: Domain, T: DType, const N: usize> TensorSource<D, T, N> for ViewMut<'_, D, T, N>
 ```

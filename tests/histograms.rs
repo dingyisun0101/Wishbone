@@ -1,12 +1,12 @@
 //! Exhaustive comparison against direct recounts.
 use wishbone::{Result, prelude::*, serialization::*, statistics::*};
-fn axis(n: usize) -> Result<Axis> {
-    Axis::new(n, None, None)
+fn axis(n: usize) -> Axis {
+    Axis::new(n, None)
 }
 fn categories(k: usize) -> Result<(Vec<Index>, Axis)> {
     let set = IndexSet::new(0..k as i64)?;
     let labels = set.members().to_vec();
-    let axis = Axis::new(k, Some((&set, labels.clone())), None)?;
+    let axis = Axis::new((&set, labels.clone()), None)?;
     Ok((labels, axis))
 }
 fn number(n: usize) -> Scalar<Real, U8> {
@@ -34,7 +34,7 @@ fn exhaustive() -> Result<()> {
                 total += 1;
                 let mut x = digits(code, n as usize, k);
                 let family: Family<Index, 1> = Family::new(
-                    axis(x.len())?,
+                    axis(x.len()),
                     [],
                     Assignments(&c, Values(x.iter().map(|&p| names[p].clone()))),
                 )?;
@@ -46,10 +46,7 @@ fn exhaustive() -> Result<()> {
                         let change = h.replace_member(Flat(i + 1), name)?;
                         equal += usize::from(change.is_none());
                         assert_eq!(change.is_none(), old == p);
-                        assert_eq!(
-                            h.assignments().borrow_member(Flat(i + 1), Access::READ)?,
-                            name
-                        );
+                        assert_eq!(h.assignments().borrow_member(Flat(i + 1))?, name);
                         x[i] = p;
                         for j in 0..k {
                             assert_eq!(
@@ -71,7 +68,7 @@ fn exhaustive() -> Result<()> {
         for code in 0..729 {
             let mut x = digits(code, 6, 3);
             let family: Family<Index, 2> = Family::new(
-                [axis(2)?, axis(3)?],
+                [axis(2), axis(3)],
                 [],
                 Assignments(&c, Values(x.iter().map(|&p| names[p].clone()))),
             )?;
@@ -125,7 +122,7 @@ fn capacity_and_recovery() -> Result<()> {
     let (names, c) = categories(2)?;
     let make = |r, s| -> Result<Family<Index, 2>> {
         Family::new(
-            [axis(r)?, axis(s)?],
+            [axis(r), axis(s)],
             [],
             Assignments(&c, Values(vec![names[0].clone(); r * s])),
         )
@@ -157,7 +154,7 @@ fn capacity_and_recovery() -> Result<()> {
         let y: Family<Index, 2> = state.take("labels")?;
         let h: CountedAssignment<U8, 2> = state.take("h")?;
         let t: CountedAssignment<U16, 2> = state.take("t")?;
-        assert_eq!(h.borrow_histogram().axes().0[0].describe().0, r);
+        assert_eq!(h.borrow_histogram().axes().0[0].describe().extent, r);
         assert_eq!(h.assignments().assignment_axes(), y.assignment_axes());
         for row in 1..=r {
             assert_eq!(
@@ -183,7 +180,7 @@ fn growth_and_conversion() -> Result<()> {
     let (names, c) = categories(2)?;
     let set = IndexSet::new(1..=256)?;
     let ids = set.members();
-    let a = Axis::new(255, Some((&set, ids[..255].to_vec())), Some("site"))?;
+    let a = Axis::new((&set, ids[..255].to_vec()), Some("site"))?;
     let x: Family<Index, 1> = Family::new(
         a,
         [],

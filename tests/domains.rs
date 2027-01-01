@@ -4,7 +4,7 @@ use wishbone::{Category, Reason, prelude::*, runtime::*};
 fn exercise() -> wishbone::Result<()> {
     let four = scalar!(Real, F64, 4.0);
     let two = scalar!(Real, F64, 2.0);
-    let axis = Axis::new(3, None, None)?;
+    let axis = Axis::new(3, None);
     for zero in [scalar!(Real, F64, 0.0), scalar!(Real, F64, -0.0)] {
         let err = (&four)
             .result_in(NEW_OBJ)
@@ -87,7 +87,7 @@ fn exercise() -> wishbone::Result<()> {
     macro_rules! parallel {
         ($t:ty) => {{
             let n = 65539;
-            let axis = Axis::new(n, None, None)?;
+            let axis = Axis::new(n, None);
             let a = scalar!(Real, $t, 4.0);
             let b = scalar!(Real, $t, 2.0);
             let zero = scalar!(Real, $t, 0.0);

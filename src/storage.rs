@@ -117,7 +117,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
         initial: impl crate::initialization::Contents<D, T, 1>,
     ) -> Result<Self> {
         run("storage.new", None, T::NAME, length, || {
-            initial.initialize(&[crate::Axis::new(length, None, None)?], length, Ok)
+            initial.initialize(&[crate::Axis::new(length, None)], length, Ok)
         })
     }
     pub(crate) fn build(len: usize, input: Initial<D, T>) -> Result<Self> {

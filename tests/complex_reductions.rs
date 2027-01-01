@@ -14,8 +14,8 @@ fn complex_sum_and_product() -> Result<()> {
     macro_rules! compare {
         ($dtype:ident, $f:ty, $sum_tol:expr, $product_tol:expr) => {{
             let n = 131_075;
-            let row = Axis::new(n, None, None)?;
-            let col = Axis::new(2, None, None)?;
+            let row = Axis::new(n, None);
+            let col = Axis::new(2, None);
             let a = scalar!(Complex, $dtype, 0.6, 0.8);
             let b = scalar!(Complex, $dtype, 0.6, -0.8);
             let z = scalar!(Complex, $dtype, 0.0, 0.0);
@@ -24,10 +24,8 @@ fn complex_sum_and_product() -> Result<()> {
                 [row.clone(), col],
                 Values(data.iter().flat_map(|&x| [z, x]).collect::<Vec<_>>()),
             )?;
-            let strided: View<_, _, 1> = padded.borrow_slice(
-                Selection([AxisSelection::ALL, AxisSelection::fix(2)]),
-                Access::READ,
-            )?;
+            let strided: View<_, _, 1> =
+                padded.borrow_slice(Selection([AxisSelection::ALL, AxisSelection::fix(2)]))?;
             let dense = Tensor::new([row], Values(data))?;
             let (live, _) = rt.memory_usage();
             for op in [Reduction::SUM, Reduction::PRODUCT] {

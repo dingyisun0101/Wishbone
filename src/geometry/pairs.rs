@@ -61,7 +61,7 @@ impl UnorderedPairs {
         }
     }
     fn coordinate(&self, k: usize) -> Coordinate<'_> {
-        match self.axis.describe().1 {
+        match self.axis.describe().indices {
             Some(members) => Coordinate::Identity(&members[k]),
             None => Coordinate::Position(k + 1),
         }
@@ -361,9 +361,9 @@ impl GraphInput<Undirected, Binary> for &UnorderedPairs {
         let Interpretation::UNORDERED_PAIRS(vertices, edges) = rule else {
             return Err(constraint("pair interpretation required"));
         };
-        let vertices = match (vertices, self.axis.set_id(), self.axis.describe().1) {
+        let vertices = match (vertices, self.axis.set_id(), self.axis.describe().indices) {
             (VertexIds::FROM_AXIS, Some(id), Some(members)) => {
-                IndexSet::with_id(id, members.iter().map(|m| m.describe().1.clone()))?
+                IndexSet::with_id(id, members.iter().map(|m| m.describe().key.clone()))?
             }
             (VertexIds::ByPosition(set), None, _) if set.members().len() == self.axis.len => set,
             _ => return Err(constraint("incompatible vertex identities")),

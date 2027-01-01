@@ -14,7 +14,7 @@ fn conjugated_vectors() -> Result<()> {
     macro_rules! verify {
         ($dtype:ident, $f:ty, $tolerance:expr) => {{
             let n = 131_075;
-            let axis = Axis::new(n, None, None)?;
+            let axis = Axis::new(n, None);
             let x = scalar!(Complex, $dtype, 0.1, -1.5);
             let a = scalar!(Complex, $dtype, 0.25, 0.5);
             let b = scalar!(Complex, $dtype, 1.0, -2.0);
@@ -22,15 +22,13 @@ fn conjugated_vectors() -> Result<()> {
             let lhs = Vector::new(axis.clone(), Values(vec![x; n]))?;
             let rhs = Vector::new(axis.clone(), Values(data.clone()))?;
             let paired = Tensor::new(
-                [axis, Axis::new(2, None, None)?],
+                [axis, Axis::new(2, None)],
                 Values(data.iter().flat_map(|&y| [x, y]).collect::<Vec<_>>()),
             )?;
             let column = |j| {
-                let v: View<_, _, 1> = paired.borrow_slice(
-                    Selection([AxisSelection::ALL, AxisSelection::fix(j)]),
-                    Access::READ,
-                )?;
-                Vector::borrow(v, [Role::COMPONENT])
+                let v: View<_, _, 1> =
+                    paired.borrow_slice(Selection([AxisSelection::ALL, AxisSelection::fix(j)]))?;
+                Result::Ok(Vector::borrow(v))
             };
             let u = column(1)?;
             let v = column(2)?;
@@ -79,10 +77,8 @@ fn conjugated_vectors() -> Result<()> {
                 rt.configure(config)?;
             }
             let set = IndexSet::new(0..257)?;
-            let labels = set.members().to_vec();
-            let rev = labels.iter().rev().cloned().collect();
-            let axis = Axis::new(257, Some((&set, labels)), Some("site"))?;
-            let reverse = Axis::new(257, Some((&set, rev)), Some("site"))?;
+            let axis = Axis::new(&set, Some("site"));
+            let reverse = Axis::new((&set, set.members().iter().rev()), Some("site"))?;
             let lhs = Vector::new(axis.clone(), Values(data[..257].to_vec()))?;
             let ys = [a, x, b].into_iter().cycle().take(257).collect::<Vec<_>>();
             let rhs = Vector::new(axis, Values(ys.clone()))?;

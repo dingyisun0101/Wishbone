@@ -6,8 +6,8 @@ impl<T: Precision, const N: usize> Motion<T, N> {
     /// Serialize position, velocity, mass, participation, time, event index and
     /// random stream together. Model parameters belong to the experiment record.
     pub fn checkpoint(&self, stream: &RandomStream) -> Result<Snapshot> {
-        let rows = Axis::new(self.particles.len(), None, Some("particle"))?;
-        let components = Axis::new(N, None, Some("component"))?;
+        let rows = Axis::new(self.particles.len(), Some("particle"));
+        let components = Axis::new(N, Some("component"));
         let matrix = |column: fn(&Particle<T, N>) -> Point<T, N>| {
             let values: Vec<_> = self.particles.iter().flat_map(column).collect();
             Matrix::new(
@@ -74,11 +74,11 @@ impl<T: Precision, const N: usize> Motion<T, N> {
         let mass = restored.take::<Vector<Real, T>>("masses")?;
         let status = restored.take::<Vector<Real, U8>>("status")?;
         let axes = x.describe().tensor.axes;
-        let n = axes[0].describe().0;
+        let n = axes[0].describe().extent;
         require(
             axes == [
-                Axis::new(n, None, Some("particle"))?,
-                Axis::new(N, None, Some("component"))?,
+                Axis::new(n, Some("particle")),
+                Axis::new(N, Some("component")),
             ] && v.describe().tensor.axes == axes
                 && mass.describe().axes[0] == axes[0]
                 && status.describe().axes[0] == axes[0],
@@ -181,15 +181,15 @@ impl<const N: usize> Network<N> {
         };
         let schema =
             serde_json::to_string(&topology).map_err(|_| invalid("invalid network metadata"))?;
-        let axis = Axis::new(self.bonds.len(), None, Some("bond"))?;
-        let matrix = |n| Axis::new(n, None, None);
+        let axis = Axis::new(self.bonds.len(), Some("bond"));
+        let matrix = |n| Axis::new(n, None);
         let p = Matrix::<Real, F64>::new(
             axis.clone(),
-            matrix(4)?,
+            matrix(4),
             Values(parameters),
             Property::GENERAL,
         )?;
-        let w = Matrix::<Real, I64>::new(axis, matrix(N)?, Values(images), Property::GENERAL)?;
+        let w = Matrix::<Real, I64>::new(axis, matrix(N), Values(images), Property::GENERAL)?;
         Dataset::new(
             [("parameters", &p), ("images", &w)],
             Metadata::from([("network-0.0.1".into(), schema)]),

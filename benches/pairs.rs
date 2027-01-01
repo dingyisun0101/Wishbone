@@ -64,11 +64,8 @@ fn main() -> Result<()> {
             .flatten()
             .map(|&i| values[i as usize])
             .collect::<Vec<_>>();
-        let mut points: Family<Vector<Real, I32>> = Family::new(
-            Axis::new(n, None, None)?,
-            Axis::new(2, None, None)?,
-            Values(entries),
-        )?;
+        let mut points: Family<Vector<Real, I32>> =
+            Family::new(Axis::new(n, None), Axis::new(2, None), Values(entries))?;
         let expected = direct(&data, false);
         assert_eq!(expected, direct(&data, true));
         assert!(!expected.is_empty());
@@ -144,7 +141,7 @@ fn main() -> Result<()> {
 
 fn scalar_checks(reverse: bool) -> Result<()> {
     let n = 8193;
-    let axis = Axis::new(n, None, None)?;
+    let axis = Axis::new(n, None);
     let real = |x| scalar!(Real, F64, x);
     let raw = (0..n)
         .map(|i| f64::from(i32::try_from(i).unwrap() - 4096) / 8.)

@@ -3,23 +3,15 @@ use wishbone::{Reason, Result, prelude::*, runtime::*};
 
 #[test]
 fn sharing_selection_and_observables() -> Result<()> {
-    let runtime = Runtime::setup(RuntimeConfig::default().log_from(NORMAL))?;
+    let runtime = RuntimeConfig::default().log_from(NORMAL).start()?;
     let particles = IndexSet::new(["A", "B"])?;
     let a = particles.index("A")?;
     let b = particles.index("B")?;
-    let p = Axis::new(
-        2,
-        Some((&particles, vec![a.clone(), b.clone()])),
-        Some("particle"),
-    )?;
-    let rev = Axis::new(
-        2,
-        Some((&particles, vec![b.clone(), a.clone()])),
-        Some("particle"),
-    )?;
-    let xy = Axis::new(2, None, Some("component"))?;
+    let p = Axis::new((&particles, vec![a.clone(), b.clone()]), Some("particle"))?;
+    let rev = Axis::new((&particles, vec![b.clone(), a.clone()]), Some("particle"))?;
+    let xy = Axis::new(2, Some("component"));
     let times = IndexSet::new([0, 1])?;
-    let t = Axis::new(2, Some((&times, times.members().to_vec())), Some("time"))?;
+    let t = Axis::new(&times, Some("time"));
     let z = scalar!(Real, I16, 0);
     let one = scalar!(Real, I16, 1);
     let two = scalar!(Real, I16, 2);
@@ -68,19 +60,13 @@ fn sharing_selection_and_observables() -> Result<()> {
         .finish();
     assert_eq!(runtime.statistics().since(&start)?.operations().count(), 1);
     assert_eq!(
-        speeds.borrow_member(Canonical([1, 1]), Access::READ)?,
+        speeds.borrow_member(Canonical([1, 1]))?,
         scalar!(Real, I16, 25)
     );
-    assert_eq!(
-        speeds.borrow_member(ByIndex([&times.index(0)?, &b]), Access::READ)?,
-        one
-    );
-    assert_eq!(
-        speeds.borrow_member(Canonical([2, 1]), Access::READ)?,
-        three
-    );
+    assert_eq!(speeds.borrow_member(ByIndex([&times.index(0)?, &b]))?, one);
+    assert_eq!(speeds.borrow_member(Canonical([2, 1]))?, three);
     (&mut speeds)
-        .borrow_member(Canonical([2, 2]), Access::WRITE)?
+        .borrow_member(Canonical([2, 2]))?
         .write_component(five)?;
     let sum: Scalar<_, _> = (&speeds)
         .result_in(NEW_OBJ)
@@ -93,7 +79,7 @@ fn sharing_selection_and_observables() -> Result<()> {
         .finish();
     assert_eq!(
         totals
-            .borrow_member(ByIndex([&a]), Access::READ)?
+            .borrow_member(ByIndex([&a]))?
             .read_component(Flat(1))?,
         four
     );
@@ -113,21 +99,21 @@ fn sharing_selection_and_observables() -> Result<()> {
         .finish();
     assert_eq!(
         transposed
-            .borrow_member(ByIndex([&a]), Access::READ)?
+            .borrow_member(ByIndex([&a]))?
             .read_component(Canonical([1, 2]))?,
         one
     );
     let det: Family<Scalar<Real, I16>, 1> = (&matrices).result_in(NEW_OBJ).determinant()?.finish();
-    assert_eq!(det.borrow_member(ByIndex([&a]), Access::READ)?, one);
-    assert_eq!(det.borrow_member(ByIndex([&b]), Access::READ)?, two);
+    assert_eq!(det.borrow_member(ByIndex([&a]))?, one);
+    assert_eq!(det.borrow_member(ByIndex([&b]))?, two);
     let mut gram: Family<Matrix<Real, I16>, 3> = (&matrices)
         .result_in(NEW_OBJ)
         .matrix_multiplication(&transposed, Pairing::ALIGNED)?
         .finish();
     let traces: Family<Scalar<Real, I16>, 1> =
         (&gram).result_in(NEW_OBJ).trace(Pairing::ALIGNED)?.finish();
-    assert_eq!(traces.borrow_member(ByIndex([&a]), Access::READ)?, two);
-    assert_eq!(traces.borrow_member(ByIndex([&b]), Access::READ)?, five);
+    assert_eq!(traces.borrow_member(ByIndex([&a]))?, two);
+    assert_eq!(traces.borrow_member(ByIndex([&b]))?, five);
     let sum: Matrix<Real, I16> = (&gram)
         .result_in(NEW_OBJ)
         .reduce(Reduction::SUM, [1])?
@@ -137,7 +123,7 @@ fn sharing_selection_and_observables() -> Result<()> {
         .result_in(SAME_OBJ)
         .matrix_multiplication(&matrices, Pairing::ALIGNED)?
         .finish();
-    let mut member = (&mut gram).borrow_member(ByIndex([&a]), Access::WRITE)?;
+    let mut member = (&mut gram).borrow_member(ByIndex([&a]))?;
     member.write_component(Flat(1), two)?;
     assert_eq!(gram.read_component(Canonical([2, 1, 1]))?, two);
     let products: Family<Vector<Real, I16>> = (&matrices)
@@ -146,7 +132,7 @@ fn sharing_selection_and_observables() -> Result<()> {
         .finish();
     assert_eq!(
         products
-            .borrow_member(ByIndex([&a]), Access::READ)?
+            .borrow_member(ByIndex([&a]))?
             .read_component(Flat(1))?,
         scalar!(Real, I16, -4)
     );
@@ -156,15 +142,15 @@ fn sharing_selection_and_observables() -> Result<()> {
         .finish();
     assert_eq!(
         outer
-            .borrow_member(Canonical([1, 1]), Access::READ)?
+            .borrow_member(Canonical([1, 1]))?
             .read_component(Flat(1))?,
         scalar!(Real, I16, 9)
     );
     let subset = Selection([AxisSelection::fix(1), AxisSelection::ALL]);
     let mut first: Family<Vector<Real, I16>, 2, ViewMut<'_, Real, I16, 2>> =
-        (&mut v).borrow_members(subset, Access::WRITE)?;
+        (&mut v).borrow_members(subset)?;
     (&mut first)
-        .borrow_member(ByIndex([&a]), Access::WRITE)?
+        .borrow_member(ByIndex([&a]))?
         .write_component(Flat(1), one)?;
     let slice_sum: Vector<Real, I16> = (&first)
         .result_in(NEW_OBJ)
@@ -178,7 +164,7 @@ fn sharing_selection_and_observables() -> Result<()> {
         .finish();
     assert_eq!(inc.read_component(Canonical([1, 1]))?, four);
     let matrix_view: Family<Matrix<Real, I16>, 3, View<'_, _, _, 3>> =
-        matrices.borrow_members(Selection([AxisSelection::ALL]), Access::READ)?;
+        matrices.borrow_members(Selection([AxisSelection::ALL]))?;
     let changed = (&first)
         .result_in(NEW_OBJ)
         .matrix_vector_product(&matrix_view, Pairing::ALIGNED)?
@@ -207,18 +193,16 @@ fn sharing_selection_and_observables() -> Result<()> {
     )?;
     assert_eq!(v.read_component(Canonical([2, 1, 1]))?, one);
     let mut selected = (&matrices).result_in(NEW_OBJ).copy()?.finish();
-    let mut m: Family<Matrix<Real, I16>, 3, ViewMut<'_, _, _, 3>> = (&mut selected)
-        .borrow_members(Selection([AxisSelection::members([2, 1])]), Access::WRITE)?;
+    let mut m: Family<Matrix<Real, I16>, 3, ViewMut<'_, _, _, 3>> =
+        (&mut selected).borrow_members(Selection([AxisSelection::members([2, 1])]))?;
     (&mut m)
         .result_in(SAME_OBJ)
         .matrix_multiplication(&matrix_view, Pairing::ALIGNED)?
         .finish();
     assert_eq!(selected.read_component(Canonical([1, 1, 1]))?, four);
     assert_eq!(selected.read_component(Canonical([2, 1, 1]))?, minus);
-    let x: Vector<_, _, View<'_, _, _, 1>> = v.borrow_members(
-        Selection([AxisSelection::fix(1), AxisSelection::fix(a)]),
-        Access::READ,
-    )?;
+    let x: Vector<_, _, View<'_, _, _, 1>> =
+        v.borrow_members(Selection([AxisSelection::fix(1), AxisSelection::fix(a)]))?;
     assert_eq!(x.read_component(Flat(1))?, one);
     Ok(())
 }

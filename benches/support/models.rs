@@ -66,13 +66,9 @@ pub fn particles(t: &Trial) -> Result<()> {
             &shape,
             || {
                 let set = IndexSet::new(0..i64::try_from(n).unwrap())?;
-                let x = Axis::new(n, Some((&set, set.members().to_vec())), Some("particle"))?;
-                let v = Axis::new(
-                    n,
-                    Some((&set, set.members().iter().rev().cloned().collect())),
-                    Some("particle"),
-                )?;
-                let xyz = Axis::new(3, None, Some("component"))?;
+                let x = Axis::new(&set, Some("particle"));
+                let v = Axis::new((&set, set.members().iter().rev()), Some("particle"))?;
+                let xyz = Axis::new(3, Some("component"));
                 let family =
                     |members| Particles::new(members, xyz.clone(), Values(numbers(3 * n)?));
                 Ok((family(x)?, family(v)?, scalar!(Real, F64, 0.5)))
@@ -186,11 +182,11 @@ pub fn field(t: &Trial) -> Result<()> {
                 v[n - 1] = v[0];
                 let half = scalar!(Real, F64, 0.5);
                 let kernel = if t.case == Case::Convolution {
-                    Some(Tensor::new([axis(3)?], Values([half, v[0], half]))?)
+                    Some(Tensor::new([axis(3)], Values([half, v[0], half]))?)
                 } else {
                     None
                 };
-                Ok((Tensor::new([axis(n)?], Values(v))?, half, kernel))
+                Ok((Tensor::new([axis(n)], Values(v))?, half, kernel))
             },
             |(x, half, kernel)| {
                 if t.case == Case::Stencil {
@@ -212,8 +208,8 @@ pub fn field(t: &Trial) -> Result<()> {
                     return Ok(());
                 }
                 let range = |start| Selection([AxisSelection::range(start, start + n - 3, 1)]);
-                let a: View<_, _, 1> = (&*x).borrow_slice(range(1), Access::READ)?;
-                let b: View<_, _, 1> = (&*x).borrow_slice(range(3), Access::READ)?;
+                let a: View<_, _, 1> = (&*x).borrow_slice(range(1))?;
+                let b: View<_, _, 1> = (&*x).borrow_slice(range(3))?;
                 let out = (&a)
                     .result_in(NEW_OBJ)
                     .componentwise_addition(&b, Pairing::ALIGNED)?
@@ -280,7 +276,7 @@ pub fn map(t: &Trial) -> Result<()> {
             &[n],
             || {
                 Ok((
-                    Tensor::new([axis(n)?], Values(numbers(n)?))?,
+                    Tensor::new([axis(n)], Values(numbers(n)?))?,
                     scalar!(Real, F64, -1.0),
                     scalar!(Real, F64, 0.25),
                 ))
@@ -373,19 +369,12 @@ pub fn graph(t: &Trial) -> Result<()> {
                 let query = v[target].clone();
                 let mut graph = Graph::<Directed, Binary>::from_edges(vertices, list)?;
                 let key = AttributeKey::<Real, F64, 1>::new("weight")?;
-                let weights = Tensor::new(
-                    [Axis::new(
-                        3 * n,
-                        Some((&edges, edges.members().to_vec())),
-                        None,
-                    )?],
-                    Values(labels),
-                )?;
+                let weights = Tensor::new([Axis::new(&edges, None)], Values(labels))?;
                 graph.edit(|r| r.set_attribute(Entity::Edges, key, weights))?;
                 Ok((graph, key, query))
             },
             |(graph, key, query)| {
-                let weights = (&*graph).attribute(Entity::Edges, *key, Access::READ)?;
+                let weights = (&*graph).attribute(Entity::Edges, *key)?;
                 graph
                     .incidences(query, RoleFilter::ALL)?
                     .into_iter()
@@ -441,7 +430,7 @@ pub fn checkpoint(t: &Trial) -> Result<()> {
         &[n],
         || {
             Ok((
-                Tensor::new([axis(n)?], Values(numbers(n)?))?,
+                Tensor::new([axis(n)], Values(numbers(n)?))?,
                 scalar!(Real, F64, 2.0),
             ))
         },

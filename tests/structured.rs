@@ -1,10 +1,10 @@
 //! Compare paired declarations against their defining equations.
-use wishbone::{Category, Result, prelude::*, runtime::*, serialization::*};
+use wishbone::{Category, Result, prelude::*, serialization::*};
 #[test]
 fn independent_declarations() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     use Property as P;
-    let a = Axis::new(2, None, None)?;
+    let a = Axis::new(2, None);
     let z = scalar!(Complex, F64, -0.0, 0.0);
     let i = scalar!(Complex, F64, 0.0, 1.0);
     let m = scalar!(Complex, F64, 0.0, -1.0);
@@ -64,7 +64,7 @@ fn independent_declarations() -> Result<()> {
         .is_err()
     );
     Matrix::new(a.clone(), a, Fill(u), P::SKEW_SYMMETRIC)?;
-    let a = Axis::new(3, None, None)?;
+    let a = Axis::new(3, None);
     let choices = [scalar!(Real, I8, -1), zero, scalar!(Real, I8, 1)];
     for mut code in 0..3_usize.pow(9) {
         let entries: [_; 9] = std::array::from_fn(|_| {

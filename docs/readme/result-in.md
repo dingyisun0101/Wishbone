@@ -79,10 +79,10 @@ Suppose `tensor` has rows $(1,2,3)$ and $(4,5,6)$, and `order` exchanges the two
 To inspect those rows, borrow a view.
 
 ```rust
-let view = tensor.permute(order, Access::READ)?;
+let view = tensor.permute(order)?;
 ```
 
-The entry at $(2,1)$ in the view is the original entry at $(1,2)$. Both read as 2. If you need to edit the original through this arrangement, request `Access::WRITE` with an exclusive borrow.
+The entry at $(2,1)$ in the view is the original entry at $(1,2)$. Both read as 2. If you need to edit the original through this arrangement, use `(&mut tensor).permute(order)?`.
 
 To keep the rearranged values and edit them independently, ask for the result directly.
 
@@ -92,7 +92,7 @@ let mut owned = (&tensor).result_in(NEW_OBJ).permute(order)?.finish();
 
 Changing $(2,1)$ in `owned` to 9 leaves $(1,2)$ in `tensor` equal to 2. You can also keep `owned` after releasing the source. Swapping the axes changes the tensor's defining axes, so `SAME_OBJ` cannot perform this permutation.
 
-For a [vector, matrix or family slice](../contracts/api/objects.md#slicing-vectors-matrices-and-families), use `borrow_slice(selection, access)` to access the source or `result_in(NEW_OBJ).extract_slice(selection)?.finish()` to keep an independent result. The same ownership choice applies to `reshape`, `flatten` and `broadcast`. A borrowed broadcast is always read-only because several positions can refer to one entry. Choose `NEW_OBJ` to change those positions independently.
+For a [vector, matrix or family slice](../contracts/api/objects.md#slicing-vectors-matrices-and-families), use `borrow_slice(selection)` to access the source or `result_in(NEW_OBJ).extract_slice(selection)?.finish()` to keep an independent result. The same ownership choice applies to `reshape`, `flatten` and `broadcast`. A borrowed broadcast is always read-only because several positions can refer to one entry. Choose `NEW_OBJ` to change those positions independently.
 
 ## Do I need to copy before calculating?
 

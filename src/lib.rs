@@ -85,7 +85,7 @@ pub mod prelude {
     pub use crate::slices::{Block, Column, Row, SliceAccess};
     pub use crate::storage::{Fill, Values};
     pub use crate::tensor::{Pairing, Reduction, Tensor};
-    pub use crate::view::{Access, Conflict, Structure, TensorSource, View, ViewMut};
+    pub use crate::view::{Conflict, Structure, TensorSource, View, ViewMut};
 }
 
 /// Generic bounds, descriptions and expression types for typed library interfaces.
@@ -94,7 +94,9 @@ pub mod types {
     pub use crate::dtype::DType;
     pub use crate::encoding::Format;
     pub use crate::family::{Change, FamilyBacking, FamilyContents};
+    pub use crate::index::{AxisInfo, IndexInfo};
     pub use crate::initialization::{Equality, FormulaValue, IndexFormula, Operand, Symbol};
+    pub use crate::mapping::IndexerInfo;
     pub use crate::neighborhood::{Predicate, Relation, Side, Term, Visit};
     pub use crate::objects::MatrixInfo;
     pub use crate::scalar::Domain;
@@ -105,7 +107,7 @@ pub mod types {
 /// Identity keys and addressing, independent of storage.
 pub mod indexing {
     pub use crate::address::{Address, Coordinate};
-    pub use crate::index::Key;
+    pub use crate::index::{AxisSource, Key};
     pub use crate::mapping::AxisRef;
     /// User-defined and derived correspondences between logical axes.
     pub mod mapping {

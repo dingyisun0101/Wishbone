@@ -69,7 +69,7 @@ fn main() -> Result<()> {
         eprintln!("GPU allocation {:?}", rt.gpu_usage()?);
     }
     println!("{mode},setup,0,{setup},-,0");
-    let axis = Axis::new(N, None, None)?;
+    let axis = Axis::new(N, None);
     let root = RandomStream::new(Seed::fixed(731))?;
     let zero = scalar!(Real, F64, 0.);
     let one = scalar!(Real, F64, 1.);

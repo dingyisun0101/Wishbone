@@ -3,6 +3,33 @@
 
 [API catalog](README.md) · [Name index](names.md) · [Imports](../contracts/api/imports.md)
 
+## AxisInfo
+
+A borrowed description. An empty labelled axis has `Some(&[])` as its indices.
+
+```text
+pub struct AxisInfo<'a> {
+    pub extent: usize,
+    pub indices: Option<&'a [Index]>,
+    pub role: Option<&'a str>,
+}
+```
+
+- `extent` — Number of active positions.
+- `indices` — Active identities in logical order, absent for a positional axis.
+- `role` — Optional mathematical role supplied at construction.
+
+Direct trait implementations
+
+```text
+impl<'a> Clone for AxisInfo<'a>
+impl<'a> Copy for AxisInfo<'a>
+impl<'a> Debug for AxisInfo<'a>
+impl<'a> Eq for AxisInfo<'a>
+impl<'a> PartialEq for AxisInfo<'a>
+impl<'a> StructuralPartialEq for AxisInfo<'a>
+```
+
 ## Calculation
 
 Operation sequence with a type-checked source and destination.
@@ -235,12 +262,64 @@ impl<D: Domain, T: DType> From<&Scalar<D, T>> for FormulaValue<D, T>
 impl<D: Domain, T: DType> From<Expression<D, T, 0>> for FormulaValue<D, T>
 ```
 
+## IndexerInfo
+
+Mathematical domain, codomain and uniqueness of the inverse on the image.
+
+```text
+pub struct IndexerInfo<'a, const N: usize, const S: usize = N> {
+    pub source: &'a [Axis; S],
+    pub target: &'a [Axis; N],
+    pub injective: bool,
+}
+```
+
+- `source` — Ordered input axes.
+- `target` — Ordered output axes.
+- `injective` — Whether distinct input coordinates always have distinct images.
+
+Direct trait implementations
+
+```text
+impl<'a, const N: usize, const S: usize> Clone for IndexerInfo<'a, N, S>
+impl<'a, const N: usize, const S: usize> Copy for IndexerInfo<'a, N, S>
+impl<'a, const N: usize, const S: usize> Debug for IndexerInfo<'a, N, S>
+impl<'a, const N: usize, const S: usize> Eq for IndexerInfo<'a, N, S>
+impl<'a, const N: usize, const S: usize> PartialEq for IndexerInfo<'a, N, S>
+impl<'a, const N: usize, const S: usize> StructuralPartialEq for IndexerInfo<'a, N, S>
+```
+
 ## IndexFormula
 
 An initialization request bound to a fixed number of visible axes.
 
 ```text
 pub struct IndexFormula<D: Domain, T: DType, const N: usize> { /* private fields */ }
+```
+
+## IndexInfo
+
+The identity of a set member. Equal keys in different sets remain distinct.
+
+```text
+pub struct IndexInfo<'a> {
+    pub set: ObjectId,
+    pub key: &'a Key,
+}
+```
+
+- `set` — Identity of the originating set.
+- `key` — Key within this set.
+
+Direct trait implementations
+
+```text
+impl<'a> Clone for IndexInfo<'a>
+impl<'a> Copy for IndexInfo<'a>
+impl<'a> Debug for IndexInfo<'a>
+impl<'a> Eq for IndexInfo<'a>
+impl<'a> PartialEq for IndexInfo<'a>
+impl<'a> StructuralPartialEq for IndexInfo<'a>
 ```
 
 ## MatrixInfo

@@ -1,10 +1,10 @@
 //! Entry transforms retain dtype and member interpretation until explicit conversion.
-use wishbone::{Reason, Result, prelude::*, runtime::*};
+use wishbone::{Reason, Result, prelude::*};
 #[test]
 fn transformations_and_recovery() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
-    let p = Axis::new(2, None, Some("particle"))?;
-    let xy = Axis::new(2, None, Some("component"))?;
+    Runtime::DEFAULT.start()?;
+    let p = Axis::new(2, Some("particle"));
+    let xy = Axis::new(2, Some("component"));
     let a = scalar!(Real, I16, 2);
     let b = scalar!(Real, I16, 4);
     let z = scalar!(Real, I16, 0);
@@ -17,10 +17,8 @@ fn transformations_and_recovery() -> Result<()> {
     assert_eq!(err.reason, Reason::NonIntegral);
     assert_eq!(err.coordinate, [1, 2]);
     assert_eq!(x.read_component(Flat(1))?, b);
-    let mut row: ViewMut<_, _, 1> = (&mut x).borrow_slice(
-        Selection([AxisSelection::fix(1), AxisSelection::ALL]),
-        Access::WRITE,
-    )?;
+    let mut row: ViewMut<_, _, 1> =
+        (&mut x).borrow_slice(Selection([AxisSelection::fix(1), AxisSelection::ALL]))?;
     (&mut row)
         .result_in(SAME_OBJ)
         .scalar_division(&a)?
@@ -76,7 +74,7 @@ fn transformations_and_recovery() -> Result<()> {
     assert_eq!(m.read_component(Flat(4))?, scalar!(Real, F64, 2.0));
     let mut f: Family<Vector<Real, I16>> = Family::new(p, xy, Values([a, b, b, a]))?;
     let fid = f.describe().storage.id;
-    let mut member = (&mut f).borrow_member(Canonical([1]), Access::WRITE)?;
+    let mut member = (&mut f).borrow_member(Canonical([1]))?;
     let converted: Vector<Real, F64> = (&member).result_in(NEW_OBJ).convert(F64)?.finish();
     assert_eq!(converted.read_component(Flat(1))?, scalar!(Real, F64, 2.0));
     (&mut member)

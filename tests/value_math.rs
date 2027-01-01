@@ -169,7 +169,7 @@ fn roots_intervals_and_formulas() -> Result<()> {
             .finish(),
         scalar!(Real,F128,bits 0x40000000000000000000000000000000)
     );
-    let mut t = Tensor::new([Axis::new(3, None, None)?], Values([four, m, one]))?;
+    let mut t = Tensor::new([Axis::new(3, None)], Values([four, m, one]))?;
     let err = (&mut t)
         .result_in(SAME_OBJ)
         .map(|x| x.square_root())
@@ -231,7 +231,7 @@ fn device_functions_and_recovery() -> Result<()> {
             .category,
         Category::Unsupported
     );
-    let mut t = Tensor::new([Axis::new(3, None, None)?], Values([four, bad, one]))?;
+    let mut t = Tensor::new([Axis::new(3, None)], Values([four, bad, one]))?;
     let err = (&mut t)
         .result_in(SAME_OBJ)
         .map(|x| x.square_root())

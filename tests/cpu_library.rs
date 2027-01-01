@@ -11,7 +11,7 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
         .limit(CPU, threads(workers))
         .collect(TRACE)
         .start()?;
-    let a = Axis::new(2, None, None)?;
+    let a = Axis::new(2, None);
     let i = scalar!(Complex, F64, 0.0, 1.0);
     let x = scalar!(Complex, F64, 1.0, 0.0);
     let y = scalar!(Complex, F64, 2.0, 0.0);
@@ -34,7 +34,7 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
     );
 
     let width = 96;
-    let axis = Axis::new(width, None, None)?;
+    let axis = Axis::new(width, None);
     let unit = scalar!(Real, F32, 1.0);
     let b = Matrix::new(
         axis.clone(),
@@ -86,7 +86,7 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
             let zero = scalar!(Real, $dtype, 0.0);
             for k in [1, 2, 3, 4, 5, 8, 9, 12, 16, 17, 129] {
                 let rows = if k == 12 { 8195 } else { 19 };
-                let axis = Axis::new(k, None, None)?;
+                let axis = Axis::new(k, None);
                 let mut data = vec![zero; rows * k];
                 for (i, row) in data.chunks_exact_mut(k).enumerate() {
                     if k >= 3 && i % 2 == 0 {
@@ -95,8 +95,7 @@ fn native_products_respect_policy_and_resource_limits() -> Result<()> {
                         row[k - 1] = small;
                     }
                 }
-                let matrix =
-                    Tensor::new([Axis::new(rows, None, None)?, axis.clone()], Values(data))?;
+                let matrix = Tensor::new([Axis::new(rows, None), axis.clone()], Values(data))?;
                 let column = Tensor::new([axis], Values(vec![small; k]))?;
                 let result: Tensor<Real, $dtype, 1> = (&matrix)
                     .result_in(NEW_OBJ)

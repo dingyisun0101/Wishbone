@@ -203,7 +203,7 @@ impl<T: Precision> Threshold<T> {
     /// Serialize the activity, thresholds and ordered weighted graph.
     pub fn checkpoint(&self) -> Result<Snapshot> {
         let active = Vector::<Real, U8>::new(
-            Axis::new(self.active.len(), None, None)?,
+            Axis::new(self.active.len(), None),
             Values(
                 self.active
                     .iter()
@@ -212,11 +212,11 @@ impl<T: Precision> Threshold<T> {
             ),
         )?;
         let t = Vector::<Real, T>::new(
-            Axis::new(self.active.len(), None, None)?,
+            Axis::new(self.active.len(), None),
             Values(self.graph.thresholds.clone()),
         )?;
         let (e, w): (Vec<_>, Vec<_>) = self.graph.edges.iter().copied().unzip();
-        let weights = Vector::<Real, T>::new(Axis::new(e.len(), None, None)?, Values(w))?;
+        let weights = Vector::<Real, T>::new(Axis::new(e.len(), None), Values(w))?;
         let graph = serde_json::to_string(&(matches!(self.graph.mode, Reduction::DegreeMean), e))
             .map_err(|_| invalid("invalid graph"))?;
         Dataset::new(

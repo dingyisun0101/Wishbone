@@ -20,7 +20,7 @@ macro_rules! check {
             let tol=limits[i];
             assert!((n-tol..=n+tol).any(|b|*v==scalar!(Real, $t, bits b.try_into().unwrap())),"{} function {i} {v:?}",stringify!($t));
         }
-        let map=Vector::new(Axis::new(2,None,None)?,Values([x,y]))?;
+        let map=Vector::new(Axis::new(2, None),Values([x,y]))?;
         let exp=(&map).result_in(NEW_OBJ).map(|s|s.exponential())?.finish();
         assert_eq!(exp.read_component(Flat(1))?,result[0]);
     }};
@@ -117,7 +117,7 @@ fn cpu() -> Result<()> {
             .finish(),
         scalar!(Complex, F64, -7., 24.)
     );
-    let r = Axis::new(2, None, None)?;
+    let r = Axis::new(2, None);
     let a = Matrix::new(
         r.clone(),
         r.clone(),

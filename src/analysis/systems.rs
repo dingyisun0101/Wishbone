@@ -96,10 +96,7 @@ impl<T: Precision, S: Independent<V<T>>> Calculation<Vector<Real, T>, S> {
             .map_err(|e| failure.unwrap_or_else(|| invalid(e)))?;
             Ok(Output::ready(Convergence {
                 solution: vector(a, report.solution)?,
-                history: vector(
-                    &Axis::new(report.history.len(), None, None)?,
-                    report.history,
-                )?,
+                history: vector(&Axis::new(report.history.len(), None), report.history)?,
                 residual: r(report.residual),
                 threshold: r(report.threshold),
                 converged: report.converged,

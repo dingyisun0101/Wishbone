@@ -35,8 +35,8 @@ impl<G: Direction> Graph<G, Binary> {
             return Ok(p);
         }
         let r = self.records();
-        let vertices = r.vertices.axis()?;
-        let edges = r.edges.axis()?;
+        let vertices = r.vertices.axis();
+        let edges = r.edges.axis();
         Ok(self.visits.get_or_init(|| Prepared {
             vertices,
             edges,

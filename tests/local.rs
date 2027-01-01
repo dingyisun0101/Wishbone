@@ -1,8 +1,8 @@
 //! Run the same value, identity and failure checks on both placements.
 use wishbone::{Category, Reason, Result, discrete::*, prelude::*, runtime::*, serialization::*};
 
-fn axis(n: usize) -> Result<Axis> {
-    Axis::new(n, None, None)
+fn axis(n: usize) -> Axis {
+    Axis::new(n, None)
 }
 fn exercise() -> Result<()> {
     let z = scalar!(Real, I8, 0);
@@ -15,8 +15,8 @@ fn exercise() -> Result<()> {
     let seven = scalar!(Real, I8, 7);
     let eight = scalar!(Real, I8, 8);
     let ten = scalar!(Real, I8, 10);
-    let mut x = Tensor::new([axis(4)?], Values([a, b, c, d]))?;
-    let k = Tensor::new([axis(3)?], Values([a, z, b]))?;
+    let mut x = Tensor::new([axis(4)], Values([a, b, c, d]))?;
+    let k = Tensor::new([axis(3)], Values([a, z, b]))?;
     for (boundary, period) in [
         (
             Boundary::REFLECT_WITHOUT_REPEATING_ENDPOINTS,
@@ -39,13 +39,13 @@ fn exercise() -> Result<()> {
             }
         }
     }
-    let field = Tensor::new([axis(2)?, axis(3)?], Values([a, b, c, d, five, six]))?;
+    let field = Tensor::new([axis(2), axis(3)], Values([a, b, c, d, five, six]))?;
     let mixed = (&field)
         .result_in(NEW_OBJ)
         .stencil([Boundary::PERIODIC, Boundary::CLAMP], |v| v.offset([-1, 1]))?
         .finish();
     assert_eq!(mixed.read_component(Canonical([1, 3]))?, six);
-    let impulse = Tensor::new([axis(3)?, axis(3)?], Values([z, z, a, z, z, z, z, z, z]))?;
+    let impulse = Tensor::new([axis(3), axis(3)], Values([z, z, a, z, z, z, z, z, z]))?;
     let convolved = (&field)
         .result_in(NEW_OBJ)
         .convolution(&impulse, [(2, Boundary::CLAMP), (1, Boundary::PERIODIC)])?
@@ -62,7 +62,7 @@ fn exercise() -> Result<()> {
         .finish();
     assert_eq!(preserved.read_component(Flat(1))?, a);
     assert_eq!(preserved.read_component(Flat(4))?, z);
-    let singleton = Tensor::new([axis(1)?], Values([a]))?;
+    let singleton = Tensor::new([axis(1)], Values([a]))?;
     for rule in [
         Boundary::REFLECT_WITHOUT_REPEATING_ENDPOINTS,
         Boundary::REFLECT_WITH_REPEATED_ENDPOINTS,
@@ -110,7 +110,7 @@ fn exercise() -> Result<()> {
         assert_eq!(x.read_component(Flat(i + 1))?, value);
     }
     let mut grid = Tensor::new(
-        [axis(2)?, Axis::new(3, None, Some("space"))?],
+        [axis(2), Axis::new(3, Some("space"))],
         Values([a, b, c, b, c, d]),
     )?;
     let y = (&grid)
@@ -118,7 +118,7 @@ fn exercise() -> Result<()> {
         .convolution(&k, [("space", Boundary::ZERO)])?
         .finish();
     assert_eq!(y.read_component(Flat(5))?, scalar!(Real, I8, 8));
-    let corner = Tensor::new([axis(3)?, axis(3)?], Values([z, z, z, z, z, z, z, a, z]))?;
+    let corner = Tensor::new([axis(3), axis(3)], Values([z, z, z, z, z, z, z, a, z]))?;
     let corner_out = (&grid)
         .result_in(NEW_OBJ)
         .convolution(&corner, [(2, Boundary::PERIODIC), (1, Boundary::PERIODIC)])?
@@ -129,16 +129,14 @@ fn exercise() -> Result<()> {
         .convolution(&corner, [(2, Boundary::ZERO), (2, Boundary::ZERO)])
         .unwrap_err();
     assert_eq!(err.reason, Reason::Duplicate);
-    let even = Tensor::new([axis(2)?], Values([z, a]))?;
+    let even = Tensor::new([axis(2)], Values([z, a]))?;
     let err = (&mut grid)
         .result_in(SAME_OBJ)
         .convolution(&even, [(1, Boundary::ZERO)])
         .unwrap_err();
     assert_eq!(err.reason, Reason::Mismatch);
-    let mut col: ViewMut<_, _, 1> = (&mut grid).borrow_slice(
-        Selection([AxisSelection::ALL, AxisSelection::fix(2)]),
-        Access::WRITE,
-    )?;
+    let mut col: ViewMut<_, _, 1> =
+        (&mut grid).borrow_slice(Selection([AxisSelection::ALL, AxisSelection::fix(2)]))?;
     let err = (&mut col)
         .result_in(SAME_OBJ)
         .map(|v| v.scalar_division(&b))
@@ -157,7 +155,7 @@ fn exercise() -> Result<()> {
     assert_eq!(grid.read_component(Flat(5))?, b);
     assert_eq!(grid.read_component(Flat(6))?, d);
     let big = scalar!(Real, I8, 127);
-    let mut v = Vector::new(axis(3)?, Values([z, b, big]))?;
+    let mut v = Vector::new(axis(3), Values([z, b, big]))?;
     let err = (&mut v)
         .result_in(SAME_OBJ)
         .map(|u| u.scalar_multiplication(&u))
@@ -166,7 +164,7 @@ fn exercise() -> Result<()> {
     assert_eq!(err.coordinate, [3]);
     assert_eq!(v.as_tensor().read_component(Flat(2))?, b);
     let mut family: Family<Vector<Real, I8>> =
-        Family::new(axis(2)?, axis(3)?, Values([a, b, c, b, c, d]))?;
+        Family::new(axis(2), axis(3), Values([a, b, c, b, c, d]))?;
     (&mut family)
         .result_in(SAME_OBJ)
         .convolution(&k, [(2, Boundary::PERIODIC)])?
@@ -176,19 +174,19 @@ fn exercise() -> Result<()> {
         family.read_component(Canonical([2, 1]))?,
         scalar!(Real, I8, 11)
     );
-    let mut matrix = Matrix::new(axis(2)?, axis(2)?, Values([a, z, z, b]), Property::DIAGONAL)?;
+    let mut matrix = Matrix::new(axis(2), axis(2), Values([a, z, z, b]), Property::DIAGONAL)?;
     (&mut matrix)
         .result_in(SAME_OBJ)
         .map(|v| v.scalar_addition(&a))?
         .finish();
     assert_eq!(matrix.describe().properties, Property::GENERAL);
-    let empty = Tensor::new([axis(0)?], Fill(a))?;
+    let empty = Tensor::new([axis(0)], Fill(a))?;
     let empty = (&empty)
         .result_in(NEW_OBJ)
         .stencil([Boundary::PERIODIC], |n| n.offset([isize::MIN]))?
         .finish();
     assert_eq!(empty.describe().shape, [0]);
-    let uniform = Tensor::new([axis(3)?], Fill(a))?;
+    let uniform = Tensor::new([axis(3)], Fill(a))?;
     let outside = (&uniform)
         .result_in(NEW_OBJ)
         .stencil([Boundary::ZERO], |n| n.offset([isize::MIN]))?
@@ -202,7 +200,7 @@ fn exercise() -> Result<()> {
         .finish();
     assert_eq!(preserved.read_component(Flat(2))?, a);
     let scalar = scalar!(Complex, F32, 2.0, 3.0);
-    let complex = Tensor::new([axis(2)?], Values([scalar, scalar]))?;
+    let complex = Tensor::new([axis(2)], Values([scalar, scalar]))?;
     let y = (&complex)
         .result_in(NEW_OBJ)
         .map(|x| x.scalar_multiplication(x.complex_conjugate()))?
@@ -211,8 +209,8 @@ fn exercise() -> Result<()> {
     let half = scalar!(Real, F64, 0.5);
     let zero = scalar!(Real, F64, 0.0);
     let huge = scalar!(Real, F64, bits 0x7fef_ffff_ffff_ffff);
-    let values = Tensor::new([axis(7)?], Values([huge; 7]))?;
-    let weights = Tensor::new([axis(3)?], Values([half, zero, half]))?;
+    let values = Tensor::new([axis(7)], Values([huge; 7]))?;
+    let weights = Tensor::new([axis(3)], Values([half, zero, half]))?;
     let sum = (&values)
         .result_in(NEW_OBJ)
         .stencil([Boundary::PRESERVE], |n| {
@@ -231,14 +229,14 @@ fn exercise() -> Result<()> {
     }
     let one = scalar!(Real,F16,bits 0x3c00);
     let two = scalar!(Real,F16,bits 0x4000);
-    let short = Tensor::new([axis(4)?], Values([one; 4]))?;
+    let short = Tensor::new([axis(4)], Values([one; 4]))?;
     let y = (&short)
         .result_in(NEW_OBJ)
         .map(|v| v.scalar_addition(&one))?
         .finish();
     assert_eq!(y.read_component(Flat(1))?, two);
     let u = scalar!(Real, U128, 1);
-    let huge = Tensor::new([axis(2)?], Values([u, u]))?;
+    let huge = Tensor::new([axis(2)], Values([u, u]))?;
     let y = (&huge)
         .result_in(NEW_OBJ)
         .map(|v| v.scalar_addition(&u))?
@@ -256,7 +254,7 @@ fn packets_and_edges() -> Result<()> {
     let c = scalar!(Real, F32, 3.0);
     let d = scalar!(Real, F32, 4.0);
     let values: Vec<_> = (0..width * rows).map(|i| [a, b, c, d][i % 4]).collect();
-    let t = Tensor::new([axis(rows)?, axis(width)?], Values(values))?;
+    let t = Tensor::new([axis(rows), axis(width)], Values(values))?;
     let out = (&t)
         .result_in(NEW_OBJ)
         .stencil([Boundary::PERIODIC; 2], |x| {
@@ -293,7 +291,7 @@ fn local_cpu() -> Result<()> {
         .start()?;
     exercise()?;
     let a = scalar!(Real, F64, 1.0);
-    let mut t = Tensor::new([axis(8)?], Values([a; 8]))?;
+    let mut t = Tensor::new([axis(8)], Values([a; 8]))?;
     let snap = Dataset::new([("t", &t)], Metadata::new())?.serialize(Purpose::CHECKPOINT)?;
     (&mut t)
         .result_in(SAME_OBJ)

@@ -163,7 +163,9 @@ impl<D: Domain, T: DType> FormulaValue<D, T> {
                     Target::Identity(_) => unreachable!("resolved before allocation"),
                     Target::Symbol(s) => {
                         let j = s.axis;
-                        if let (Some(a), Some(b)) = (axes[i].describe().1, axes[j].describe().1) {
+                        if let (Some(a), Some(b)) =
+                            (axes[i].describe().indices, axes[j].describe().indices)
+                        {
                             a[pos[i] - 1] == b[pos[j] - 1]
                         } else {
                             pos[i] == pos[j]

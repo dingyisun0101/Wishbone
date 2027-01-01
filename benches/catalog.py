@@ -15,7 +15,7 @@ from procedure import Procedure, common, limits, main, write_json
 
 ARTIFACT = "catalog.json.gz"
 DEVICE = {"Device.ordinal", "Device.memory", "Device.units", "Execution.device", "Execution.Device"}
-STARTUP = {"RuntimeConfig.start_managed", "RuntimeConfig.start", "Runtime.setup"}
+STARTUP = {"RuntimeConfig.start_managed", "RuntimeConfig.start"}
 REPEATS = 11
 
 
@@ -90,7 +90,7 @@ def contract(entries):
 
 
 # Review changed signatures and fixture coverage before updating this digest.
-REVIEWED = "a18b8f516cc95e36156cfc3237f8b6e1c2a54587f9e791426184061461e09559"
+REVIEWED = "1e587c85bf2ba561d95be881a13a18931a1dea0f31f83eb081ce08e137f803f3"
 SCALAR_LITERALS = "929c3807d4fe6b0b9625c7678691658ed4d6d56ff1ae9ffd1eef906566e14c16"
 CORE_02 = "04997f621ae3aa4905620c5281371bdcf03bf8fc1dc400ddfda26de896e77e82"
 RELEASE_001 = "dbe98b33ae19c9fbf9d240b849e532adbd1aff3bee2c1bbe97b895fe4fd9e77a"
@@ -108,7 +108,7 @@ def validate(data, timed, hardware, *, archived=False):
         labels, samples = case["labels"], case["ns"]
         if not labels or not isinstance(labels, list) or not isinstance(samples, list):
             raise ValueError("empty or malformed catalog scenario")
-        single = STARTUP.intersection(labels)
+        single = STARTUP.intersection(labels) or (archived and "Runtime.setup" in labels)
         if single and len(labels) != 1:
             raise ValueError("runtime startup needs a separate process")
         count = (1 if single else REPEATS) if timed else 0
@@ -233,7 +233,7 @@ def run(proc, timed, hardware):
         env["CUDA_VISIBLE_DEVICES"] = ""
     flags = (["--timed"] if timed else []) + (["--device"] if hardware else [])
     cases = []
-    for name, args in [("catalog-managed.log", ["--managed"]), ("catalog-setup.log", ["--setup"]), ("catalog-run.log", [])]:
+    for name, args in [("catalog-managed.log", ["--managed"]), ("catalog-run.log", [])]:
         output = proc.run(name, [binary, *flags, *args], env)
         cases.extend(parse(output.read_text()))
     data = dict(timed=timed, hardware=hardware, entries=entries, cases=cases)

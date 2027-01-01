@@ -305,25 +305,20 @@ impl<D: Domain, T: DType> Vector<D, T> {
     ) -> Result<Self> {
         Ok(Self::wrap(Tensor::new([components], values)?))
     }
-    /// Transfer the source tensor without copying. Failed interpretation returns its input.
-    pub fn from_tensor(
-        data: Tensor<D, T, 1>,
-        roles: [Role; 1],
-    ) -> std::result::Result<Self, Failed<Tensor<D, T, 1>>> {
-        if roles != [Role::COMPONENT] {
-            return Err(recovered(
-                data,
-                mismatch("vector requires a component axis"),
-            ));
-        }
-        Ok(Self::wrap(data))
+    /// Interpret the only axis as components and retain the original tensor.
+    ///
+    /// ```compile_fail,E0308
+    /// use wishbone::prelude::*;
+    /// fn reinterpret(t: Tensor<Real, F64, 2>) {
+    ///     let _ = Vector::from_tensor(t);
+    /// }
+    /// ```
+    pub fn from_tensor(data: Tensor<D, T, 1>) -> Self {
+        Self::wrap(data)
     }
-    /// Give a borrowed tensor a component interpretation.
-    pub fn borrow<B: Borrowed<D, T, 1>>(data: B, roles: [Role; 1]) -> Result<Vector<D, T, B>> {
-        if roles != [Role::COMPONENT] {
-            return Err(mismatch("vector requires a component axis"));
-        }
-        Ok(Vector::wrap(data))
+    /// Preserve the lifetime and access of a rank-one tensor view.
+    pub fn borrow<B: Borrowed<D, T, 1>>(data: B) -> Vector<D, T, B> {
+        Vector::wrap(data)
     }
     /// Recover the original tensor owner.
     pub fn into_tensor(self) -> Tensor<D, T, 1> {

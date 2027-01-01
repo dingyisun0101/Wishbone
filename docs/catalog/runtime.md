@@ -666,7 +666,6 @@ impl Runtime
 - `pub const DEFAULT: RuntimeConfig` — Uninstalled policy with automatic placement and critical-only summaries.
 - `pub fn devices() -> Result<Vec<Device>>` — Discover visible accelerators without installing a process runtime.
 - `pub fn cpu_threads(&self) -> usize` — Maximum worker count for the active pool.
-- `pub fn setup(config: RuntimeConfig) -> Result<&'static Self>` — Atomically install one validated policy. Invalid setup can be retried.
 - `pub fn current() -> Result<&'static Self>` — Borrow the runtime without implicit initialization.
 - `pub fn configure(&self, config: RuntimeConfig) -> Result<()>` — Replace policy as one operation without discarding accumulated totals.
 - `pub fn memory_usage(&self) -> (usize, usize)` — Currently reserved and peak numerical payload bytes, counting shared allocations once.

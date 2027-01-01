@@ -113,7 +113,7 @@ pub fn run(t: &Trial) -> Result<()> {
                     ];
                     let vector = |side| {
                         Vector::new(
-                            axis(n)?,
+                            axis(n),
                             Values((0..n).map(|i| table[index(side, i)]).collect::<Vec<_>>()),
                         )
                     };

@@ -32,7 +32,7 @@ impl<T: Precision> Fourier<T> {
             let full = FourierPlan::resolve(n, normalization).map_err(invalid)?;
             Ok(Self {
                 samples: samples.clone(),
-                bins: Axis::new(n / 2 + 1, None, None)?,
+                bins: Axis::new(n / 2 + 1, None),
                 full,
                 half,
                 _memory,

@@ -1,8 +1,8 @@
 //! Free and contracted axes have different destination and alignment rules.
-use wishbone::{Result, prelude::*, runtime::*};
+use wishbone::{Result, prelude::*};
 #[test]
 fn contract_permuted_and_rotated_inputs() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     let (a, b, c, d, z, m) = (
         scalar!(Real, I16, 1),
         scalar!(Real, I16, 2),
@@ -12,12 +12,12 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
         scalar!(Real, I16, -1),
     );
     let set = IndexSet::new(["x", "y"])?;
-    let axis = Axis::new(2, Some((&set, set.members().to_vec())), None)?;
+    let axis = Axis::new(&set, None);
     let mut t = Tensor::new([axis.clone(), axis.clone()], Values([a, b, c, d]))?;
-    let rev = t.borrow_slice::<View<'_, _, _, 2>>(
-        Selection([AxisSelection::members([2, 1]), AxisSelection::ALL]),
-        Access::READ,
-    )?;
+    let rev = t.borrow_slice::<View<'_, _, _, 2>>(Selection([
+        AxisSelection::members([2, 1]),
+        AxisSelection::ALL,
+    ]))?;
     let sum: Scalar<Real, I16> = (&t)
         .result_in(NEW_OBJ)
         .tensor_contraction(&rev, [(1, 1), (2, 2)])?
@@ -34,10 +34,7 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
         .tensor_contraction(&rot, [(2, 1)])?
         .finish();
     let id = t.describe().storage.id;
-    let wrong = Tensor::new(
-        [axis.clone(), Axis::new(2, None, None)?],
-        Values([z, a, m, z]),
-    )?;
+    let wrong = Tensor::new([axis.clone(), Axis::new(2, None)], Values([z, a, m, z]))?;
     assert!(
         (&mut t)
             .result_in(SAME_OBJ)
@@ -57,17 +54,17 @@ fn contract_permuted_and_rotated_inputs() -> Result<()> {
         assert_eq!(t.read_component(Flat(i + 1))?, v);
         assert_eq!(result.read_component(Flat(i + 1))?, v);
     }
-    let mut single = (&mut t).borrow_slice::<ViewMut<'_, _, _, 2>>(
-        Selection([AxisSelection::members([1]), AxisSelection::ALL]),
-        Access::WRITE,
-    )?;
+    let mut single = (&mut t).borrow_slice::<ViewMut<'_, _, _, 2>>(Selection([
+        AxisSelection::members([1]),
+        AxisSelection::ALL,
+    ]))?;
     (&mut single)
         .result_in(SAME_OBJ)
         .tensor_contraction(&rot, [(2, 1)])?
         .finish();
     assert_eq!(t.read_component(Flat(1))?, m);
     assert_eq!(t.read_component(Flat(3))?, scalar!(Real, I16, -4));
-    let empty = Axis::new(0, None, None)?;
+    let empty = Axis::new(0, None);
     let lhs = Tensor::new([axis.clone(), empty.clone()], Fill(a))?;
     let rhs = Tensor::new([empty, axis], Fill(a))?;
     let product: Tensor<Real, I16, 2> = (&lhs)

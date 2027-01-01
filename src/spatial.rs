@@ -235,7 +235,7 @@ impl<S: Independent<Matrix<Real, I32>>> Calculation<Matrix<Real, I32>, S> {
                 sums.push(r::<I32>(total));
             }
             Ok(Output::ready(Vector::new(
-                Axis::new(lags, None, None)?,
+                Axis::new(lags, None),
                 Values(sums),
             )?))
         })

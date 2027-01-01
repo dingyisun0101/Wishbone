@@ -2,14 +2,13 @@
 use wishbone::{
     Reason, Result,
     prelude::*,
-    runtime::*,
     storage::{Exceptions, Layout},
 };
 #[test]
 fn named_axes_and_reordered_roles() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
-    let xy = Axis::new(2, None, Some("component"))?;
-    let p = Axis::new(3, None, Some("particle"))?;
+    Runtime::DEFAULT.start()?;
+    let xy = Axis::new(2, Some("component"));
+    let p = Axis::new(3, Some("particle"));
     let (z, a, b, c, d, e, f) = (
         scalar!(Real, I16, 0),
         scalar!(Real, I16, 1),
@@ -21,7 +20,7 @@ fn named_axes_and_reordered_roles() -> Result<()> {
     );
     let mut data = Tensor::new([xy.clone(), p.clone()], Values([a, b, c, d, e, f]))?;
     let id = data.describe().storage.id;
-    let permuted = data.permute(["particle", "component"], Access::READ)?;
+    let permuted = data.permute(["particle", "component"])?;
     assert_eq!(permuted.read_component(Canonical([2, 1]))?, b);
     let sum: Tensor<_, _, 1> = (&data)
         .result_in(NEW_OBJ)
@@ -29,7 +28,7 @@ fn named_axes_and_reordered_roles() -> Result<()> {
         .finish();
     assert_eq!(sum.read_component(Flat(1))?, f);
     let mut m = Matrix::borrow(
-        (&mut data).permute([1, 2], Access::WRITE)?,
+        (&mut data).permute([1, 2])?,
         [Role::COLUMN, Role::ROW],
         Property::GENERAL,
     )?;
@@ -43,13 +42,13 @@ fn named_axes_and_reordered_roles() -> Result<()> {
     let m = Matrix::from_tensor(err.input, [Role::COLUMN, Role::ROW], Property::GENERAL).unwrap();
     assert_eq!(m.describe().tensor.storage.id, id);
     assert_eq!(m.read_component(Canonical([3, 2]))?, f);
-    let particles = Axis::new(32, None, Some("particle"))?;
+    let particles = Axis::new(32, Some("particle"));
     let mut t = Tensor::new([xy.clone(), particles], Exceptions(z, vec![(35, b)]))?;
     let id = t.describe().storage.id;
-    let view = (&mut t).permute([1, 2], Access::WRITE)?;
+    let view = (&mut t).permute([1, 2])?;
     let mut family = Family::<Vector<Real, I16>>::borrow(view, [Role::COMPONENT, Role::MEMBER])?;
     (&mut family)
-        .borrow_member(Canonical([1]), Access::WRITE)?
+        .borrow_member(Canonical([1]))?
         .write_component(Flat(1), a)?;
     let family =
         Family::<Vector<Real, I16>>::from_tensor(t, [Role::COMPONENT, Role::MEMBER]).unwrap();
@@ -57,13 +56,13 @@ fn named_axes_and_reordered_roles() -> Result<()> {
     assert_eq!(family.describe().storage.layout, Layout::Sparse);
     assert_eq!(
         family
-            .borrow_member(Canonical([3]), Access::READ)?
+            .borrow_member(Canonical([3]))?
             .read_component(Flat(2))?,
         b
     );
     assert_eq!(
         family
-            .borrow_member(Canonical([1]), Access::READ)?
+            .borrow_member(Canonical([1]))?
             .read_component(Flat(1))?,
         a
     );
@@ -72,10 +71,7 @@ fn named_axes_and_reordered_roles() -> Result<()> {
         .reduce(Reduction::SUM, ["particle"])?
         .finish();
     assert_eq!(full.read_component(Flat(2))?, b);
-    let square = Tensor::new(
-        [xy.clone(), Axis::new(2, None, Some("j"))?],
-        Values([a, b, c, d]),
-    )?;
+    let square = Tensor::new([xy.clone(), Axis::new(2, Some("j"))], Values([a, b, c, d]))?;
     let diagonal: Scalar<_, _> = (&square)
         .result_in(NEW_OBJ)
         .trace(("component", "j"), Pairing::ALIGNED)?
@@ -85,10 +81,7 @@ fn named_axes_and_reordered_roles() -> Result<()> {
     let repeated_lhs = lhs.broadcast([p.clone(), xy.clone()], ["component"])?;
     assert_eq!(repeated_lhs.read_component(Canonical([3, 2]))?, b);
     let y = IndexSet::new(["x", "y"])?;
-    let other = Tensor::new(
-        [Axis::new(2, Some((&y, y.members().to_vec())), Some("y"))?],
-        Values([c, d]),
-    )?;
+    let other = Tensor::new([Axis::new(&y, Some("y"))], Values([c, d]))?;
     let paired: Scalar<_, _> = (&lhs)
         .result_in(NEW_OBJ)
         .tensor_contraction(

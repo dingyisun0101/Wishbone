@@ -15,17 +15,14 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         return joint(workers, dir);
     }
     let stream = RandomStream::new(Seed::fixed(731))?.branch("qualification")?;
-    let axis = Axis::new(131072, None, None)?;
+    let axis = Axis::new(131072, None);
     let z = scalar!(Real, F64, 0.);
     let q = scalar!(Real, F64, 0.25);
     let a = scalar!(Real, F64, 1.);
     let b = scalar!(Real, F64, 2.);
     let c = scalar!(Real, F64, 3.);
     let t = scalar!(Real, U32, 2);
-    let p = Vector::new(
-        Axis::new(3, None, None)?,
-        Values([q, q, scalar!(Real, F64, 0.5)]),
-    )?;
+    let p = Vector::new(Axis::new(3, None), Values([q, q, scalar!(Real, F64, 0.5)]))?;
     println!("workers,draw,samples,elapsed_ns");
     macro_rules! case {
         ($id:expr,$ty:ty,$law:expr) => {{
@@ -91,8 +88,8 @@ fn joint(workers: usize, dir: PathBuf) -> std::result::Result<(), Box<dyn std::e
     // independently for each rank, keeping all seven distinct draw numbers.
     let stream = RandomStream::new(Seed::fixed(731))?.branch("joint-qualification")?;
     let members = RandomStream::new(Seed::fixed(731))?.branch("joint-qualification")?;
-    let axis = Axis::new(131072, None, None)?;
-    let two = Axis::new(2, None, None)?;
+    let axis = Axis::new(131072, None);
+    let two = Axis::new(2, None);
     let z = scalar!(Real, F64, 0.);
     let a = scalar!(Real, F64, 1.);
     let neg = scalar!(Real, F64, -1.);
@@ -162,7 +159,7 @@ fn joint(workers: usize, dir: PathBuf) -> std::result::Result<(), Box<dyn std::e
         Family<Vector<Real, F64>>,
         UniformDirection,
         axis.clone(),
-        Axis::new(3, None, None)?
+        Axis::new(3, None)
     );
     let p = Vector::new(two.clone(), Values([q, t]))?;
     let atoms = [Normal(neg, Variance(z)), Normal(a, Variance(z))];

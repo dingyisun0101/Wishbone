@@ -1,13 +1,13 @@
 //! Equal data and two names for a single object have different ownership semantics.
 use sha2::{Digest, Sha256};
-use wishbone::{Category, Result, prelude::*, runtime::*, serialization::*};
+use wishbone::{Category, Result, prelude::*, serialization::*};
 
 #[test]
 fn repeated_roots_share_one_checked_binding() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     type T = Tensor<Real, I32, 1>;
     let v = scalar!(Real, I32, 4);
-    let t = T::new([Axis::new(2, None, None)?], Values([v, v]))?;
+    let t = T::new([Axis::new(2, None)], Values([v, v]))?;
     let copy = (&t).result_in(NEW_OBJ).copy()?.finish();
     let snapshot = Dataset::new(
         [("x", &t), ("position", &t), ("copy", &copy)],

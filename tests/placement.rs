@@ -29,7 +29,7 @@ fn startup_and_admission() -> Result<()> {
     );
     let a = scalar!(Real, F32, 2.0);
     let n = 32783;
-    let x = Vector::new(Axis::new(n, None, None)?, Values(vec![a; n]))?;
+    let x = Vector::new(Axis::new(n, None), Values(vec![a; n]))?;
     std::thread::scope(|s| {
         for _ in 0..4 {
             let x = &x;
@@ -61,7 +61,7 @@ fn startup_and_admission() -> Result<()> {
     rt.configure(rt.statistics().config().bitwise(false))?;
     let rows = 6001;
     let positions = Tensor::new(
-        [Axis::new(rows, None, None)?, Axis::new(3, None, None)?],
+        [Axis::new(rows, None), Axis::new(3, None)],
         Values(vec![a; 3 * rows]),
     )?;
     let totals: Tensor<Real, F32, 1> = (&positions)

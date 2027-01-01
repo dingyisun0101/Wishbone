@@ -6,6 +6,17 @@ use crate::{
 };
 use std::{collections::HashMap, sync::Arc};
 
+/// Mathematical domain, codomain and uniqueness of the inverse on the image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndexerInfo<'a, const N: usize, const S: usize = N> {
+    /// Ordered input axes.
+    pub source: &'a [Axis; S],
+    /// Ordered output axes.
+    pub target: &'a [Axis; N],
+    /// Whether distinct input coordinates always have distinct images.
+    pub injective: bool,
+}
+
 /// One-based logical position or a unique role in the source description.
 #[derive(Clone, Debug)]
 pub enum AxisRef {
@@ -45,7 +56,7 @@ impl AxisRef {
                 let mut matching = axes
                     .iter()
                     .enumerate()
-                    .filter(|(_, a)| a.describe().2 == Some(key.as_str()));
+                    .filter(|(_, a)| a.describe().role == Some(key.as_str()));
                 let p = matching
                     .next()
                     .ok_or_else(|| problem(Reason::Missing, key))?
@@ -146,7 +157,11 @@ pub struct Indexer<const N: usize, const S: usize = N> {
 }
 fn identities<const S: usize>(source: &[Axis; S], p: [usize; S]) -> [Index; S] {
     std::array::from_fn(|i| {
-        source[i].describe().1.expect("checked labelled source")[p[i] - 1].clone()
+        source[i]
+            .describe()
+            .indices
+            .expect("checked labelled source")[p[i] - 1]
+            .clone()
     })
 }
 fn validate(axes: &[Axis]) -> Result<()> {
@@ -178,14 +193,15 @@ impl<const N: usize, const S: usize> Indexer<N, S> {
         })
     }
     /// Source axes, target axes and whether every mapped coordinate has a unique preimage.
-    pub fn describe(&self) -> (&[Axis; S], &[Axis; N], bool) {
-        (
-            &self.source,
-            &self.target,
-            self.table
+    pub fn describe(&self) -> IndexerInfo<'_, N, S> {
+        IndexerInfo {
+            source: &self.source,
+            target: &self.target,
+            injective: self
+                .table
                 .as_ref()
                 .is_none_or(|t| t.reverse.values().all(Option::is_some)),
-        )
+        }
     }
     fn resolve_flat(&self, indices: [&Index; S]) -> Result<usize> {
         let mut k = 0;

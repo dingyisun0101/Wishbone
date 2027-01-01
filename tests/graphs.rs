@@ -4,12 +4,11 @@ use wishbone::{
     graph::projection::{Adjacency, AdjacencyAxes, Endpoints, LoopCount, Loss, Projection},
     graph::*,
     prelude::*,
-    runtime::*,
     storage::Layout,
 };
 #[test]
 fn graph_round_trips() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     let v = IndexSet::new(["A", "B", "C"])?;
     let a = v.index("A")?;
     let b = v.index("B")?;
@@ -31,7 +30,7 @@ fn graph_round_trips() -> Result<()> {
     assert_eq!(graph.neighbors(&a, Traversal::OUTGOING)?.len(), 2);
     let key = AttributeKey::<Real, I8, 1>::new("weight")?;
     let weights = Tensor::new(
-        [Axis::new(3, Some((&e, e.members().to_vec())), None)?],
+        [Axis::new(&e, None)],
         Values([
             scalar!(Real, I8, 2),
             scalar!(Real, I8, -2),
@@ -76,12 +75,8 @@ fn graph_round_trips() -> Result<()> {
         let edge = e.index(i)?;
         let at = ByIndex([&edge]);
         assert_eq!(
-            restored
-                .attribute(Entity::Edges, key, Access::READ)?
-                .read_component(at)?,
-            graph
-                .attribute(Entity::Edges, key, Access::READ)?
-                .read_component(at)?
+            restored.attribute(Entity::Edges, key)?.read_component(at)?,
+            graph.attribute(Entity::Edges, key)?.read_component(at)?
         );
     }
     let signed = (&graph)
@@ -164,12 +159,12 @@ fn graph_round_trips() -> Result<()> {
     let bad_key = AttributeKey::<Complex, I8, 1>::new("weight")?;
     assert_eq!(
         graph
-            .attribute(Entity::Edges, bad_key, Access::READ)
+            .attribute(Entity::Edges, bad_key)
             .unwrap_err()
             .category,
         Category::Type
     );
-    let mut w = (&mut graph).attribute(Entity::Edges, key, Access::WRITE)?;
+    let mut w = (&mut graph).attribute(Entity::Edges, key)?;
     assert_eq!(
         (&mut w)
             .result_in(SAME_OBJ)
@@ -198,7 +193,7 @@ fn graph_round_trips() -> Result<()> {
     assert_eq!(graph.records().incidences, restored.records().incidences);
     assert_eq!(
         restored
-            .attribute(Entity::Edges, key, Access::READ)?
+            .attribute(Entity::Edges, key)?
             .read_component(Flat(2))?,
         scalar!(Real, I8, -6)
     );
@@ -209,9 +204,9 @@ fn graph_round_trips() -> Result<()> {
     rep.tensor.write_component(Flat(1), scalar!(Real, U8, 0))?;
     assert!(Graph::<Directed, Binary>::new(rep, Interpretation::OCCURRENCES).is_err());
     // The weight order differs from the graph's edge order.
-    let reversed = e.members().iter().rev().cloned().collect();
+    let reversed = e.members().iter().rev();
     let data = Tensor::new(
-        [Axis::new(3, Some((&e, reversed)), None)?],
+        [Axis::new((&e, reversed), None)?],
         Values([
             scalar!(Real, I8, 3),
             scalar!(Real, I8, 2),

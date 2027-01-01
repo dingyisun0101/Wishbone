@@ -3,7 +3,6 @@ use crate::{
     family::Axes,
     index::{length, mismatch},
     memory::Allocation,
-    view::Read,
     *,
 };
 /// Identity-valued storage. Ordinals are private to the owner.
@@ -21,7 +20,7 @@ pub(crate) fn membership<const N: usize>(
     axes: Axes,
     categories: &Axis,
 ) -> Result<[Axis; N]> {
-    if N == 0 || !axes.0.is_empty() || categories.describe().1.is_none() {
+    if N == 0 || !axes.0.is_empty() || categories.describe().indices.is_none() {
         return Err(mismatch(
             "identity family requires membership axes, no component axes and labelled categories",
         ));
@@ -68,7 +67,7 @@ impl<const N: usize> Family<Index, N> {
         ordinals: Vec<usize>,
     ) -> Result<Self> {
         if N == 0
-            || categories.describe().1.is_none()
+            || categories.describe().indices.is_none()
             || length(&axes)? != ordinals.len()
             || ordinals.iter().any(|&p| p >= categories.len)
         {
@@ -89,10 +88,10 @@ impl<const N: usize> Family<Index, N> {
         (&self.data.axes, &self.data.categories)
     }
     fn at(&self, i: usize) -> &Index {
-        &self.data.categories.describe().1.unwrap()[self.data.ordinals[i]]
+        &self.data.categories.describe().indices.unwrap()[self.data.ordinals[i]]
     }
     /// Borrow one category identity.
-    pub fn borrow_member(&self, at: impl Address<N>, _: Read) -> Result<&Index> {
+    pub fn borrow_member(&self, at: impl Address<N>) -> Result<&Index> {
         Ok(self.at(address::offset(at, &self.data.axes, || None)?))
     }
     fn change(&mut self, i: usize, p: usize) -> Option<Replacement> {

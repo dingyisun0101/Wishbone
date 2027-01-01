@@ -11,7 +11,7 @@ use crate::{
     runtime::Owner,
     storage::buffer,
     tensor::Alignment,
-    view::{Read, Writable, Write},
+    view::Writable,
 };
 pub(crate) use declarations::Declarations;
 use std::{collections::HashSet, marker::PhantomData};
@@ -355,7 +355,7 @@ pub trait FamilySelection<M: MemberType, Source, const N: usize>: Sized {
     ) -> Result<Self>;
 }
 /// Borrow one member, or restrict the membership axes with a selection.
-pub trait FamilyAccess<P, const N: usize>: Sized {
+pub trait FamilyAccess<const N: usize>: Sized {
     /// Mathematical type of one member.
     type Member: MemberType;
     /// Tensor view carrying the receiver's permissions.
@@ -363,14 +363,10 @@ pub trait FamilyAccess<P, const N: usize>: Sized {
     /// A single member with access inherited from the selected family.
     type Output: FamilySelection<Self::Member, Self::Input, N>;
     #[doc(hidden)]
-    fn source(self, permission: P) -> (Self::Input, Declarations);
+    fn source(self) -> (Self::Input, Declarations);
     /// Supply only the membership axes, using Canonical, ByIndex or ByAxis.
     /// The complete vector or matrix keeps its axes. A scalar read returns a value.
-    fn borrow_member(
-        self,
-        index: impl Into<MemberLocation>,
-        permission: P,
-    ) -> Result<Self::Output> {
+    fn borrow_member(self, index: impl Into<MemberLocation>) -> Result<Self::Output> {
         let bound = index.into().0;
         if bound.len() + Self::Member::ROLES.len() != N {
             return Err(mismatch("one index for every membership axis").during("borrow_member"));
@@ -381,7 +377,7 @@ pub trait FamilyAccess<P, const N: usize>: Sized {
                 .next()
                 .map_or(AxisSelection::ALL, AxisSelection::fix)
         });
-        let (v, d) = self.source(permission);
+        let (v, d) = self.source();
         Self::Output::select_family(v, d, Selection(choices), "borrow_member")
             .map_err(|e| e.during("borrow_member"))
     }
@@ -389,37 +385,36 @@ pub trait FamilyAccess<P, const N: usize>: Sized {
     fn borrow_members<R: FamilySelection<Self::Member, Self::Input, N>, const K: usize>(
         self,
         selection: Selection<K>,
-        permission: P,
     ) -> Result<R> {
         if K + Self::Member::ROLES.len() != N {
             return Err(mismatch("membership selection order").during("borrow_members"));
         }
         let mut choices = selection.0.into_iter();
         let all = std::array::from_fn(|_| choices.next().unwrap_or(AxisSelection::ALL));
-        let (v, d) = self.source(permission);
+        let (v, d) = self.source();
         R::select_family(v, d, Selection(all), "borrow_members")
             .map_err(|e| e.during("borrow_members"))
     }
 }
 macro_rules! access {
     ($m:ident,$read:ty,$write:ty) => {
-        impl<'a, D: Domain, T: DType, const N: usize, B: TensorSource<D, T, N>>
-            FamilyAccess<Read, N> for &'a Family<$m<D, T>, N, B>
+        impl<'a, D: Domain, T: DType, const N: usize, B: TensorSource<D, T, N>> FamilyAccess<N>
+            for &'a Family<$m<D, T>, N, B>
         {
             type Member = $m<D, T>;
             type Input = View<'a, D, T, N>;
             type Output = $read;
-            fn source(self, _: Read) -> (Self::Input, Declarations) {
+            fn source(self) -> (Self::Input, Declarations) {
                 (self.as_tensor(), self.declarations.clone())
             }
         }
-        impl<'a, D: Domain, T: DType, const N: usize, B: Writable<D, T, N>> FamilyAccess<Write, N>
+        impl<'a, D: Domain, T: DType, const N: usize, B: Writable<D, T, N>> FamilyAccess<N>
             for &'a mut Family<$m<D, T>, N, B>
         {
             type Member = $m<D, T>;
             type Input = ViewMut<'a, D, T, N>;
             type Output = $write;
-            fn source(self, _: Write) -> (Self::Input, Declarations) {
+            fn source(self) -> (Self::Input, Declarations) {
                 (self.data.writable(), self.declarations.clone())
             }
         }
@@ -1132,7 +1127,7 @@ pub(crate) fn regroup<V: Clone, const N: usize>(
     let old = &source[k];
     let active = old
         .describe()
-        .1
+        .indices
         .ok_or_else(|| problem(Reason::Mismatch, "membership must be labelled"))?;
     let mut removed = HashSet::new();
     for r in removals {

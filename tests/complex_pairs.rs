@@ -22,7 +22,7 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
             let right = [c, d, b, a, b];
             let tensor = |pattern: [Scalar<Complex, $dtype>; 5]| {
                 Tensor::new(
-                    [Axis::new(n, None, None)?],
+                    [Axis::new(n, None)],
                     Values(pattern.into_iter().cycle().take(n).collect::<Vec<_>>()),
                 )
             };
@@ -110,9 +110,9 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
                 assert_eq!(u.as_bytes(), v.as_bytes());
             }
             // Each matrix row contains full SIMD groups and a scalar tail.
-            let rows = Axis::new(397, None, None)?;
-            let cols = Axis::new(19, None, None)?;
-            let k = Axis::new(5, None, None)?;
+            let rows = Axis::new(397, None);
+            let cols = Axis::new(19, None);
+            let k = Axis::new(5, None);
             let lhs = Matrix::new(
                 rows,
                 k.clone(),
@@ -178,7 +178,7 @@ fn native_complex_entries_and_ordered_rows() -> Result<()> {
             let unit = scalar!(Complex,$dtype,1.0,0.0);
             let n = 32_771;
             let vector = |data: [Scalar<Complex,$dtype>; 3]| {
-                Tensor::new([Axis::new(n, None, None)?], Values(data.into_iter().cycle().take(n).collect::<Vec<_>>()))
+                Tensor::new([Axis::new(n, None)], Values(data.into_iter().cycle().take(n).collect::<Vec<_>>()))
             };
             let x = vector([a,b,unit])?;
             let y = vector([b,unit,a])?;

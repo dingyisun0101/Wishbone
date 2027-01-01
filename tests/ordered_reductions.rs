@@ -14,7 +14,7 @@ fn fixed_partitions() -> Result<()> {
     let p = scalar!(Real, F32, 0.1);
     let q = scalar!(Real, F32, 1.5);
     let r = scalar!(Real, F32, -0.25);
-    let v = Axis::new(n, None, None)?;
+    let v = Axis::new(n, None);
     let x = Vector::new(v.clone(), Values(vec![p; n]))?;
     let values: Vec<_> = [p, q, r, z].into_iter().cycle().take(n).collect();
     let y = Vector::new(v.clone(), Values(values.clone()))?;
@@ -23,14 +23,12 @@ fn fixed_partitions() -> Result<()> {
         Values(values.iter().copied().rev().collect::<Vec<_>>()),
     )?;
     let interleaved = Tensor::new(
-        [v, Axis::new(2, None, None)?],
+        [v, Axis::new(2, None)],
         Values(values.iter().flat_map(|&x| [x, z]).collect::<Vec<_>>()),
     )?;
-    let col: View<_, _, 1> = interleaved.borrow_slice(
-        Selection([AxisSelection::ALL, AxisSelection::fix(1)]),
-        Access::READ,
-    )?;
-    let column = Vector::borrow(col, [Role::COMPONENT])?;
+    let col: View<_, _, 1> =
+        interleaved.borrow_slice(Selection([AxisSelection::ALL, AxisSelection::fix(1)]))?;
+    let column = Vector::borrow(col);
     let expected: f64 = values
         .iter()
         .map(|v| {
@@ -40,13 +38,13 @@ fn fixed_partitions() -> Result<()> {
     let mut reference = None;
     let config = rt.statistics().config();
     let mut totals = None;
-    let row = Axis::new(n, None, None)?;
+    let row = Axis::new(n, None);
     let dense = Tensor::new(
-        [row.clone(), Axis::new(3, None, None)?],
+        [row.clone(), Axis::new(3, None)],
         Values(values.iter().flat_map(|&v| [v, p, q]).collect::<Vec<_>>()),
     )?;
     let padded = Tensor::new(
-        [row, Axis::new(4, None, None)?],
+        [row, Axis::new(4, None)],
         Values(
             values
                 .iter()
@@ -54,10 +52,10 @@ fn fixed_partitions() -> Result<()> {
                 .collect::<Vec<_>>(),
         ),
     )?;
-    let view: View<_, _, 2> = padded.borrow_slice(
-        Selection([AxisSelection::ALL, AxisSelection::range(1, 3, 1)]),
-        Access::READ,
-    )?;
+    let view: View<_, _, 2> = padded.borrow_slice(Selection([
+        AxisSelection::ALL,
+        AxisSelection::range(1, 3, 1),
+    ]))?;
     let (live, _) = rt.memory_usage();
     for (workers, tight) in [(1, false), (4, false), (2, false), (4, true)] {
         let pool = rayon::ThreadPoolBuilder::new()

@@ -130,9 +130,9 @@ fn main() -> Result<()> {
     let particles = IndexSet::new(["A", "B"])?;
     let a = particles.index("A")?;
     let b = particles.index("B")?;
-    let ab = Axis::new(2, Some((&particles, vec![a.clone(), b.clone()])), Some("particle"))?;
-    let ba = Axis::new(2, Some((&particles, vec![b.clone(), a.clone()])), Some("particle"))?;
-    let xyz = Axis::new(3, None, Some("component"))?;
+    let ab = Axis::new(&particles, Some("particle"));
+    let ba = Axis::new((&particles, [&b, &a]), Some("particle"))?;
+    let xyz = Axis::new(3, Some("component"));
 
     let interval = 0.5_f64;
     let dt = scalar!(Real, F64, interval);
@@ -150,8 +150,8 @@ fn main() -> Result<()> {
     (&mut x).result_in(SAME_OBJ)
         .componentwise_addition(&dx, Pairing::ALIGNED)?.finish();
 
-    let za = x.borrow_member(ByIndex([&a]), Access::READ)?.read_component(Flat(3))?;
-    let zb = x.borrow_member(ByIndex([&b]), Access::READ)?.read_component(Flat(3))?;
+    let za = x.borrow_member(ByIndex([&a]))?.read_component(Flat(3))?;
+    let zb = x.borrow_member(ByIndex([&b]))?.read_component(Flat(3))?;
     assert_eq!(za, scalar!(Real, F64, 2.));
     assert_eq!(zb, scalar!(Real, F64, 8.));
     Ok(())

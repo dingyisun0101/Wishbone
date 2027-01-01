@@ -404,7 +404,7 @@ impl Plan<2> {
         if rows.len != columns.len {
             return None;
         }
-        if let Some(ids) = rows.describe().1 {
+        if let Some(ids) = rows.describe().indices {
             let mut last = None;
             let mut ordered = true;
             for id in ids {
@@ -506,7 +506,7 @@ impl<const N: usize> Plan<N> {
                             stride: stride.saturating_mul(step.unsigned_abs()),
                             positions: None,
                         });
-                        axes.push(Axis::new(count, None, a.describe().2)?);
+                        axes.push(Axis::new(count, a.describe().role));
                         continue;
                     }
                     let mut v = buffer(count)?;
@@ -528,7 +528,7 @@ impl<const N: usize> Plan<N> {
                     ));
                 }
                 if repeated {
-                    Axis::new(v.len(), None, None)?
+                    Axis::new(v.len(), None)
                 } else {
                     a.subset(v)?
                 }
@@ -583,7 +583,7 @@ impl<const N: usize> Plan<N> {
         })
     }
     pub(crate) fn flatten(&self) -> Result<Plan<1>> {
-        self.reshape([Axis::new(length(&self.axes)?, None, None)?])
+        self.reshape([Axis::new(length(&self.axes)?, None)])
     }
     pub(crate) fn broadcast<const M: usize>(
         &self,

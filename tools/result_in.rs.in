@@ -3,13 +3,13 @@ use wishbone::{prelude::*, Result};
 
 fn main() -> Result<()> {
     Runtime::DEFAULT.start()?;
-    let axes2 = || Axis::new(2, None, None);
+    let axes2 = || Axis::new(2, None);
     let zero = scalar!(Real, F64, 0.);
     let one = scalar!(Real, F64, 1.);
     let two = scalar!(Real, F64, 2.);
     let minus_one = scalar!(Real, F64, -1.);
-    let mut positions = Tensor::new([axes2()?, axes2()?], Fill(zero))?;
-    let displacements = Tensor::new([axes2()?, axes2()?], Fill(one))?;
+    let mut positions = Tensor::new([axes2(), axes2()], Fill(zero))?;
+    let displacements = Tensor::new([axes2(), axes2()], Fill(one))?;
     // fragment 1
     assert_eq!(positions.read_component(Flat(1))?, zero);
     // fragment 2
@@ -20,7 +20,7 @@ fn main() -> Result<()> {
     // fragment 4
     assert!(std::ptr::eq(b, *c));
     assert_eq!(independent.read_component(Flat(1))?, one);
-    let tensor = Tensor::new([axes2()?, Axis::new(3, None, None)?],
+    let tensor = Tensor::new([axes2(), Axis::new(3, None)],
         Values([one, two, scalar!(Real, F64, 3.), scalar!(Real, F64, 4.),
                 scalar!(Real, F64, 5.), scalar!(Real, F64, 6.)]))?;
     let order = [2, 1];
@@ -37,7 +37,7 @@ fn main() -> Result<()> {
     // fragment 9
     assert_eq!(x, y);
     let axes = [1];
-    let increments = Tensor::new([Axis::new(3, None, None)?],
+    let increments = Tensor::new([Axis::new(3, None)],
         Values([scalar!(Real, I8, 120), scalar!(Real, I8, 20), scalar!(Real, I8, -20)]))?;
     // fragment 10
     assert_eq!(total, scalar!(Real, I64, 120));
@@ -50,8 +50,8 @@ fn main() -> Result<()> {
     let x = scalar!(Real, I32, 256);
     // fragment 12
     let labels = IndexSet::new(["x", "y"])?;
-    let axis = Axis::new(2, Some((&labels, labels.members().to_vec())), None)?;
-    let mut positions = Tensor::new([axes2()?, axis.clone()],
+    let axis = Axis::new(&labels, None);
+    let mut positions = Tensor::new([axes2(), axis.clone()],
         Values([one, two, scalar!(Real, F64, 3.), scalar!(Real, F64, 4.)]))?;
     let rotation = Tensor::new([axis.clone(), axis.clone()], Values([zero, one, minus_one, zero]))?;
     let pairs = [(2, 1)];

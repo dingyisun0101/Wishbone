@@ -154,7 +154,7 @@ With `zero` of the same dtype, build a reusable kernel.
 
 ```rust
 let kernel = Tensor::new(
-    [Axis::new(3, None, None)?],
+    [Axis::new(3, None)],
     Values([half, zero, half]),
 )?;
 let weighted = (&field)
@@ -201,9 +201,9 @@ Use the [original binary graph](../graphs.md#round-trip-checks) with `Scalar<Rea
 
 | Request | Expected outcome |
 | --- | --- |
-| Read the weights with `Access::READ` and multiply by 3 with `NEW_OBJ` | The result holds $(6,-6,0)$. The graph still holds $(2,-2,0)$. |
-| Request `Access::WRITE` and multiply by 3 with `SAME_OBJ` | Reading the graph again gives $(6,-6,0)$. A new lossless occurrence representation carries those values by edge identity. |
-| Request `Access::WRITE` and multiply by $-64$ with `SAME_OBJ` | The first product $-128$ fits. The second is 128, so `scalar_multiplication` reports `Arithmetic` with reason `Overflow` at $e_2$. All three weights remain $(2,-2,0)$. |
+| Borrow the weights through `&graph` and multiply by 3 with `NEW_OBJ` | The result holds $(6,-6,0)$. The graph still holds $(2,-2,0)$. |
+| Borrow the weights through `&mut graph` and multiply by 3 with `SAME_OBJ` | Reading the graph again gives $(6,-6,0)$. A new lossless occurrence representation carries those values by edge identity. |
+| Borrow the weights through `&mut graph` and multiply by $-64$ with `SAME_OBJ` | The first product $-128$ fits. The second is 128, so `scalar_multiplication` reports `Arithmetic` with reason `Overflow` at $e_2$. All three weights remain $(2,-2,0)$. |
 | Set the weight of $e_1$ to zero through a writable view | Only $e_1$ changes. Both parallel edges from $A$ to $B$ still exist and $e_2$ retains weight $-2$. |
 
 In every trial, verify the original three edge identities, all six incidences, the loop at $B$ and the isolated vertex $C$. Repeat the successful update on one time slice of an edge-by-time attribute with an order-two key. Check that other times stay unchanged.

@@ -8,7 +8,7 @@ fn addresses_borrows_and_independent_slices() -> Result<()> {
     // hit the wrong member, or hit the same key in an unrelated set.
     for keys in [[-3_i64, -2, -1], [0, 2, 1], [i64::MIN, 1, i64::MAX]] {
         let labels = IndexSet::new(keys)?;
-        let axis = Axis::new(3, Some((&labels, labels.members().to_vec())), None)?;
+        let axis = Axis::new(&labels, None);
         let values = [
             scalar!(Real, I32, 1),
             scalar!(Real, I32, 2),
@@ -27,12 +27,8 @@ fn addresses_borrows_and_independent_slices() -> Result<()> {
     let ids = IndexSet::new(["A", "B", "C"])?;
     let (a, b, c) = (ids.index("A")?, ids.index("B")?, ids.index("C")?);
     let other = IndexSet::new(["B"])?.index("B")?;
-    let particles = Axis::new(
-        2,
-        Some((&ids, vec![b.clone(), a.clone()])),
-        Some("particle"),
-    )?;
-    let components = Axis::new(2, None, Some("component"))?;
+    let particles = Axis::new((&ids, vec![b.clone(), a.clone()]), Some("particle"))?;
+    let components = Axis::new(2, Some("component"));
     let zero = scalar!(Complex, F64, 0.0, 0.0);
     let v = scalar!(Complex, F64, 2.0, -3.0);
     let mut x: Family<Vector<Complex, F64>> =
@@ -70,11 +66,11 @@ fn addresses_borrows_and_independent_slices() -> Result<()> {
             .count(),
         3
     );
-    let mut member = (&mut x).borrow_member(ByIndex([&b]), Access::WRITE)?;
+    let mut member = (&mut x).borrow_member(ByIndex([&b]))?;
     assert_eq!(member.read_component(Canonical([2]))?, v);
     member.write_component(Flat(1), v)?;
     assert_eq!(x.read_component(Canonical([1, 1]))?, v);
-    let sample = x.borrow_member(ByAxis([Identity(&b)]), Access::READ)?;
+    let sample = x.borrow_member(ByAxis([Identity(&b)]))?;
     assert_eq!(sample.read_component(ByAxis([Position(2)]))?, v);
     let mut matrix = Matrix::new(
         particles.clone(),
@@ -95,14 +91,14 @@ fn addresses_borrows_and_independent_slices() -> Result<()> {
         .result_in(NEW_OBJ)
         .extract_slice(selection.clone())?
         .finish();
-    let mut view: ViewMut<_, _, 2> = (&mut t).borrow_slice(selection.clone(), Access::WRITE)?;
+    let mut view: ViewMut<_, _, 2> = (&mut t).borrow_slice(selection.clone())?;
     assert_eq!(view.read_component(Canonical([2, 2]))?, v);
     view.write_component(target, zero)?;
     assert_eq!(t.read_component(Flat(2))?, zero);
     assert_eq!(copy.read_component(target)?, v);
     let bad = Selection([AxisSelection::fix(0), AxisSelection::ALL]);
     assert_eq!(
-        t.borrow_slice::<View<_, _, 1>>(bad.clone(), Access::READ)
+        t.borrow_slice::<View<_, _, 1>>(bad.clone())
             .unwrap_err()
             .operation,
         "borrow_slice"

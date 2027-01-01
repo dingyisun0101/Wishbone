@@ -1,18 +1,18 @@
 //! Fixed row and column order, pivoting, checked intermediates and empty products.
-use wishbone::{Category, Reason, Result, prelude::*, runtime::*};
+use wishbone::{Category, Reason, Result, prelude::*};
 
 #[test]
 fn ordered_determinants() -> Result<()> {
-    let rt = Runtime::setup(RuntimeConfig::default())?;
-    let axis = |len| Axis::new(len, None, None);
+    let rt = Runtime::DEFAULT.start()?;
+    let axis = |len| Axis::new(len, None);
     let a = scalar!(Real, I16, 1);
     let b = scalar!(Real, I16, 2);
     let c = scalar!(Real, I16, 3);
     let d = scalar!(Real, I16, 4);
     let z = scalar!(Real, I16, 0);
     let integer = Matrix::new(
-        axis(3)?,
-        axis(3)?,
+        axis(3),
+        axis(3),
         Values([z, b, a, b, z, a, a, c, d]),
         Property::GENERAL,
     )?;
@@ -21,8 +21,8 @@ fn ordered_determinants() -> Result<()> {
     assert_eq!(det, scalar!(Real, I16, -8));
     assert_eq!(rt.memory_usage().0, base);
     let permuted = Matrix::new(
-        axis(3)?,
-        axis(3)?,
+        axis(3),
+        axis(3),
         Values([b, z, a, z, b, a, a, c, d]),
         Property::GENERAL,
     )?;
@@ -30,11 +30,11 @@ fn ordered_determinants() -> Result<()> {
         (&permuted).result_in(NEW_OBJ).determinant()?.finish(),
         scalar!(Real, I16, 8)
     );
-    let singular = Matrix::new(axis(3)?, axis(3)?, Fill(b), Property::GENERAL)?;
+    let singular = Matrix::new(axis(3), axis(3), Fill(b), Property::GENERAL)?;
     assert_eq!((&singular).result_in(NEW_OBJ).determinant()?.finish(), z);
-    let empty = Matrix::new(axis(0)?, axis(0)?, Fill(z), Property::GENERAL)?;
+    let empty = Matrix::new(axis(0), axis(0), Fill(z), Property::GENERAL)?;
     assert_eq!((&empty).result_in(NEW_OBJ).determinant()?.finish(), a);
-    let rect = Matrix::new(axis(2)?, axis(3)?, Fill(z), Property::GENERAL)?;
+    let rect = Matrix::new(axis(2), axis(3), Fill(z), Property::GENERAL)?;
     assert_eq!(
         (&rect)
             .result_in(NEW_OBJ)
@@ -45,8 +45,8 @@ fn ordered_determinants() -> Result<()> {
     );
     let big = scalar!(Real, I16, 300);
     let overflowing = Matrix::new(
-        axis(2)?,
-        axis(2)?,
+        axis(2),
+        axis(2),
         Values([big, z, z, big]),
         Property::GENERAL,
     )?;
@@ -77,8 +77,8 @@ fn ordered_determinants() -> Result<()> {
     let a = scalar!(Complex, F64, 1.0, 0.0);
     let b = scalar!(Complex, F64, 2.0, 0.0);
     let complex = Matrix::new(
-        axis(3)?,
-        axis(3)?,
+        axis(3),
+        axis(3),
         Values([i, z, a, z, b, z, a, z, i]),
         Property::GENERAL,
     )?;

@@ -9,14 +9,10 @@ fn probability_kernels() -> Result<()> {
     let half = scalar!(Real, F64, 0.5);
     let left = IndexSet::new(["a", "b"])?;
     let right = IndexSet::new(["x", "y"])?;
-    let axis = |set: &IndexSet| Axis::new(2, Some((set, set.members().to_vec())), None);
-    let rows = axis(&left)?;
-    let cols = axis(&right)?;
-    let reverse = Axis::new(
-        2,
-        Some((&left, left.members().iter().rev().cloned().collect())),
-        None,
-    )?;
+    let axis = |set: &IndexSet| Axis::new(set, None);
+    let rows = axis(&left);
+    let cols = axis(&right);
+    let reverse = Axis::new((&left, left.members().iter().rev()), None)?;
     let p = Vector::new(rows.clone(), Values([half, half]))?;
     let only = Vector::new(rows.clone(), Values([a, z]))?;
     let m = Matrix::new(
@@ -32,9 +28,9 @@ fn probability_kernels() -> Result<()> {
         Property::GENERAL,
     )?;
     let mut stream = RandomStream::new(Seed::fixed(1729))?;
-    let batch = [Axis::new(32769, None, None)?];
-    let grid = Axis::new(2, None, None)?;
-    let flat = Vector::new(Axis::new(4, None, None)?, Values([a, z, z, z]))?;
+    let batch = [Axis::new(32769, None)];
+    let grid = Axis::new(2, None);
+    let flat = Vector::new(Axis::new(4, None), Values([a, z, z, z]))?;
     let weight = scalar!(Real, U64, 1);
     let product = [(&grid, Boundary::PERIODIC); 2];
     let fixed = StepLaw::Fixed([scalar!(Real, I128, -1), scalar!(Real, I128, 3)]);
@@ -109,21 +105,15 @@ fn probability_kernels() -> Result<()> {
     assert!(seq.pair_at(0).is_err());
     let mut hits = 0;
     for k in 1..=32769 {
-        let s = usize::from(x.borrow_member(Flat(k), Access::READ)? == &left.members()[1]);
+        let s = usize::from(x.borrow_member(Flat(k))? == &left.members()[1]);
         hits += s;
         assert_eq!(filled[k - 1], (s + 1, 2 - s));
         if k % 127 == 0 {
             assert_eq!(seq.pair_at(k)?, filled[k - 1]);
         }
-        assert_eq!(
-            y.borrow_member(Flat(k), Access::READ)?,
-            &right.members()[1 - s]
-        );
-        assert_eq!(i.borrow_member(Flat(k), Access::READ)?, &left.members()[s]);
-        assert_eq!(
-            j.borrow_member(Flat(k), Access::READ)?,
-            &left.members()[1 - s]
-        );
+        assert_eq!(y.borrow_member(Flat(k))?, &right.members()[1 - s]);
+        assert_eq!(i.borrow_member(Flat(k))?, &left.members()[s]);
+        assert_eq!(j.borrow_member(Flat(k))?, &left.members()[1 - s]);
         let one = scalar!(Real, Usize, 1);
         let two = scalar!(Real, Usize, 2);
         assert_eq!(first.read_component(Flat(k))?, [one, two][s]);
@@ -132,17 +122,11 @@ fn probability_kernels() -> Result<()> {
     assert!((15000..17800).contains(&hits));
     for k in [1, 7, 1009, 32769] {
         let (u, v) = Random(&stream, Draw::at(0).origin(Canonical([k])), Joint(&p, &m))
-            .sample_pair([Axis::new(1, None, None)?], Outcome::IDENTITY)?;
-        assert_eq!(
-            u.borrow_member(Flat(1), Access::READ)?,
-            x.borrow_member(Flat(k), Access::READ)?
-        );
-        assert_eq!(
-            v.borrow_member(Flat(1), Access::READ)?,
-            y.borrow_member(Flat(k), Access::READ)?
-        );
+            .sample_pair([Axis::new(1, None)], Outcome::IDENTITY)?;
+        assert_eq!(u.borrow_member(Flat(1))?, x.borrow_member(Flat(k))?);
+        assert_eq!(v.borrow_member(Flat(1))?, y.borrow_member(Flat(k))?);
     }
-    let intervals = Axis::new(2, None, Some("component"))?;
+    let intervals = Axis::new(2, Some("component"));
     let low = Vector::new(intervals.clone(), Values([z, half]))?;
     let high = Vector::new(intervals.clone(), Values([half, a]))?;
     let v = Vector::<Real, F64>::new(
@@ -172,17 +156,13 @@ fn probability_kernels() -> Result<()> {
 fn product_steps_follow_component_boundaries_and_global_addresses() -> Result<()> {
     let z = scalar!(Real, F64, 0.);
     let one = scalar!(Real, F64, 1.);
-    let grid = Axis::new(6, None, None)?;
-    let rows = Axis::new(2, None, None)?;
-    let cols = Axis::new(3, None, None)?;
+    let grid = Axis::new(6, None);
+    let rows = Axis::new(2, None);
+    let cols = Axis::new(3, None);
     let p = Vector::new(grid, Values([z, z, one, z, z, z]))?;
     let labels = IndexSet::new(["skip", "take"])?;
-    let support = Axis::new(2, Some((&labels, labels.members().to_vec())), None)?;
-    let permuted = Axis::new(
-        2,
-        Some((&labels, labels.members().iter().rev().cloned().collect())),
-        None,
-    )?;
+    let support = Axis::new(&labels, None);
+    let permuted = Axis::new((&labels, labels.members().iter().rev()), None)?;
     let w = Vector::new(support, Values([z, one]))?;
     let offsets: Family<Vector<Real, I32>> = Family::new(
         permuted,
@@ -195,7 +175,7 @@ fn product_steps_follow_component_boundaries_and_global_addresses() -> Result<()
         ]),
     )?;
     let mut stream = RandomStream::new(Seed::fixed(355))?;
-    let n = Axis::new(17, None, None)?;
+    let n = Axis::new(17, None);
     for (boundary, expected) in [
         (Boundary::CLAMP, 6),
         (Boundary::PERIODIC, 5),
@@ -215,7 +195,7 @@ fn product_steps_follow_component_boundaries_and_global_addresses() -> Result<()
         let (a, b) =
             Random(&stream, Draw::at(4), law()).sample_pair([n.clone()], Outcome::POSITION)?;
         let (x, y) = Random(&stream, Draw::at(4).origin(Canonical([13])), law())
-            .sample_pair([Axis::new(1, None, None)?], Outcome::POSITION)?;
+            .sample_pair([Axis::new(1, None)], Outcome::POSITION)?;
         assert_eq!(x.read_component(Flat(1))?, scalar!(Real, Usize, 3));
         assert_eq!(y.read_component(Flat(1))?, scalar!(Real, Usize, expected));
         for k in 1..=17 {

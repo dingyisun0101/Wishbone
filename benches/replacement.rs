@@ -9,8 +9,8 @@ type Field = Family<Scalar<Real, F64>, 1>;
 fn report(name: &str, step: usize, time: Instant) {
     println!("wishbone,{name},{step},{}", time.elapsed().as_nanos())
 }
-fn axis(s: &IndexSet) -> Result<Axis> {
-    Axis::new(s.members().len(), Some((s, s.members().to_vec())), None)
+fn axis(s: &IndexSet) -> Axis {
+    Axis::new(s, None)
 }
 fn check(data: &[u8], x: &dyn Capture, k: usize) -> Result<()> {
     let parts = Dataset::new([("field", x)], Metadata::new())?
@@ -54,7 +54,7 @@ fn main() -> Result<()> {
         .collect::<Vec<_>>();
     let g = Graph::<Undirected, Binary>::from_edges(nodes.clone(), edges.iter().cloned())?;
     let mut x: Field = Family::new(
-        axis(&nodes)?,
+        axis(&nodes),
         [],
         Values(
             (0..N)
@@ -88,7 +88,7 @@ fn main() -> Result<()> {
         check(&data, &x, step)?;
     }
     let mut y = Vector::new(
-        Axis::new(N, None, None)?,
+        Axis::new(N, None),
         Values(
             (1..=N)
                 .map(|i| x.read_component(Flat(i)).unwrap())
@@ -101,7 +101,7 @@ fn main() -> Result<()> {
         Included(scalar!(Real, F64, 0.)),
         Excluded(scalar!(Real, F64, 1.)),
     );
-    let la = Axis::new(N, None, None)?;
+    let la = Axis::new(N, None);
     for step in 0..65 {
         if step == 32 {
             let now = Instant::now();
@@ -137,7 +137,7 @@ fn main() -> Result<()> {
     let lookup = EndpointMap::new(g, EndpointOrder::ORDERED)?;
     report("prepare_lookup", 0, now);
     let labels = IndexSet::new(0..16i64)?;
-    let cat = axis(&labels)?;
+    let cat = axis(&labels);
     let now = Instant::now();
     let assignments: Family<Index, 1> = Family::new(
         la,
@@ -205,7 +205,7 @@ fn checkpoint(rt: &Runtime) -> Result<()> {
     );
     for n in [13, 8195, 262147] {
         let x = Tensor::new(
-            [Axis::new(n, None, None)?],
+            [Axis::new(n, None)],
             Values((0..n).map(real).collect::<Vec<_>>()),
         )?;
         let capture = |t: &Tensor<Real, F64, 1>| {

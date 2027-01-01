@@ -1,9 +1,9 @@
 //! A structural change and its numerical consequences form one graph edit.
-use wishbone::{Category, Result, graph::*, prelude::*, runtime::*, serialization::*};
+use wishbone::{Category, Result, graph::*, prelude::*, serialization::*};
 
 #[test]
 fn graph_changes_preserve_surviving_identities() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     let vertices = IndexSet::new(["A", "B", "C"])?;
     let edges = IndexSet::new(["e1", "e2", "e3", "e4"])?;
     let a = vertices.index("A")?;
@@ -16,11 +16,7 @@ fn graph_changes_preserve_surviving_identities() -> Result<()> {
     ];
     let weight = AttributeKey::<Real, I8, 1>::new("weight")?;
     let weights = |r: &mut GraphRecords, values: Vec<Scalar<Real, I8>>| {
-        let axis = Axis::new(
-            values.len(),
-            Some((&r.edges, r.edges.members().to_vec())),
-            None,
-        )?;
+        let axis = Axis::new(&r.edges, None);
         r.set_attribute(Entity::Edges, weight, Tensor::new([axis], Values(values))?)
     };
     let original = |r: &mut GraphRecords| {
@@ -63,7 +59,7 @@ fn graph_changes_preserve_surviving_identities() -> Result<()> {
     assert_eq!(binary.records().edges.members().len(), 3);
     assert_eq!(
         binary
-            .attribute(Entity::Edges, weight, Access::READ)?
+            .attribute(Entity::Edges, weight)?
             .read_component(Flat(1))?,
         scalar!(Real, I8, 2)
     );
@@ -76,7 +72,7 @@ fn graph_changes_preserve_surviving_identities() -> Result<()> {
     assert_eq!(hyper.records().edges.members(), edges.members());
     assert_eq!(
         hyper
-            .attribute(Entity::Edges, weight, Access::READ)?
+            .attribute(Entity::Edges, weight)?
             .read_component(Flat(1))?,
         scalar!(Real, I8, 5)
     );
@@ -86,7 +82,7 @@ fn graph_changes_preserve_surviving_identities() -> Result<()> {
     let mut empty = Graph::<Mixed, Hyper>::from_edges(vertices, Vec::<Edge>::new())?;
     let set = empty.records().set(Entity::Incidences)?;
     let field = AttributeKey::<Real, I8, 1>::new("endpoint")?;
-    let axis = Axis::new(0, Some((&set, vec![])), None)?;
+    let axis = Axis::new((&set, std::iter::empty::<Index>()), None)?;
     empty.edit(|r| {
         r.set_attribute(
             Entity::Incidences,
@@ -104,10 +100,7 @@ fn graph_changes_preserve_surviving_identities() -> Result<()> {
         restored.get::<IndexSet>("set")?
     );
     assert_eq!(
-        empty
-            .attribute(Entity::Incidences, field, Access::READ)?
-            .describe()
-            .shape,
+        empty.attribute(Entity::Incidences, field)?.describe().shape,
         [0]
     );
     Ok(())

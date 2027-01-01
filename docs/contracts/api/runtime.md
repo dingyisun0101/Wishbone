@@ -22,7 +22,8 @@ No operation starts a runtime implicitly. Values keep their type and identity ac
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
-| `Runtime::setup` | Initial `RuntimeConfig` | Install the complete process policy once and return a handle to the shared runtime. |
+| `config.start()` | — | Install this policy once and return the shared runtime. |
+| `config.start_managed()` | — | Install the policy once and require a resource grant for managed work. |
 | `Runtime::current()` | — | Return a handle to the existing runtime or report `NotInitialized`. |
 | `configure` | Complete `RuntimeConfig` | Apply the requested process-wide settings together or report an error and preserve the previous policy. |
 | `statistics` | — | Return a read-only snapshot of cumulative measurements, effective policy and observation point. |

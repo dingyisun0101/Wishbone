@@ -185,11 +185,15 @@ struct AxisSpec {
 }
 impl AxisSpec {
     fn record(a: &Axis) -> Self {
-        let (extent, members, role) = a.describe();
+        let crate::types::AxisInfo {
+            extent,
+            indices: members,
+            role,
+        } = a.describe();
         let keys = members
             .unwrap_or_default()
             .iter()
-            .map(|i| i.describe().1.clone())
+            .map(|i| i.describe().key.clone())
             .collect();
         Self {
             extent,
@@ -719,21 +723,21 @@ impl Capture for Axis {
 }
 impl Capture for IndexSet {
     fn capture(&self) -> Result<Captured> {
-        Ok(capture_metadata(Form::Set, &[self.axis()?], vec![]))
+        Ok(capture_metadata(Form::Set, &[self.axis()], vec![]))
     }
 }
 impl Capture for crate::Index {
     fn capture(&self) -> Result<Captured> {
         Ok(capture_metadata(
             Form::Index,
-            &[IndexSet::existing(vec![self.clone()])?.axis()?],
+            &[IndexSet::existing(vec![self.clone()])?.axis()],
             vec![],
         ))
     }
 }
 impl<const N: usize, const S: usize> Capture for crate::Indexer<N, S> {
     fn capture(&self) -> Result<Captured> {
-        let (source, target, _) = self.describe();
+        let crate::types::IndexerInfo { source, target, .. } = self.describe();
         let mut axes = source.to_vec();
         axes.extend_from_slice(target);
         let pairs = self.record();
@@ -868,7 +872,7 @@ impl<D: crate::graph::Direction, A: crate::graph::Arity> Capture for crate::Grap
     fn capture(&self) -> Result<Captured> {
         let r = self.records();
         let occurrences = r.set(crate::Entity::Incidences)?;
-        let axes = [r.vertices.axis()?, r.edges.axis()?, occurrences.axis()?];
+        let axes = [r.vertices.axis(), r.edges.axis(), occurrences.axis()];
         let mut entries = Vec::new();
         for i in &r.incidences {
             entries.push((
@@ -936,7 +940,7 @@ impl crate::graph::Attribute for EncodedField {
         })))
     }
     fn validate(&self, set: &IndexSet) -> Result<()> {
-        set.axis()?.pair(
+        set.axis().pair(
             self.0
                 .axes
                 .first()
@@ -959,10 +963,10 @@ fn axis_set(axis: &Axis) -> Result<IndexSet> {
     IndexSet::with_id(
         id,
         axis.describe()
-            .1
+            .indices
             .unwrap()
             .iter()
-            .map(|i| i.describe().1.clone()),
+            .map(|i| i.describe().key.clone()),
     )
 }
 impl Snapshot {
@@ -1924,10 +1928,10 @@ impl Decode for IndexSet {
         Self::with_id(
             axis.set_id().unwrap(),
             axis.describe()
-                .1
+                .indices
                 .unwrap()
                 .iter()
-                .map(|i| i.describe().1.clone()),
+                .map(|i| i.describe().key.clone()),
         )
     }
 }
@@ -1936,7 +1940,7 @@ impl Decode for crate::Index {
         if entry.spec.form != Form::Index {
             return Err(type_error("expected index"));
         }
-        Ok(entry.axes[0].describe().1.unwrap()[0].clone())
+        Ok(entry.axes[0].describe().indices.unwrap()[0].clone())
     }
 }
 impl<const N: usize, const S: usize> Decode for crate::Indexer<N, S> {

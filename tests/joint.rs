@@ -1,7 +1,7 @@
 //! Group invariants, validation and transactional sampling through views.
 use wishbone::{Result, prelude::*, random::*};
-fn axis(n: usize) -> Result<Axis> {
-    Axis::new(n, None, None)
+fn axis(n: usize) -> Axis {
+    Axis::new(n, None)
 }
 #[test]
 fn joint() -> Result<()> {
@@ -10,14 +10,14 @@ fn joint() -> Result<()> {
     let z = scalar!(Real, F64, 0.);
     let a = scalar!(Real, F64, 1.);
     let b = scalar!(Real, F64, 2.);
-    let v = Vector::new(axis(2)?, Values([a, b]))?;
+    let v = Vector::new(axis(2), Values([a, b]))?;
     let freq = Vector::new(
-        axis(2)?,
+        axis(2),
         Values([scalar!(Real, U16, 5), scalar!(Real, U16, 8)]),
     )?;
     let mut s = root.branch("finite")?;
     let result = Vector::new(
-        axis(13)?,
+        axis(13),
         Random(&mut s, Draw::NEXT, ExactComposition(&v, &freq)),
     )?;
     let mut ones = 0;
@@ -25,14 +25,14 @@ fn joint() -> Result<()> {
         ones += usize::from(result.read_component(Flat(i))? == a)
     }
     assert_eq!(ones, 5);
-    let shuffled = Vector::new(axis(2)?, Random(&mut s, Draw::NEXT, Permutation(&v)))?;
+    let shuffled = Vector::new(axis(2), Random(&mut s, Draw::NEXT, Permutation(&v)))?;
     assert_ne!(
         shuffled.read_component(Flat(1))?,
         shuffled.read_component(Flat(2))?
     );
     let w = IntegerWeights::new(&freq)?;
     let selected = Vector::new(
-        axis(2)?,
+        axis(2),
         Random(&mut s, Draw::NEXT, WithoutReplacement(&v, &w)),
     )?;
     assert_ne!(
@@ -41,29 +41,29 @@ fn joint() -> Result<()> {
     );
     assert!(
         Vector::new(
-            axis(3)?,
+            axis(3),
             Random(&mut s, Draw::NEXT, WithoutReplacement(&v, &w))
         )
         .is_err()
     );
     assert_eq!(s.describe().cursor, Some(3));
-    let zero = Vector::new(axis(2)?, Values([z, z]))?;
+    let zero = Vector::new(axis(2), Values([z, z]))?;
     let cov = Matrix::new(
-        axis(2)?,
-        axis(2)?,
+        axis(2),
+        axis(2),
         Values([a, b, b, scalar!(Real, F64, 4.)]),
         Property::SYMMETRIC,
     )?;
-    let factor = Matrix::new(axis(2)?, axis(1)?, Values([a, b]), Property::GENERAL)?;
+    let factor = Matrix::new(axis(2), axis(1), Values([a, b]), Property::GENERAL)?;
     let mut g = root.branch("joint")?;
     let x: Family<Vector<Real, F64>> = Family::new(
-        axis(29)?,
-        axis(2)?,
+        axis(29),
+        axis(2),
         Random(&g, Draw::at(0), MultivariateNormal(&zero, Covariance(&cov))),
     )?;
     let y: Family<Vector<Real, F64>> = Family::new(
-        axis(29)?,
-        axis(2)?,
+        axis(29),
+        axis(2),
         Random(&g, Draw::at(0), MultivariateNormal(&zero, Factor(&factor))),
     )?;
     for i in 1..=29 {
@@ -80,11 +80,11 @@ fn joint() -> Result<()> {
         );
     }
     for bad in [[a, b, b, a], [a, z, a, a], [z, a, a, z]] {
-        let m = Matrix::new(axis(2)?, axis(2)?, Values(bad), Property::GENERAL)?;
+        let m = Matrix::new(axis(2), axis(2), Values(bad), Property::GENERAL)?;
         assert!(
             Family::<Vector<Real, F64>>::new(
-                axis(0)?,
-                axis(2)?,
+                axis(0),
+                axis(2),
                 Random(
                     &mut g,
                     Draw::NEXT,
@@ -95,8 +95,8 @@ fn joint() -> Result<()> {
         );
     }
     assert_eq!(g.describe().cursor, Some(0));
-    let row = Axis::new(3, None, Some("i"))?;
-    let col = Axis::new(2, None, Some("j"))?;
+    let row = Axis::new(3, Some("i"));
+    let col = Axis::new(2, Some("j"));
     let means = Matrix::new(
         row.clone(),
         col.clone(),
@@ -121,10 +121,8 @@ fn joint() -> Result<()> {
         )
     }
     let mut field = field;
-    let mut view: ViewMut<_, _, 1> = (&mut field).borrow_slice(
-        Selection([AxisSelection::ALL, AxisSelection::fix(2)]),
-        Access::WRITE,
-    )?;
+    let mut view: ViewMut<_, _, 1> =
+        (&mut field).borrow_slice(Selection([AxisSelection::ALL, AxisSelection::fix(2)]))?;
     let mut rng = root.branch("view")?;
     (&mut view)
         .result_in(SAME_OBJ)
@@ -148,7 +146,7 @@ fn joint() -> Result<()> {
         );
         assert_eq!(field.read_component(Canonical([i, 2]))?, z)
     }
-    let unit: Vector<Real, F64> = Vector::new(axis(1)?, Random(&s, Draw::at(0), UniformDirection))?;
+    let unit: Vector<Real, F64> = Vector::new(axis(1), Random(&s, Draw::at(0), UniformDirection))?;
     assert!([a, scalar!(Real, F64, -1.)].contains(&unit.read_component(Flat(1))?));
     let mean = scalar!(Complex, F64, 1., 2.);
     let sampled: Scalar<Complex, F64> = Scalar::new(Random(
@@ -157,9 +155,9 @@ fn joint() -> Result<()> {
         CircularNormal(mean, Variance(z)),
     ))?;
     assert_eq!(sampled, mean);
-    let prob = Vector::new(axis(2)?, Values([a, z]))?;
+    let prob = Vector::new(axis(2), Values([a, z]))?;
     let mix = [Normal(a, Variance(z)), Normal(b, Variance(z))];
-    let x = Vector::new(axis(2)?, Random(&s, Draw::at(0), Mixture(&prob, &mix)))?;
+    let x = Vector::new(axis(2), Random(&s, Draw::at(0), Mixture(&prob, &mix)))?;
     assert_eq!(x.read_component(Flat(1))?, a);
     Ok(())
 }

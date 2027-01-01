@@ -35,8 +35,8 @@ fn cuda_conformance() -> Result<()> {
         scalar!(Real, F64, 4.0),
         scalar!(Real, F64, 5.0),
     );
-    let a = Axis::new(2, None, None)?;
-    let three_axis = Axis::new(3, None, None)?;
+    let a = Axis::new(2, None);
+    let three_axis = Axis::new(3, None);
     let source = Tensor::new(
         [a.clone(), three_axis.clone()],
         Values([z, one, two, three, four, five]),
@@ -71,7 +71,7 @@ fn cuda_conformance() -> Result<()> {
     let good = scalar!(Complex, I16, 1, -2);
     let bad = scalar!(Complex, I16, 3, -160);
     let complex = Tensor::new([a.clone(), a.clone()], Values([good, bad, good, good]))?;
-    let view = complex.permute([2, 1], Access::READ)?;
+    let view = complex.permute([2, 1])?;
     let owned = (&view).result_in(NEW_OBJ).copy()?.finish();
     assert_eq!(owned.read_component(Flat(3))?, bad);
     let failure = (&view).result_in(NEW_OBJ).convert(I8).unwrap_err();
@@ -167,8 +167,8 @@ fn cuda_conformance() -> Result<()> {
     );
     // A longer inner dimension with a modest number of output entries
     // still calls cuBLAS. Check residency and full result delivery there too.
-    let side = Axis::new(32, None, None)?;
-    let width = Axis::new(1024, None, None)?;
+    let side = Axis::new(32, None);
+    let width = Axis::new(1024, None);
     let left = Matrix::new(
         side.clone(),
         width.clone(),
@@ -288,7 +288,7 @@ fn cuda_conformance() -> Result<()> {
         .finish();
     assert_eq!(sum, scalar!(Real, F64, 30.0));
     let many = Tensor::new(
-        [Axis::new(1025, None, None)?, Axis::new(3, None, None)?],
+        [Axis::new(1025, None), Axis::new(3, None)],
         Values(vec![two; 3075]),
     )?;
     let sum: Tensor<Real, F64, 1> = (&many)
@@ -301,7 +301,7 @@ fn cuda_conformance() -> Result<()> {
         (&c).result_in(NEW_OBJ).scalar_multiplication(&c)?.finish(),
         scalar!(Complex, F32, -3.0, 4.0)
     );
-    let axis = Axis::new(2, None, None)?;
+    let axis = Axis::new(2, None);
     let i = scalar!(Complex, F32, 0.0, 1.0);
     let e = scalar!(Complex, F32, 1.0, 0.0);
     let x = Vector::new(axis.clone(), Values([e, c]))?;
@@ -350,10 +350,7 @@ fn cuda_conformance() -> Result<()> {
                 (&a).result_in(NEW_OBJ).scalar_multiplication(&b)?.finish(),
                 scalar!(Real, $t, 6)
             );
-            let mut v = Vector::new(
-                Axis::new(3, None, None)?,
-                Values([b, scalar!(Real, $t, $max), a]),
-            )?;
+            let mut v = Vector::new(Axis::new(3, None), Values([b, scalar!(Real, $t, $max), a]))?;
             let e = (&mut v)
                 .result_in(SAME_OBJ)
                 .scalar_multiplication(&b)
@@ -400,7 +397,7 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(fail.input, v);
     let low = scalar!(Real, I8, 2);
     let t = Tensor::new(
-        [Axis::new(2, None, None)?, Axis::new(2, None, None)?],
+        [Axis::new(2, None), Axis::new(2, None)],
         Values([low, low, v, low]),
     )?;
     let id = t.describe().storage.id;
@@ -477,10 +474,7 @@ fn cuda_conformance() -> Result<()> {
         scalar!(Complex,F128,bits 0x3fff0000000000000000000000000001,0x80000000000000000000000000000000),
         F64
     );
-    let compressed = Tensor::new(
-        [Axis::new(1000000, None, None)?],
-        Exceptions(z, vec![(63, five)]),
-    )?;
+    let compressed = Tensor::new([Axis::new(1000000, None)], Exceptions(z, vec![(63, five)]))?;
     let compact = (&compressed).result_in(NEW_OBJ).convert(I16)?.finish();
     assert_eq!(compact.describe().storage.layout, Layout::Sparse);
     assert_eq!(compact.read_component(Flat(63))?, scalar!(Real, I16, 5));
@@ -494,8 +488,8 @@ fn cuda_conformance() -> Result<()> {
         scalar!(Real, I16, 999)
     );
     assert_eq!(compact.read_component(Flat(63))?, scalar!(Real, I16, 5));
-    let r = Axis::new(2, None, None)?;
-    let col = Axis::new(3, None, None)?;
+    let r = Axis::new(2, None);
+    let col = Axis::new(3, None);
     let sparse = Matrix::new(
         r.clone(),
         col.clone(),
@@ -545,7 +539,7 @@ fn cuda_conformance() -> Result<()> {
     check_complex_reduction_placement(rt)?;
     // Automatic placement may change between calculations, and never
     // replays one request. A cold dot pays more to upload than to run locally.
-    let axis = Axis::new(1 << 20, None, None)?;
+    let axis = Axis::new(1 << 20, None);
     let mut large = Vector::new(axis, Values(vec![one; 1 << 20]))?;
     let start = rt.statistics();
     for _ in 0..7 {
@@ -631,8 +625,8 @@ fn cuda_conformance() -> Result<()> {
 
     // A typed column extraction is strided and keeps its singleton axis.
     let m = Matrix::new(
-        Axis::new(3, None, None)?,
-        Axis::new(3, None, None)?,
+        Axis::new(3, None),
+        Axis::new(3, None),
         Values([one, two, three, two, four, five, three, five, one]),
         Property::SYMMETRIC,
     )?;
@@ -662,13 +656,13 @@ fn check_overlapping_views(rt: &Runtime) -> Result<()> {
     let four = scalar!(Real, I16, 4);
     let eight = scalar!(Real, I16, 8);
     let mut x = Tensor::new(
-        [Axis::new(6, None, None)?],
+        [Axis::new(6, None)],
         Values([one, one, two, four, eight, eight]),
     )?;
     let range = |start| Selection([AxisSelection::range(start, start + 2, 1)]);
     for pass in 0..2 {
-        let a: View<_, _, 1> = x.borrow_slice(range(2), Access::READ)?;
-        let b: View<_, _, 1> = x.borrow_slice(range(3), Access::READ)?;
+        let a: View<_, _, 1> = x.borrow_slice(range(2))?;
+        let b: View<_, _, 1> = x.borrow_slice(range(3))?;
         let out = (&b)
             .result_in(NEW_OBJ)
             .componentwise_division(&a, Pairing::ALIGNED)?
@@ -695,8 +689,8 @@ fn check_overlapping_views(rt: &Runtime) -> Result<()> {
         x.write_component(Flat(2), two)?;
     }
     x.write_component(Flat(4), scalar!(Real, I16, 0))?;
-    let left: View<_, _, 1> = x.borrow_slice(range(3), Access::READ)?;
-    let right: View<_, _, 1> = x.borrow_slice(range(2), Access::READ)?;
+    let left: View<_, _, 1> = x.borrow_slice(range(3))?;
+    let right: View<_, _, 1> = x.borrow_slice(range(2))?;
     let failure = (&left)
         .result_in(NEW_OBJ)
         .componentwise_division(&right, Pairing::ALIGNED)
@@ -715,15 +709,15 @@ fn check_window_assignment(rt: &Runtime) -> Result<()> {
     let mut numbers = vec![zero; N];
     numbers[0] = one;
     numbers[N - 1] = scalar!(Real, F64, 2.0);
-    let mut x = Tensor::new([Axis::new(N, None, None)?], Values(numbers))?;
+    let mut x = Tensor::new([Axis::new(N, None)], Values(numbers))?;
     let range = |start| Selection([AxisSelection::range(start, start + N - 3, 1)]);
     for step in 0..5 {
         if step == 3 {
             // An unrelated host edit retires the last assignment's provenance.
             x.write_component(Flat(3), one)?;
         }
-        let a: View<_, _, 1> = x.borrow_slice(range(1), Access::READ)?;
-        let b: View<_, _, 1> = x.borrow_slice(range(3), Access::READ)?;
+        let a: View<_, _, 1> = x.borrow_slice(range(1))?;
+        let b: View<_, _, 1> = x.borrow_slice(range(3))?;
         let sum = (&a)
             .result_in(NEW_OBJ)
             .componentwise_addition(&b, Pairing::ALIGNED)?;
@@ -748,8 +742,8 @@ fn check_window_assignment(rt: &Runtime) -> Result<()> {
 }
 
 fn check_determinants() -> Result<()> {
-    let pair = Axis::new(2, None, None)?;
-    let axis = Axis::new(3, None, None)?;
+    let pair = Axis::new(2, None);
+    let axis = Axis::new(3, None);
     let (z, a, b, c, d) = (
         scalar!(Real, I16, 0),
         scalar!(Real, I16, 1),
@@ -812,7 +806,7 @@ fn check_determinants() -> Result<()> {
         (&m).result_in(NEW_OBJ).determinant()?.finish(),
         scalar!(Complex, F64, -4.0, 0.0)
     );
-    let empty = Axis::new(0, None, None)?;
+    let empty = Axis::new(0, None);
     let m = Matrix::new(empty.clone(), empty, Fill(z), Property::GENERAL)?;
     assert_eq!((&m).result_in(NEW_OBJ).determinant()?.finish(), a);
     Ok(())
@@ -868,7 +862,7 @@ fn check_short(rt: &Runtime) -> Result<()> {
         }
     }
     let n = left.len();
-    let axis = Axis::new(n, None, None)?;
+    let axis = Axis::new(n, None);
     let a = Tensor::new([axis.clone()], Values(left))?;
     let mut b = Tensor::new([axis], Values(right))?;
     macro_rules! check {
@@ -910,7 +904,7 @@ fn check_short(rt: &Runtime) -> Result<()> {
 
 fn check_zero_operator(rt: &Runtime) -> Result<()> {
     let n = 100_000;
-    let axis = Axis::new(n, None, None)?;
+    let axis = Axis::new(n, None);
     let zero = scalar!(Real, F64, 0.0);
     let one = scalar!(Real, F64, 1.0);
     let mut edited = Matrix::new(
@@ -946,7 +940,7 @@ fn check_pinned_outputs(rt: &Runtime) -> Result<()> {
     let size = n * 8;
     let one = scalar!(Real, F64, 1.0);
     let two = scalar!(Real, F64, 2.0);
-    let x = Tensor::new([Axis::new(n, None, None)?], Values(vec![one; n]))?;
+    let x = Tensor::new([Axis::new(n, None)], Values(vec![one; n]))?;
     let base = rt.memory_usage().0;
     let mut y = (&x)
         .result_in(NEW_OBJ)
@@ -996,7 +990,7 @@ fn check_pinned_outputs(rt: &Runtime) -> Result<()> {
     // reclaim them all when a normal host allocation needs the space.
     let mut recent = Vec::new();
     for count in [n, n + 1, n + 2, n + 3, n + 1, n + 4, n + 5] {
-        let input = Tensor::new([Axis::new(count, None, None)?], Values(vec![one; count]))?;
+        let input = Tensor::new([Axis::new(count, None)], Values(vec![one; count]))?;
         let out = (&input)
             .result_in(NEW_OBJ)
             .scalar_multiplication(&two)?
@@ -1020,7 +1014,7 @@ fn check_pinned_outputs(rt: &Runtime) -> Result<()> {
     );
     assert_eq!(rt.memory_usage().0, current + size);
     let extra = (32 * 1024 * 1024 - current) / 8;
-    let host = Tensor::new([Axis::new(extra, None, None)?], Values(vec![one; extra]))?;
+    let host = Tensor::new([Axis::new(extra, None)], Values(vec![one; extra]))?;
     assert_eq!(rt.memory_usage().0, current + extra * 8);
     drop(host);
     assert_eq!(rt.memory_usage().0, current);
@@ -1033,7 +1027,7 @@ fn check_mixed_sparse(rt: &Runtime) -> Result<()> {
     let z = scalar!(Real, F64, 0.0);
     let one = scalar!(Real, F64, 1.0);
     let two = scalar!(Real, F64, 2.0);
-    let axis = Axis::new(n, None, None)?;
+    let axis = Axis::new(n, None);
     let terms: Vec<_> = (0..n).map(|i| (i * n + (i + 1) % n + 1, two)).collect();
     let m = Matrix::new(
         axis.clone(),
@@ -1086,8 +1080,8 @@ fn check_mixed_sparse(rt: &Runtime) -> Result<()> {
 }
 
 fn check_sparse(rt: &Runtime) -> Result<()> {
-    let r = Axis::new(2, None, None)?;
-    let c = Axis::new(3, None, None)?;
+    let r = Axis::new(2, None);
+    let c = Axis::new(3, None);
     let z = scalar!(Complex, F64, 0.0, 0.0);
     let i = scalar!(Complex, F64, 0.0, 1.0);
     let x = scalar!(Complex, F64, 1.0, 2.0);
@@ -1165,7 +1159,7 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
     // More than 2^31 logical entries and only two stored coefficients. A
     // dense expansion cannot fit the runtime's RAM or VRAM budget.
     let n = 100_000;
-    let axis = Axis::new(n, None, None)?;
+    let axis = Axis::new(n, None);
     let huge = Matrix::new(
         axis.clone(),
         axis.clone(),
@@ -1190,11 +1184,7 @@ fn check_reduction_locations(rt: &Runtime) -> Result<()> {
     long[16] = scalar!(Real, F32, 2.0);
     long[n] = scalar!(Real, F32, -0.5);
     let mut singleton = Tensor::new(
-        [
-            Axis::new(2, None, None)?,
-            Axis::new(1, None, None)?,
-            Axis::new(n, None, None)?,
-        ],
+        [Axis::new(2, None), Axis::new(1, None), Axis::new(n, None)],
         Values(long),
     )?;
     for target in [Execution::from(CPU), Execution::from(GPU)] {
@@ -1220,8 +1210,8 @@ fn check_reduction_locations(rt: &Runtime) -> Result<()> {
             .unwrap_err();
         assert_eq!(error.coordinate, [2, 1, 153]);
     }
-    let a = Axis::new(2, None, None)?;
-    let b = Axis::new(3, None, None)?;
+    let a = Axis::new(2, None);
+    let b = Axis::new(3, None);
     let big = scalar!(Real, I8, 120);
     let small = scalar!(Real, I8, 4);
     let middle = scalar!(Real, I8, 6);
@@ -1230,7 +1220,7 @@ fn check_reduction_locations(rt: &Runtime) -> Result<()> {
         [b.clone(), a.clone()],
         Values([big, big, small, big, middle, small]),
     )?;
-    let v = x.permute([2, 1], Access::READ)?;
+    let v = x.permute([2, 1])?;
     let nan = scalar!(Real,F32,bits 0x7fc00001);
     let zero = scalar!(Real, F32, 0.0);
     let unordered = Tensor::new(
@@ -1327,9 +1317,9 @@ fn check_reduction_locations(rt: &Runtime) -> Result<()> {
 
 fn check_narrow_products(rt: &Runtime) -> Result<()> {
     let rows = 4099;
-    let a = Axis::new(rows, None, None)?;
-    let b = Axis::new(3, None, None)?;
-    let c = Axis::new(4, None, None)?;
+    let a = Axis::new(rows, None);
+    let b = Axis::new(3, None);
+    let c = Axis::new(4, None);
     let one = scalar!(Real, F64, 1.0);
     let two = scalar!(Real, F64, 2.0);
     let mut values = vec![one; rows * 12];
@@ -1365,7 +1355,7 @@ fn check_narrow_products(rt: &Runtime) -> Result<()> {
         );
     }
     // The same square input is used with two different orders.
-    let axis = Axis::new(2, None, None)?;
+    let axis = Axis::new(2, None);
     let square = Tensor::new([axis.clone(), axis], Values([one, two, one, one]))?;
     for (pairs, answer) in [
         ([(1, 1), (2, 2)], scalar!(Real, F64, 7.0)),
@@ -1383,7 +1373,7 @@ fn check_narrow_products(rt: &Runtime) -> Result<()> {
 }
 
 fn check_contraction_locations() -> Result<()> {
-    let a = Axis::new(2, None, None)?;
+    let a = Axis::new(2, None);
     let large = scalar!(Real, I8, 120);
     let two = scalar!(Real, I8, 2);
     let z = scalar!(Real, I8, 0);
@@ -1440,7 +1430,7 @@ fn check_contraction_locations() -> Result<()> {
 
 fn check_storage_encodings() -> Result<()> {
     use zerocopy::IntoBytes;
-    let axis = Axis::new(2, None, None)?;
+    let axis = Axis::new(2, None);
     // Each non-NaN pair, including both zero orders and the largest
     // finite exponent, in both directions of the comparison.
     let finite: Vec<_> = (0..=u8::MAX)
@@ -1454,7 +1444,7 @@ fn check_storage_encodings() -> Result<()> {
         }
     }
     let n = rows.len() / 2;
-    let values = Tensor::new([Axis::new(n, None, None)?, axis.clone()], Values(rows))?;
+    let values = Tensor::new([Axis::new(n, None), axis.clone()], Values(rows))?;
     for op in [Reduction::MINIMUM, Reduction::MAXIMUM] {
         let cpu = (&values)
             .result_in(NEW_OBJ)
@@ -1549,8 +1539,8 @@ fn check_storage_encodings() -> Result<()> {
 }
 
 fn check_shared_matrix(rt: &Runtime) -> Result<()> {
-    let pair = Axis::new(2, None, None)?;
-    let rows = Axis::new(3, None, None)?;
+    let pair = Axis::new(2, None);
+    let rows = Axis::new(3, None);
     let one = scalar!(Complex, F64, 1.0, 0.0);
     let i = scalar!(Complex, F64, 0.0, 1.0);
     let q = scalar!(Complex, F64, -1.0, 2.0);
@@ -1610,9 +1600,9 @@ fn check_shared_matrix(rt: &Runtime) -> Result<()> {
 
 fn check_reduction_chain(rt: &Runtime) -> Result<()> {
     let n = 8193;
-    let a = Axis::new(3, None, None)?;
-    let b = Axis::new(n, None, None)?;
-    let c = Axis::new(4, None, None)?;
+    let a = Axis::new(3, None);
+    let b = Axis::new(n, None);
+    let c = Axis::new(4, None);
     let one = scalar!(Real, F64, 1.0);
     let input = Tensor::new([a, b, c], Values(vec![one; n * 12]))?;
     for axes in [[1, 3], [1, 2], [2, 3]] {
@@ -1642,7 +1632,7 @@ fn check_conversion_cache(rt: &Runtime) -> Result<()> {
         scalar!(Real,F64,bits 0x7ff9000000000001),
         scalar!(Real, F64, 0.1),
     ];
-    let axis = Axis::new(inputs.len(), None, None)?;
+    let axis = Axis::new(inputs.len(), None);
     let mut x = Tensor::new([axis], Values(inputs))?;
     let reference = (&x)
         .result_in(NEW_OBJ)
@@ -1685,8 +1675,8 @@ fn check_conversion_cache(rt: &Runtime) -> Result<()> {
 
 fn check_member_readback(rt: &Runtime) -> Result<()> {
     let n = 8193;
-    let members = Axis::new(n, None, None)?;
-    let xyz = Axis::new(3, None, None)?;
+    let members = Axis::new(n, None);
+    let xyz = Axis::new(3, None);
     let zero = scalar!(Real, F64, 0.0);
     let one = scalar!(Real, F64, 1.0);
     let two = scalar!(Real, F64, 2.0);
@@ -1724,8 +1714,8 @@ fn check_member_readback(rt: &Runtime) -> Result<()> {
 
 fn check_member_products(rt: &Runtime) -> Result<()> {
     let set = IndexSet::new(["a", "b"])?;
-    let members = Axis::new(2, Some((&set, set.members().to_vec())), None)?;
-    let xyz = Axis::new(3, None, None)?;
+    let members = Axis::new(&set, None);
+    let xyz = Axis::new(3, None);
     let [z, one, two, three] = [
         scalar!(Real, F64, 0.0),
         scalar!(Real, F64, 1.0),
@@ -1783,12 +1773,8 @@ fn check_member_products(rt: &Runtime) -> Result<()> {
     }
     // Identical dimensions can conceal a different member order. A
     // materialized gather cannot be cached under the original generation.
-    let reversed = Axis::new(
-        2,
-        Some((&set, set.members().iter().rev().cloned().collect())),
-        None,
-    )?;
-    let time = Axis::new(2, None, None)?;
+    let reversed = Axis::new((&set, set.members().iter().rev()), None)?;
+    let time = Axis::new(2, None);
     let rows: Family<Vector<Real, F64>, 3> = Family::new(
         [time, members],
         xyz.clone(),
@@ -1828,7 +1814,7 @@ fn check_long_norms(rt: &Runtime) -> Result<()> {
         let mut values = vec![z; n];
         values[0] = first;
         values[n - 1] = last;
-        let x = Vector::new(Axis::new(n, None, None)?, Values(values))?;
+        let x = Vector::new(Axis::new(n, None), Values(values))?;
         assert_eq!((&x).result_in(NEW_OBJ).euclidean_norm()?.finish(), expected);
         assert!(!rt.statistics().events().last().unwrap().blas);
     }
@@ -1836,9 +1822,9 @@ fn check_long_norms(rt: &Runtime) -> Result<()> {
     v[0] = a;
     v[n - 1] = b;
     v[n] = a;
-    let pair = Axis::new(2, None, None)?;
+    let pair = Axis::new(2, None);
     let mut vectors: Family<Vector<Real, F64>, 3> =
-        Family::new([pair.clone(), pair], Axis::new(n, None, None)?, Values(v))?;
+        Family::new([pair.clone(), pair], Axis::new(n, None), Values(v))?;
     let sizes: Family<Scalar<Real, F64>, 2> =
         (&vectors).result_in(NEW_OBJ).memberwise_l2_norm()?.finish();
     assert_eq!(sizes.read_component(Flat(1))?, scalar!(Real, F64, 5.0));
@@ -1873,7 +1859,7 @@ fn check_complex_reduction_placement(rt: &Runtime) -> Result<()> {
     let n = 1 << 20;
     let i = scalar!(Complex, F32, 0.0, 1.0);
     let one = scalar!(Complex, F32, 1.0, 0.0);
-    let mut x = Vector::new(Axis::new(n, None, None)?, Values(vec![i; n]))?;
+    let mut x = Vector::new(Axis::new(n, None), Values(vec![i; n]))?;
     let reduce = |v: &Vector<Complex, F32>, op| -> Result<_> {
         Ok((&v.as_tensor())
             .result_in(NEW_OBJ)
@@ -1938,9 +1924,9 @@ fn check_partial_placement(rt: &Runtime) -> Result<()> {
     let one = scalar!(Real, F64, 1.0);
     let mut x = Tensor::new(
         [
-            Axis::new(16, None, None)?,
-            Axis::new(8193, None, None)?,
-            Axis::new(16, None, None)?,
+            Axis::new(16, None),
+            Axis::new(8193, None),
+            Axis::new(16, None),
         ],
         Values(vec![one; 16 * 8193 * 16]),
     )?;
@@ -1987,7 +1973,7 @@ fn check_partial_placement(rt: &Runtime) -> Result<()> {
 
 fn check_complex_dot_placement(rt: &Runtime) -> Result<()> {
     let n = 262_147;
-    let axis = Axis::new(n, None, None)?;
+    let axis = Axis::new(n, None);
     let a = scalar!(Complex, F64, 1.0, 2.0);
     let b = scalar!(Complex, F64, 2.0, 1.0);
     let mut x = Vector::new(axis.clone(), Values(vec![a; n]))?;
@@ -2049,8 +2035,8 @@ fn check_complex_dot_placement(rt: &Runtime) -> Result<()> {
 fn check_vector_reuse(rt: &Runtime) -> Result<()> {
     let count = 65;
     let side = 128;
-    let members = Axis::new(count, None, None)?;
-    let axis = Axis::new(side, None, None)?;
+    let members = Axis::new(count, None);
+    let axis = Axis::new(side, None);
     let a = scalar!(Complex, F32, 1.0, 2.0);
     let b = scalar!(Complex, F32, 2.0, 1.0);
     let expected = scalar!(Complex, F32, 0.0, 640.0);
@@ -2106,11 +2092,11 @@ fn check_matrix_vectors(rt: &Runtime) -> Result<()> {
     let b = scalar!(Complex, F32, 2.0, 1.0);
     let zero = scalar!(Complex, F32, 0.0, 0.0);
     for (count, m, k, blas) in [(101, 3, 4, false), (31, 48, 49, true)] {
-        let members = Axis::new(count, None, None)?;
-        let cols = Axis::new(k, None, None)?;
+        let members = Axis::new(count, None);
+        let cols = Axis::new(k, None);
         let x: Family<Matrix<Complex, F32>, 3> = Family::new(
             members.clone(),
-            [Axis::new(m, None, None)?, cols.clone()],
+            [Axis::new(m, None), cols.clone()],
             Values(vec![a; count * m * k]),
         )?;
         let values = (0..count * k)
@@ -2149,18 +2135,18 @@ fn check_matrix_vectors(rt: &Runtime) -> Result<()> {
 
 fn check_batched_placement(rt: &Runtime) -> Result<()> {
     let [count, m, k, n] = [17, 96, 97, 99];
-    let members = Axis::new(count, None, None)?;
-    let inner = Axis::new(k, None, None)?;
+    let members = Axis::new(count, None);
+    let inner = Axis::new(k, None);
     let a = scalar!(Complex, F32, 1.0, 2.0);
     let b = scalar!(Complex, F32, 2.0, 1.0);
     let x: Family<Matrix<Complex, F32>, 3> = Family::new(
         members.clone(),
-        [Axis::new(m, None, None)?, inner.clone()],
+        [Axis::new(m, None), inner.clone()],
         Values(vec![a; count * m * k]),
     )?;
     let y: Family<Matrix<Complex, F32>, 3> = Family::new(
         members,
-        [inner, Axis::new(n, None, None)?],
+        [inner, Axis::new(n, None)],
         Values(vec![b; count * k * n]),
     )?;
     let product = || -> Result<_> {
@@ -2206,8 +2192,8 @@ fn check_batched_placement(rt: &Runtime) -> Result<()> {
 }
 
 fn check_complex_matrix(rt: &Runtime) -> Result<()> {
-    let side = Axis::new(128, None, None)?;
-    let inner = Axis::new(129, None, None)?;
+    let side = Axis::new(128, None);
+    let inner = Axis::new(129, None);
     let a = scalar!(Complex, F32, 2.0, -1.0);
     let b = scalar!(Complex, F32, 3.0, 4.0);
     let mut left = Matrix::new(

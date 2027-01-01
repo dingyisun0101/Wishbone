@@ -10,7 +10,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `0` | [`Along`](random.md#along) · [`Assignments`](statistics.md#assignments) · [`Bernoulli`](random.md#bernoulli) · [`Beta`](random.md#beta) · [`Binomial`](random.md#binomial) · [`Block`](prelude.md#block) · [`ByAxis`](prelude.md#byaxis) · [`ByIndex`](prelude.md#byindex) · [`Canonical`](prelude.md#canonical) · [`Cartesian`](random.md#cartesian) · [`Categorical`](random.md#categorical) · [`Cauchy`](random.md#cauchy) · [`ChiSquared`](random.md#chisquared) · [`Choice`](random.md#choice) · [`CircularNormal`](random.md#circularnormal) · [`Column`](prelude.md#column) · [`Component`](random.md#component) · [`ConditionalRows`](random.md#conditionalrows) · [`Covariance`](random.md#covariance) · [`ExactComposition`](random.md#exactcomposition) · [`Exceptions`](storage.md#exceptions) · [`Exponent`](random.md#exponent) · [`Exponential`](random.md#exponential) · [`Factor`](random.md#factor) · [`Fill`](storage.md#fill) · [`Flat`](prelude.md#flat) · [`Gamma`](random.md#gamma) · [`Geometric`](random.md#geometric) · [`Hypergeometric`](random.md#hypergeometric) · [`Increments`](random.md#increments) · [`Items`](random.md#items) · [`Joint`](random.md#joint) · [`LargestRemainder`](random.md#largestremainder) · [`LogNormal`](random.md#lognormal) · [`Mapped`](indexing-mapping.md#mapped) · [`Mean`](random.md#mean) · [`Mixture`](random.md#mixture) · [`MultivariateNormal`](random.md#multivariatenormal) · [`NegativeBinomial`](random.md#negativebinomial) · [`Normal`](random.md#normal) · [`Permutation`](random.md#permutation) · [`Poisson`](random.md#poisson) · [`PowerLaw`](random.md#powerlaw) · [`Random`](random.md#random) · [`Rate`](random.md#rate) · [`RelativeWeights`](random.md#relativeweights) · [`Row`](prelude.md#row) · [`Scale`](random.md#scale) · [`Selection`](prelude.md#selection) · [`StandardDeviation`](random.md#standarddeviation) · [`StudentT`](random.md#studentt) · [`Uniform`](random.md#uniform) · [`Values`](storage.md#values) · [`Variance`](random.md#variance) · [`Weibull`](random.md#weibull) · [`WithoutReplacement`](random.md#withoutreplacement) |
 | `1` | [`Along`](random.md#along) · [`Assignments`](statistics.md#assignments) · [`Beta`](random.md#beta) · [`Binomial`](random.md#binomial) · [`Block`](prelude.md#block) · [`Cartesian`](random.md#cartesian) · [`Categorical`](random.md#categorical) · [`Cauchy`](random.md#cauchy) · [`Choice`](random.md#choice) · [`CircularNormal`](random.md#circularnormal) · [`Component`](random.md#component) · [`ConditionalRows`](random.md#conditionalrows) · [`ExactComposition`](random.md#exactcomposition) · [`Exceptions`](storage.md#exceptions) · [`Gamma`](random.md#gamma) · [`Geometric`](random.md#geometric) · [`Hypergeometric`](random.md#hypergeometric) · [`Increments`](random.md#increments) · [`Items`](random.md#items) · [`Joint`](random.md#joint) · [`LargestRemainder`](random.md#largestremainder) · [`LogNormal`](random.md#lognormal) · [`Mapped`](indexing-mapping.md#mapped) · [`Mixture`](random.md#mixture) · [`MultivariateNormal`](random.md#multivariatenormal) · [`NegativeBinomial`](random.md#negativebinomial) · [`Normal`](random.md#normal) · [`PowerLaw`](random.md#powerlaw) · [`Random`](random.md#random) · [`Uniform`](random.md#uniform) · [`Weibull`](random.md#weibull) · [`WithoutReplacement`](random.md#withoutreplacement) |
 | `2` | [`Component`](random.md#component) · [`Hypergeometric`](random.md#hypergeometric) · [`Increments`](random.md#increments) · [`NegativeBinomial`](random.md#negativebinomial) · [`PowerLaw`](random.md#powerlaw) · [`Random`](random.md#random) |
-| `Access` | [`Category`](root.md#category) · [`wishbone::prelude::Access`](prelude.md#access) |
+| `Access` | [`Category`](root.md#category) |
 | `Addition` | [`RationalOperation`](analysis.md#rationaloperation) |
 | `additive_identity` | [`Scalar`](prelude.md#scalar) |
 | `additive_inverse` | [`Expression`](discrete.md#expression) · [`Family calculation`](calculate-family.md#additive_inverse) · [`Matrix calculation`](calculate-matrix.md#additive_inverse) · [`Scalar calculation`](calculate-scalar.md#additive_inverse) · [`Tensor calculation`](calculate-tensor.md#additive_inverse) · [`Vector calculation`](calculate-vector.md#additive_inverse) · [`View calculation`](calculate-view.md#additive_inverse) · [`ViewMut calculation`](calculate-viewmut.md#additive_inverse) |
@@ -46,8 +46,10 @@ Search by public name. A calculation link starts from the named receiver after `
 | `axes` | [`Histogram`](statistics.md#histogram) · [`TensorInfo`](types.md#tensorinfo) |
 | `axis` | [`PairInfo`](geometry.md#pairinfo) |
 | `Axis` | [`ObjectForm`](serialization.md#objectform) · [`wishbone::prelude::Axis`](prelude.md#axis) |
+| `AxisInfo` | [`wishbone::types::AxisInfo`](types.md#axisinfo) |
 | `AxisRef` | [`wishbone::indexing::AxisRef`](indexing.md#axisref) |
 | `AxisSelection` | [`wishbone::prelude::AxisSelection`](prelude.md#axisselection) |
+| `AxisSource` | [`wishbone::indexing::AxisSource`](indexing.md#axissource) |
 | `Bernoulli` | [`wishbone::random::Bernoulli`](random.md#bernoulli) |
 | `Beta` | [`wishbone::random::Beta`](random.md#beta) |
 | `BF16` | [`wishbone::prelude::BF16`](prelude.md#bf16) |
@@ -274,6 +276,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Exponential` | [`wishbone::random::Exponential`](random.md#exponential) |
 | `exponential_minus_one` | [`Scalar calculation`](calculate-scalar.md#exponential_minus_one) |
 | `Expression` | [`wishbone::discrete::Expression`](discrete.md#expression) |
+| `extent` | [`AxisInfo`](types.md#axisinfo) |
 | `extract_slice` | [`Family calculation`](calculate-family.md#extract_slice) · [`Matrix calculation`](calculate-matrix.md#extract_slice) · [`Tensor calculation`](calculate-tensor.md#extract_slice) · [`Vector calculation`](calculate-vector.md#extract_slice) · [`View calculation`](calculate-view.md#extract_slice) · [`ViewMut calculation`](calculate-viewmut.md#extract_slice) |
 | `F128` | [`wishbone::prelude::F128`](prelude.md#f128) |
 | `F16` | [`wishbone::prelude::F16`](prelude.md#f16) |
@@ -392,10 +395,14 @@ Search by public name. A calculation link starts from the named receiver after `
 | `INDEXED_SPLITMIX64` | [`Generator`](random-generator.md#generator) |
 | `Indexer` | [`ObjectForm`](serialization.md#objectform) · [`wishbone::indexing::mapping::Indexer`](indexing-mapping.md#indexer) |
 | `indexer` | [`TensorSource`](prelude.md#tensorsource) · [`Tensor`](prelude.md#tensor) |
+| `IndexerInfo` | [`wishbone::types::IndexerInfo`](types.md#indexerinfo) |
 | `IndexFormula` | [`wishbone::types::IndexFormula`](types.md#indexformula) |
+| `IndexInfo` | [`wishbone::types::IndexInfo`](types.md#indexinfo) |
 | `IndexSet` | [`wishbone::prelude::IndexSet`](prelude.md#indexset) |
+| `indices` | [`AxisInfo`](types.md#axisinfo) |
 | `InformationLoss` | [`Category`](root.md#category) |
 | `Initial` | [`wishbone::storage::Initial`](storage.md#initial) |
+| `injective` | [`IndexerInfo`](types.md#indexerinfo) |
 | `inner_product` | [`Family calculation`](calculate-family.md#inner_product) · [`Vector calculation`](calculate-vector.md#inner_product) |
 | `InnerProduct` | [`wishbone::prelude::InnerProduct`](prelude.md#innerproduct) |
 | `input` | [`Failed`](root.md#failed) |
@@ -424,7 +431,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `JackknifeError` | [`Estimate`](analysis.md#estimate) |
 | `Joint` | [`wishbone::random::Joint`](random.md#joint) |
 | `Key` | [`wishbone::indexing::Key`](indexing.md#key) |
-| `key` | [`Alternative`](runtime.md#alternative) |
+| `key` | [`Alternative`](runtime.md#alternative) · [`IndexInfo`](types.md#indexinfo) |
 | `Label` | [`Key`](indexing.md#key) |
 | `LargestRemainder` | [`wishbone::random::LargestRemainder`](random.md#largestremainder) |
 | `lattice_pairs` | [`Random`](random.md#random) |
@@ -560,7 +567,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `OUTGOING` | [`Traversal`](graph.md#traversal) |
 | `outgoing` | [`DegreeLimits`](spatial.md#degreelimits) |
 | `OutOfRange` | [`Reason`](root.md#reason) |
-| `Output` | [`AttributeAccess`](graph.md#attributeaccess) · [`FamilyAccess`](prelude.md#familyaccess) · [`ScalarInput`](random.md#scalarinput) · [`SliceAccess`](prelude.md#sliceaccess) |
+| `Output` | [`AttributeAccess`](graph.md#attributeaccess) · [`AxisSource`](indexing.md#axissource) · [`FamilyAccess`](prelude.md#familyaccess) · [`ScalarInput`](random.md#scalarinput) · [`SliceAccess`](prelude.md#sliceaccess) |
 | `output_bytes` | [`LayoutChanges`](runtime-diagnostics.md#layoutchanges) |
 | `Overflow` | [`Reason`](root.md#reason) |
 | `owner_coordinate` | [`Error`](root.md#error) |
@@ -630,7 +637,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `rational_arithmetic` | [`Rational calculation`](calculate-rational.md#rational_arithmetic) |
 | `RationalOperation` | [`wishbone::analysis::RationalOperation`](analysis.md#rationaloperation) |
 | `raw` | [`LatticePair`](random.md#latticepair) |
-| `READ` | [`Access`](prelude.md#access) · [`Restore`](serialization.md#restore) |
+| `READ` | [`Restore`](serialization.md#restore) |
 | `read_component` | [`EntryMut`](types.md#entrymut) · [`Family`](prelude.md#family) · [`Histogram`](statistics.md#histogram) · [`Matrix`](prelude.md#matrix) · [`Tensor`](prelude.md#tensor) · [`Vector`](prelude.md#vector) · [`ViewMut`](prelude.md#viewmut) · [`View`](prelude.md#view) |
 | `read_entry` | [`Storage`](storage.md#storage) |
 | `Real` | [`wishbone::prelude::Real`](prelude.md#real) |
@@ -683,7 +690,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Reversed` | [`Reason`](root.md#reason) |
 | `RIGHT` | [`Conjugation`](prelude.md#conjugation) · [`InnerProduct`](prelude.md#innerproduct) |
 | `rms` | [`Fit`](analysis.md#fit) |
-| `role` | [`Incidence`](graph.md#incidence) · [`RoleFilter`](graph.md#rolefilter) |
+| `role` | [`AxisInfo`](types.md#axisinfo) · [`Incidence`](graph.md#incidence) · [`RoleFilter`](graph.md#rolefilter) |
 | `Role` | [`AxisRef`](indexing.md#axisref) · [`wishbone::prelude::Role`](prelude.md#role) |
 | `RoleFilter` | [`wishbone::graph::RoleFilter`](graph.md#rolefilter) |
 | `roles` | [`RootInfo`](serialization.md#rootinfo) |
@@ -719,10 +726,10 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Selection` | [`wishbone::prelude::Selection`](prelude.md#selection) |
 | `SERIALIZATION` | [`Report`](runtime.md#report) |
 | `serialize` | [`Dataset`](serialization.md#dataset) |
-| `set` | [`GraphRecords`](graph.md#graphrecords) |
+| `set` | [`GraphRecords`](graph.md#graphrecords) · [`IndexInfo`](types.md#indexinfo) |
 | `Set` | [`ObjectForm`](serialization.md#objectform) |
 | `set_attribute` | [`GraphRecords`](graph.md#graphrecords) |
-| `setup` | [`Cost`](runtime.md#cost) · [`Runtime`](runtime.md#runtime) |
+| `setup` | [`Cost`](runtime.md#cost) |
 | `Severity` | [`wishbone::runtime::Severity`](runtime.md#severity) |
 | `severity` | [`Event`](runtime-diagnostics.md#event) |
 | `Shape` | [`Category`](root.md#category) |
@@ -742,7 +749,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Snapshot` | [`wishbone::serialization::Snapshot`](serialization.md#snapshot) |
 | `SnapshotInfo` | [`wishbone::serialization::SnapshotInfo`](serialization.md#snapshotinfo) |
 | `solution` | [`Convergence`](analysis.md#convergence) |
-| `source` | [`LatticePair`](random.md#latticepair) |
+| `source` | [`IndexerInfo`](types.md#indexerinfo) · [`LatticePair`](random.md#latticepair) |
 | `SOURCE_ROWS` | [`AdjacencyAxes`](graph-projection.md#adjacencyaxes) |
 | `spacing` | [`Grid`](analysis.md#grid) |
 | `Sparse` | [`Layout`](storage.md#layout) |
@@ -782,7 +789,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Tail` | [`Endpoint`](graph.md#endpoint) |
 | `tail` | [`EndpointMatrices`](graph-projection.md#endpointmatrices) |
 | `take` | [`Restored`](serialization.md#restored) |
-| `target` | [`LatticePair`](random.md#latticepair) |
+| `target` | [`IndexerInfo`](types.md#indexerinfo) · [`LatticePair`](random.md#latticepair) |
 | `tensor` | [`MatrixInfo`](types.md#matrixinfo) · [`Representation`](graph.md#representation) |
 | `Tensor` | [`ObjectForm`](serialization.md#objectform) · [`wishbone::prelude::Tensor`](prelude.md#tensor) |
 | `tensor_contraction` | [`Tensor calculation`](calculate-tensor.md#tensor_contraction) · [`View calculation`](calculate-view.md#tensor_contraction) · [`ViewMut calculation`](calculate-viewmut.md#tensor_contraction) |
@@ -879,7 +886,6 @@ Search by public name. A calculation link starts from the named receiver after `
 | `workers` | [`Event`](runtime-diagnostics.md#event) |
 | `WORKING` | [`Restore`](serialization.md#restore) |
 | `WORKSPACE` | [`Report`](runtime.md#report) |
-| `WRITE` | [`Access`](prelude.md#access) |
 | `write_component` | [`EntryMut`](types.md#entrymut) · [`Family`](prelude.md#family) · [`Matrix`](prelude.md#matrix) · [`Tensor`](prelude.md#tensor) · [`Vector`](prelude.md#vector) · [`ViewMut`](prelude.md#viewmut) |
 | `write_entry` | [`Storage`](storage.md#storage) |
 | `write_slice` | [`Family`](prelude.md#family) · [`Matrix`](prelude.md#matrix) · [`Tensor`](prelude.md#tensor) · [`Vector`](prelude.md#vector) · [`ViewMut`](prelude.md#viewmut) |

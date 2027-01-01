@@ -22,7 +22,7 @@ pub trait Arity: Copy + Debug {
 Checked access to the typed tensor stored under an entity set and attribute name.
 
 ```text
-pub trait AttributeAccess<D: Domain, T: DType, const N: usize, P> {
+pub trait AttributeAccess<D: Domain, T: DType, const N: usize> {
     type Output;
 
     // Required method
@@ -30,13 +30,12 @@ pub trait AttributeAccess<D: Domain, T: DType, const N: usize, P> {
         self,
         entity: Entity,
         key: AttributeKey<'_, D, T, N>,
-        permission: P,
     ) -> Result<Self::Output>;
 }
 ```
 
 - `type Output` — A read-only or exclusive view.
-- `fn attribute(self, entity: Entity, key: AttributeKey<'_, D, T, N>, permission: P) -> Result<Self::Output>` — Match all type parameters, including for an empty tensor.
+- `fn attribute(self, entity: Entity, key: AttributeKey<'_, D, T, N>) -> Result<Self::Output>` — Match all type parameters, including for an empty tensor.
 
 ## AttributeKey
 
@@ -317,6 +316,8 @@ impl<D: Direction, A: Arity> Graph<D, A>
 Direct trait implementations
 
 ```text
+impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize> AttributeAccess<D, T, N> for &'a Graph<G, A>
+impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize> AttributeAccess<D, T, N> for &'a mut Graph<G, A>
 impl<D: Debug + Direction, A: Debug + Arity> Debug for Graph<D, A>
 impl<D: Direction, A: Arity> Capture for Graph<D, A>
 ```

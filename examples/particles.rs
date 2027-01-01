@@ -5,21 +5,13 @@ use wishbone::{Result, prelude::*, runtime::*};
 type Field = Family<Vector<Real, F64>>;
 
 fn main() -> Result<()> {
-    let runtime = Runtime::setup(RuntimeConfig::default().log_from(NORMAL))?;
+    let runtime = RuntimeConfig::default().log_from(NORMAL).start()?;
     let particles = IndexSet::new(["A", "B"])?;
     let a = particles.index("A")?;
     let b = particles.index("B")?;
-    let ab = Axis::new(
-        2,
-        Some((&particles, vec![a.clone(), b.clone()])),
-        Some("particle"),
-    )?;
-    let ba = Axis::new(
-        2,
-        Some((&particles, vec![b.clone(), a.clone()])),
-        Some("particle"),
-    )?;
-    let xyz = Axis::new(3, None, Some("component"))?;
+    let ab = Axis::new(&particles, Some("particle"));
+    let ba = Axis::new((&particles, [&b, &a]), Some("particle"))?;
+    let xyz = Axis::new(3, Some("component"));
 
     let mut positions: Field = Family::new(
         ab,
@@ -64,7 +56,7 @@ fn main() -> Result<()> {
         (a, [two, two, two]),
         (b, [four, four, scalar!(Real, F64, 8.0)]),
     ] {
-        let position = positions.borrow_member(ByIndex([&index]), Access::READ)?;
+        let position = positions.borrow_member(ByIndex([&index]))?;
         for (i, component) in expected.into_iter().enumerate() {
             assert_eq!(position.read_component(Flat(i + 1))?, component);
         }

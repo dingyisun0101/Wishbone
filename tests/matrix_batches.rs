@@ -11,13 +11,9 @@ fn indexed_matrix_pairs() -> Result<()> {
         .start()?;
     let config = rt.statistics().config();
     let sites = IndexSet::new(["A", "B"])?;
-    let site = Axis::new(2, Some((&sites, sites.members().to_vec())), Some("site"))?;
-    let rev = Axis::new(
-        2,
-        Some((&sites, sites.members().iter().cloned().rev().collect())),
-        Some("site"),
-    )?;
-    let time = Axis::new(5, None, Some("time"))?;
+    let site = Axis::new(&sites, Some("site"));
+    let rev = Axis::new((&sites, sites.members().iter().rev()), Some("site"))?;
+    let time = Axis::new(5, Some("time"));
     macro_rules! verify {
         ($domain:ident,$dtype:ident,$zero:expr, $one:expr, $factor:expr) => {{
             let zero = $zero;
@@ -38,9 +34,9 @@ fn indexed_matrix_pairs() -> Result<()> {
                 (16, 16, 1),
                 (17, 19, 1),
             ] {
-                let r = Axis::new(rows, None, None)?;
-                let c = Axis::new(cols, None, None)?;
-                let inner = Axis::new(k, None, None)?;
+                let r = Axis::new(rows, None);
+                let c = Axis::new(cols, None);
+                let inner = Axis::new(k, None);
                 let values = (0..10 * rows * k)
                     .map(|i| [one, factor, zero, one, factor][(i + i / 7) % 5])
                     .collect::<Vec<_>>();

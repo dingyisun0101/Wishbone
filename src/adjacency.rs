@@ -1,8 +1,8 @@
 //! Explicitly lossy binary graph projections. The occurrence representation stays reversible.
 use crate::{
-    Access, AttributeAccess, AttributeKey, Binary, Category, DType, Directed, Domain, Endpoint,
-    Entity, Error, Exceptions, Graph, GraphRecords, Incidence, IndexSet, Interpretation, Matrix,
-    Property, Real, Reason, Reduction, Result, Scalar, Storage, Tensor, U8, U64, Undirected,
+    AttributeAccess, AttributeKey, Binary, Category, DType, Directed, Domain, Endpoint, Entity,
+    Error, Exceptions, Graph, GraphRecords, Incidence, IndexSet, Interpretation, Matrix, Property,
+    Real, Reason, Reduction, Result, Scalar, Storage, Tensor, U8, U64, Undirected,
     destination::Output,
     dtype::Op,
     graph::{Direction, GraphForm, GraphInput, constraint},
@@ -131,7 +131,7 @@ impl<G: BinaryDirection, D: Domain, T: DType> GraphForm<G, Binary, Projection>
             T::NAME,
             count,
             || {
-                let axis = records.vertices.axis()?;
+                let axis = records.vertices.axis();
                 let width = axis.len;
                 let axes = [axis.clone(), axis];
                 let size = length(&axes)?;
@@ -149,8 +149,8 @@ impl<G: BinaryDirection, D: Domain, T: DType> GraphForm<G, Binary, Projection>
                             "unordered weight domain",
                         ));
                     }
-                    let view = graph.attribute(Entity::Edges, key, Access::READ)?;
-                    let pairing = records.edges.axis()?.pair(&view.plan.axes[0])?;
+                    let view = graph.attribute(Entity::Edges, key)?;
+                    let pairing = records.edges.axis().pair(&view.plan.axes[0])?;
                     Some((view, pairing))
                 } else {
                     None
@@ -266,8 +266,9 @@ impl<G: BinaryDirection> GraphInput<G, Binary> for &Matrix<Real, U64> {
                 .set_id()
                 .ok_or_else(|| constraint("multiplicity axes require vertex identities"))?;
             let destination = target.pair(source)?;
-            let members = source.describe().1.expect("labelled axis");
-            let vertices = IndexSet::with_id(set, members.iter().map(|i| i.describe().1.clone()))?;
+            let members = source.describe().indices.expect("labelled axis");
+            let vertices =
+                IndexSet::with_id(set, members.iter().map(|i| i.describe().key.clone()))?;
             // Both positions below are expressed in the source axis's member order.
             let mut counts = BTreeMap::new();
             self.data.storage.nonzero(|i, x| {

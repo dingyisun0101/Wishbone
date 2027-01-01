@@ -19,7 +19,7 @@ For the signatures available in this checkout, use the [generated API catalog](.
 | Caller task | Entry points |
 | --- | --- |
 | [Choose imports](imports.md) | Prelude, optional subjects and explicit specialist names |
-| [Set up Wishbone and inspect measurements](runtime.md) | `Runtime::DEFAULT.start()`, `Runtime::setup`, `RuntimeConfig`, `Runtime::current`, `Statistics` |
+| [Set up Wishbone and inspect measurements](runtime.md) | `Runtime::DEFAULT.start()`, `config.start_managed()`, `RuntimeConfig`, `Runtime::current`, `Statistics` |
 | [Declare values and access storage](values.md) | `Scalar<Domain, DType>`, `Storage<Domain, DType>` |
 | [Create indices and address data](tensors.md#indices-and-axes) | `IndexSet`, `Index`, `Indexer`, `Axis`, `Address` |
 | [Read or replace a component](tensors.md#component-addresses) | `read_component`, `write_component` |
@@ -34,7 +34,7 @@ For the signatures available in this checkout, use the [generated API catalog](.
 | [Change membership in one or several families](objects.md#independent-and-grouped-edits) | `Family.edit_membership` |
 | [Construct a graph](graphs.md#construction-from-an-edge-list) | `Graph<Direction, Arity>`, `Graph.from_edges`, `Graph.new`, `GraphRecords` |
 | [Convert between graphs and numerical representations](graphs.md#conversion-in-either-direction) | `Graph.represent`, `Graph.new`, `Representation`, `Projection` |
-| [Read or update numerical graph attributes](graphs.md#typed-attribute-keys) | `AttributeKey<Domain, DType, Order>`, `Graph.attribute`, `Access::READ`, `Access::WRITE` |
+| [Read or update numerical graph attributes](graphs.md#typed-attribute-keys) | `AttributeKey<Domain, DType, Order>`, `graph.attribute(entities, key)`, `(&mut graph).attribute(entities, key)` |
 | [Serialize, verify and deserialize objects](datasets.md) | `Dataset`, `Snapshot` |
 | [Follow a complete calculation](workloads.md) | Caller walkthroughs for the seven release workloads |
 
@@ -42,7 +42,7 @@ Examples assume the [prelude and relevant subject imports](imports.md). Sections
 
 ## Argument names
 
-Express a fixed choice as an associated constant on the type that describes the choice. Use `Type::NAME` for typed choices even when a method accepts several different kinds of arguments. For example, in `tensor.borrow_slice(selection, Access::READ)`, the first argument selects the entries and the second specifies the permission.
+Express a fixed choice as an associated constant on the type that describes the choice. Use `Type::NAME` for typed choices even when a method accepts several different kinds of arguments. For example, `Reduction::SUM` specifies how to combine entries. A borrow already expresses whether an edit is allowed. Use `tensor.borrow_slice(selection)?` to read and `(&mut tensor).borrow_slice(selection)?` to edit.
 
 | Intent | Argument | Meaning |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ Tensor views and numerical families retain the domain and dtype of their entries
 
 ## Rules shared by the API
 
-- The application [starts the runtime](runtime.md#runtime-access) once before the first managed workload. Scalar construction and index declarations need no setup. Unplaced scalar arithmetic uses the CPU directly until setup succeeds. Use `Runtime::DEFAULT.start()?` or supply a configuration to `Runtime::setup(config)?`. Libraries and workers share the runtime automatically. Each layer can be used independently of the layers above it.
+- The application [starts the runtime](runtime.md#runtime-access) once before the first managed workload. Scalar construction and index declarations need no setup. Unplaced scalar arithmetic uses the CPU directly until setup succeeds. Use `Runtime::DEFAULT.start()?` or customize the policy and call `config.start()?`. Libraries and workers share the runtime automatically. Each layer can be used independently of the layers above it.
 - Use [mathematical operation names](#mathematical-operation-names) that identify the arithmetic, product, reduction, conversion or contraction. No arithmetic operator chooses an interpretation for the caller.
 - [Never cast implicitly or silently repair an invalid input](../scalar.md#explicit-types-and-mathematical-domains). Make the effect on the data apparent from the method and its arguments. When a choice changes the mathematical result, require an explicit choice or a uniquely defined mathematical operation. Only infer information already fixed by the local types and arguments.
 - Return a value directly when the argument types and the operation guarantee success. Reserve `Result` for a possible runtime error, including invalid data, unsupported execution, resource limits and failures from caller-supplied work. Validate type relationships at compile time.

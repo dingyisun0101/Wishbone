@@ -6,7 +6,7 @@ use wishbone::{discrete::*, random::*};
 macro_rules! fixture {
     ($x:ident, Vector, read) => {
         let owner = vector();
-        let $x = Vector::borrow(owner.as_tensor(), [Role::COMPONENT])?;
+        let $x = Vector::borrow(owner.as_tensor());
     };
     ($x:ident, Matrix, read) => {
         let owner = matrix();
@@ -18,19 +18,15 @@ macro_rules! fixture {
     };
     ($x:ident, Vector, writable) => {
         let mut owner = vector().into_tensor();
-        let $x = Vector::borrow((&mut owner).permute([1], Access::WRITE)?, [Role::COMPONENT])?;
+        let $x = Vector::borrow((&mut owner).permute([1])?);
     };
     ($x:ident, Matrix, writable) => {
         let mut owner = tensor();
-        let $x = Matrix::borrow(
-            (&mut owner).permute([1, 2], Access::WRITE)?,
-            ROLES,
-            Property::GENERAL,
-        )?;
+        let $x = Matrix::borrow((&mut owner).permute([1, 2])?, ROLES, Property::GENERAL)?;
     };
     ($x:ident, Family, writable) => {
         let mut owner = tensor();
-        let $x = F::borrow((&mut owner).permute([1, 2], Access::WRITE)?, MEMBERS)?;
+        let $x = F::borrow((&mut owner).permute([1, 2])?, MEMBERS)?;
     };
     ($x:ident, $receiver:ident, write) => {
         fixture!($x, $receiver, writable);
@@ -41,7 +37,7 @@ macro_rules! fixture {
     };
     ($x:ident, ViewMut, $_mode:ident) => {
         let mut owner = tensor();
-        let $x = (&mut owner).permute([1, 2], Access::WRITE)?;
+        let $x = (&mut owner).permute([1, 2])?;
     };
     ($x:ident, Vector, $_mode:ident) => {
         let $x = vector();
@@ -319,7 +315,7 @@ fn families() {
             assert_eq!(product.read_component(Flat(2))?, real!(12.));
             assert_eq!(f.read_component(Flat(2))?, real!(12.));
             let mut view: Family<M, 3, ViewMut<_, _, 3>> =
-                (&mut f).borrow_members(Selection([AxisSelection::ALL]), Access::WRITE)?;
+                (&mut f).borrow_members(Selection([AxisSelection::ALL]))?;
             (&mut view)
                 .result_in(SAME_OBJ)
                 .matrix_multiplication(&batch(), P)?

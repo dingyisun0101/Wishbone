@@ -15,7 +15,7 @@ use wishbone::{prelude::*, runtime::*, Result};
 
 fn main() -> Result<()> {
     let runtime = Runtime::DEFAULT.log_from(NORMAL).collect(TRACE).start()?;
-    let mut v = Vector::<Real, F64>::new(Axis::new(3, None, None)?, Fill(scalar!(Real, F64, 0.)))?;
+    let mut v = Vector::<Real, F64>::new(Axis::new(3, None), Fill(scalar!(Real, F64, 0.)))?;
     let start = runtime.statistics();
     v.write_component(Flat(3), scalar!(Real, F64, 4.))?;
     let interval = runtime.statistics().since(&start)?;

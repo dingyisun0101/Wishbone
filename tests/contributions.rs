@@ -5,7 +5,7 @@ use zerocopy::IntoBytes;
 type Field = Family<Scalar<Real, F32>, 1>;
 fn field<const N: usize>(set: &IndexSet, entries: [f32; N]) -> Result<Field> {
     Family::new(
-        Axis::new(N, Some((set, set.members().to_vec())), None)?,
+        Axis::new(set, None),
         [],
         Values(entries.map(|v| scalar!(Real, F32, v))),
     )

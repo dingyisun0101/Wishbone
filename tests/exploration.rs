@@ -6,11 +6,11 @@ fn one_execution_and_independent_profiles() -> Result<()> {
         collection: TRACE,
         ..Runtime::DEFAULT.log_from(NORMAL).limit(CPU, threads(2))
     };
-    let rt = Runtime::setup(config)?;
+    let rt = config.start()?;
     let x = scalar!(Real, F64, 3.);
     let two = scalar!(Real, F64, 2.);
-    let mut a = Vector::new(Axis::new(65536, None, None)?, Values(vec![x; 65536]))?;
-    let mut b = Vector::new(Axis::new(65536, None, None)?, Values(vec![x; 65536]))?;
+    let mut a = Vector::new(Axis::new(65536, None), Values(vec![x; 65536]))?;
+    let mut b = Vector::new(Axis::new(65536, None), Values(vec![x; 65536]))?;
     let run = |v: &mut Vector<Real, F64>| -> Result<()> {
         v.result_in(SAME_OBJ).scalar_multiplication(&two)?.finish();
         Ok(())

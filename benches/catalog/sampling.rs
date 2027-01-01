@@ -71,7 +71,7 @@ fn streams() {
         let law = Normal(real!(0.), StandardDeviation(real!(1.)));
         let v = V::new(axis(), Random(&r, Draw::at(1), law))?;
         let w = V::new(
-            Axis::new(1, None, None)?,
+            Axis::new(1, None),
             Random(&r, Draw::at(1).origin(Canonical([2])), law),
         )?;
         assert_eq!(v.read_component(Flat(2))?, w.read_component(Flat(1))?);
@@ -156,7 +156,7 @@ fn joint() {
     let z = real!(0.);
     let a = real!(1.);
     let b = real!(2.);
-    let two = || Axis::new(2, None, None).unwrap();
+    let two = || Axis::new(2, None);
     case!(
         "ctor.ExactComposition ctor.Permutation ctor.WithoutReplacement Weighting.EQUAL ctor.Weighting",
         {
@@ -191,12 +191,7 @@ fn joint() {
             Values([a, b, b, real!(4.)]),
             Property::SYMMETRIC,
         )?;
-        let factor = Matrix::new(
-            two(),
-            Axis::new(1, None, None)?,
-            Values([a, b]),
-            Property::GENERAL,
-        )?;
+        let factor = Matrix::new(two(), Axis::new(1, None), Values([a, b]), Property::GENERAL)?;
         let x = F::new(
             axis(),
             two(),

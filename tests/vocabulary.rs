@@ -7,7 +7,7 @@ fn arithmetic_distinguishes_scalar_componentwise_and_matrix_operations() -> Resu
     let one = scalar!(Real, I8, 1);
     let two = scalar!(Real, I8, 2);
     let four = scalar!(Real, I8, 4);
-    let axis = Axis::new(2, None, None)?;
+    let axis = Axis::new(2, None);
     let a = Matrix::new(
         axis.clone(),
         axis,
@@ -65,11 +65,8 @@ fn arithmetic_distinguishes_scalar_componentwise_and_matrix_operations() -> Resu
     assert_eq!(c.read_component(Flat(1))?, scalar!(Real, I8, 5));
     assert_eq!(a.read_component(Flat(1))?, one);
 
-    let mut x = Tensor::new(
-        [Axis::new(2, None, None)?],
-        Values([one, scalar!(Real, I8, 127)]),
-    )?;
-    let increment = Tensor::new([Axis::new(2, None, None)?], Fill(one))?;
+    let mut x = Tensor::new([Axis::new(2, None)], Values([one, scalar!(Real, I8, 127)]))?;
+    let increment = Tensor::new([Axis::new(2, None)], Fill(one))?;
     let err = (&mut x)
         .result_in(SAME_OBJ)
         .componentwise_addition(&increment, Pairing::ALIGNED)

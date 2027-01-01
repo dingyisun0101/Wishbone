@@ -16,10 +16,7 @@ fn setup_once_and_measure_only_actual_calls() -> Result<()> {
         memory_budget: 0,
         ..Default::default()
     };
-    assert_eq!(
-        Runtime::setup(bad).unwrap_err().reason,
-        Reason::InvalidPolicy
-    );
+    assert_eq!(bad.start().unwrap_err().reason, Reason::InvalidPolicy);
     let workers = std::thread::available_parallelism().unwrap().get();
     let policy = Runtime::DEFAULT.log_from(NORMAL).limit(CPU, threads(1));
     assert_eq!(

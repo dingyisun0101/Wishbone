@@ -1,11 +1,11 @@
 //! Restore declared graph types, isolated identities and heterogeneous edge attributes.
 use wishbone::{
-    Category, Result, graph::*, prelude::*, runtime::*, serialization::region::ImmutableRegion,
+    Category, Result, graph::*, prelude::*, serialization::region::ImmutableRegion,
     serialization::*,
 };
 #[test]
 fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     let vertices = IndexSet::new(["A", "B", "C"])?;
     let edges = IndexSet::new(["e1", "e2", "loop"])?;
     let a = vertices.index("A")?;
@@ -20,7 +20,7 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
     let phases = AttributeKey::<Complex, F64, 2>::new("phase")?;
     let scale = scalar!(Real, I16, 2);
     let phase = scalar!(Complex, F64, 0.5, -1.0);
-    let axis = Axis::new(3, Some((&edges, edges.members().to_vec())), None)?;
+    let axis = Axis::new(&edges, None);
     graph.edit(|r| {
         r.set_attribute(
             Entity::Edges,
@@ -33,7 +33,7 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
         r.set_attribute(
             Entity::Edges,
             phases,
-            Tensor::new([axis, Axis::new(2, None, None)?], Fill(phase))?,
+            Tensor::new([axis, Axis::new(2, None)], Fill(phase))?,
         )
     })?;
     let occurrence = graph.records().incidences[0].index.clone();
@@ -117,24 +117,22 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
     assert!(g.incidences(&isolated, RoleFilter::ALL)?.is_empty());
     let wrong = AttributeKey::<Real, I8, 1>::new("weight")?;
     assert_eq!(
-        g.attribute(Entity::Edges, wrong, Access::READ)
-            .unwrap_err()
-            .category,
+        g.attribute(Entity::Edges, wrong).unwrap_err().category,
         Category::Type
     );
     assert_eq!(
-        g.attribute(Entity::Edges, weights, Access::READ)?
+        g.attribute(Entity::Edges, weights)?
             .read_component(Flat(1))?,
         scale
     );
-    let mut w = (&mut g).attribute(Entity::Edges, weights, Access::WRITE)?;
+    let mut w = (&mut g).attribute(Entity::Edges, weights)?;
     (&mut w)
         .result_in(SAME_OBJ)
         .scalar_multiplication(&scale)?
         .finish();
     assert_eq!(w.read_component(Flat(1))?, scalar!(Real, I16, 4));
     assert_eq!(
-        g.attribute(Entity::Edges, phases, Access::READ)?
+        g.attribute(Entity::Edges, phases)?
             .read_component(Canonical([2, 2]))?,
         phase
     );
@@ -142,12 +140,12 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
     let reborn = Snapshot::from_parts(next.parts())?.deserialize(Roots::ALL, Restore::READ)?;
     let g2 = reborn.get::<Graph<Mixed, Hyper>>("graph")?;
     assert_eq!(
-        g2.attribute(Entity::Edges, weights, Access::READ)?
+        g2.attribute(Entity::Edges, weights)?
             .read_component(Flat(1))?,
         scalar!(Real, I16, 4)
     );
     assert_eq!(
-        g2.attribute(Entity::Edges, phases, Access::READ)?
+        g2.attribute(Entity::Edges, phases)?
             .read_component(Flat(1))?,
         phase
     );
@@ -155,7 +153,7 @@ fn graph_and_fields_share_the_restored_namespace() -> Result<()> {
     let graph = frozen.get::<Graph<Mixed, Hyper>>("graph")?;
     assert_eq!(
         graph
-            .attribute(Entity::Edges, weights, Access::READ)?
+            .attribute(Entity::Edges, weights)?
             .read_component(Flat(1))?,
         scale
     );

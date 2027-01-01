@@ -77,11 +77,7 @@ pub struct Runtime {
 pub(super) static PROCESS: OnceLock<Runtime> = OnceLock::new();
 
 impl Runtime {
-    /// Atomically install one validated policy. Invalid setup can be retried.
-    pub fn setup(config: RuntimeConfig) -> Result<&'static Self> {
-        Self::install(config, false)
-    }
-    pub(super) fn install(config: RuntimeConfig, managed: bool) -> Result<&'static Self> {
+    pub(crate) fn install(config: RuntimeConfig, managed: bool) -> Result<&'static Self> {
         let duplicate = || {
             Error::new(
                 "setup",
@@ -146,7 +142,7 @@ impl Runtime {
                 "current",
                 Category::Configuration,
                 Reason::NotInitialized,
-                "call Runtime::setup once",
+                "start the runtime once with Runtime::DEFAULT.start() or a configured policy",
             )
         })
     }

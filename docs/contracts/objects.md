@@ -147,7 +147,7 @@ The diagonal agrees with the two squared speeds. Computing the family result dir
 - **Owned interpretation.** Validate the requested interpretation and transfer ownership of the compatible tensor data. The object retains the underlying tensor's identity and operation history. Only the planner selects the physical layout under the [usual conversion rules](storage.md#adapting-to-requests).
 - **Borrowed interpretation.** Validate a view of existing tensor data without copying the values. The interpretation lasts for the borrow. A mutable view can update only its selected entries. Wishbone can change storage to support the edit while preserving the view's mapping.
 
-An interpretation preserves domain, dtype and shape and never assigns missing index roles. A failed validation leaves the source data intact.
+An interpretation preserves domain, dtype and shape. The only axis of a vector holds its components. Supply the roles explicitly when interpreting a tensor as a matrix or family. A failed validation leaves the source data intact.
 
 ### Checking the constructors
 

@@ -2,10 +2,11 @@
 use wishbone::{Result, prelude::*, runtime::*};
 #[test]
 fn short_component_arithmetic() -> Result<()> {
-    let rt = Runtime::setup(RuntimeConfig {
+    let rt = (RuntimeConfig {
         collection: Collection::TRACE,
         ..Runtime::DEFAULT.log_from(NORMAL)
-    })?;
+    })
+    .start()?;
     let one = scalar!(Real,F16,bits 0x3c00);
     let half_ulp = scalar!(Real,F16,bits 0x1000);
     let before = rt.statistics();
@@ -54,7 +55,7 @@ fn short_component_arithmetic() -> Result<()> {
     assert_eq!(negzero, scalar!(Real,F16,bits 0));
     let nan = scalar!(Real,F16,bits 0x7e01);
     assert_ne!(nan, nan);
-    let values = Tensor::new([Axis::new(2, None, None)?], Values([two, one]))?;
+    let values = Tensor::new([Axis::new(2, None)], Values([two, one]))?;
     let min: Scalar<Real, F16> = (&values)
         .result_in(NEW_OBJ)
         .reduce(Reduction::MINIMUM, [1])?

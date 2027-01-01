@@ -14,8 +14,8 @@ fn reverse_and_nearly_reverse_correspondences() -> Result<()> {
     let n = 32_771;
     let set = IndexSet::new((0..n).map(|i| i.to_string()))?;
     let axis = |order: &[usize]| {
-        let members = order.iter().map(|&i| set.members()[i].clone()).collect();
-        Axis::new(n, Some((&set, members)), None)
+        let members = order.iter().map(|&i| &set.members()[i]);
+        Axis::new((&set, members), None)
     };
     let left = axis(&(0..n).collect::<Vec<_>>())?;
     let mut order: Vec<_> = (0..n).rev().collect();
@@ -27,7 +27,7 @@ fn reverse_and_nearly_reverse_correspondences() -> Result<()> {
             let zero = scalar!(Real, $ty, 0.0);
             let row = axis(&order)?;
             for width in 1..=4 {
-                let column = Axis::new(width, None, None)?;
+                let column = Axis::new(width, None);
                 let data: Vec<_> = [one, two, three, zero, one]
                     .into_iter()
                     .cycle()

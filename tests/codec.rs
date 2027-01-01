@@ -9,7 +9,7 @@ fn packets() -> Result<()> {
     for i in (10..data.len()).step_by(173) {
         data[i] = y
     }
-    let vector = Vector::new(Axis::new(data.len(), None, None)?, Values(data))?;
+    let vector = Vector::new(Axis::new(data.len(), None), Values(data))?;
     let snapshot =
         |how| Dataset::new([("v", &vector as &dyn Capture)], Metadata::new())?.serialize(how);
     let packed = snapshot((Purpose::ARCHIVE, Compression::AUTOMATIC))?;

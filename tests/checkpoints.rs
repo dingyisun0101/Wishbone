@@ -13,15 +13,11 @@ fn step(r: &mut Positions, v: &Positions, dt: &Scalar<Real, F64>) -> Result<()> 
 }
 #[test]
 fn checkpoint_and_restart() -> Result<()> {
-    let runtime = Runtime::setup(RuntimeConfig::default())?;
+    let runtime = Runtime::DEFAULT.start()?;
     let p = IndexSet::new(["A", "B"])?;
-    let ab = Axis::new(2, Some((&p, p.members().to_vec())), Some("particle"))?;
-    let ba = Axis::new(
-        2,
-        Some((&p, p.members().iter().rev().cloned().collect())),
-        Some("particle"),
-    )?;
-    let xyz = Axis::new(3, None, Some("component"))?;
+    let ab = Axis::new(&p, Some("particle"));
+    let ba = Axis::new((&p, p.members().iter().rev()), Some("particle"))?;
+    let xyz = Axis::new(3, Some("component"));
     let (z, a, b, c, d, e, f, g, h, m) = (
         scalar!(Real, F64, 0.0),
         scalar!(Real, F64, 1.0),
@@ -68,8 +64,8 @@ fn checkpoint_and_restart() -> Result<()> {
         let mut r = restored.take::<Positions>("r")?;
         let v = restored.get::<Positions>("v")?;
         let dt = restored.get::<Scalar<Real, F64>>("dt")?;
-        let rb = r.describe().axes[0].describe().1.unwrap()[1].clone();
-        assert_eq!(rb, v.describe().axes[0].describe().1.unwrap()[0]);
+        let rb = r.describe().axes[0].describe().indices.unwrap()[1].clone();
+        assert_eq!(rb, v.describe().axes[0].describe().indices.unwrap()[0]);
         assert_eq!(r.read_component(Flat(6))?, g);
         step(&mut r, v, dt)?;
         assert_eq!(

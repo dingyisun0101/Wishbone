@@ -148,7 +148,7 @@ impl RandomStream {
     pub(crate) fn restore(info: StreamInfo, axes: Vec<Axis>) -> Result<Self> {
         if info.version != 1
             || info.path.iter().any(String::is_empty)
-            || axes.iter().any(|a| a.describe().2 == Some(""))
+            || axes.iter().any(|a| a.describe().role == Some(""))
         {
             return Err(invalid(
                 "invalid stream mapping version, purpose or axis role",
@@ -331,7 +331,7 @@ impl RandomStream {
                 return Err(invalid("use a new branch for a different axis tuple"));
             }
             for (i, a) in axes.iter().enumerate() {
-                if a.describe().2 == Some("")
+                if a.describe().role == Some("")
                     || origin[i] == 0
                     || origin[i].checked_add(a.len.saturating_sub(1)).is_none()
                     || a.set_id().is_some() && origin[i] != 1
@@ -339,7 +339,7 @@ impl RandomStream {
                     return Err(invalid("invalid origin or role"));
                 }
                 if let Some(b) = bound.get(i)
-                    && (a.set_id() != b.set_id() || a.describe().2 != b.describe().2)
+                    && (a.set_id() != b.set_id() || a.describe().role != b.describe().role)
                 {
                     return Err(invalid("axis binding changed within a stream purpose"));
                 }

@@ -3,8 +3,8 @@
 use wishbone::{Reason, Result, prelude::*, runtime::*};
 use zerocopy::IntoBytes;
 
-fn axis(n: usize) -> Result<Axis> {
-    Axis::new(n, None, None)
+fn axis(n: usize) -> Axis {
+    Axis::new(n, None)
 }
 
 fn scan<const F: usize>(
@@ -93,10 +93,7 @@ fn alternating_axes_preserve_group_order_ties_and_error_positions() -> Result<()
             .map(|x| f64::from_ne_bytes(x.as_bytes().try_into().unwrap()))
             .collect::<Vec<_>>();
         let [a, b, c, d, e] = shape;
-        let x = Tensor::new(
-            [axis(a)?, axis(b)?, axis(c)?, axis(d)?, axis(e)?],
-            Values(data),
-        )?;
+        let x = Tensor::new([axis(a), axis(b), axis(c), axis(d), axis(e)], Values(data))?;
         for mask in 1usize..31 {
             match mask.count_ones() {
                 1 => scan::<4>(&x, shape, mask, &raw)?,
@@ -111,7 +108,7 @@ fn alternating_axes_preserve_group_order_ties_and_error_positions() -> Result<()
     let neg = scalar!(Real, F32, -0.0);
     let pos = scalar!(Real, F32, 0.0);
     for kind in [Reduction::MINIMUM, Reduction::MAXIMUM] {
-        let singles = Tensor::new([axis(2)?, axis(1)?], Values([nan, neg]))?;
+        let singles = Tensor::new([axis(2), axis(1)], Values([nan, neg]))?;
         let y = (&singles)
             .result_in(NEW_OBJ)
             .reduce::<Tensor<_, _, 1>>(kind, [2])?
@@ -121,7 +118,7 @@ fn alternating_axes_preserve_group_order_ties_and_error_positions() -> Result<()
             let mut data = vec![pos; 3 * n * 4];
             data[4 * (n - 2) + first] = nan;
             data[n * 4] = nan; // output one fails later in the input scan
-            let x = Tensor::new([axis(3)?, axis(n)?, axis(4)?], Values(data))?;
+            let x = Tensor::new([axis(3), axis(n), axis(4)], Values(data))?;
             let e = (&x)
                 .result_in(NEW_OBJ)
                 .reduce::<Tensor<_, _, 1>>(kind, [1, 3])
@@ -135,7 +132,7 @@ fn alternating_axes_preserve_group_order_ties_and_error_positions() -> Result<()
                 data[i * 4] = neg;
             }
         }
-        let x = Tensor::new([axis(3)?, axis(n)?, axis(4)?], Values(data))?;
+        let x = Tensor::new([axis(3), axis(n), axis(4)], Values(data))?;
         let y = (&x)
             .result_in(NEW_OBJ)
             .reduce::<Tensor<_, _, 1>>(kind, [3, 1])?
@@ -160,7 +157,7 @@ fn edits_and_slices() -> Result<()> {
     let finite = scalar!(Real, F64, 0.125);
     let nan = scalar!(Real,F64,bits 0x7ff8000000000012);
     let inf = scalar!(Real,F64,bits 0x7ff0000000000000);
-    let mut x = Tensor::new([axis(5)?, axis(4)?], Values(vec![finite; 20]))?;
+    let mut x = Tensor::new([axis(5), axis(4)], Values(vec![finite; 20]))?;
     let maximum = |x: &Tensor<Real, F64, 2>| {
         x.result_in(NEW_OBJ)
             .reduce::<Tensor<_, _, 1>>(Reduction::MAXIMUM, [2])
@@ -168,10 +165,10 @@ fn edits_and_slices() -> Result<()> {
     assert_eq!(maximum(&x)?.finish().read_component(Flat(1))?, finite);
     x.write_component(Flat(16), nan)?;
     assert_eq!(maximum(&x).unwrap_err().coordinate, [4, 4]);
-    let part: View<_, _, 2> = x.borrow_slice(
-        Selection([AxisSelection::range(1, 3, 1), AxisSelection::ALL]),
-        Access::READ,
-    )?;
+    let part: View<_, _, 2> = x.borrow_slice(Selection([
+        AxisSelection::range(1, 3, 1),
+        AxisSelection::ALL,
+    ]))?;
     assert_eq!(
         (&part)
             .result_in(NEW_OBJ)
@@ -194,10 +191,7 @@ fn complex_products() -> Result<()> {
         .cycle()
         .take(2 * 7 * 3 * 5)
         .collect::<Vec<_>>();
-    let x = Tensor::new(
-        [axis(2)?, axis(7)?, axis(3)?, axis(5)?],
-        Values(values.clone()),
-    )?;
+    let x = Tensor::new([axis(2), axis(7), axis(3), axis(5)], Values(values.clone()))?;
     let out = (&x)
         .result_in(NEW_OBJ)
         .reduce::<Tensor<_, _, 2>>(Reduction::PRODUCT, [3, 1])?
@@ -247,7 +241,7 @@ fn grouped_outputs(rt: &Runtime) -> Result<()> {
         for (i, v) in data.iter().enumerate() {
             expected[(i / 4) % n] += f64::from_ne_bytes(v.as_bytes().try_into().unwrap());
         }
-        let x = Tensor::new([axis(slabs)?, axis(n)?, axis(4)?], Values(data))?;
+        let x = Tensor::new([axis(slabs), axis(n), axis(4)], Values(data))?;
         for padding in [3, 0] {
             rt.configure(RuntimeConfig {
                 memory_budget: (len + n + padding) * 8,

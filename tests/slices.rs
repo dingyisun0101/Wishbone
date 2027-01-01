@@ -10,7 +10,7 @@ fn typed_slices() -> Result<()> {
         scalar!(Real, I16, 2),
         scalar!(Real, I16, 3),
     );
-    let axis = Axis::new(3, None, None)?;
+    let axis = Axis::new(3, None);
     let mut a = Matrix::new(
         axis.clone(),
         axis.clone(),
@@ -18,8 +18,8 @@ fn typed_slices() -> Result<()> {
         Property::SYMMETRIC,
     )?;
     let id = a.describe().tensor.storage.id;
-    let row = a.borrow_slice(Row(Position(2)), Access::READ)?;
-    let col = a.borrow_slice(Column(Position(2)), Access::READ)?;
+    let row = a.borrow_slice(Row(Position(2)))?;
+    let col = a.borrow_slice(Column(Position(2)))?;
     assert_eq!(row.describe().tensor.shape, [1, 3]);
     assert_eq!(col.describe().tensor.shape, [3, 1]);
     assert_eq!(row.describe().tensor.storage.id, id);
@@ -41,13 +41,11 @@ fn typed_slices() -> Result<()> {
     );
     assert_eq!(copy.describe().properties, Property::SYMMETRIC);
     assert_ne!(copy.describe().tensor.storage.id, id);
-    let single = copy.borrow_slice(Block(1..=1, 2..=2), Access::READ)?;
+    let single = copy.borrow_slice(Block(1..=1, 2..=2))?;
     assert_eq!(single.describe().tensor.shape, [1, 1]);
     assert_eq!(single.describe().properties, Property::GENERAL);
     assert_eq!(
-        a.borrow_slice(Block(1..=2, 2..=3), Access::READ)?
-            .describe()
-            .properties,
+        a.borrow_slice(Block(1..=2, 2..=3))?.describe().properties,
         Property::GENERAL
     );
     let err = a
@@ -65,15 +63,13 @@ fn typed_slices() -> Result<()> {
         ("extract_slice", Reason::OutOfRange)
     );
     assert_eq!(
-        a.borrow_slice(Row(Position(0)), Access::READ)
-            .unwrap_err()
-            .operation,
+        a.borrow_slice(Row(Position(0))).unwrap_err().operation,
         "borrow_slice"
     );
     let reduced = Selection([AxisSelection::fix(1), AxisSelection::ALL]);
-    assert!(a.borrow_slice(reduced.clone(), Access::READ).is_err());
+    assert!(a.borrow_slice(reduced.clone()).is_err());
     let tensor = a.as_tensor();
-    let rank_one: View<_, _, 1> = tensor.borrow_slice(reduced, Access::READ)?;
+    let rank_one: View<_, _, 1> = tensor.borrow_slice(reduced)?;
     assert_eq!(rank_one.describe().shape, [3]);
     let rank_two: Tensor<_, _, 2> = (&tensor)
         .result_in(NEW_OBJ)
@@ -83,11 +79,11 @@ fn typed_slices() -> Result<()> {
 
     // A failed nested edit keeps both declarations. A later successful
     // update must reach the root through a general intermediate row.
-    let mut block = (&mut a).borrow_slice(Block(2..=3, 2..=3), Access::WRITE)?;
-    let mut last = (&mut block).borrow_slice(Row(Position(2)), Access::WRITE)?;
+    let mut block = (&mut a).borrow_slice(Block(2..=3, 2..=3))?;
+    let mut last = (&mut block).borrow_slice(Row(Position(2)))?;
     assert!(last.write_component(Flat(3), z).is_err());
     assert_eq!(block.describe().properties, Property::SYMMETRIC);
-    let mut last = (&mut block).borrow_slice(Row(Position(2)), Access::WRITE)?;
+    let mut last = (&mut block).borrow_slice(Row(Position(2)))?;
     (&mut last)
         .result_in(SAME_OBJ)
         .scalar_multiplication(&two)?
@@ -113,7 +109,7 @@ fn typed_slices() -> Result<()> {
     assert_eq!(part.describe().shape, [1]);
     assert_eq!(part.read_component(Flat(1))?, two);
     v.write_slice(1..=1, &part, Conflict::REJECT)?;
-    let mut window = (&mut v).borrow_slice(2..=3, Access::WRITE)?;
+    let mut window = (&mut v).borrow_slice(2..=3)?;
     window.write_component(Flat(1), z)?;
     assert_eq!(v.read_component(Flat(1))?, two);
     assert_eq!(v.read_component(Flat(2))?, z);
@@ -121,8 +117,8 @@ fn typed_slices() -> Result<()> {
 
     let mut family: Family<Vector<Real, I16>> = Family::new(axis.clone(), axis.clone(), Fill(z))?;
     let subset = Selection([AxisSelection::members([1]), AxisSelection::range(2, 3, 1)]);
-    let mut f = (&mut family).borrow_slice(subset.clone(), Access::WRITE)?;
-    let mut member = (&mut f).borrow_member(Canonical([1]), Access::WRITE)?;
+    let mut f = (&mut family).borrow_slice(subset.clone())?;
+    let mut member = (&mut f).borrow_member(Canonical([1]))?;
     member.write_component(Flat(1), two)?;
     assert_eq!(family.read_component(Canonical([1, 2]))?, two);
     let owned = (&family)
@@ -145,18 +141,15 @@ fn typed_slices() -> Result<()> {
         ],
     )?;
     let reverse = AxisSelection::range(3, 1, -1);
-    let principal = diagonal.borrow_slice(Selection([reverse.clone(), reverse]), Access::READ)?;
+    let principal = diagonal.borrow_slice(Selection([reverse.clone(), reverse]))?;
     assert_eq!(
         principal.describe().properties,
         Property::from([Property::DIAGONAL, Property::SYMMETRIC])
     );
-    let different = diagonal.borrow_slice(
-        Selection([
-            AxisSelection::members([1, 3]),
-            AxisSelection::members([3, 1]),
-        ]),
-        Access::READ,
-    )?;
+    let different = diagonal.borrow_slice(Selection([
+        AxisSelection::members([1, 3]),
+        AxisSelection::members([3, 1]),
+    ]))?;
     assert_eq!(different.describe().properties, Property::GENERAL);
     labelled_submatrices()?;
     nested_edits()
@@ -166,11 +159,11 @@ fn typed_slices() -> Result<()> {
 fn nested_edits() -> Result<()> {
     let z = scalar!(Real, I16, 0);
     let one = scalar!(Real, I16, 1);
-    let axis = Axis::new(4, None, None)?;
+    let axis = Axis::new(4, None);
     let props = Property::from([Property::DIAGONAL, Property::SYMMETRIC]);
     let mut a = Matrix::new(axis.clone(), axis, Fill(z), props)?;
-    let mut corner = (&mut a).borrow_slice(Block(2..=4, 2..=4), Access::WRITE)?;
-    let mut column = (&mut corner).borrow_slice(Column(Position(2)), Access::WRITE)?;
+    let mut corner = (&mut a).borrow_slice(Block(2..=4, 2..=4))?;
+    let mut column = (&mut corner).borrow_slice(Column(Position(2)))?;
     column.write_component(Canonical([2, 1]), one)?;
     assert_eq!(corner.describe().properties, props);
     assert_eq!(a.describe().properties, props);
@@ -178,12 +171,12 @@ fn nested_edits() -> Result<()> {
 
     // Check declarations after the full symmetric write, never while only
     // one half of a symmetric pair has been committed.
-    let mut corner = (&mut a).borrow_slice(Block(2..=4, 2..=4), Access::WRITE)?;
+    let mut corner = (&mut a).borrow_slice(Block(2..=4, 2..=4))?;
     corner.write_slice(Block(1..=2, 1..=2), &one, Conflict::REJECT)?;
     assert_eq!(corner.describe().properties, Property::SYMMETRIC);
     assert_eq!(a.describe().properties, Property::SYMMETRIC);
-    let mut row = (&mut a).borrow_slice(Row(Position(3)), Access::WRITE)?;
-    let mut cell = (&mut row).borrow_slice(Column(Position(2)), Access::WRITE)?;
+    let mut row = (&mut a).borrow_slice(Row(Position(3)))?;
+    let mut cell = (&mut row).borrow_slice(Column(Position(2)))?;
     cell.write_component(Flat(1), z)?;
     assert_eq!(a.describe().properties, Property::GENERAL);
     assert_eq!(a.read_component(Canonical([2, 3]))?, one);
@@ -194,10 +187,9 @@ fn nested_edits() -> Result<()> {
 fn labelled_submatrices() -> Result<()> {
     let set = IndexSet::new(["a", "b", "c"])?;
     let (a, b, c) = (set.index("a")?, set.index("b")?, set.index("c")?);
-    let rows = Axis::new(3, Some((&set, set.members().to_vec())), Some("rows"))?;
+    let rows = Axis::new(&set, Some("rows"));
     let cols = Axis::new(
-        3,
-        Some((&set, vec![c.clone(), a.clone(), b.clone()])),
+        (&set, vec![c.clone(), a.clone(), b.clone()]),
         Some("columns"),
     )?;
     let z = scalar!(Complex, F64, 0.0, 0.0);
@@ -208,25 +200,20 @@ fn labelled_submatrices() -> Result<()> {
         Property::UPPER_TRIANGULAR,
     ]);
     let mut m = Matrix::new(rows, cols, Fill(z), props)?;
-    let row = m.borrow_slice(Row(Identity(&a)), Access::READ)?;
+    let row = m.borrow_slice(Row(Identity(&a)))?;
     assert_eq!(row.describe().tensor.shape, [1, 3]);
     assert_eq!(row.read_component(ByIndex([&a, &c]))?, z);
     assert_eq!(
-        m.borrow_slice(Column(Identity(&c)), Access::READ)?
+        m.borrow_slice(Column(Identity(&c)))?
             .describe()
             .tensor
             .shape,
         [3, 1]
     );
     let unrelated = IndexSet::new(["a"])?.index("a")?;
-    assert!(
-        m.borrow_slice(Row(Identity(&unrelated)), Access::READ)
-            .is_err()
-    );
+    assert!(m.borrow_slice(Row(Identity(&unrelated))).is_err());
     assert_eq!(
-        m.borrow_slice(Block(1..=2, 1..=2), Access::READ)?
-            .describe()
-            .properties,
+        m.borrow_slice(Block(1..=2, 1..=2))?.describe().properties,
         Property::GENERAL
     );
     let before = (&m)
@@ -234,8 +221,8 @@ fn labelled_submatrices() -> Result<()> {
         .extract_slice(Block(1..=2, 2..=3))?
         .finish();
     assert_eq!(before.describe().properties, props);
-    let mut principal = (&mut m).borrow_slice(Block(1..=2, 2..=3), Access::WRITE)?;
-    let mut off = (&mut principal).borrow_slice(Block(1..=1, 2..=2), Access::WRITE)?;
+    let mut principal = (&mut m).borrow_slice(Block(1..=2, 2..=3))?;
+    let mut off = (&mut principal).borrow_slice(Block(1..=1, 2..=2))?;
     off.write_component(Flat(1), i)?;
     assert_eq!(principal.describe().properties, Property::UPPER_TRIANGULAR);
     assert_eq!(m.describe().properties, Property::UPPER_TRIANGULAR);

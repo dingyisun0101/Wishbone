@@ -1,11 +1,11 @@
 //! Common entry kernels must give identical mathematics for both receivers.
-use wishbone::{Category, Result, prelude::*, runtime::*, storage::Exceptions};
+use wishbone::{Category, Result, prelude::*, storage::Exceptions};
 #[test]
 fn matrix_application_and_declarations() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     let xy = IndexSet::new(["x", "y"])?;
-    let axis = Axis::new(2, Some((&xy, xy.members().to_vec())), None)?;
-    let rev = Axis::new(2, Some((&xy, vec![xy.index("y")?, xy.index("x")?])), None)?;
+    let axis = Axis::new(&xy, None);
+    let rev = Axis::new((&xy, vec![xy.index("y")?, xy.index("x")?]), None)?;
     let (a, b, c, d, z, m) = (
         scalar!(Real, I16, 1),
         scalar!(Real, I16, 2),
@@ -82,7 +82,7 @@ fn matrix_application_and_declarations() -> Result<()> {
     )?;
     diag.write_component(Canonical([1, 2]), b)?;
     assert_eq!(diag.describe().properties, Property::UPPER_TRIANGULAR);
-    let n = Axis::new(3, None, None)?;
+    let n = Axis::new(3, None);
     let sparse = Matrix::new(
         n.clone(),
         n.clone(),
@@ -92,7 +92,7 @@ fn matrix_application_and_declarations() -> Result<()> {
     let x = Vector::new(n, Values([a, b, c]))?;
     let transpose = sparse.as_tensor();
     let tr = Matrix::borrow(
-        transpose.permute([2, 1], Access::READ)?,
+        transpose.permute([2, 1])?,
         [Role::ROW, Role::COLUMN],
         Property::GENERAL,
     )?;
@@ -112,7 +112,7 @@ fn matrix_application_and_declarations() -> Result<()> {
         tx.into_tensor().into_storage().0.iter().collect::<Vec<_>>(),
         [scalar!(Real, I16, 9), b, z]
     );
-    let q = Axis::new(1, None, None)?;
+    let q = Axis::new(1, None);
     let iv = Vector::new(q.clone(), Fill(scalar!(Complex, F64, 1.0, 1.0)))?;
     let im = Matrix::new(
         q.clone(),
@@ -134,26 +134,26 @@ fn matrix_application_and_declarations() -> Result<()> {
         .finish();
     assert_eq!(inner, scalar!(Complex, F64, 2.0, 0.0));
     let velocities = Matrix::new(
-        Axis::new(2, None, None)?,
-        Axis::new(3, None, None)?,
+        Axis::new(2, None),
+        Axis::new(3, None),
         Values([c, d, z, z, a, z]),
         Property::GENERAL,
     )?;
     let data = velocities.as_tensor();
     let transpose = Matrix::borrow(
-        data.permute([2, 1], Access::READ)?,
+        data.permute([2, 1])?,
         [Role::ROW, Role::COLUMN],
         Property::GENERAL,
     )?;
     // Store every other column as padding. Neither operand is contiguous.
     let padded = Tensor::new(
-        [Axis::new(2, None, None)?, Axis::new(6, None, None)?],
+        [Axis::new(2, None), Axis::new(6, None)],
         Values([c, m, d, m, z, m, z, m, a, m, z, m]),
     )?;
-    let rows = padded.borrow_slice::<View<'_, _, _, 2>>(
-        Selection([AxisSelection::ALL, AxisSelection::members([1, 3, 5])]),
-        Access::READ,
-    )?;
+    let rows = padded.borrow_slice::<View<'_, _, _, 2>>(Selection([
+        AxisSelection::ALL,
+        AxisSelection::members([1, 3, 5]),
+    ]))?;
     let left = Matrix::borrow(rows.as_view(), [Role::ROW, Role::COLUMN], Property::GENERAL)?;
     let right = Matrix::borrow(rows.as_view(), [Role::COLUMN, Role::ROW], Property::GENERAL)?;
     let strided = (&left)

@@ -8,7 +8,7 @@ fn cold_failure_cache_eviction_and_recovery() -> Result<()> {
     let mut s = RandomStream::new(Seed::fixed(7))?;
     let z = scalar!(Real, F64, 0.);
     let law = Uniform(Included(z), Excluded(scalar!(Real, F64, 1.)));
-    let axis = Axis::new(32, None, None)?;
+    let axis = Axis::new(32, None);
     // Counters with their collision scratch require 768 bytes. The output
     // requires another 256. Each alone fits 900 bytes.
     let err = Vector::<Real, F64>::new(axis.clone(), Random(&mut s, Draw::NEXT, law)).unwrap_err();

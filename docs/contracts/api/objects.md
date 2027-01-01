@@ -11,14 +11,16 @@ Use `new` to build a vector or matrix directly, `from_tensor` to take ownership 
 | Starting point | Vector | Matrix |
 | --- | --- | --- |
 | Axes and initial values | `Vector::new(components, values)?` | `Matrix::new(rows, columns, values, Property::GENERAL)?` |
-| Owned tensor | `Vector::from_tensor(data, roles)?` | `Matrix::from_tensor(data, roles, Property::GENERAL)?` |
-| Tensor view | `Vector::borrow(view, roles)?` | `Matrix::borrow(view, roles, Property::GENERAL)?` |
+| Owned tensor | `Vector::from_tensor(data)` | `Matrix::from_tensor(data, roles, Property::GENERAL)?` |
+| Tensor view | `Vector::borrow(view)` | `Matrix::borrow(view, roles, Property::GENERAL)?` |
 
 For `new`, pass one [`Axis`](tensors.md#indices-and-axes) for the components of a vector or two axes for the rows and columns of a matrix. Argument position supplies each role. Reject conflicting roles. A successful call creates an independent object.
 
 Initialize the entries with [`Fill`, `Values` or `Exceptions`](values.md#standalone-storage) using wrapped scalars. Supply one value per component or matrix entry when using `Values`. Follow component order for a vector and row order for a matrix, with the column index varying fastest. The typed entries or expected result must determine the [domain and dtype](README.md#domain-and-dtype), including for empty inputs.
 
-For `from_tensor` and `borrow`, `roles` identifies the existing component axis or the row and column axes. The source must have order one for a vector and order two for a matrix. Both preserve the source's domain, dtype, axes and logical values. A successful `from_tensor` retains [identity and operation history](../objects.md#ownership-and-validation). On failure it returns the original tensor with the error. A borrowed interpretation retains the view's lifetime and permissions.
+A vector uses the sole axis of an order-one tensor for its components. Rust checks the order, so `Vector::from_tensor` and `Vector::borrow` return the vector directly. For an order-two matrix, specify which axis gives rows and which gives columns. An invalid role assignment or property returns an error. An unsuccessful owned interpretation returns the tensor with that error.
+
+Both interpretations preserve domain, dtype, axes and logical values. The owned form retains [identity and operation history](../objects.md#ownership-and-validation). The borrowed form retains the view's lifetime and permissions.
 
 List roles in the source's axis order. With `[Role::COLUMN, Role::ROW]` the second source axis supplies rows. A family may interleave membership and component axes. The interpreted tensor exposes membership axes in source order followed by components, with rows before columns. Borrowing only changes how coordinates are read. Taking ownership can require allocating a reordered payload.
 
@@ -30,7 +32,7 @@ The following operations are common to vectors, matrices and [families](#indexed
 | `as_tensor` | — | A read view of the same data |
 | `into_tensor` | — | Consume the owned wrapper and return its tensor. |
 | `read_component`, `write_component`, `write_slice` | Same arguments as the [tensor methods](tensors.md#tensors) | Read entries or apply checked edits in the object's logical coordinates |
-| `borrow_slice` | Selection, access | Borrow the same type with every axis retained. |
+| `borrow_slice` | Selection | Borrow the same type with every axis retained. |
 | `extract_slice` | Selection | `NEW_OBJ` only. Keep an independent object of the same type. |
 | `copy` | — | `NEW_OBJ` only. An independent owned object preserving the declared interpretation. |
 
@@ -57,7 +59,7 @@ let saved = (&a)
     .extract_slice(Column(Position(3)))?
     .finish();
 
-let mut row = (&mut a).borrow_slice(Row(Position(2)), Access::WRITE)?;
+let mut row = (&mut a).borrow_slice(Row(Position(2)))?;
 row.write_component(Canonical([1, 3]), replacement)?;
 a.write_slice(Column(Position(3)), &saved, Conflict::REJECT)?;
 ```
@@ -142,8 +144,8 @@ An owned `Family` has [variable membership and a fixed member type](../objects.m
 | Operation | Arguments | Result |
 | --- | --- | --- |
 | `edit_membership` | One or more explicit membership changes | Apply all changes together. Return success or an error with every participating family unchanged. |
-| `borrow_member` | One address on the family axes, access | One scalar or a borrowed member with its declared interpretation. Write access is checked. |
-| `borrow_members` | Selection on family axes, access | A borrowed family over the remaining family axes, or one member when all are fixed |
+| `borrow_member` | One address on the family axes | One scalar or a borrowed member with its declared interpretation. Write access is checked. |
+| `borrow_members` | Selection on family axes | A borrowed family over the remaining family axes, or one member when all are fixed |
 | `reduce` | Reduction, selected family axes | `NEW_OBJ` only. Combine matching member components across those axes. Return a family if family axes remain or a single result otherwise. |
 
 For next-stage [category assignments](randomness.md#categories-and-exact-weights), use [`CountedAssignment::new(labels, U8, [2])`](histograms.md#grouping-across-axes) to maintain exact counts over the second membership axis. The free axes index the count vectors.
@@ -151,7 +153,7 @@ For next-stage [category assignments](randomness.md#categories-and-exact-weights
 Address one member with `Canonical`, `ByIndex` or `ByAxis` on the membership axes. The member's own axes stay free. A scalar member read returns a value. A vector or matrix member keeps its mathematical interpretation.
 
 ```rust
-let velocity = velocities.borrow_member(ByIndex([&time, &particle]), Access::READ)?;
+let velocity = velocities.borrow_member(ByIndex([&time, &particle]))?;
 let y = velocity.read_component(Canonical([2]))?;
 ```
 
@@ -246,7 +248,6 @@ let lengths: Family<Scalar<Real, F64>, 1> = (&vectors)
 let mut selected: Family<Vector<Real, F64>, 2, ViewMut<'_, Real, F64, 2>> =
     (&mut vectors).borrow_members(
         Selection([AxisSelection::members([1, 3])]),
-        Access::WRITE,
     )?;
 (&mut selected)
     .result_in(SAME_OBJ)

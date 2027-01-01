@@ -2,20 +2,16 @@
 use wishbone::{Category, Result, prelude::*, runtime::*, types::Change};
 #[test]
 fn grouped_edits_and_shared_matrices() -> Result<()> {
-    let runtime = Runtime::setup(RuntimeConfig::default().log_from(NORMAL))?;
+    let runtime = RuntimeConfig::default().log_from(NORMAL).start()?;
     let particles = IndexSet::new(["A", "B", "C"])?;
     let a = particles.index("A")?;
     let b = particles.index("B")?;
     let c = particles.index("C")?;
-    let ab = Axis::new(2, Some((&particles, vec![a.clone(), b.clone()])), None)?;
-    let ba = Axis::new(2, Some((&particles, vec![b.clone(), a.clone()])), None)?;
+    let ab = Axis::new((&particles, vec![a.clone(), b.clone()]), None)?;
+    let ba = Axis::new((&particles, vec![b.clone(), a.clone()]), None)?;
     let xyz = IndexSet::new(["x", "y", "z"])?;
-    let components = Axis::new(3, Some((&xyz, xyz.members().to_vec())), None)?;
-    let zyx = Axis::new(
-        3,
-        Some((&xyz, xyz.members().iter().rev().cloned().collect())),
-        None,
-    )?;
+    let components = Axis::new(&xyz, None);
+    let zyx = Axis::new((&xyz, xyz.members().iter().rev()), None)?;
     let (z, o, t, three, four, five, six, m, neg) = (
         scalar!(Real, F64, 0.0),
         scalar!(Real, F64, 1.0),
@@ -35,7 +31,7 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
     sources[0].write_component(Flat(1), t)?;
     assert_eq!(
         velocities
-            .borrow_member(ByIndex([&b]), Access::READ)?
+            .borrow_member(ByIndex([&b]))?
             .read_component(Flat(1))?,
         z
     );
@@ -66,7 +62,7 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
     );
     assert_eq!(
         positions
-            .borrow_member(ByIndex([&a]), Access::READ)?
+            .borrow_member(ByIndex([&a]))?
             .read_component(Flat(1))?,
         t
     );
@@ -124,7 +120,7 @@ fn grouped_edits_and_shared_matrices() -> Result<()> {
             .is_err()
     );
     let times = IndexSet::new([0, 1])?;
-    let time = Axis::new(2, Some((&times, times.members().to_vec())), None)?;
+    let time = Axis::new(&times, None);
     let mut both: Family<Vector<Real, F64>, 3> = Family::new(
         [time, ba],
         components.clone(),

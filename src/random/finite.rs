@@ -30,10 +30,10 @@ fn encode(v: &Key, out: &mut Vec<u8>) {
 }
 pub(super) fn order(axis: &Axis) -> Vec<usize> {
     let mut positions: Vec<_> = (0..axis.len).collect();
-    if let Some(ids) = axis.describe().1 {
+    if let Some(ids) = axis.describe().indices {
         positions.sort_by_cached_key(|&p| {
             let mut bytes = Vec::new();
-            encode(ids[p].describe().1, &mut bytes);
+            encode(ids[p].describe().key, &mut bytes);
             bytes
         });
     }
@@ -200,7 +200,7 @@ impl<T: DType> IntegerWeights<T> {
         Ok(self
             .axis
             .describe()
-            .1
+            .indices
             .map_or(Member::Position(p + 1), |v| Member::Identity(v[p].clone())))
     }
     /// Remove one item's entire mass from just this sampling request.
@@ -515,7 +515,7 @@ impl Index {
         let axis = source.2.0.axis();
         let labels = axis
             .describe()
-            .1
+            .indices
             .ok_or_else(|| invalid("missing category labels"))?;
         Random(
             source.0,

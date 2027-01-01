@@ -6,7 +6,7 @@ use crate::{
     destination::{Independent, Output},
     family::MemberType,
     selection::Plan,
-    view::{Assignment, Read, Writable, Write},
+    view::{Assignment, Writable},
 };
 use std::ops::RangeInclusive;
 
@@ -49,11 +49,11 @@ impl From<RangeInclusive<usize>> for Selection<1> {
 
 /// Borrow a vector, matrix or family without fixing any of its axes.
 /// Use the tensor interpretation for an explicit reduction of order.
-pub trait SliceAccess<P, const N: usize>: Sized {
+pub trait SliceAccess<const N: usize>: Sized {
     /// The same mathematical type with the requested borrowing permission.
     type Output;
     /// Retain all axes, including singleton axes, for the duration of the borrow.
-    fn borrow_slice(self, selection: impl Into<Selection<N>>, access: P) -> Result<Self::Output>;
+    fn borrow_slice(self, selection: impl Into<Selection<N>>) -> Result<Self::Output>;
 }
 
 fn selected<const N: usize>(
@@ -144,7 +144,7 @@ fn refresh_entry<D: Domain, T: DType>(
     let [row, col] = &plan.axes;
     let n = row.len;
     let (i, c) = (k / n, k % n);
-    let (j, paired_col) = match (row.describe().1, col.describe().1) {
+    let (j, paired_col) = match (row.describe().indices, col.describe().indices) {
         (Some(r), Some(s)) => (
             row.position(&s[c]).expect("validated row correspondence"),
             col.position(&r[i])
@@ -171,22 +171,18 @@ pub(crate) fn write_matrix_component<D: Domain, T: DType>(
     Ok(())
 }
 
-impl<'a, D: Domain, T: DType, B: TensorSource<D, T, 2>> SliceAccess<Read, 2>
-    for &'a Matrix<D, T, B>
-{
+impl<'a, D: Domain, T: DType, B: TensorSource<D, T, 2>> SliceAccess<2> for &'a Matrix<D, T, B> {
     type Output = Matrix<D, T, View<'a, D, T, 2>>;
-    fn borrow_slice(self, selection: impl Into<Selection<2>>, _: Read) -> Result<Self::Output> {
+    fn borrow_slice(self, selection: impl Into<Selection<2>>) -> Result<Self::Output> {
         let v = self.as_tensor();
         let plan = selected(&v.plan, selection, "borrow_slice")?;
         let properties = inherited(self.properties, &v.plan, &plan);
         Ok(Matrix::wrap(View::from_parts(v.storage, plan), properties))
     }
 }
-impl<'a, D: Domain, T: DType, B: Writable<D, T, 2>> SliceAccess<Write, 2>
-    for &'a mut Matrix<D, T, B>
-{
+impl<'a, D: Domain, T: DType, B: Writable<D, T, 2>> SliceAccess<2> for &'a mut Matrix<D, T, B> {
     type Output = Matrix<D, T, ViewMut<'a, D, T, 2>>;
-    fn borrow_slice(self, selection: impl Into<Selection<2>>, _: Write) -> Result<Self::Output> {
+    fn borrow_slice(self, selection: impl Into<Selection<2>>) -> Result<Self::Output> {
         let mut v = self.data.writable();
         let plan = selected(&v.plan, selection, "borrow_slice")?;
         let properties = inherited(self.properties, &v.plan, &plan);
@@ -221,21 +217,17 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
         Ok(Output::ready(Matrix::wrap(data, properties)))
     }
 }
-impl<'a, D: Domain, T: DType, B: TensorSource<D, T, 1>> SliceAccess<Read, 1>
-    for &'a Vector<D, T, B>
-{
+impl<'a, D: Domain, T: DType, B: TensorSource<D, T, 1>> SliceAccess<1> for &'a Vector<D, T, B> {
     type Output = Vector<D, T, View<'a, D, T, 1>>;
-    fn borrow_slice(self, selection: impl Into<Selection<1>>, _: Read) -> Result<Self::Output> {
+    fn borrow_slice(self, selection: impl Into<Selection<1>>) -> Result<Self::Output> {
         let mut v = self.as_tensor();
         v.plan = selected(&v.plan, selection, "borrow_slice")?;
         Ok(Vector::wrap(v))
     }
 }
-impl<'a, D: Domain, T: DType, B: Writable<D, T, 1>> SliceAccess<Write, 1>
-    for &'a mut Vector<D, T, B>
-{
+impl<'a, D: Domain, T: DType, B: Writable<D, T, 1>> SliceAccess<1> for &'a mut Vector<D, T, B> {
     type Output = Vector<D, T, ViewMut<'a, D, T, 1>>;
-    fn borrow_slice(self, selection: impl Into<Selection<1>>, _: Write) -> Result<Self::Output> {
+    fn borrow_slice(self, selection: impl Into<Selection<1>>) -> Result<Self::Output> {
         let mut v = self.data.writable();
         v.plan = selected(&v.plan, selection, "borrow_slice")?;
         Ok(Vector::wrap(v))
@@ -255,11 +247,11 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
     }
 }
 
-impl<'a, M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>> SliceAccess<Read, N>
+impl<'a, M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>> SliceAccess<N>
     for &'a Family<M, N, B>
 {
     type Output = Family<M, N, View<'a, M::D, M::T, N>>;
-    fn borrow_slice(self, selection: impl Into<Selection<N>>, _: Read) -> Result<Self::Output> {
+    fn borrow_slice(self, selection: impl Into<Selection<N>>) -> Result<Self::Output> {
         let mut v = self.as_tensor();
         let s = selection.into();
         let d = self.declarations.slice(&v.plan, s.clone())?;
@@ -267,11 +259,11 @@ impl<'a, M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>> SliceAcc
         Ok(Family::with_declarations(v, d))
     }
 }
-impl<'a, M: MemberType, const N: usize, B: Writable<M::D, M::T, N>> SliceAccess<Write, N>
+impl<'a, M: MemberType, const N: usize, B: Writable<M::D, M::T, N>> SliceAccess<N>
     for &'a mut Family<M, N, B>
 {
     type Output = Family<M, N, ViewMut<'a, M::D, M::T, N>>;
-    fn borrow_slice(self, selection: impl Into<Selection<N>>, _: Write) -> Result<Self::Output> {
+    fn borrow_slice(self, selection: impl Into<Selection<N>>) -> Result<Self::Output> {
         let mut v = self.data.writable();
         let s = selection.into();
         let d = self.declarations.slice(&v.plan, s.clone())?;

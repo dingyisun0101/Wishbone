@@ -4,21 +4,16 @@ use wishbone::{
     graph::projection::{Adjacency, AdjacencyAxes, EdgeIds, LoopCount, Loss, Projection},
     graph::*,
     prelude::*,
-    runtime::*,
     storage::Exceptions,
 };
 
 #[test]
 fn directed_and_undirected_count_imports() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     let vertices = IndexSet::new(["A", "B", "C"])?;
     let [a, b, c] = ["A", "B", "C"].map(|key| vertices.index(key).unwrap());
-    let source = Axis::new(3, Some((&vertices, vertices.members().to_vec())), None)?;
-    let destination = Axis::new(
-        3,
-        Some((&vertices, vec![c.clone(), a.clone(), b.clone()])),
-        None,
-    )?;
+    let source = Axis::new(&vertices, None);
+    let destination = Axis::new((&vertices, vec![c.clone(), a.clone(), b.clone()]), None)?;
     let zero = scalar!(Real, U64, 0);
     let one = scalar!(Real, U64, 1);
     let two = scalar!(Real, U64, 2);

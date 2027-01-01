@@ -3,15 +3,10 @@ use wishbone::{random::*, statistics::*, types::Change};
 
 pub fn check() {
     let members = IndexSet::new([1, 2, 3]).unwrap();
-    let site = Axis::new(
-        2,
-        Some((&members, members.members()[..2].to_vec())),
-        Some("site"),
-    )
-    .unwrap();
+    let site = Axis::new((&members, members.members()[..2].to_vec()), Some("site")).unwrap();
     let id = members.index(3).unwrap();
     let labels = IndexSet::new(["a", "b"]).unwrap();
-    let classes = Axis::new(2, Some((&labels, labels.members().to_vec())), None).unwrap();
+    let classes = Axis::new(&labels, None);
     let a = labels.index("a").unwrap();
     let b = labels.index("b").unwrap();
     let make = || {
@@ -33,9 +28,9 @@ pub fn check() {
                 .result_in(NEW_OBJ)
                 .extract_slice::<1>(Selection([AxisSelection::members([2, 1])]))?
                 .finish();
-            assert_eq!(part.borrow_member(Flat(1), Access::READ)?, &b);
+            assert_eq!(part.borrow_member(Flat(1))?, &b);
             assert!(f.replace_member(Flat(2), &a)?.is_some());
-            assert_eq!(f.borrow_member(Flat(2), Access::READ)?, &a);
+            assert_eq!(f.borrow_member(Flat(2))?, &a);
         }
     );
     case!(
@@ -46,7 +41,7 @@ pub fn check() {
         {
             let mut h = CountedAssignment::new(make()?, U8, [1])?;
             h.replace_member(Flat(1), &b)?;
-            assert_eq!(h.assignments().borrow_member(Flat(1), Access::READ)?, &b);
+            assert_eq!(h.assignments().borrow_member(Flat(1))?, &b);
             assert_eq!(h.borrow_histogram().axes().1, &classes);
             assert_eq!(
                 h.borrow_histogram().read_component(Canonical([2]))?,
@@ -82,7 +77,7 @@ pub fn check() {
                 .and(Change::counted(&mut h, 1, rows(), vec![]));
             Family::edit_membership(edit)?;
             assert_eq!(x.read_component(Flat(3))?, real!(3.));
-            assert_eq!(f.borrow_member(Flat(3), Access::READ)?, &a);
+            assert_eq!(f.borrow_member(Flat(3))?, &a);
             assert_eq!(
                 h.borrow_histogram().read_component(Canonical([1]))?,
                 scalar!(Real, U8, 2)

@@ -12,18 +12,6 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-/// Permission arguments for a structural call.
-pub struct Access;
-/// A shared read permission.
-pub struct Read(());
-/// An exclusive edit permission.
-pub struct Write(());
-impl Access {
-    /// Borrow entries for reading.
-    pub const READ: Read = Read(());
-    /// Borrow entries exclusively for editing.
-    pub const WRITE: Write = Write(());
-}
 /// A borrowed read mapping onto an owner.
 #[derive(Debug)]
 pub struct View<'a, D: Domain, T: DType, const N: usize> {
@@ -166,31 +154,34 @@ impl<D: Domain, T: DType, const N: usize> TensorSource<D, T, N> for ViewMut<'_, 
     }
 }
 
-/// Borrow a structural result. Use an explicit mutable receiver with write permission.
-pub trait Structure<P, const N: usize>: Sized {
+/// A shared receiver yields read access. Borrow `(&mut tensor)` for an editable view.
+///
+/// ```compile_fail,E0308
+/// use wishbone::prelude::*;
+/// fn edit(t: &Tensor<Real, F64, 2>) -> wishbone::Result<()> {
+///     let _: ViewMut<'_, Real, F64, 1> = t.flatten()?;
+///     Ok(())
+/// }
+/// ```
+pub trait Structure<const N: usize>: Sized {
     /// Result borrowing the original owner, with a statically determined order.
     type Borrowed<const M: usize>;
     /// The expected result fixes the number of free indices. A fully bound selection
     /// reads a Scalar or yields one exclusive entry for a write.
-    fn borrow_slice<R: Selected<Self, P, N>>(
-        self,
-        selection: impl Into<Selection<N>>,
-        access: P,
-    ) -> Result<R> {
-        R::select_from(self, selection.into(), access).map_err(|e| e.during("borrow_slice"))
+    fn borrow_slice<R: Selected<Self, N>>(self, selection: impl Into<Selection<N>>) -> Result<R> {
+        R::select_from(self, selection.into()).map_err(|e| e.during("borrow_slice"))
     }
     /// Reorder all axes using one-based positions.
-    fn permute(self, order: [impl Into<crate::AxisRef>; N], access: P)
-    -> Result<Self::Borrowed<N>>;
+    fn permute(self, order: [impl Into<crate::AxisRef>; N]) -> Result<Self::Borrowed<N>>;
     /// Preserve canonical flat order with new explicit axes.
-    fn reshape<const M: usize>(self, axes: [Axis; M], access: P) -> Result<Self::Borrowed<M>>;
+    fn reshape<const M: usize>(self, axes: [Axis; M]) -> Result<Self::Borrowed<M>>;
     /// Expose a single positional axis in canonical order.
-    fn flatten(self, access: P) -> Result<Self::Borrowed<1>>;
+    fn flatten(self) -> Result<Self::Borrowed<1>>;
 }
 /// A result of selecting a fixed number of indices from a borrowed source.
-pub trait Selected<S, P, const N: usize>: Sized {
+pub trait Selected<S, const N: usize>: Sized {
     /// Check the requested result order before exposing any entries.
-    fn select_from(source: S, selection: Selection<N>, access: P) -> Result<Self>;
+    fn select_from(source: S, selection: Selection<N>) -> Result<Self>;
 }
 /// Exclusive access to a single selected scalar with no remaining free axes.
 #[derive(Debug)]
@@ -221,18 +212,16 @@ pub(crate) fn read_fixed<D: Domain, T: DType, const N: usize>(
 
 macro_rules! scalar_select {
     ($source:ty,Read,$borrow:ident,$get:expr) => {
-        impl<'a, D: Domain, T: DType, const N: usize> Selected<$source, Read, N> for Scalar<D, T> {
-            fn select_from($borrow: $source, selection: Selection<N>, _: Read) -> Result<Self> {
+        impl<'a, D: Domain, T: DType, const N: usize> Selected<$source, N> for Scalar<D, T> {
+            fn select_from($borrow: $source, selection: Selection<N>) -> Result<Self> {
                 let (storage, plan) = $get;
                 read_fixed(storage, &plan, selection, "borrow_slice")
             }
         }
     };
     ($source:ty,Write,$borrow:ident,$get:expr) => {
-        impl<'a, D: Domain, T: DType, const N: usize> Selected<$source, Write, N>
-            for EntryMut<'a, D, T>
-        {
-            fn select_from($borrow: $source, selection: Selection<N>, _: Write) -> Result<Self> {
+        impl<'a, D: Domain, T: DType, const N: usize> Selected<$source, N> for EntryMut<'a, D, T> {
+            fn select_from($borrow: $source, selection: Selection<N>) -> Result<Self> {
                 let (storage, plan) = $get;
                 Ok(EntryMut(ViewMut::from_parts(
                     storage,
@@ -245,10 +234,10 @@ macro_rules! scalar_select {
 macro_rules! structure {
     ($source:ty,$perm:ident,$view:ident,$borrow:ident,$get:expr) => {
         scalar_select!($source, $perm, $borrow, $get);
-        impl<'a, D: Domain, T: DType, const N: usize, const M: usize> Selected<$source, $perm, N>
+        impl<'a, D: Domain, T: DType, const N: usize, const M: usize> Selected<$source, N>
             for $view<'a, D, T, M>
         {
-            fn select_from($borrow: $source, selection: Selection<N>, _: $perm) -> Result<Self> {
+            fn select_from($borrow: $source, selection: Selection<N>) -> Result<Self> {
                 if M == 0 {
                     return Err(crate::index::mismatch(
                         "use Scalar or EntryMut for fully bound selections",
@@ -258,13 +247,9 @@ macro_rules! structure {
                 Ok($view::from_parts(storage, plan.select(selection, false)?))
             }
         }
-        impl<'a, D: Domain, T: DType, const N: usize> Structure<$perm, N> for $source {
+        impl<'a, D: Domain, T: DType, const N: usize> Structure<N> for $source {
             type Borrowed<const M: usize> = $view<'a, D, T, M>;
-            fn permute(
-                self,
-                order: [impl Into<crate::AxisRef>; N],
-                _: $perm,
-            ) -> Result<Self::Borrowed<N>> {
+            fn permute(self, order: [impl Into<crate::AxisRef>; N]) -> Result<Self::Borrowed<N>> {
                 let $borrow = self;
                 let (storage, plan) = $get;
                 Ok($view::from_parts(
@@ -276,16 +261,12 @@ macro_rules! structure {
                     )?,
                 ))
             }
-            fn reshape<const M: usize>(
-                self,
-                axes: [Axis; M],
-                _: $perm,
-            ) -> Result<Self::Borrowed<M>> {
+            fn reshape<const M: usize>(self, axes: [Axis; M]) -> Result<Self::Borrowed<M>> {
                 let $borrow = self;
                 let (storage, plan) = $get;
                 Ok($view::from_parts(storage, plan.reshape(axes)?))
             }
-            fn flatten(self, _: $perm) -> Result<Self::Borrowed<1>> {
+            fn flatten(self) -> Result<Self::Borrowed<1>> {
                 let $borrow = self;
                 let (storage, plan) = $get;
                 Ok($view::from_parts(storage, plan.flatten()?))
@@ -868,7 +849,7 @@ impl<D: Domain, T: DType, const M: usize> SelectedValue<D, T> for Tensor<D, T, M
         view: View<'_, D, T, N>,
         selection: Selection<N>,
     ) -> Result<Output<Self>> {
-        view.borrow_slice::<View<'_, D, T, M>>(selection, Access::READ)?
+        view.borrow_slice::<View<'_, D, T, M>>(selection)?
             .structural("extract_slice")
     }
 }
@@ -881,7 +862,7 @@ macro_rules! independent_structure {
         ) -> Result<Output<Tensor<D, T, N>>> {
             let _placement = self.enter("permute")?;
             crate::destination::Slot::get(&self.slot)
-                .permute(order, Access::READ)?
+                .permute(order)?
                 .structural("permute")
         }
         /// Own the selected entries, or a scalar when every axis is fixed.
@@ -900,14 +881,14 @@ macro_rules! independent_structure {
         pub fn reshape<const M: usize>(self, axes: [Axis; M]) -> Result<Output<Tensor<D, T, M>>> {
             let _placement = self.enter("reshape")?;
             crate::destination::Slot::get(&self.slot)
-                .reshape(axes, Access::READ)?
+                .reshape(axes)?
                 .structural("reshape")
         }
         /// Own a flat copy in logical order.
         pub fn flatten(self) -> Result<Output<Tensor<D, T, 1>>> {
             let _placement = self.enter("flatten")?;
             crate::destination::Slot::get(&self.slot)
-                .flatten(Access::READ)?
+                .flatten()?
                 .structural("flatten")
         }
         /// Own independently editable repeated entries.

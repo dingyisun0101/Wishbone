@@ -600,8 +600,8 @@ fn total_trials(stats: &wishbone::runtime::Statistics) -> (u64, u128) {
 /// Fixtures use exact small integers. Native inputs and wrapped inputs are
 /// constructed independently from the same deterministic sequence of keys.
 pub type Number = Scalar<Real, F64>;
-pub fn axis(n: usize) -> Result<Axis> {
-    Axis::new(n, None, None)
+pub fn axis(n: usize) -> Axis {
+    Axis::new(n, None)
 }
 pub fn key(i: usize) -> usize {
     (i.wrapping_mul(17) ^ (i / 7) ^ (i / 31)) % 5

@@ -46,7 +46,7 @@ pub fn convert(t: &Trial) -> Result<()> {
                     scalar!(Real, F64, 3.3),
                 ];
                 Tensor::new(
-                    [axis(n)?],
+                    [axis(n)],
                     Values((0..n).map(|i| table[key(i)]).collect::<Vec<_>>()),
                 )
             },
@@ -89,7 +89,7 @@ pub fn gather(t: &Trial) -> Result<()> {
         ),
         Backend::Wishbone => t.run(
             &shape,
-            || Tensor::new([axis(n)?, axis(4)?], Values(numbers(4 * n)?)),
+            || Tensor::new([axis(n), axis(4)], Values(numbers(4 * n)?)),
             |x| {
                 Ok((&*x)
                     .result_in(NEW_OBJ)
@@ -205,7 +205,7 @@ pub fn outer_axes(t: &Trial) -> Result<()> {
         ),
         Backend::Wishbone => t.run(
             &shape,
-            || Tensor::new([axis(3)?, axis(n)?, axis(4)?], Values(numbers(n * 12)?)),
+            || Tensor::new([axis(3), axis(n), axis(4)], Values(numbers(n * 12)?)),
             |x| Ok((&*x).result_in(NEW_OBJ).reduce(reduction, [1, 3])?.finish()),
             |_, z: Tensor<Real, F64, 1>, _| {
                 verify(z, &expected);
@@ -271,7 +271,7 @@ pub fn mixed_sum(t: &Trial) -> Result<()> {
             &shape,
             || {
                 Tensor::new(
-                    [axis(3)?, axis(16)?, axis(7)?, axis(n)?, axis(8)?],
+                    [axis(3), axis(16), axis(7), axis(n), axis(8)],
                     Values(numbers(count)?),
                 )
             },

@@ -9,8 +9,8 @@ fn stable_working_set() -> Result<()> {
         .start()?;
     let one = scalar!(Real, F64, 1.);
     let zero = scalar!(Real, F64, 0.);
-    let x = Axis::new(257, None, None)?;
-    let y = Axis::new(3, None, None)?;
+    let x = Axis::new(257, None);
+    let y = Axis::new(3, None);
     for (axes, over) in [([x.clone(), y.clone()], 1), ([y, x], 2)] {
         let mut r = Tensor::new(axes.clone(), Values(vec![zero; 771]))?;
         let delta = Tensor::new(axes, Values(vec![one; 771]))?;

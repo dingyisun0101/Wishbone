@@ -63,9 +63,9 @@ pub fn add(t: &Trial) -> Result<()> {
                     scalar!(Real, F32, 2.0),
                 ];
                 let values = |i| table[key(i)];
-                let x = Vector::new(axis(n)?, Values((0..n).map(values).collect::<Vec<_>>()))?;
+                let x = Vector::new(axis(n), Values((0..n).map(values).collect::<Vec<_>>()))?;
                 let y = Vector::new(
-                    axis(n)?,
+                    axis(n),
                     Values((0..n).rev().map(values).collect::<Vec<_>>()),
                 )?;
                 let id = x.describe().storage.id;
@@ -128,7 +128,7 @@ pub fn scale(t: &Trial) -> Result<()> {
             &[n],
             || {
                 Ok((
-                    Tensor::new([axis(n)?], Values(numbers(n)?))?,
+                    Tensor::new([axis(n)], Values(numbers(n)?))?,
                     scalar!(Real, F64, 0.5),
                 ))
             },
@@ -164,7 +164,7 @@ pub fn sum(t: &Trial) -> Result<()> {
         ),
         Backend::Wishbone => t.run(
             &[n],
-            || Tensor::new([axis(n)?], Values(numbers(n)?)),
+            || Tensor::new([axis(n)], Values(numbers(n)?)),
             |x| {
                 Ok((&*x)
                     .result_in(NEW_OBJ)
@@ -258,7 +258,7 @@ pub fn reduce(t: &Trial) -> Result<()> {
             }
             t.run(
                 &[n],
-                || Tensor::new([axis(n)?], Values(entries.clone())),
+                || Tensor::new([axis(n)], Values(entries.clone())),
                 |x| {
                     Ok((&*x)
                         .result_in(NEW_OBJ)
@@ -349,7 +349,7 @@ pub fn norm(t: &Trial) -> Result<()> {
             },
         );
     }
-    let init = || Vector::new(axis(n)?, Values(numbers(n)?));
+    let init = || Vector::new(axis(n), Values(numbers(n)?));
     if normalize {
         t.run(
             &[n],
@@ -459,7 +459,7 @@ pub fn member_products<const W: usize>(t: &Trial) -> Result<()> {
         Backend::Wishbone => {
             let init = || {
                 let make = |data: Vec<Number>| {
-                    Family::<Vector<Real, F64>>::new(axis(n)?, axis(3)?, Values(data))
+                    Family::<Vector<Real, F64>>::new(axis(n), axis(3), Values(data))
                 };
                 let mut y = numbers(n * 3)?;
                 y.reverse();
@@ -546,9 +546,9 @@ pub fn dot(t: &Trial) -> Result<()> {
             &[n],
             || {
                 Ok((
-                    Vector::new(axis(n)?, Values(numbers(n)?))?,
+                    Vector::new(axis(n), Values(numbers(n)?))?,
                     Vector::new(
-                        axis(n)?,
+                        axis(n),
                         Values(numbers(n)?.into_iter().rev().collect::<Vec<_>>()),
                     )?,
                 ))
@@ -688,10 +688,10 @@ pub fn multiply(t: &Trial) -> Result<()> {
                 // to each column vector corresponds to right-multiplication
                 // by its transpose in each of the array references.
                 let v: Family<Vector<Real, F64>> =
-                    Family::new(axis(m)?, axis(k)?, Values(numbers(m * k)?))?;
+                    Family::new(axis(m), axis(k), Values(numbers(m * k)?))?;
                 let data = numbers(k * n)?;
                 let rows: Vec<_> = (0..n * k).map(|i| data[(i % k) * n + i / k]).collect();
-                let matrix = Matrix::new(axis(n)?, axis(k)?, Values(rows), Property::GENERAL)?;
+                let matrix = Matrix::new(axis(n), axis(k), Values(rows), Property::GENERAL)?;
                 Ok((v, matrix))
             },
             |(v, mat)| {
@@ -708,8 +708,8 @@ pub fn multiply(t: &Trial) -> Result<()> {
         Backend::Wishbone => {
             let matrix = |rows, cols| {
                 Matrix::new(
-                    axis(rows)?,
-                    axis(cols * stride)?,
+                    axis(rows),
+                    axis(cols * stride),
                     Values(numbers(rows * cols * stride)?),
                     Property::GENERAL,
                 )
@@ -729,12 +729,12 @@ pub fn multiply(t: &Trial) -> Result<()> {
                     let left = a.as_tensor();
                     let right = b.as_tensor();
                     let x = Matrix::borrow(
-                        left.borrow_slice::<View<'_, _, _, 2>>(columns(k), Access::READ)?,
+                        left.borrow_slice::<View<'_, _, _, 2>>(columns(k))?,
                         [Role::ROW, Role::COLUMN],
                         Property::GENERAL,
                     )?;
                     let y = Matrix::borrow(
-                        right.borrow_slice::<View<'_, _, _, 2>>(columns(n), Access::READ)?,
+                        right.borrow_slice::<View<'_, _, _, 2>>(columns(n))?,
                         [Role::ROW, Role::COLUMN],
                         Property::GENERAL,
                     )?;
@@ -811,12 +811,12 @@ pub fn sparse(t: &Trial) -> Result<()> {
                 }
                 Ok((
                     Matrix::new(
-                        axis(n)?,
-                        axis(n)?,
+                        axis(n),
+                        axis(n),
                         Exceptions(scalar!(Real, F64, 0.0), entries),
                         Property::GENERAL,
                     )?,
-                    Vector::new(axis(n)?, Values(numbers(n)?))?,
+                    Vector::new(axis(n), Values(numbers(n)?))?,
                 ))
             },
             |(a, x)| {
@@ -941,8 +941,8 @@ pub fn contract(t: &Trial) -> Result<()> {
             &shape,
             || {
                 Ok((
-                    Tensor::new([axis(n)?, axis(3)?, axis(4)?], Values(numbers(n * 12)?))?,
-                    Tensor::new([axis(4)?, axis(3)?], Values(numbers(12)?))?,
+                    Tensor::new([axis(n), axis(3), axis(4)], Values(numbers(n * 12)?))?,
+                    Tensor::new([axis(4), axis(3)], Values(numbers(12)?))?,
                 ))
             },
             |(a, b)| {

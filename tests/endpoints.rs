@@ -1,5 +1,5 @@
 use EndpointOrder::{ORDERED, UNORDERED};
-use wishbone::{Category, Result, graph::*, prelude::*, runtime::*, serialization::*};
+use wishbone::{Category, Result, graph::*, prelude::*, serialization::*};
 
 fn pair(v: &IndexSet, k: usize) -> [(Index, Endpoint); 2] {
     [k / 3, k % 3].map(|p| (v.members()[p].clone(), Endpoint::Undirected))
@@ -7,7 +7,7 @@ fn pair(v: &IndexSet, k: usize) -> [(Index, Endpoint); 2] {
 
 #[test]
 fn endpoint_identity_and_transactional_edits() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     let v = IndexSet::new(["A", "B", "C"])?;
     let ids = IndexSet::new(0_i64..27)?;
     let triples: Vec<_> = (0..27)

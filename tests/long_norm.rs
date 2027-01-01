@@ -9,7 +9,7 @@ fn long_norms() -> Result<()> {
         .bitwise(true)
         .start()?;
     let n = 65_539;
-    let shape = || Axis::new(n, None, None);
+    let shape = || Axis::new(n, None);
     let z = scalar!(Real, F64, 0.0);
     let a = scalar!(Real, F64, 3.0);
     let b = scalar!(Real, F64, 4.0);
@@ -18,15 +18,13 @@ fn long_norms() -> Result<()> {
     let inf = scalar!(Real,F64,bits 0x7ff0000000000000);
     let nan = scalar!(Real,F64,bits 0x7ff8000000000001);
     let items: Vec<_> = [a, b, z, tiny].into_iter().cycle().take(n).collect();
-    let x = Tensor::new([shape()?], Values(items.clone()))?;
+    let x = Tensor::new([shape()], Values(items.clone()))?;
     let interleaved = Tensor::new(
-        [shape()?, Axis::new(2, None, None)?],
+        [shape(), Axis::new(2, None)],
         Values(items.iter().flat_map(|&x| [x, big]).collect::<Vec<_>>()),
     )?;
-    let y: View<_, _, 1> = interleaved.borrow_slice(
-        Selection([AxisSelection::ALL, AxisSelection::fix(1)]),
-        Access::READ,
-    )?;
+    let y: View<_, _, 1> =
+        interleaved.borrow_slice(Selection([AxisSelection::ALL, AxisSelection::fix(1)]))?;
     let mut bits = None;
     for workers in [1, 4, 2] {
         let pool = rayon::ThreadPoolBuilder::new()
@@ -64,7 +62,7 @@ fn long_norms() -> Result<()> {
         let mut data = vec![z; n];
         data[0] = first;
         data[n - 1] = last;
-        let mut t = Tensor::new([shape()?], Values(data))?;
+        let mut t = Tensor::new([shape()], Values(data))?;
         assert_eq!((&t).result_in(NEW_OBJ).frobenius_norm()?.finish(), expected);
         if expected == inf {
             let failure = (&mut t)
@@ -77,7 +75,7 @@ fn long_norms() -> Result<()> {
     }
     let c = scalar!(Complex, F32, 3.0, 4.0);
     let family: Family<Vector<Complex, F32>> =
-        Family::new(Axis::new(3, None, None)?, shape()?, Values(vec![c; 3 * n]))?;
+        Family::new(Axis::new(3, None), shape(), Values(vec![c; 3 * n]))?;
     let lengths: Family<Scalar<Real, F32>, 1> =
         (&family).result_in(NEW_OBJ).memberwise_l2_norm()?.finish();
     for i in 1..=3 {

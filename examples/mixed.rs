@@ -20,7 +20,7 @@ fn main() -> Result<()> {
         gpu.units
     );
 
-    let xyz = Axis::new(3, None, Some("component"))?;
+    let xyz = Axis::new(3, Some("component"));
     let count = 32_771;
     let zero = scalar!(Real, F64, 0.0);
     let one = scalar!(Real, F64, 1.0);
@@ -35,7 +35,7 @@ fn main() -> Result<()> {
         Property::GENERAL,
     )?;
     let vectors: Family<Vector<Real, F64>> = Family::new(
-        Axis::new(count, None, Some("particle"))?,
+        Axis::new(count, Some("particle")),
         xyz,
         Values([one, two, zero].repeat(count)),
     )?;

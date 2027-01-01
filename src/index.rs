@@ -49,10 +49,23 @@ impl Index {
         (members.get(offset)? == self).then_some(offset)
     }
     /// Set identity and key. Both participate in equality.
-    pub fn describe(&self) -> (ObjectId, &Key) {
-        (self.set, &self.key)
+    pub fn describe(&self) -> IndexInfo<'_> {
+        IndexInfo {
+            set: self.set,
+            key: &self.key,
+        }
     }
 }
+
+/// The identity of a set member. Equal keys in different sets remain distinct.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndexInfo<'a> {
+    /// Identity of the originating set.
+    pub set: ObjectId,
+    /// Key within this set.
+    pub key: &'a Key,
+}
+
 /// A finite collection of unique indices in declaration order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexSet {
@@ -118,12 +131,8 @@ impl IndexSet {
         }
         Err(problem(Reason::Missing, format!("index outside set {i:?}")))
     }
-    pub(crate) fn axis(&self) -> Result<Axis> {
-        Axis::new(
-            self.indices.len(),
-            Some((self, self.indices.to_vec())),
-            None,
-        )
+    pub(crate) fn axis(&self) -> Axis {
+        Axis::new(self, None)
     }
     /// Ordered identities, including members absent from any particular axis.
     pub fn members(&self) -> &[Index] {
@@ -143,8 +152,8 @@ impl IndexSet {
 #[derive(Debug)]
 struct Members {
     set: ObjectId,
-    indices: Vec<Index>,
-    lookup: HashMap<Index, usize>,
+    indices: Arc<[Index]>,
+    lookup: Arc<HashMap<Arc<Key>, usize>>,
     // One immutable correspondence per ordering. Weak ownership avoids
     // retaining another set or creating a cycle between opposing mappings.
     recent: std::sync::Mutex<Option<Correspondence>>,
@@ -165,6 +174,79 @@ impl PartialEq for Members {
     }
 }
 impl Eq for Members {}
+
+/// The source fixes the extent. Only an explicit ordering needs validation.
+pub trait AxisSource: sealed::Source {
+    /// `Axis` for an extent or complete set, `Result<Axis>` for selected indices.
+    type Output;
+    #[doc(hidden)]
+    fn into_axis(self, role: Option<&str>) -> Self::Output;
+}
+
+mod sealed {
+    pub trait Source {}
+    impl Source for usize {}
+    impl Source for &super::IndexSet {}
+    impl<I> Source for (&super::IndexSet, I) {}
+}
+
+impl AxisSource for usize {
+    type Output = Axis;
+    fn into_axis(self, role: Option<&str>) -> Axis {
+        Axis {
+            len: self,
+            members: None,
+            role: role.map(Into::into),
+        }
+    }
+}
+impl AxisSource for &IndexSet {
+    type Output = Axis;
+    fn into_axis(self, role: Option<&str>) -> Axis {
+        // Full axes share immutable keys and ordering. Each keeps its own
+        // correspondence cache so no cache owns another axis permanently.
+        Axis {
+            len: self.indices.len(),
+            members: Some(Arc::new(Members {
+                set: self.id,
+                indices: self.indices.clone(),
+                lookup: self.keys.clone(),
+                recent: Default::default(),
+            })),
+            role: role.map(Into::into),
+        }
+    }
+}
+impl<I: IntoIterator> AxisSource for (&IndexSet, I)
+where
+    I::Item: std::borrow::Borrow<Index>,
+{
+    type Output = Result<Axis>;
+    fn into_axis(self, role: Option<&str>) -> Self::Output {
+        use std::borrow::Borrow;
+        let indices: Vec<Index> = self
+            .1
+            .into_iter()
+            .map(|index| index.borrow().clone())
+            .collect();
+        Axis::build(
+            indices.len(),
+            Some((self.0.id, indices)),
+            role.map(Into::into),
+        )
+    }
+}
+
+/// A borrowed description. An empty labelled axis has `Some(&[])` as its indices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AxisInfo<'a> {
+    /// Number of active positions.
+    pub extent: usize,
+    /// Active identities in logical order, absent for a positional axis.
+    pub indices: Option<&'a [Index]>,
+    /// Optional mathematical role supplied at construction.
+    pub role: Option<&'a str>,
+}
 
 /// An immutable positional or labelled axis. Clones share its index mapping.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -192,14 +274,26 @@ impl Axis {
         });
         Self::build(positions.len(), labels, self.role.clone())
     }
-    /// Specify extent, optional set and ordered active indices, and optional
-    /// mathematical role. Check membership and extent independently of execution.
-    pub fn new(
-        extent: usize,
-        labels: Option<(&IndexSet, Vec<Index>)>,
-        role: Option<&str>,
-    ) -> Result<Self> {
-        Self::build(extent, labels.map(|(s, v)| (s.id, v)), role.map(Into::into))
+    /// Declare a positional extent, an entire set, or an explicit ordering.
+    /// Only the last form can fail, on duplicate or unrelated identities.
+    ///
+    /// ```
+    /// use wishbone::prelude::*;
+    /// # fn main() -> wishbone::Result<()> {
+    /// let xyz = Axis::new(3, Some("component"));
+    /// let modes = IndexSet::new([0, 1, -1])?;
+    /// let all = Axis::new(&modes, Some("mode"));
+    /// let negative = modes.index(-1)?;
+    /// let subset = Axis::new((&modes, [&negative]), Some("mode"))?;
+    /// assert_eq!(subset.describe().extent, 1);
+    /// # Ok(()) }
+    /// ```
+    #[expect(
+        clippy::new_ret_no_self,
+        reason = "the sealed source selects Axis or Result<Axis>"
+    )]
+    pub fn new<S: AxisSource>(source: S, role: Option<&str>) -> S::Output {
+        source.into_axis(role)
     }
     pub(crate) fn build(
         len: usize,
@@ -215,14 +309,14 @@ impl Axis {
                 if index.set != set {
                     return Err(problem(Reason::Mismatch, "member belongs to another set"));
                 }
-                if lookup.insert(index.clone(), i).is_some() {
+                if lookup.insert(index.key.clone(), i).is_some() {
                     return Err(problem(Reason::Duplicate, "repeated active identity"));
                 }
             }
             Some(Arc::new(Members {
                 set,
-                indices,
-                lookup,
+                indices: indices.into(),
+                lookup: Arc::new(lookup),
                 recent: Default::default(),
             }))
         } else {
@@ -231,20 +325,21 @@ impl Axis {
         Ok(Self { len, members, role })
     }
     /// Extent, active indices if labelled and optional role.
-    pub fn describe(&self) -> (usize, Option<&[Index]>, Option<&str>) {
-        (
-            self.len,
-            self.members.as_ref().map(|m| m.indices.as_slice()),
-            self.role.as_deref(),
-        )
+    pub fn describe(&self) -> AxisInfo<'_> {
+        AxisInfo {
+            extent: self.len,
+            indices: self.members.as_ref().map(|m| m.indices.as_ref()),
+            role: self.role.as_deref(),
+        }
     }
     pub(crate) fn position(&self, index: &Index) -> Result<usize> {
         self.members
             .as_ref()
+            .filter(|m| index.set == m.set)
             .and_then(|m| {
                 index
                     .consecutive_position(&m.indices)
-                    .or_else(|| m.lookup.get(index).copied())
+                    .or_else(|| m.lookup.get(&index.key).copied())
             })
             .ok_or_else(|| {
                 problem(
@@ -286,7 +381,7 @@ impl Axis {
                         reversed = true;
                         v.extend((0..self.len).rev());
                     } else {
-                        for index in &a.indices {
+                        for index in a.indices.iter() {
                             v.push(rhs.position(index)?);
                         }
                     }

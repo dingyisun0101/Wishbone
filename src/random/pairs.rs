@@ -125,10 +125,10 @@ fn sequence<T: Send, F: Fn(&mut Words) -> Result<T> + Sync>(
     if draw.origin.is_some() || draw.explicit.is_some() {
         return Err(invalid("use an explicit global pair position"));
     }
-    let axis = [Axis::new(1, None, None)?];
+    let axis = [Axis::new(1, None)];
     let bound = stream.axes()?;
     if !bound.is_empty()
-        && (bound.len() != 1 || bound[0].set_id().is_some() || bound[0].describe().2.is_some())
+        && (bound.len() != 1 || bound[0].set_id().is_some() || bound[0].describe().role.is_some())
     {
         return Err(invalid("pair positions require one unlabeled axis"));
     }

@@ -2,8 +2,8 @@
 use std::ops::Bound::{Excluded, Included, Unbounded};
 use wishbone::{Category, Result, geometry::*, graph::*, prelude::*, serialization::*};
 
-fn axis(n: usize) -> Result<Axis> {
-    Axis::new(n, None, None)
+fn axis(n: usize) -> Axis {
+    Axis::new(n, None)
 }
 
 fn labelled(p: &UnorderedPairs) -> Vec<(&Index, &Index)> {
@@ -26,9 +26,9 @@ fn exact_membership_and_reconstruction() -> Result<()> {
     let indices = IndexSet::new(["D", "A", "B", "C", "inactive"])?;
     let m = indices.members();
     let order = vec![m[1].clone(), m[2].clone(), m[3].clone(), m[0].clone()];
-    let members = Axis::new(4, Some((&indices, order.clone())), Some("i"))?;
+    let members = Axis::new((&indices, order.clone()), Some("i"))?;
     let mut points: Family<Vector<Real, F32>> =
-        Family::new(members.clone(), axis(1)?, Values([z, z, a, b]))?;
+        Family::new(members.clone(), axis(1), Values([z, z, a, b]))?;
     let search = |l: std::ops::Bound<&Scalar<Real, F32>>,
                   u: std::ops::Bound<&Scalar<Real, F32>>| {
         (&points)
@@ -109,14 +109,14 @@ fn exact_membership_and_reconstruction() -> Result<()> {
     assert_eq!(labelled(&rel), labelled(&recomputed));
     let subset = Selection([AxisSelection::members([4usize, 3, 1])]);
     let selection: Family<Vector<Real, F32>, 2, View<'_, Real, F32, 2>> =
-        (&points).borrow_members(subset.clone(), Access::READ)?;
+        (&points).borrow_members(subset.clone())?;
     let reversed = (&selection)
         .result_in(NEW_OBJ)
         .unordered_pairs_by_distance(Distance::EUCLIDEAN, Excluded(&z), Excluded(&b))?
         .finish();
     assert_eq!(labelled(&reversed), [(&m[0], &m[3]), (&m[3], &m[1])]);
     let mut change: Family<Vector<Real, F32>, 2, ViewMut<'_, Real, F32, 2>> =
-        (&mut points).borrow_members(subset, Access::WRITE)?;
+        (&mut points).borrow_members(subset)?;
     change.write_component(Canonical([2, 1]), z)?;
     assert_eq!(open.describe().count, 3);
     assert_eq!(
@@ -134,7 +134,7 @@ fn exact_membership_and_reconstruction() -> Result<()> {
         [scalar!(Real,F32,bits 0x32800000), a],
         [z, scalar!(Real,F32,bits 0x0d800000)],
     ] {
-        let input: Family<Vector<Real, F32>> = Family::new(axis(2)?, axis(1)?, Values(values))?;
+        let input: Family<Vector<Real, F32>> = Family::new(axis(2), axis(1), Values(values))?;
         let pairs = (&input)
             .result_in(NEW_OBJ)
             .unordered_pairs_by_distance(Distance::EUCLIDEAN, Excluded(&z), Excluded(&a))?
@@ -160,8 +160,8 @@ fn exact_membership_and_reconstruction() -> Result<()> {
         );
     }
     let complex: Family<Vector<Complex, I8>> = Family::new(
-        axis(2)?,
-        axis(1)?,
+        axis(2),
+        axis(1),
         Values([scalar!(Complex, I8, 0, 0), scalar!(Complex, I8, 3, 4)]),
     )?;
     let five = scalar!(Real, I8, 5);
@@ -175,8 +175,8 @@ fn exact_membership_and_reconstruction() -> Result<()> {
         1
     );
     let wide: Family<Vector<Real, I128>> = Family::new(
-        axis(2)?,
-        axis(1)?,
+        axis(2),
+        axis(1),
         Values([
             scalar!(Real, I128, -170141183460469231731687303715884105728),
             scalar!(Real, I128, 170141183460469231731687303715884105727),
@@ -200,7 +200,7 @@ fn exact_membership_and_reconstruction() -> Result<()> {
         1
     );
     for n in 0..5 {
-        let empty: Family<Vector<Real, F32>> = Family::new(axis(n)?, axis(0)?, Fill(z))?;
+        let empty: Family<Vector<Real, F32>> = Family::new(axis(n), axis(0), Fill(z))?;
         assert_eq!(
             (&empty)
                 .result_in(NEW_OBJ)
@@ -212,15 +212,15 @@ fn exact_membership_and_reconstruction() -> Result<()> {
         );
     }
     let invalid: Family<Vector<Real, F32>> =
-        Family::new(axis(1)?, axis(1)?, Fill(scalar!(Real,F32,bits 0x7fc00000)))?;
+        Family::new(axis(1), axis(1), Fill(scalar!(Real,F32,bits 0x7fc00000)))?;
     let err = (&invalid)
         .result_in(NEW_OBJ)
         .unordered_pairs_by_distance(Distance::EUCLIDEAN, Unbounded, Unbounded)
         .unwrap_err();
     assert_eq!(err.category, Category::Arithmetic);
     assert_eq!(err.coordinate, [1, 1]);
-    let empty = Axis::new(0, Some((&indices, vec![])), None)?;
-    let source: Family<Vector<Real, F32>> = Family::new(empty, axis(1)?, Fill(z))?;
+    let empty = Axis::new((&indices, std::iter::empty::<Index>()), None)?;
+    let source: Family<Vector<Real, F32>> = Family::new(empty, axis(1), Fill(z))?;
     let relation = (&source)
         .result_in(NEW_OBJ)
         .unordered_pairs_by_distance(Distance::EUCLIDEAN, Unbounded, Unbounded)?
@@ -317,11 +317,8 @@ fn reference_trajectory() -> Result<()> {
                 values.push(scalar!(Real, F64, c));
             }
         }
-        let input: Family<Vector<Real, F64>> = Family::new(
-            Axis::new(keys.len(), Some((&ids, keys)), None)?,
-            axis(2)?,
-            Values(values),
-        )?;
+        let input: Family<Vector<Real, F64>> =
+            Family::new(Axis::new((&ids, keys), None)?, axis(2), Values(values))?;
         let pairs = (&input)
             .result_in(NEW_OBJ)
             .unordered_pairs_by_distance(
@@ -351,7 +348,7 @@ fn exhaustive() -> Result<()> {
     for code in 0..81usize {
         let positions: [usize; 4] = std::array::from_fn(|i| code / 3usize.pow(i as u32) % 3);
         let points: Family<Vector<Real, I8>> =
-            Family::new(axis(4)?, axis(1)?, Values(positions.map(|i| values[i])))?;
+            Family::new(axis(4), axis(1), Values(positions.map(|i| values[i])))?;
         for lo in 0..=2 {
             for hi in lo..=2 {
                 for l in [false, true] {

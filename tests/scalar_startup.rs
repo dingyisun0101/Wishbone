@@ -73,11 +73,40 @@ fn typed_inputs_and_scalar_execution_across_startup() -> Result<()> {
         IndexSet::new(["x", "x"]).unwrap_err().reason,
         Reason::Duplicate
     );
-    let members = labels.members().to_vec();
-    assert!(Axis::new(1, Some((&labels, members.clone())), None).is_err());
-    let a = Axis::new(2, Some((&labels, members)), Some("component"))?;
+    let [first, second] = labels.members() else {
+        unreachable!()
+    };
+    let a: Axis = Axis::new(&labels, Some("component"));
+    let info = a.describe();
+    assert_eq!(info.extent, 2);
+    assert_eq!(info.role, Some("component"));
+    assert!(std::ptr::eq(info.indices.unwrap(), labels.members()));
+    let empty = Axis::new((&labels, &labels.members()[..0]), None)?;
+    assert_eq!(empty.describe().indices, Some(&[][..]));
+    assert_eq!(Axis::new(0, None).describe().indices, None);
+    let reverse = Axis::new((&labels, [second, first]), None)?;
+    assert_eq!(reverse.describe().indices.unwrap()[0], *second);
+    assert_eq!(first.describe().set, second.describe().set);
+    assert_eq!(
+        Axis::new((&labels, [first, first]), None)
+            .unwrap_err()
+            .reason,
+        Reason::Duplicate
+    );
+    let other = IndexSet::new(["x"])?;
+    let foreign = other.index("x")?;
+    assert_ne!(first.describe().set, foreign.describe().set);
+    assert_eq!(first.describe().key, foreign.describe().key);
+    assert_eq!(
+        Axis::new((&labels, [&foreign]), None).unwrap_err().reason,
+        Reason::Mismatch
+    );
     let map = Indexer::new([a.clone()], [a.clone()], Mapping::table([[2], [1]]))?;
     assert_eq!(map.resolve([labels.index("x")?])?, [2]);
+    assert!(map.resolve([foreign]).is_err());
+    assert!(map.describe().injective);
+    assert_eq!(map.describe().source, std::slice::from_ref(&a));
+    assert_eq!(map.describe().target, std::slice::from_ref(&a));
     let grid = Grid::uniform(&a, x, y, Nodes::Closed)?;
     assert_eq!(grid.spacing(), Scalar::multiplicative_identity());
     assert!(Grid::uniform(&a, y, x, Nodes::Closed).is_err());

@@ -21,11 +21,11 @@ fn check<T: DType>(
 ) -> Result<()> {
     let policy = rt.statistics().config();
     let mut x = Tensor::new(
-        [Axis::new(n, None, None)?],
+        [Axis::new(n, None)],
         Values(entries.into_iter().cycle().take(n).collect::<Vec<_>>()),
     )?;
     let id = x.describe().storage.id;
-    let kernel = Tensor::new([Axis::new(3, None, None)?], Values([k, entries[3], h]))?;
+    let kernel = Tensor::new([Axis::new(3, None)], Values([k, entries[3], h]))?;
 
     // NEW_OBJ evaluates into independent storage. An in-place update must
     // preserve every component bit, including signed zeros at the boundary.

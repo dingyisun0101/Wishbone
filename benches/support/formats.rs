@@ -133,8 +133,8 @@ pub fn run(t: &Trial) -> Result<()> {
                     let table: [Scalar<$domain, $dtype>; 5] = $table;
                     let matrix = |r, c| {
                         Matrix::new(
-                            axis(r)?,
-                            axis(c)?,
+                            axis(r),
+                            axis(c),
                             Values((0..r * c).map(|i| table[key(i)]).collect::<Vec<_>>()),
                             Property::GENERAL,
                         )

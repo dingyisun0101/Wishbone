@@ -23,7 +23,7 @@ fn exclusive_device_grant() -> Result<()> {
     let other = host.grant(cfg, ())?;
     let compute = || {
         let x = scalar!(Real, F64, 2.0);
-        let t = Tensor::new([Axis::new(512, None, None)?], Values([x; 512]))?;
+        let t = Tensor::new([Axis::new(512, None)], Values([x; 512]))?;
         let out = (&t)
             .result_in(NEW_OBJ)
             .execute_on(GPU)
@@ -39,7 +39,7 @@ fn exclusive_device_grant() -> Result<()> {
         use wishbone::spatial::Cartesian;
         macro_rules! compare_spectrum {
             ($dtype:ident, $n:literal, $tol:literal, $normalization:expr) => {{
-                let axis = Axis::new($n, None, None)?;
+                let axis = Axis::new($n, None);
                 let mut plan = Fourier::<$dtype>::new(&axis, $normalization)?;
                 let unit = scalar!(Complex, $dtype, 1.0, 0.5);
                 let mut data = vec![scalar!(Complex, $dtype, 0.0, 0.0); $n];

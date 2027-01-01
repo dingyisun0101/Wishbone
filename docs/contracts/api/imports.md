@@ -11,7 +11,7 @@ use wishbone::prelude::*;
 
 fn main() -> wishbone::Result<()> {
     Runtime::DEFAULT.start()?;
-    let axis = Axis::new(3, None, None)?;
+    let axis = Axis::new(3, None);
     let one = scalar!(Real, F64, 1.0);
     let two = scalar!(Real, F64, 2.0);
     let mut x = Vector::new(axis, Fill(one))?;

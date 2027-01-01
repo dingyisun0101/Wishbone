@@ -2,12 +2,11 @@
 use wishbone::{
     Reason, Result,
     prelude::*,
-    runtime::*,
     storage::{Exceptions, Layout, Storage},
 };
 #[test]
 fn storage_and_tensor_errors() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     let zero = scalar!(Real, I8, 0);
     let two = scalar!(Real, I8, 2);
     let mut x = Storage::new(1024, Fill(zero))?;
@@ -21,7 +20,7 @@ fn storage_and_tensor_errors() -> Result<()> {
     assert!(x.read_entry(0).is_err());
     assert!(Storage::new(2, Exceptions(zero, vec![(2, two), (2, two)])).is_err());
     let mut values = Tensor::new(
-        [Axis::new(3, None, None)?],
+        [Axis::new(3, None)],
         Values([
             scalar!(Real, I8, 120),
             scalar!(Real, I8, 20),

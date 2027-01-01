@@ -11,12 +11,8 @@ use wishbone::{
 type G = Graph<Directed, Binary>;
 type Field = Family<S, 1>;
 
-fn labelled(set: &IndexSet) -> Result<Axis> {
-    Axis::new(
-        set.members().len(),
-        Some((set, set.members().to_vec())),
-        None,
-    )
+fn labelled(set: &IndexSet) -> Axis {
+    Axis::new(set, None)
 }
 
 fn projection() -> Projection {
@@ -94,13 +90,12 @@ pub fn check() {
                 r.set_attribute(
                     Entity::Edges,
                     key,
-                    Tensor::new([labelled(&r.edges)?], Fill(real!(2.)))?,
+                    Tensor::new([labelled(&r.edges)], Fill(real!(2.)))?,
                 )
             })?;
             assert_eq!(g.describe().count(), 1);
             assert_eq!(
-                g.attribute(Entity::Edges, key, Access::READ)?
-                    .read_component(Flat(1))?,
+                g.attribute(Entity::Edges, key)?.read_component(Flat(1))?,
                 real!(2.)
             );
             let p = (&g)
@@ -200,8 +195,8 @@ pub fn check() {
         ),
         {
             let points = F::new(
-                Axis::new(2, None, None)?,
-                Axis::new(1, None, None)?,
+                Axis::new(2, None),
+                Axis::new(1, None),
                 Values([real!(0.), real!(1.)]),
             )?;
             let pairs = (&points)
@@ -234,8 +229,8 @@ pub fn check() {
         ),
         {
             let g = build()?;
-            let values = Field::new(labelled(&vertices)?, [], Values([real!(3.), real!(1.)]))?;
-            let weights = Field::new(labelled(&edges)?, [], Fill(real!(4.)))?;
+            let values = Field::new(labelled(&vertices), [], Values([real!(3.), real!(1.)]))?;
+            let weights = Field::new(labelled(&edges), [], Fill(real!(4.)))?;
             let terms: Field = (&g)
                 .result_in(NEW_OBJ)
                 .map_edges(|v| {
@@ -267,7 +262,7 @@ pub fn check() {
         "Term.componentwise_addition Term.componentwise_subtraction",
         {
             let g = build()?;
-            let v = F::new(labelled(&vertices)?, axis(), Fill(real!(2.)))?;
+            let v = F::new(labelled(&vertices), axis(), Fill(real!(2.)))?;
             let result = (&v)
                 .result_in(NEW_OBJ)
                 .ordered_neighborhood_reduction((&g, Traversal::EITHER), |s, visit| {

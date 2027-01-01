@@ -178,7 +178,7 @@ impl Declarations {
                 let mut coord = i % old[k].len;
                 i /= old[k].len;
                 if k == axis {
-                    let index = &old[k].describe().1.expect("labelled membership")[coord];
+                    let index = &old[k].describe().indices.expect("labelled membership")[coord];
                     let Ok(next) = new[k].position(index) else {
                         survives = false;
                         break;

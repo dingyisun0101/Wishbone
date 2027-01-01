@@ -10,7 +10,6 @@ use crate::{
     runtime::run,
     selection::Plan,
     storage::buffer,
-    view::{Read, Write},
 };
 pub use endpoints::{EndpointMap, EndpointOrder};
 use lookup::Lookup;
@@ -176,7 +175,7 @@ impl<D: Domain, T: DType, const N: usize> Attribute for Tensor<D, T, N> {
         Ok(Box::new(self.duplicate()?))
     }
     fn validate(&self, set: &IndexSet) -> Result<()> {
-        set.axis()?.pair(&self.axes[0])?;
+        set.axis().pair(&self.axes[0])?;
         Ok(())
     }
     fn component_type(&self) -> (usize, &str, usize) {
@@ -234,7 +233,7 @@ impl GraphRecords {
     pub fn new(vertices: IndexSet, edges: IndexSet, incidences: Vec<Incidence>) -> Self {
         let occurrence_set = incidences
             .first()
-            .map_or_else(crate::ObjectId::fresh, |i| i.index.describe().0);
+            .map_or_else(crate::ObjectId::fresh, |i| i.index.describe().set);
         Self {
             vertices,
             edges,
@@ -282,7 +281,7 @@ impl GraphRecords {
         let used: HashSet<_> = set
             .members()
             .iter()
-            .filter_map(|i| match i.describe().1 {
+            .filter_map(|i| match i.describe().key {
                 crate::Key::Integer(n) => Some(*n),
                 _ => None,
             })
@@ -438,9 +437,9 @@ impl<D: Direction, A: Arity> GraphInput<D, A> for Representation<D, A> {
         }
         let axes = &self.tensor.axes;
         let maps = [
-            axes[0].pair(&self.vertices.axis()?)?,
-            axes[1].pair(&self.edges.axis()?)?,
-            axes[2].pair(&self.incidences.axis()?)?,
+            axes[0].pair(&self.vertices.axis())?,
+            axes[1].pair(&self.edges.axis())?,
+            axes[2].pair(&self.incidences.axis())?,
         ];
         let map = |axis: usize, i: usize| maps[axis].as_ref().map_or(i, |m| m[i]);
         let n = self.roles.len();
@@ -551,7 +550,7 @@ impl<D: Direction, A: Arity> Graph<D, A> {
     }
     /// Query one vertex or edge, preserving repeated occurrences.
     pub fn incidences(&self, index: &Index, filter: RoleFilter) -> Result<Vec<&Incidence>> {
-        let (set, links) = if index.describe().0 == self.records.vertices.id {
+        let (set, links) = if index.describe().set == self.records.vertices.id {
             (&self.records.vertices, &self.lookup.vertices)
         } else {
             (&self.records.edges, &self.lookup.edges)
@@ -601,27 +600,17 @@ impl<D: Direction, A: Arity> Graph<D, A> {
 }
 
 /// Checked access to the typed tensor stored under an entity set and attribute name.
-pub trait AttributeAccess<D: Domain, T: DType, const N: usize, P> {
+pub trait AttributeAccess<D: Domain, T: DType, const N: usize> {
     /// A read-only or exclusive view.
     type Output;
     /// Match all type parameters, including for an empty tensor.
-    fn attribute(
-        self,
-        entity: Entity,
-        key: AttributeKey<'_, D, T, N>,
-        permission: P,
-    ) -> Result<Self::Output>;
+    fn attribute(self, entity: Entity, key: AttributeKey<'_, D, T, N>) -> Result<Self::Output>;
 }
-impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize> AttributeAccess<D, T, N, Read>
+impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize> AttributeAccess<D, T, N>
     for &'a Graph<G, A>
 {
     type Output = View<'a, D, T, N>;
-    fn attribute(
-        self,
-        entity: Entity,
-        key: AttributeKey<'_, D, T, N>,
-        _: Read,
-    ) -> Result<Self::Output> {
+    fn attribute(self, entity: Entity, key: AttributeKey<'_, D, T, N>) -> Result<Self::Output> {
         // A short attribute list fits in one tree node. Compare borrowed
         // names directly instead of allocating a String for each query.
         let attributes = &self.records.attributes;
@@ -644,16 +633,11 @@ impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize> AttributeA
         Ok(t.as_view())
     }
 }
-impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize>
-    AttributeAccess<D, T, N, Write> for &'a mut Graph<G, A>
+impl<'a, G: Direction, A: Arity, D: Domain, T: DType, const N: usize> AttributeAccess<D, T, N>
+    for &'a mut Graph<G, A>
 {
     type Output = ViewMut<'a, D, T, N>;
-    fn attribute(
-        self,
-        entity: Entity,
-        key: AttributeKey<'_, D, T, N>,
-        _: Write,
-    ) -> Result<Self::Output> {
+    fn attribute(self, entity: Entity, key: AttributeKey<'_, D, T, N>) -> Result<Self::Output> {
         let value = self
             .records
             .attributes
@@ -705,7 +689,7 @@ impl<D: Direction, A: Arity> GraphForm<D, A, Fidelity> for Occurrences {
             r.incidences.len(),
             || {
                 let incidences = r.set(Entity::Incidences)?;
-                let axes = [r.vertices.axis()?, r.edges.axis()?, incidences.axis()?];
+                let axes = [r.vertices.axis(), r.edges.axis(), incidences.axis()];
                 let n = length(&axes)?;
                 let mut entries = buffer(r.incidences.len())?;
                 let mut roles = buffer(r.incidences.len())?;

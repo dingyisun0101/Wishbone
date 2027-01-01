@@ -1,10 +1,10 @@
 //! Checked scalar selections and noncontiguous owner/view arithmetic.
-use wishbone::{Reason, Result, prelude::*, runtime::*, types::EntryMut};
+use wishbone::{Reason, Result, prelude::*, types::EntryMut};
 #[test]
 fn fixed_entries_and_strided_calculations() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
-    let two = Axis::new(2, None, None)?;
-    let three = Axis::new(3, None, None)?;
+    Runtime::DEFAULT.start()?;
+    let two = Axis::new(2, None);
+    let three = Axis::new(3, None);
     let z = scalar!(Real, I8, 0);
     let a = scalar!(Real, I8, 1);
     let b = scalar!(Real, I8, 2);
@@ -16,22 +16,19 @@ fn fixed_entries_and_strided_calculations() -> Result<()> {
         .extract_slice(cell.clone())?
         .finish();
     assert_eq!(independent, z);
-    let mut entry: EntryMut<_, _> = (&mut t).borrow_slice(cell.clone(), Access::WRITE)?;
+    let mut entry: EntryMut<_, _> = (&mut t).borrow_slice(cell.clone())?;
     entry.write_component(b)?;
     assert_eq!(entry.read_component()?, b);
-    let direct: Scalar<_, _> = t.borrow_slice(cell.clone(), Access::READ)?;
+    let direct: Scalar<_, _> = t.borrow_slice(cell.clone())?;
     assert_eq!(direct, b);
-    assert!(
-        t.borrow_slice::<View<'_, _, _, 1>>(cell, Access::READ)
-            .is_err()
-    );
+    assert!(t.borrow_slice::<View<'_, _, _, 1>>(cell).is_err());
     let row = Tensor::new([two.clone()], Values([a, b]))?;
     let writes = Selection([AxisSelection::ALL, AxisSelection::fix(1)]);
     t.write_slice(writes.clone(), &z, Conflict::REJECT)?;
-    let mut tr = (&mut t).permute([2, 1], Access::WRITE)?;
+    let mut tr = (&mut t).permute([2, 1])?;
     let col = Selection([AxisSelection::fix(1), AxisSelection::ALL]);
     tr.write_slice(col.clone(), &row, Conflict::REJECT)?;
-    let mut c: ViewMut<_, _, 1> = (&mut tr).borrow_slice(col, Access::WRITE)?;
+    let mut c: ViewMut<_, _, 1> = (&mut tr).borrow_slice(col)?;
     let bad = Tensor::new([two.clone()], Values([a, big]))?;
     let error = (&mut c)
         .result_in(SAME_OBJ)
@@ -58,7 +55,7 @@ fn fixed_entries_and_strided_calculations() -> Result<()> {
         .extract_slice(Selection([AxisSelection::fix(2)]))?
         .finish();
     assert_eq!(sel, scalar!(Real, I8, 4));
-    let column: View<_, _, 1> = t.borrow_slice(writes, Access::READ)?;
+    let column: View<_, _, 1> = t.borrow_slice(writes)?;
     let diff = (&column)
         .result_in(NEW_OBJ)
         .componentwise_subtraction(&row, Pairing::ALIGNED)?

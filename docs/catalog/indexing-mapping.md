@@ -16,7 +16,7 @@ impl<const N: usize, const S: usize> Indexer<N, S>
 ```
 
 - `pub fn new(source: [Axis; S], target: [Axis; N], rule: impl Rule<S, N>) -> Result<Self>` — Check a finite rule over the full source domain. The function receives the original indices and the matching one-based positions. No closure is retained.
-- `pub fn describe(&self) -> (&[Axis; S], &[Axis; N], bool)` — Source axes, target axes and whether every mapped coordinate has a unique preimage.
+- `pub fn describe(&self) -> IndexerInfo<'_, N, S>` — Source axes, target axes and whether every mapped coordinate has a unique preimage.
 - `pub fn resolve(&self, indices: [Index; S]) -> Result<[usize; N]>` — Resolve indices into canonical one-based target coordinates.
 - `pub fn inverse(&self, positions: [usize; N]) -> Result<[Index; S]>` — Recover the unique set members, reporting absent and ambiguous preimages separately.
 - `pub fn compose<const M: usize>(&self, next: &Indexer<M, N>) -> Result<Indexer<M, S>>` — Apply this mapping followed by a mapping whose ordered source axes match the target.

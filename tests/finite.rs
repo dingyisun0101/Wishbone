@@ -8,8 +8,8 @@ fn finite() -> Result<()> {
     let max = scalar!(Real, U128, 340282366920938463463374607431768211455);
     let ids = IndexSet::new(["red", "green", "blue"])?;
     let names = ids.members();
-    let forward = Axis::new(3, Some((&ids, names.to_vec())), None)?;
-    let reverse = Axis::new(3, Some((&ids, names.iter().rev().cloned().collect())), None)?;
+    let forward = Axis::new((&ids, names.to_vec()), None)?;
+    let reverse = Axis::new((&ids, names.iter().rev()), None)?;
     let v = Vector::new(forward.clone(), Values([max, z, z]))?;
     let mut weights = IntegerWeights::new(&v)?;
     assert!(matches!(weights.item_at_mass_order(max)?,Member::Identity(id) if id==names[0]));
@@ -57,7 +57,7 @@ fn finite() -> Result<()> {
     let zero = scalar!(Real, F64, 0.0);
     let probs = Vector::new(forward.clone(), Values([a, zero, b]))?;
     let reversed = Vector::new(reverse.clone(), Values([b, zero, a]))?;
-    let m = Axis::new(1024, None, None)?;
+    let m = Axis::new(1024, None);
     let l: Family<Index, 1> = Family::new(
         m.clone(),
         [],
@@ -83,8 +83,8 @@ fn finite() -> Result<()> {
     )?;
     let mut reds = 0;
     for i in 1..=1024 {
-        let id = l.borrow_member(Flat(i), Access::READ)?;
-        assert_eq!(id, r.borrow_member(Flat(i), Access::READ)?);
+        let id = l.borrow_member(Flat(i))?;
+        assert_eq!(id, r.borrow_member(Flat(i))?);
         let red = id == &names[0];
         reds += usize::from(red);
         assert_ne!(id, &names[1]);

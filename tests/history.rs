@@ -2,9 +2,9 @@
 use wishbone::{Result, prelude::*, runtime::*, storage::Storage};
 #[test]
 fn only_recent_completed_owners_keep_detail() -> Result<()> {
-    let rt = Runtime::setup(RuntimeConfig::default().log_from(NORMAL))?;
+    let rt = RuntimeConfig::default().log_from(NORMAL).start()?;
     let x = scalar!(Real, I32, 1);
-    let mut live = Tensor::new([Axis::new(1, None, None)?], Fill(x))?;
+    let mut live = Tensor::new([Axis::new(1, None)], Fill(x))?;
     let live_id = live.describe().storage.id;
     live.read_component(Flat(1))?;
     let old = Storage::new(1, Fill(x))?;
@@ -62,7 +62,7 @@ fn only_recent_completed_owners_keep_detail() -> Result<()> {
     // A single retirement can have several rows. Completed owners stay
     // individually queryable until the same 256-owner boundary, including
     // across simultaneous readers holding independent snapshots.
-    let mut many = Tensor::new([Axis::new(1, None, None)?], Fill(x))?;
+    let mut many = Tensor::new([Axis::new(1, None)], Fill(x))?;
     let id = many.describe().storage.id;
     many.read_component(Flat(1))?;
     (&mut many)

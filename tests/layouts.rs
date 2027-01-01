@@ -12,7 +12,7 @@ fn observed_layouts_are_committed_and_costs_are_separate() -> Result<()> {
         collection: Collection::TRACE,
         ..Runtime::DEFAULT.log_from(NORMAL)
     };
-    let rt = Runtime::setup(config)?;
+    let rt = config.start()?;
     let zero = scalar!(Real, F64, 0.0);
     let one = scalar!(Real, F64, 1.0);
     let mut s = Storage::new(16, Fill(zero))?;
@@ -51,10 +51,7 @@ fn observed_layouts_are_committed_and_costs_are_separate() -> Result<()> {
         Layout::Uniform
     );
 
-    let mut t = Tensor::new(
-        [Axis::new(16, None, None)?],
-        Exceptions(zero, vec![(1, one)]),
-    )?;
+    let mut t = Tensor::new([Axis::new(16, None)], Exceptions(zero, vec![(1, one)]))?;
     (&mut t)
         .result_in(SAME_OBJ)
         .scalar_multiplication(&zero)?

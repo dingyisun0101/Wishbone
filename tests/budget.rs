@@ -8,12 +8,13 @@ use wishbone::{
 };
 #[test]
 fn retained_payloads_and_sparse_work() -> Result<()> {
-    let rt = Runtime::setup(RuntimeConfig {
+    let rt = (RuntimeConfig {
         memory_budget: 64,
         ..Runtime::DEFAULT.log_from(NORMAL)
-    })?;
+    })
+    .start()?;
     let x = scalar!(Real, F64, 2.0);
-    let mut t = Tensor::new([Axis::new(8, None, None)?], Values([x; 8]))?;
+    let mut t = Tensor::new([Axis::new(8, None)], Values([x; 8]))?;
     let snap = Dataset::new([("x", &t)], Metadata::new())?.serialize(Purpose::CHECKPOINT)?;
     assert_eq!(rt.memory_usage(), (64, 64));
     assert_eq!(
@@ -41,7 +42,7 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
         .is_err()
     );
     drop(snap);
-    let rhs = Tensor::new([Axis::new(8, None, None)?], Fill(x))?;
+    let rhs = Tensor::new([Axis::new(8, None)], Fill(x))?;
     let start = rt.statistics();
     (&mut t)
         .result_in(SAME_OBJ)
@@ -68,7 +69,7 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
         ..Runtime::DEFAULT.log_from(NORMAL)
     })?;
     {
-        let odd = Tensor::new([Axis::new(5, None, None)?], Values([x; 5]))?;
+        let odd = Tensor::new([Axis::new(5, None)], Values([x; 5]))?;
         let scaled = (&odd)
             .result_in(NEW_OBJ)
             .scalar_multiplication(&x)?
@@ -80,7 +81,7 @@ fn retained_payloads_and_sparse_work() -> Result<()> {
         memory_budget: 64,
         ..Runtime::DEFAULT.log_from(NORMAL)
     })?;
-    let large = Axis::new(4096, None, None)?;
+    let large = Axis::new(4096, None);
     let zero = scalar!(Real, F64, 0.0);
     let a = Tensor::new([large.clone()], Fill(x))?;
     let b = Tensor::new([large], Exceptions(zero, vec![(4000, x)]))?;

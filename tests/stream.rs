@@ -32,13 +32,13 @@ fn contiguous_results_survive_reuse_and_overlap() -> Result<()> {
                 scalar!(Real, $ty, -2.75),
             ];
             let v = values.into_iter().cycle().take(n).collect::<Vec<_>>();
-            let mut x = Tensor::new([Axis::new(n, None, None)?], Values(v))?;
+            let mut x = Tensor::new([Axis::new(n, None)], Values(v))?;
             let mut expected = (&x).result_in(NEW_OBJ).copy()?.finish();
             let k = scalar!(Real, $ty, -0.375);
             let range = |start| Selection([AxisSelection::range(start, start + n - 3, 1)]);
             for _ in 0..5 {
-                let a: View<_, _, 1> = (&x).borrow_slice(range(1), Access::READ)?;
-                let b: View<_, _, 1> = (&x).borrow_slice(range(3), Access::READ)?;
+                let a: View<_, _, 1> = (&x).borrow_slice(range(1))?;
+                let b: View<_, _, 1> = (&x).borrow_slice(range(3))?;
                 let out = (&a)
                     .result_in(NEW_OBJ)
                     .componentwise_addition(&b, Pairing::ALIGNED)?
@@ -55,8 +55,8 @@ fn contiguous_results_survive_reuse_and_overlap() -> Result<()> {
                     })?
                     .finish();
                 assert_eq!(bytes(&x)?, bytes(&expected)?);
-                let a: View<_, _, 1> = (&x).borrow_slice(range(1), Access::READ)?;
-                let b: View<_, _, 1> = (&x).borrow_slice(range(3), Access::READ)?;
+                let a: View<_, _, 1> = (&x).borrow_slice(range(1))?;
+                let b: View<_, _, 1> = (&x).borrow_slice(range(3))?;
                 let actual = (&a).result_in(NEW_OBJ).componentwise_subtraction(&b, Pairing::ALIGNED)?.finish();
                 let left = (&a).result_in(NEW_OBJ).copy()?.finish();
                 let right = (&b).result_in(NEW_OBJ).copy()?.finish();
@@ -95,7 +95,7 @@ fn contiguous_results_survive_reuse_and_overlap() -> Result<()> {
     })?;
     assert_eq!(rt.memory_usage().0, 0);
     let small = scalar!(Real, F64, 1.0);
-    let error = Tensor::new([Axis::new(9, None, None)?], Values([small; 9])).unwrap_err();
+    let error = Tensor::new([Axis::new(9, None)], Values([small; 9])).unwrap_err();
     assert_eq!(error.category, Category::Resources);
     Ok(())
 }

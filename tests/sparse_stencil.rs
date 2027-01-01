@@ -18,7 +18,7 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
     // Same dimensions exercise direct sliced input for F32 and, on a
     // multi-worker host, parallel groups for the larger F64 footprint.
     let n = 65_531usize;
-    let axis = Axis::new(n, None, None)?;
+    let axis = Axis::new(n, None);
     macro_rules! check {
         ($dtype:ident, $native:ty) => {{
             let zero = scalar!(Real, $dtype, 0.0);
@@ -146,8 +146,8 @@ fn repeated_diagonals_obey_canonical_order_and_edits() -> Result<()> {
     // Each row has the same number of entries and exactly the same weights.
     // Shifting only the middle row breaks the fixed-displacement assumption.
     let m = 4099usize;
-    let rows = Axis::new(m, None, None)?;
-    let cols = Axis::new(m + 6, None, None)?;
+    let rows = Axis::new(m, None);
+    let cols = Axis::new(m + 6, None);
     let one = scalar!(Real, F64, 1.0);
     let zero = scalar!(Real, F64, 0.0);
     let two = scalar!(Real, F64, 2.0);

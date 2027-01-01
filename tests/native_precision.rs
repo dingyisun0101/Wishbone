@@ -21,7 +21,7 @@ fn explicit_changes_match_scalar_bits_and_preserve_the_first_failure() -> Result
     ];
     let n = 83;
     let x = Tensor::new(
-        [Axis::new(n, None, None)?],
+        [Axis::new(n, None)],
         Values(cases.iter().copied().cycle().take(n).collect::<Vec<_>>()),
     )?;
     let out = (&x).result_in(NEW_OBJ).convert(F32)?.finish();
@@ -46,7 +46,7 @@ fn explicit_changes_match_scalar_bits_and_preserve_the_first_failure() -> Result
     for i in [2, 32769, 65536, 257 * 257 - 1] {
         data[i] = high;
     }
-    let axis = Axis::new(257, None, None)?;
+    let axis = Axis::new(257, None);
     let input = Tensor::new([axis.clone(), axis], Values(data))?;
     let id = input.describe().storage.id;
     let failed = input.result_in(SAME_OBJ).convert(F32).unwrap_err();

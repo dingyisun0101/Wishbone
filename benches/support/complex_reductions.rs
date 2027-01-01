@@ -137,7 +137,7 @@ pub fn run(t: &Trial) -> Result<()> {
             ];
             let init = || {
                 Vector::new(
-                    axis(n)?,
+                    axis(n),
                     Values((0..n).map(|i| table[index(i)]).collect::<Vec<_>>()),
                 )
             };

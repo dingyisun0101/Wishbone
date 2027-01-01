@@ -3,25 +3,25 @@
 
 **NVIDIA acceleration through the same mathematical API.**
 
-Wishbone CUDA brings NVIDIA acceleration to [Wishbone](https://crates.io/crates/wishbone/0.0.4) and [Wishbone Physics](https://crates.io/crates/wishbone-physics/0.0.3). A tensor contraction, a complex inner product and a Fourier transform each keep their mathematical name and conventions across processors. The runtime can weigh computation against transfer costs and reuse unchanged data on the GPU.
+Wishbone CUDA brings NVIDIA acceleration to [Wishbone](https://crates.io/crates/wishbone/0.0.5) and [Wishbone Physics](https://crates.io/crates/wishbone-physics/0.0.4). A tensor contraction, a complex inner product and a Fourier transform each keep their mathematical name and conventions across processors. The runtime can weigh computation against transfer costs and reuse unchanged data on the GPU.
 
 **Explicit over implicit.** The mathematics specifies what to compute. The execution policy specifies where it may run. You can compare CPU and GPU implementations while holding the domain, precision, index pairing and result destination fixed. When you require a GPU, an unsupported operation reports an error.
 
 **Measured with repeated inputs.** In the [0.0.2 study](#performance-measurements), a repeated sum of 1,048,579 F64 values took **14.73 µs** on an RTX 4090, including the result transfer, versus **23.99 µs** on 12 CPU workers. The CPU was faster on the first call.
 
-[Backend guides](https://docs.rs/crate/wishbone-cuda/0.0.4/source/docs/readme/README.md) · [Supported operations](https://docs.rs/crate/wishbone-cuda/0.0.4/source/docs/readme/operations.md) · [Enable CUDA](#enable-cuda) · [Verify placement](#verify-placement)
+[Backend guides](https://docs.rs/crate/wishbone-cuda/0.0.5/source/docs/readme/README.md) · [Supported operations](https://docs.rs/crate/wishbone-cuda/0.0.5/source/docs/readme/operations.md) · [Enable CUDA](#enable-cuda) · [Verify placement](#verify-placement)
 
 ## Choosing a processor
 
 Use `AUTOMATIC` to let the runtime choose among eligible implementations within your budget. Use `execute_on(GPU)` when the processor is part of the experiment. The requirement applies to subsequent operations in the chain until you change it.
 
-A later `execute_on(CPU)` changes placement for the next operation while keeping the same result destination. The [mixed example](https://docs.rs/crate/wishbone/0.0.4/source/examples/mixed.rs) does this for a GPU rotation followed by a CPU multiplication. It reports transfers on two successive passes so you can see what the runtime reused.
+A later `execute_on(CPU)` changes placement for the next operation while keeping the same result destination. The [mixed example](https://docs.rs/crate/wishbone/0.0.5/source/examples/mixed.rs) does this for a GPU rotation followed by a CPU multiplication. It reports transfers on two successive passes so you can see what the runtime reused.
 
-Check [operation coverage](https://docs.rs/crate/wishbone-cuda/0.0.4/source/docs/readme/operations.md) and [device memory](https://docs.rs/crate/wishbone-cuda/0.0.4/source/docs/readme/memory.md) before committing to a placement. Use the [timing guide](https://docs.rs/crate/wishbone-cuda/0.0.4/source/docs/readme/performance.md) and [diagnostics](https://docs.rs/crate/wishbone-cuda/0.0.4/source/docs/readme/diagnostics.md) to investigate a workload.
+Check [operation coverage](https://docs.rs/crate/wishbone-cuda/0.0.5/source/docs/readme/operations.md) and [device memory](https://docs.rs/crate/wishbone-cuda/0.0.5/source/docs/readme/memory.md) before committing to a placement. Use the [timing guide](https://docs.rs/crate/wishbone-cuda/0.0.5/source/docs/readme/performance.md) and [diagnostics](https://docs.rs/crate/wishbone-cuda/0.0.5/source/docs/readme/diagnostics.md) to investigate a workload.
 
 ## Keep the same indices across processors
 
-[Wishbone indices](https://docs.rs/crate/wishbone/0.0.4/source/docs/readme/indices.md) identify the same modes, sites or particles whichever processor runs an operation. You can compare a CPU result and a GPU result by the same physical labels even when the underlying buffers differ. If the calculation requires a particular alignment, specify that pairing in the model.
+[Wishbone indices](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/indices.md) identify the same modes, sites or particles whichever processor runs an operation. You can compare a CPU result and a GPU result by the same physical labels even when the underlying buffers differ. If the calculation requires a particular alignment, specify that pairing in the model.
 
 Alignment can affect performance. Gathering values into a different order adds work. Check the chosen processor and transfer counts with the actual ordering of your fields when you benchmark.
 
@@ -41,16 +41,16 @@ These are median times with runtime initialization measured separately. If the i
 Choose the dependency that owns your calculation.
 
 ```sh
-cargo add wishbone@=0.0.4 --features cuda
+cargo add wishbone@=0.0.5 --features cuda
 ```
 
 For a physics application, use the model layer.
 
 ```sh
-cargo add wishbone-physics@=0.0.3 --features cuda
+cargo add wishbone-physics@=0.0.4 --features cuda
 ```
 
-Device execution needs a compatible NVIDIA driver and loadable CUDA libraries. Check [installation](https://docs.rs/crate/wishbone-cuda/0.0.4/source/docs/readme/setup.md) before requesting a device. The backend interface is internal to the matching release.
+Device execution needs a compatible NVIDIA driver and loadable CUDA libraries. Check [installation](https://docs.rs/crate/wishbone-cuda/0.0.5/source/docs/readme/setup.md) before requesting a device. The backend interface is internal to the matching release.
 
 ## Verify placement
 
@@ -71,7 +71,7 @@ fn main() -> Result<()> {
         .collect(TRACE)
         .start()?;
     let two = scalar!(Real, F64, 2.0);
-    let axis = Axis::new(4096, None, None)?;
+    let axis = Axis::new(4096, None);
     let x = Tensor::new([axis], Values(vec![two; 4096]))?;
     let before = runtime.statistics();
     let y = (&x).result_in(NEW_OBJ).execute_on(GPU)
@@ -85,14 +85,14 @@ fn main() -> Result<()> {
 
 ## Using Wishbone with an AI assistant
 
-> Before implementing anything, read the matching [Wishbone catalog](https://docs.rs/crate/wishbone/0.0.4/source/docs/catalog/README.md) and check the relevant signatures and [placement rules](https://docs.rs/crate/wishbone/0.0.4/source/docs/contracts/api/runtime.md). Compose every mathematical operation through Wishbone's public API. Report missing primitives before implementing that part.
+> Before implementing anything, read the matching [Wishbone catalog](https://docs.rs/crate/wishbone/0.0.5/source/docs/catalog/README.md) and check the relevant signatures and [placement rules](https://docs.rs/crate/wishbone/0.0.5/source/docs/contracts/api/runtime.md). Compose every mathematical operation through Wishbone's public API. Report missing primitives before implementing that part.
 
 ## License and stability
 
-See the [third-party notices](https://docs.rs/crate/wishbone-cuda/0.0.4/source/THIRD_PARTY.md) for the backend dependencies.
+See the [third-party notices](https://docs.rs/crate/wishbone-cuda/0.0.5/source/THIRD_PARTY.md) for the backend dependencies.
 
 Treat every pre-1.0 update as breaking. Pin the versions used for a study and keep its environment with the results.
 
-[MIT + NO ANTHROPIC (MITNA-1.1.471)](https://docs.rs/crate/wishbone-cuda/0.0.4/source/LICENSE) restricts access and processing by Claude and other Anthropic systems. Do not knowingly submit covered material to those systems, including through third-party tools. See the complete license for its terms.
+[MIT + NO ANTHROPIC (MITNA-1.1.471)](https://docs.rs/crate/wishbone-cuda/0.0.5/source/LICENSE) restricts access and processing by Claude and other Anthropic systems. Do not knowingly submit covered material to those systems, including through third-party tools. See the complete license for its terms.
 
 The source-available license template is by Qxw at [all_license_na](https://github.com/48ytw4q7zg-sudo/all_license_na), adapted from the [MIT + NO CLAUDE License](https://github.com/the-shop/mitnc), copyright © 2026 The Shop.

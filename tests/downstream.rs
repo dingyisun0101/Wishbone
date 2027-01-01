@@ -1,8 +1,8 @@
 //! The caller specifies update order, exclusions, arithmetic and commit points.
 use wishbone::{Result, prelude::*, random::*, runtime::*, serialization::*};
 
-fn axis(n: usize) -> Result<Axis> {
-    Axis::new(n, None, None)
+fn axis(n: usize) -> Axis {
+    Axis::new(n, None)
 }
 
 fn sample_positions() -> Result<()> {
@@ -14,7 +14,7 @@ fn sample_positions() -> Result<()> {
     assert_eq!(position((1 << 53) + 1, 3, 2), 3_002_399_751_580_332);
     let real = |v| scalar!(Real, I32, v);
     let source = Tensor::new(
-        [axis(5)?, axis(2)?],
+        [axis(5), axis(2)],
         Values((1..=10).map(real).collect::<Vec<_>>()),
     )?;
     for (m, expected) in [
@@ -37,11 +37,11 @@ fn sample_positions() -> Result<()> {
 
 fn advance() -> Result<()> {
     let real = |v| scalar!(Real, F64, v);
-    let x = Vector::new(axis(2)?, Values([real(1.), real(7.)]))?;
-    let v = Vector::new(axis(2)?, Values([real(2.), real(8.)]))?;
-    let a = Vector::new(axis(2)?, Values([real(4.), real(9.)]))?;
+    let x = Vector::new(axis(2), Values([real(1.), real(7.)]))?;
+    let v = Vector::new(axis(2), Values([real(2.), real(8.)]))?;
+    let a = Vector::new(axis(2), Values([real(4.), real(9.)]))?;
     // A zero step for the second member excludes it from both updates.
-    let h = Vector::new(axis(2)?, Values([real(0.5), real(0.)]))?;
+    let h = Vector::new(axis(2), Values([real(0.5), real(0.)]))?;
     let increment = |z: &Vector<Real, F64>| -> Result<_> {
         Ok(z.result_in(NEW_OBJ)
             .componentwise_multiplication(&h, Pairing::ALIGNED)?
@@ -81,8 +81,8 @@ fn advance() -> Result<()> {
 
 fn exterior_product() -> Result<()> {
     let value = |re, im| scalar!(Complex, F64, re, im);
-    let u = Vector::new(axis(2)?, Values([value(0., 1.), value(0., 2.)]))?;
-    let v = Vector::new(axis(2)?, Values([value(3., 0.), value(4., 0.)]))?;
+    let u = Vector::new(axis(2), Values([value(0., 1.), value(0., 2.)]))?;
+    let v = Vector::new(axis(2), Values([value(3., 0.), value(4., 0.)]))?;
     let uv = (&u)
         .result_in(NEW_OBJ)
         .outer_product(&v, Conjugation::NEITHER)?
@@ -113,14 +113,14 @@ fn continuation() -> Result<()> {
     let n = 65539;
     let (parts, expected) = pool(1).install(|| -> Result<_> {
         assert_eq!(Runtime::current()?.cpu_threads(), 1);
-        let _: Vector<Real, F64> = Vector::new(axis(n)?, Random(&mut stream, Draw::NEXT, law))?;
+        let _: Vector<Real, F64> = Vector::new(axis(n), Random(&mut stream, Draw::NEXT, law))?;
         let parts = Dataset::new([("stream", &stream as &dyn Capture)], Metadata::new())?
             .serialize(Purpose::CHECKPOINT)?
             .parts();
         let mut expected = Vec::new();
         for _ in 0..4 {
             expected.push(Vector::<Real, F64>::new(
-                axis(n)?,
+                axis(n),
                 Random(&mut stream, Draw::NEXT, law),
             )?);
         }
@@ -135,7 +135,7 @@ fn continuation() -> Result<()> {
             assert_eq!(resumed.describe().cursor, Some(1));
             for reference in &expected {
                 let x: Vector<Real, F64> =
-                    Vector::new(axis(n)?, Random(&mut resumed, Draw::NEXT, law))?;
+                    Vector::new(axis(n), Random(&mut resumed, Draw::NEXT, law))?;
                 let pair = Dataset::new(
                     [("a", reference as &dyn Capture), ("b", &x)],
                     Metadata::new(),

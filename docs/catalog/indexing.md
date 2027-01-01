@@ -37,6 +37,18 @@ impl From<&usize> for AxisRef
 impl From<usize> for AxisRef
 ```
 
+## AxisSource
+
+The source fixes the extent. Only an explicit ordering needs validation.
+
+```text
+pub trait AxisSource: Source {
+    type Output;
+}
+```
+
+- `type Output` — `Axis` for an extent or complete set, `Result<Axis>` for selected indices.
+
 ## Coordinate
 
 One coordinate for an individual axis.

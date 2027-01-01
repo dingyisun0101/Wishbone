@@ -5,7 +5,7 @@ use wishbone::{Result, prelude::*};
 fn shared_and_member_transforms() -> Result<()> {
     let rt = Runtime::DEFAULT.start()?;
     let members = 32_771;
-    let member = Axis::new(members, None, None)?;
+    let member = Axis::new(members, None);
     let basis = [
         scalar!(Real, F32, -2.0),
         scalar!(Real, F32, 1.0),
@@ -19,8 +19,8 @@ fn shared_and_member_transforms() -> Result<()> {
             .unwrap()
     });
     for (n, m) in [(2, 2), (3, 3), (4, 4), (3, 5)] {
-        let x = Axis::new(n, None, None)?;
-        let y = Axis::new(m, None, None)?;
+        let x = Axis::new(n, None);
+        let y = Axis::new(m, None);
         let components: Vec<_> = basis.iter().copied().cycle().take(members * n).collect();
         let v: Family<Vector<Real, F32>> =
             Family::new(member.clone(), x.clone(), Values(components.clone()))?;
@@ -37,7 +37,7 @@ fn shared_and_member_transforms() -> Result<()> {
             Family::new(member.clone(), [y, x], Values(table.clone()))?;
         let other: Family<Vector<Real, F32>> = Family::new(
             member.clone(),
-            Axis::new(n, None, None)?,
+            Axis::new(n, None),
             Values(table[..members * n].to_vec()),
         )?;
         for bitwise in [false, true] {

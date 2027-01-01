@@ -83,7 +83,7 @@ fn entries<T: DType>(r: &GraphRecords, rule: Contribution) -> Result<Entries<T>>
     Ok(values)
 }
 fn encode<T: DType>(r: &GraphRecords, rule: Contribution) -> Result<Matrix<Real, T>> {
-    let axes = [r.vertices.axis()?, r.edges.axis()?];
+    let axes = [r.vertices.axis(), r.edges.axis()];
     let n = length(&axes)?;
     let values = entries(r, rule)?;
     let mut items = buffer(values.len())?;
@@ -100,8 +100,8 @@ fn encode<T: DType>(r: &GraphRecords, rule: Contribution) -> Result<Matrix<Real,
 }
 fn verify<T: DType>(r: &GraphRecords, m: &Matrix<Real, T>, rule: Contribution) -> Result<()> {
     let [rows, cols] = &m.data.axes;
-    let vr = rows.pair(&r.vertices.axis()?)?;
-    let ec = cols.pair(&r.edges.axis()?)?;
+    let vr = rows.pair(&r.vertices.axis())?;
+    let ec = cols.pair(&r.edges.axis())?;
     let mut expected = entries(r, rule)?;
     m.data.storage.nonzero(|i, x| {
         let (row, col) = (i / cols.len, i % cols.len);

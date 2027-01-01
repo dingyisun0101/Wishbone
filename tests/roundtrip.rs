@@ -2,14 +2,13 @@
 use wishbone::{
     Result,
     prelude::*,
-    runtime::*,
     serialization::region::ImmutableRegion,
     serialization::*,
     storage::{Exceptions, Layout, Storage},
 };
 #[test]
 fn immutable_regions_preserve_bits_and_meaning() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     macro_rules! check{
         ($($dtype:ty),+)=>{$({
             let value=scalar!(Complex,$dtype,bits 0xaa,0x55);
@@ -29,14 +28,12 @@ fn immutable_regions_preserve_bits_and_meaning() -> Result<()> {
     let neg_zero = scalar!(Real,F64,bits 0x8000000000000000);
     let nan = scalar!(Real,F64,bits 0x7ff8000000000042);
     let zero = scalar!(Real, F64, 0.0);
-    let source = Tensor::new([Axis::new(3, None, None)?], Values([nan, zero, neg_zero]))?;
-    let selected = source.borrow_slice::<View<'_, _, _, 1>>(
-        Selection([AxisSelection::members([3, 1])]),
-        Access::READ,
-    )?;
+    let source = Tensor::new([Axis::new(3, None)], Values([nan, zero, neg_zero]))?;
+    let selected =
+        source.borrow_slice::<View<'_, _, _, 1>>(Selection([AxisSelection::members([3, 1])]))?;
     let s = Storage::new(4096, Exceptions(neg_zero, vec![(2, nan), (3000, zero)]))?;
     let uniform = Storage::new(4096, Fill(neg_zero))?;
-    let axis = Axis::new(2, None, None)?;
+    let axis = Axis::new(2, None);
     let matrix = Matrix::new(axis.clone(), axis, Fill(zero), Property::SYMMETRIC)?;
     let snapshot = Dataset::new(
         [("s", &s), ("v", &selected), ("u", &uniform), ("m", &matrix)],

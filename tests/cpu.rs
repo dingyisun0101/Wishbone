@@ -12,13 +12,14 @@ fn bytes(x: &dyn Capture) -> Result<Vec<u8>> {
 }
 #[test]
 fn ordered_kernels_across_pools() -> Result<()> {
-    let runtime = Runtime::setup(RuntimeConfig {
+    let runtime = (RuntimeConfig {
         bitwise: true,
         collection: Collection::TRACE,
         ..Runtime::DEFAULT.log_from(NORMAL)
-    })?;
+    })
+    .start()?;
     let n = 32_771;
-    let axis = Axis::new(n, None, None)?;
+    let axis = Axis::new(n, None);
     let a = scalar!(Real, F64, 1.5);
     let b = scalar!(Real, F64, -2.0);
     let z = scalar!(Real, F64, -0.0);
@@ -26,9 +27,9 @@ fn ordered_kernels_across_pools() -> Result<()> {
     let data: Vec<_> = [a, b, z, small].into_iter().cycle().take(n).collect();
     let x = Tensor::new([axis.clone()], Values(data))?;
     let y = Tensor::new([axis.clone()], Values(vec![b; n]))?;
-    let row = Axis::new(67, None, None)?;
-    let inner = Axis::new(35, None, None)?;
-    let col = Axis::new(17, None, None)?;
+    let row = Axis::new(67, None);
+    let inner = Axis::new(35, None);
+    let col = Axis::new(17, None);
     let huge = scalar!(Real, F64, 1.0e20);
     let negative = scalar!(Real, F64, -1.0e20);
     let inputs: Vec<_> = [huge, a, negative, b, a]

@@ -11,7 +11,7 @@ fn transposes_preserve_logical_order_and_component_bits() -> Result<()> {
         .bitwise(true)
         .start()?;
     let config = rt.statistics().config();
-    let axis = |n, role| Axis::new(n, None, Some(role));
+    let axis = |n, role| Axis::new(n, Some(role));
     let table = [
         scalar!(Complex,F32,bits 0x80000000,0),
         scalar!(Complex,F32,bits 0x7f800001,0xff800009),
@@ -34,11 +34,7 @@ fn transposes_preserve_logical_order_and_component_bits() -> Result<()> {
         ] {
             let n = count * rows * cols;
             let value = |i: usize| table[(i * 13 + i / 7 + i / 29) % table.len()];
-            let shape = [
-                axis(count, "member")?,
-                axis(rows, "row")?,
-                axis(cols, "col")?,
-            ];
+            let shape = [axis(count, "member"), axis(rows, "row"), axis(cols, "col")];
             let [batch, r, c] = shape.clone();
             let x: Family<Matrix<Complex, F32>, 3> = Family::new(
                 batch.clone(),
@@ -75,8 +71,8 @@ fn transposes_preserve_logical_order_and_component_bits() -> Result<()> {
     let neg = scalar!(Complex, I8, 0, -128);
     let zero = scalar!(Complex, I8, 0, 0);
     let m = Matrix::new(
-        axis(2, "row")?,
-        axis(3, "col")?,
+        axis(2, "row"),
+        axis(3, "col"),
         Values([zero, zero, neg, zero, zero, zero]),
         Property::GENERAL,
     )?;

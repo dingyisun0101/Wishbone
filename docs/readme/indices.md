@@ -30,8 +30,8 @@ fn main() -> Result<()> {
     let components = IndexSet::new(["x", "y"])?;
     let minus = modes.index(-1)?;
     let y = components.index("y")?;
-    let rows = Axis::new(3, Some((&modes, modes.members().to_vec())), Some("mode"))?;
-    let columns = Axis::new(2, Some((&components, components.members().to_vec())), Some("component"))?;
+    let rows = Axis::new(&modes, Some("mode"));
+    let columns = Axis::new(&components, Some("component"));
     Runtime::DEFAULT.start()?;
     let mut power = Tensor::new([rows, columns], Fill(scalar!(Real, F64, 0.)))?;
     let measured = scalar!(Real, F64, 7.);
@@ -47,7 +47,6 @@ fn main() -> Result<()> {
     // Read the same data with the modes in ascending order.
     let sorted = power.borrow_slice::<View<'_, _, _, 2>>(
         Selection([AxisSelection::members([3, 1, 2]), AxisSelection::ALL]),
-        Access::READ,
     )?;
     assert_eq!(sorted.read_component(ByIndex([&minus, &y]))?, measured);
     assert_eq!(sorted.read_component(Canonical([1, 2]))?, measured);

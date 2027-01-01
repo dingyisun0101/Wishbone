@@ -78,7 +78,7 @@ pub fn run(t: &Trial) -> Result<()> {
                         &shape,
                         || {
                             let values = (0..n).map(|i| scalars[key(i)]).collect::<Vec<_>>();
-                            Matrix::new(axis(rows)?, axis(cols)?, Values(values), Property::GENERAL)
+                            Matrix::new(axis(rows), axis(cols), Values(values), Property::GENERAL)
                         },
                         |x| Ok((&*x).result_in(NEW_OBJ).transpose($mode)?.finish()),
                         |_, out, _| {

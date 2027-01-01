@@ -2,13 +2,12 @@
 use wishbone::{
     Category, Result,
     prelude::*,
-    runtime::*,
     storage::{Exceptions, Layout},
 };
 
 #[test]
 fn vectors_and_matrices_follow_logical_axes() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     let (z, a, b, c, d, e) = (
         scalar!(Real, F64, 0.0),
         scalar!(Real, F64, 1.0),
@@ -18,12 +17,8 @@ fn vectors_and_matrices_follow_logical_axes() -> Result<()> {
         scalar!(Real, F64, 5.0),
     );
     let basis = IndexSet::new(["x", "y", "z"])?;
-    let xyz = Axis::new(3, Some((&basis, basis.members().to_vec())), None)?;
-    let reverse = Axis::new(
-        3,
-        Some((&basis, basis.members().iter().rev().cloned().collect())),
-        None,
-    )?;
+    let xyz = Axis::new(&basis, None);
+    let reverse = Axis::new((&basis, basis.members().iter().rev()), None)?;
     let mut vx = Vector::new(xyz.clone(), Values([a, z, z]))?;
     let vz = Vector::new(reverse.clone(), Values([a, z, z]))?;
     let vy = (&vz)
@@ -36,12 +31,12 @@ fn vectors_and_matrices_follow_logical_axes() -> Result<()> {
         .cross_product(&vz, Pairing::ALIGNED)?
         .finish();
     assert_eq!(vx.read_component(Flat(2))?, scalar!(Real, F64, -1.0));
-    let p = Axis::new(2, None, Some("particle"))?;
+    let p = Axis::new(2, Some("particle"));
     let mut vectors: Family<Vector<Real, F64>> =
         Family::new(p.clone(), xyz.clone(), Values([c, d, z, z, z, z]))?;
     let lengths: Family<Scalar<Real, F64>, 1> =
         (&vectors).result_in(NEW_OBJ).memberwise_l2_norm()?.finish();
-    assert_eq!(lengths.borrow_member(Canonical([1]), Access::READ)?, e);
+    assert_eq!(lengths.borrow_member(Canonical([1]))?, e);
     let err = (&mut vectors)
         .result_in(SAME_OBJ)
         .memberwise_l2_normalization()
@@ -92,10 +87,10 @@ fn vectors_and_matrices_follow_logical_axes() -> Result<()> {
         .finish();
     assert_eq!(diagonals.describe().shape, [2, 3]);
     let big = scalar!(Real, F64, 1.0e300);
-    let t = Tensor::new([Axis::new(2, None, None)?], Values([big, z]))?;
+    let t = Tensor::new([Axis::new(2, None)], Values([big, z]))?;
     assert_eq!((&t).result_in(NEW_OBJ).frobenius_norm()?.finish(), big);
     let v = Vector::new(
-        Axis::new(1, None, None)?,
+        Axis::new(1, None),
         Values([scalar!(Complex, F64, 3.0, 4.0)]),
     )?;
     assert_eq!((&v).result_in(NEW_OBJ).euclidean_norm()?.finish(), e);
@@ -106,7 +101,7 @@ fn vectors_and_matrices_follow_logical_axes() -> Result<()> {
             .read_component(Flat(1))?,
         scalar!(Complex, F64, 0.6, 0.8)
     );
-    let i = Tensor::new([Axis::new(1, None, None)?], Fill(scalar!(Real, I32, 1)))?;
+    let i = Tensor::new([Axis::new(1, None)], Fill(scalar!(Real, I32, 1)))?;
     assert_eq!(
         (&i).result_in(NEW_OBJ)
             .frobenius_norm()

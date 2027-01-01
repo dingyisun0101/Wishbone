@@ -4,7 +4,7 @@ This contract specifies how operation frequencies must guide [Wishbone's automat
 
 ## Lifetime and scope
 
-The application must [start Wishbone](api/runtime.md#runtime-access) once before managed work. `Runtime::DEFAULT.start()?` calls `Runtime::setup` with the default policy. An application using only ordinary scalar arithmetic and declarative inputs can omit setup. Managed work requires explicit setup even with the defaults.
+The application must [start Wishbone](api/runtime.md#runtime-access) once before managed work. `Runtime::DEFAULT.start()?` installs the default policy. An application using only ordinary scalar arithmetic and declarative inputs can omit setup. Managed work requires explicit setup even with the defaults.
 
 The process permits one successful setup. Validate the initial configuration and make the complete runtime available atomically. A failed attempt leaves no partial runtime and permits a corrected retry. Concurrent setup attempts must serialize. Once one succeeds, reject every other attempt, even with identical settings. No caller can replace or reset the runtime.
 
@@ -147,7 +147,7 @@ Restoring symmetry or [declaring it again](api/objects.md#declaring-matrix-prope
 
 ## Investigating layout changes
 
-Time `Runtime::setup` separately with an external timer. Take snapshots after setup and before the first numerical operation, after the workload stabilizes and after a representative interval of further steps. Use differences in counts and cumulative times to separate initial planning and conversion from recurring costs.
+Time `config.start()` or `config.start_managed()` separately with an external timer. Take snapshots after setup and before the first numerical operation, after the workload stabilizes and after a representative interval of further steps. Use differences in counts and cumulative times to separate initial planning and conversion from recurring costs.
 
 Report the [initial storage choice](storage.md#initial-selection) and its allocation cost separately. Count a layout change when a tensor moves from one representation to another. For example, starting directly in contiguous storage incurs no conversion. Expanding an existing uniform representation into a contiguous buffer incurs one.
 

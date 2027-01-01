@@ -23,7 +23,7 @@ fn open_chain_reference() -> Result<()> {
                 q: (0..n).map(|i| f64::from(i % 9 - 4) / 16.).collect(),
                 v: (0..n).map(|i| f64::from(i % 7 - 2) / 8.).collect(),
             };
-            let axis = Axis::new(y.q.len(), None, Some("site"))?;
+            let axis = Axis::new(y.q.len(), Some("site"));
             let field = |data: &[f64]| {
                 Tensor::new(
                     [axis.clone()],

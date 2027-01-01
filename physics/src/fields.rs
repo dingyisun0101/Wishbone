@@ -72,7 +72,7 @@ impl<T: Precision> ChainState<T> {
     ) -> Result<Self> {
         let axis = self.position.describe().axes;
         require(
-            !chain.periodic || axis[0].describe().0 >= 3,
+            !chain.periodic || axis[0].describe().extent >= 3,
             "periodic chain needs at least three sites",
         )?;
         let h = dt.0;
@@ -180,8 +180,8 @@ impl<T: Precision> ChainState<T> {
         let n = u.describe().shape[0];
         let branch = stream.branch("bath")?;
         let noise = Matrix::<Real, T>::new(
-            Axis::new(n, None, None)?,
-            Axis::new(1, None, None)?,
+            Axis::new(n, None),
+            Axis::new(1, None),
             Random(
                 &branch,
                 Draw::at(self.step),

@@ -1,7 +1,7 @@
 //! Replay and failure recovery for the public indexed stream contract.
 use wishbone::{Category, Result, prelude::*, random::*, serialization::*};
-fn axis(n: usize) -> Result<Axis> {
-    Axis::new(n, None, None)
+fn axis(n: usize) -> Axis {
+    Axis::new(n, None)
 }
 fn same_bits(a: &dyn Capture, b: &dyn Capture) -> Result<()> {
     let s = Dataset::new([("a", a), ("b", b)], Metadata::new())?
@@ -25,13 +25,13 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
             .num_threads(workers)
             .build()
             .unwrap()
-            .install(|| Vector::new(axis(65539)?, Random(&stream, Draw::at(0), law)))
+            .install(|| Vector::new(axis(65539), Random(&stream, Draw::at(0), law)))
     };
     let x = make(1)?;
     let y = make(8)?;
     same_bits(&x, &y)?;
     let partition = Vector::new(
-        axis(17)?,
+        axis(17),
         Random(&stream, Draw::at(0).origin(Canonical([65523])), law),
     )?;
     for k in 1..=17 {
@@ -41,11 +41,11 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
         );
     }
     assert_eq!(stream.describe().cursor, Some(0));
-    let empty: Vector<Real, F64> = Vector::new(axis(0)?, Random(&mut stream, Draw::NEXT, law))?;
+    let empty: Vector<Real, F64> = Vector::new(axis(0), Random(&mut stream, Draw::NEXT, law))?;
     assert_eq!(empty.describe().shape, [0]);
     assert!(
         Vector::<Real, F64>::new(
-            axis(0)?,
+            axis(0),
             Random(
                 &mut stream,
                 Draw::NEXT,
@@ -55,7 +55,7 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
         .is_err()
     );
     assert_eq!(stream.describe().cursor, Some(0));
-    let mut seq = Vector::new(axis(65539)?, Random(&mut stream, Draw::NEXT, law))?;
+    let mut seq = Vector::new(axis(65539), Random(&mut stream, Draw::NEXT, law))?;
     same_bits(&x, &seq)?;
     let id = seq.describe().storage.id;
     (&mut seq)
@@ -81,7 +81,7 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
     assert_eq!(stream.describe().cursor, Some(2));
 
     let signed: Vector<Real, I8> = Vector::new(
-        axis(65539)?,
+        axis(65539),
         Random(
             &stream,
             Draw::at(9),
@@ -102,7 +102,7 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
     ];
     let mut frequency = [0usize; 7];
     let floats: Vector<Real, F64> = Vector::new(
-        axis(65539)?,
+        axis(65539),
         Random(&stream, Draw::at(10), Uniform(Included(z), Excluded(sigma))),
     )?;
     let values = Dataset::new([("v", &floats as &dyn Capture)], Metadata::new())?
@@ -125,8 +125,8 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
     let mut test_matrix = root.branch("exact")?;
     let constant = Normal(sigma, Variance(z));
     let failed = Matrix::<Real, F64>::new(
-        axis(2)?,
-        axis(2)?,
+        axis(2),
+        axis(2),
         Random(&mut test_matrix, Draw::NEXT, constant),
         Property::ZERO_DIAGONAL,
     );
@@ -134,12 +134,8 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
     assert_eq!(test_matrix.describe().cursor, Some(0));
     let mut indexed = root.branch("keys")?;
     let set = IndexSet::new(["A", "B", "C"])?;
-    let a = Axis::new(3, Some((&set, set.members().to_vec())), Some("i"))?;
-    let b = Axis::new(
-        3,
-        Some((&set, set.members().iter().rev().cloned().collect())),
-        Some("i"),
-    )?;
+    let a = Axis::new(&set, Some("i"));
+    let b = Axis::new((&set, set.members().iter().rev()), Some("i"))?;
     let t = Vector::new(a.clone(), Random(&mut indexed, Draw::NEXT, law))?;
     let u = Vector::new(b, Random(&indexed, Draw::at(0), law))?;
     for member in set.members() {
@@ -149,7 +145,7 @@ fn stream_replay_and_atomic_cursor() -> Result<()> {
         );
     }
     let foreign = IndexSet::new(["A", "B", "C"])?;
-    let wrong = Axis::new(3, Some((&foreign, foreign.members().to_vec())), Some("i"))?;
+    let wrong = Axis::new(&foreign, Some("i"));
     assert!(Vector::<Real, F64>::new(wrong, Random(&mut indexed, Draw::NEXT, law)).is_err());
     assert_eq!(indexed.describe().cursor, Some(1));
     let snap = Dataset::new(
@@ -225,8 +221,7 @@ fn required_device_does_not_advance_unsupported_draw() -> Result<()> {
         scalar!(Real, F64, 0.),
         StandardDeviation(scalar!(Real, F64, 1.)),
     );
-    let err =
-        Vector::<Real, F64>::new(axis(17)?, Random(&mut stream, Draw::NEXT, law)).unwrap_err();
+    let err = Vector::<Real, F64>::new(axis(17), Random(&mut stream, Draw::NEXT, law)).unwrap_err();
     assert_eq!(err.category, Category::Unsupported);
     assert_eq!(stream.describe().cursor, Some(0));
     let zero = scalar!(Real, F64, 0.);
@@ -235,7 +230,7 @@ fn required_device_does_not_advance_unsupported_draw() -> Result<()> {
         ($ty:ty,$law:expr) => {{
             let law = $law;
             let v: Vector<Real, $ty> =
-                Vector::new(axis(65539)?, Random(&mut stream, Draw::NEXT, law))?;
+                Vector::new(axis(65539), Random(&mut stream, Draw::NEXT, law))?;
             let i = stream.describe().cursor.unwrap() - 1;
             let expected = (&v)
                 .result_in(NEW_OBJ)

@@ -9,12 +9,8 @@ fn labelled_and_positional_construction() -> Result<()> {
         scalar!(Real, I16, 0),
     ];
     let set = IndexSet::new(["A", "B"])?;
-    let axis = Axis::new(2, Some((&set, set.members().to_vec())), None)?;
-    let reversed = Axis::new(
-        2,
-        Some((&set, set.members().iter().rev().cloned().collect())),
-        None,
-    )?;
+    let axis = Axis::new(&set, None);
+    let reversed = Axis::new((&set, set.members().iter().rev()), None)?;
     let mut calls = 0;
     let t: Tensor<Real, I16, 2> = Tensor::new(
         [axis.clone(), reversed.clone()],
@@ -33,7 +29,7 @@ fn labelled_and_positional_construction() -> Result<()> {
         Formula(|[i]| i.equal(&Identity(&id)).choose(&a, &b)),
     )?;
     assert_eq!(vector.read_component(Flat(2))?, a);
-    let positional = Axis::new(3, None, None)?;
+    let positional = Axis::new(3, None);
     let v = Vector::new(
         positional.clone(),
         Formula(|[i]| i.equal(&Position(2)).choose(&a, &b)),
@@ -56,7 +52,7 @@ fn labelled_and_positional_construction() -> Result<()> {
         .is_err()
     );
     let bad = Expression::from(&a).scalar_division(&z);
-    let empty = Axis::new(0, None, None)?;
+    let empty = Axis::new(0, None);
     let t: Tensor<Real, I16, 2> = Tensor::new(
         [empty.clone(), empty.clone()],
         Formula(|[i, j]| {
@@ -80,7 +76,7 @@ fn labelled_and_positional_construction() -> Result<()> {
         .is_err()
     );
     assert!(Vector::new(empty, Formula(|[i]| i.equal(&Position(1)).choose(&a, &b))).is_err());
-    let large = Axis::new(65539, None, None)?;
+    let large = Axis::new(65539, None);
     let f: Family<Vector<Real, I16>, 2> = Family::new(
         large.clone(),
         positional,
@@ -112,7 +108,7 @@ fn required_device_rejects_unavailable_initializer() -> Result<()> {
         .start()?;
     let a = scalar!(Real, I16, 1);
     let err = Vector::new(
-        Axis::new(2, None, None)?,
+        Axis::new(2, None),
         Formula(|[i]| i.equal(&i).choose(&a, &a)),
     )
     .unwrap_err();

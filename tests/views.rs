@@ -1,10 +1,10 @@
 //! Structural owner and borrow checks, plus the five-site recurrence.
-use wishbone::{Category, Reason, Result, prelude::*, runtime::*};
+use wishbone::{Category, Reason, Result, prelude::*};
 #[test]
 fn views_and_field_evolution() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
-    let a = Axis::new(2, None, None)?;
-    let b = Axis::new(3, None, None)?;
+    Runtime::DEFAULT.start()?;
+    let a = Axis::new(2, None);
+    let b = Axis::new(3, None);
     let (one, two, three, four, five, sixty_three) = (
         scalar!(Real, I8, 1),
         scalar!(Real, I8, 2),
@@ -19,7 +19,7 @@ fn views_and_field_evolution() -> Result<()> {
     )?;
     let first = Selection([AxisSelection::ALL, AxisSelection::fix(1)]);
     let err = {
-        let mut col: ViewMut<_, _, 1> = (&mut t).borrow_slice(first.clone(), Access::WRITE)?;
+        let mut col: ViewMut<_, _, 1> = (&mut t).borrow_slice(first.clone())?;
         (&mut col)
             .result_in(SAME_OBJ)
             .scalar_multiplication(&two)?
@@ -42,10 +42,10 @@ fn views_and_field_evolution() -> Result<()> {
     );
     assert_eq!(t.read_component(Flat(1))?, two);
     assert_eq!(t.read_component(Flat(4))?, scalar!(Real, I8, 126));
-    let v: View<_, _, 1> = t.borrow_slice(first, Access::READ)?;
+    let v: View<_, _, 1> = t.borrow_slice(first)?;
     assert!((&v).result_in(NEW_OBJ).scalar_multiplication(&two).is_err());
-    let tr = t.permute([2, 1], Access::READ)?;
-    let flat = tr.flatten(Access::READ)?;
+    let tr = t.permute([2, 1])?;
+    let flat = tr.flatten()?;
     let owned = (&t).result_in(NEW_OBJ).permute([2, 1])?.flatten()?.finish();
     for i in 1..=6 {
         assert_eq!(
@@ -54,8 +54,8 @@ fn views_and_field_evolution() -> Result<()> {
         )
     }
     assert_eq!(flat.read_component(Flat(2))?, scalar!(Real, I8, 126));
-    assert!(tr.reshape([b.clone()], Access::READ).is_err());
-    let mut edited = (&mut t).permute([2, 1], Access::WRITE)?;
+    assert!(tr.reshape([b.clone()]).is_err());
+    let mut edited = (&mut t).permute([2, 1])?;
     edited.write_component(Canonical([2, 1]), one)?;
     assert_eq!(t.read_component(Canonical([1, 2]))?, one);
     let row = Tensor::new([b.clone()], Values([one, two, three]))?;
@@ -78,18 +78,14 @@ fn views_and_field_evolution() -> Result<()> {
     let h = scalar!(Real, F64, 0.5);
     let y = scalar!(Real, F64, 2.0);
     let mut field = Tensor::new(
-        [Axis::new(5, None, None)?],
+        [Axis::new(5, None)],
         Values([z, z, scalar!(Real, F64, 4.0), z, z]),
     )?;
     for expected in [[z, y, z, y, z], [z, z, y, z, z]] {
-        let left = field.borrow_slice::<View<'_, _, _, 1>>(
-            Selection([AxisSelection::range(1, 3, 1)]),
-            Access::READ,
-        )?;
-        let right = field.borrow_slice::<View<'_, _, _, 1>>(
-            Selection([AxisSelection::range(3, 5, 1)]),
-            Access::READ,
-        )?;
+        let left =
+            field.borrow_slice::<View<'_, _, _, 1>>(Selection([AxisSelection::range(1, 3, 1)]))?;
+        let right =
+            field.borrow_slice::<View<'_, _, _, 1>>(Selection([AxisSelection::range(3, 5, 1)]))?;
         let interior = (&left)
             .result_in(NEW_OBJ)
             .componentwise_addition(&right, Pairing::ALIGNED)?

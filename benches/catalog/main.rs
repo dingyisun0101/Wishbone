@@ -40,7 +40,7 @@ type F = Family<V>;
 type Batch = Family<M, 3>;
 
 fn axis() -> Axis {
-    Axis::new(3, None, None).unwrap()
+    Axis::new(3, None)
 }
 
 macro_rules! real {
@@ -85,12 +85,9 @@ mod scalars;
 fn main() {
     let timed = std::env::args().any(|a| a == "--timed");
     TIMED.set(timed).unwrap();
-    let setup = std::env::args().any(|a| a == "--setup");
     let managed = std::env::args().any(|a| a == "--managed");
     let label = if managed {
         "RuntimeConfig.start_managed"
-    } else if setup {
-        "Runtime.setup"
     } else {
         "RuntimeConfig.start"
     };
@@ -98,8 +95,6 @@ fn main() {
     let start = Instant::now();
     let runtime = if managed {
         cfg.start_managed()
-    } else if setup {
-        Runtime::setup(cfg)
     } else {
         cfg.start()
     }
@@ -111,9 +106,6 @@ fn main() {
     };
     println!("CATALOG\t{label}\t{times:?}");
     assert_eq!(runtime.cpu_threads(), 1);
-    if setup {
-        return;
-    }
     if managed {
         run(
             "Runtime.grant ExecutionScope.device ExecutionScope.memory_usage ExecutionScope.run ExecutionScope.statistics",

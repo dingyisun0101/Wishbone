@@ -327,9 +327,9 @@ pub fn discrete() -> Result<()> {
     let restored = Threshold::<F64>::restore(&t.checkpoint()?)?;
     assert_eq!(t.advance()?.fields(), restored.advance()?.fields());
     let labels = IndexSet::new(["x", "y"])?;
-    let classes = Axis::new(2, Some((&labels, labels.members().to_vec())), None)?;
+    let classes = Axis::new(&labels, None);
     let f = Family::<Index, 1>::new(
-        Axis::new(2, None, None)?,
+        Axis::new(2, None),
         [],
         Assignments(&classes, Values([labels.index("x")?, labels.index("y")?])),
     )?;
@@ -375,7 +375,7 @@ pub fn chain_on(placement: wishbone::runtime::Execution) -> Result<()> {
         q!(0.),
         0,
     )?;
-    let make = |values| Tensor::<Real, F64, 1>::new([Axis::new(4, None, None)?], Values(values));
+    let make = |values| Tensor::<Real, F64, 1>::new([Axis::new(4, None)], Values(values));
     let state = ChainState::new(make(x)?, make(v)?, mass, q!(0.), 0)?;
     let stream = RandomStream::new(Seed::fixed(73))?;
     let h = TimeStep::new(q!(0.1))?;

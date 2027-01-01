@@ -37,7 +37,7 @@ fn retained_grants_and_unwinding() -> Result<()> {
     );
     let z = Scalar::<Complex, F64>::new([unit, unit]);
     assert_eq!(z.components(), [unit, unit]);
-    let axis = Axis::new(1, None, None)?;
+    let axis = Axis::new(1, None);
     assert!(Tensor::new([axis], Fill(unit)).is_err());
     a.run(|| {
         assert_eq!(
@@ -52,7 +52,7 @@ fn retained_grants_and_unwinding() -> Result<()> {
             s.run(|| {
                 barrier.wait();
                 let x = scalar!(Real, F64, 2.0);
-                let t = Tensor::new([Axis::new(1024, None, None)?], Values(vec![x; 1024]))?;
+                let t = Tensor::new([Axis::new(1024, None)], Values(vec![x; 1024]))?;
                 let u = (&t).result_in(NEW_OBJ).scalar_multiplication(&x)?.finish();
                 assert_eq!(u.read_component(Flat(1))?, scalar!(Real, F64, 4.0));
                 assert!(
@@ -72,7 +72,7 @@ fn retained_grants_and_unwinding() -> Result<()> {
     let n = b.statistics().operations().count();
     let snap = a.run(|| {
         let x = scalar!(Real, F64, 2.0);
-        let t = Tensor::new([Axis::new(16, None, None)?], Values([x; 16]))?;
+        let t = Tensor::new([Axis::new(16, None)], Values([x; 16]))?;
         Dataset::new([("x", &t)], Metadata::new())?.serialize(Purpose::CHECKPOINT)
     })?;
     assert!(n > 0);
@@ -87,7 +87,7 @@ fn retained_grants_and_unwinding() -> Result<()> {
     let all = host.grant(policy, ())?;
     all.run(|| {
         let x = scalar!(Real, F64, 2.0);
-        let t = Tensor::new([Axis::new(65000, None, None)?], Values(vec![x; 65000]))?;
+        let t = Tensor::new([Axis::new(65000, None)], Values(vec![x; 65000]))?;
         let u = (&t).result_in(NEW_OBJ).scalar_multiplication(&x)?.finish();
         assert_eq!(u.read_component(Flat(65000))?, scalar!(Real, F64, 4.0));
         Ok(())

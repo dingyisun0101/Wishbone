@@ -12,8 +12,8 @@ use wishbone::{
     },
     serialization::*,
 };
-fn axis(n: usize) -> Result<Axis> {
-    Axis::new(n, None, None)
+fn axis(n: usize) -> Axis {
+    Axis::new(n, None)
 }
 fn reference<R: Rng + SeedableRng>(kind: Native) -> Result<()> {
     let mut master = SmallRng::seed_from_u64(731);
@@ -23,7 +23,7 @@ fn reference<R: Rng + SeedableRng>(kind: Native) -> Result<()> {
     let u = scalar!(Real, F64, 1.0);
     for n in [0usize, 17, 65539, 1024] {
         let v = Vector::new(
-            axis(n)?,
+            axis(n),
             Random(&mut s, Draw::NEXT, Uniform(Included(z), Excluded(u))),
         )?;
         let d = rand_distr::Uniform::new(0.0f64, 1.0).unwrap();
@@ -40,21 +40,21 @@ fn reference<R: Rng + SeedableRng>(kind: Native) -> Result<()> {
     assert_eq!(copy.describe(), s.describe());
     assert_eq!(s.describe().requests, 3);
     let _: Vector<Real, F64> = Vector::new(
-        axis(500)?,
+        axis(500),
         Random(&mut s, Draw::NEXT, Normal(u, StandardDeviation(z))),
     )?;
     assert!(
         Matrix::<Real, F64>::new(
-            axis(2)?,
-            axis(2)?,
+            axis(2),
+            axis(2),
             Random(&mut s, Draw::NEXT, Uniform(Included(z), Excluded(u))),
             Property::ZERO_DIAGONAL
         )
         .is_err()
     );
     let normal = Normal(z, StandardDeviation(u));
-    let a = Vector::new(axis(133)?, Random(&mut s, Draw::NEXT, normal))?;
-    let b = Vector::new(axis(133)?, Random(&mut copy, Draw::NEXT, normal))?;
+    let a = Vector::new(axis(133), Random(&mut s, Draw::NEXT, normal))?;
+    let b = Vector::new(axis(133), Random(&mut copy, Draw::NEXT, normal))?;
     let d = rand_distr::Normal::new(0.0f64, 1.0).unwrap();
     for i in 0..133 {
         let x = d.sample(&mut lanes[i / 5]);
@@ -75,7 +75,7 @@ fn profiles() -> Result<()> {
     assert_eq!(v, scalar!(Real, U64, 0xf29cf1a3268a5853));
     let direct = RandomStream::new(G::INDEXED_SPLITMIX64.seeded(Seed::fixed(731)))?;
     let v: Vector<Real, U64> = Vector::new(
-        axis(6)?,
+        axis(6),
         Random(&direct, Draw::at(5).coordinates("hello", Items(7, 3)), Word),
     )?;
     assert_eq!(
@@ -84,7 +84,7 @@ fn profiles() -> Result<()> {
     );
     assert!(
         Vector::<Real, U64>::new(
-            axis(6)?,
+            axis(6),
             Random(&direct, Draw::at(5).coordinates("hello", Items(7, 0)), Word)
         )
         .is_err()
@@ -94,7 +94,7 @@ fn profiles() -> Result<()> {
         Excluded(scalar!(Real, F64, 1.0)),
     );
     let v = Vector::new(
-        axis(6)?,
+        axis(6),
         Random(&direct, Draw::at(5).coordinates("hello", Items(7, 3)), unit),
     )?;
     let x = (0xf29cf1a3268a5853u64 >> 11) as f64 / (1u64 << 53) as f64;
@@ -102,7 +102,7 @@ fn profiles() -> Result<()> {
     // Native staged-math 6e964b9 indexed.rs, host v1 at the explicit item addresses.
     let standard = || Draw::at(5).coordinates("hello", Items(7, 3));
     let left = Vector::new(
-        axis(6)?,
+        axis(6),
         Random(
             &direct,
             standard(),
@@ -113,7 +113,7 @@ fn profiles() -> Result<()> {
         ),
     )?;
     let right = Vector::new(
-        axis(6)?,
+        axis(6),
         Random(
             &direct,
             standard(),

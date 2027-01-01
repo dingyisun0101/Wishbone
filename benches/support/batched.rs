@@ -129,8 +129,8 @@ pub fn run(t: &Trial) -> Result<()> {
             let table: [Scalar<$domain, $dtype>; 5] = $table;
             let family = |rows, cols| -> Result<Family<Matrix<$domain, $dtype>, 3>> {
                 Family::new(
-                    axis(count)?,
-                    [axis(rows)?, axis(cols)?],
+                    axis(count),
+                    [axis(rows), axis(cols)],
                     Values(
                         (0..count * rows * cols)
                             .map(|i| table[key(i)])
@@ -143,8 +143,8 @@ pub fn run(t: &Trial) -> Result<()> {
                     &shape,
                     || {
                         let b: Family<Vector<$domain, $dtype>> = Family::new(
-                            axis(count)?,
-                            axis(k)?,
+                            axis(count),
+                            axis(k),
                             Values((0..count * k).map(|i| table[key(i)]).collect::<Vec<_>>()),
                         )?;
                         Ok((family(m, k)?, b))

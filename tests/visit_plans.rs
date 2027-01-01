@@ -16,7 +16,7 @@ fn directions_edits_and_eviction_share_only_the_current_topology() -> Result<()>
         nodes.clone(),
         [edge(0, 0, 1), edge(1, 0, 2), edge(2, 1, 1)],
     )?;
-    let axis = Axis::new(3, Some((&nodes, ids.to_vec())), None)?;
+    let axis = Axis::new((&nodes, ids.to_vec()), None)?;
     let num = |v| scalar!(Real, I32, v);
     let digits: Field = Family::new(axis.clone(), [], Values([1, 2, 3].map(num)))?;
     let zero: Field = Family::new(axis, [], Fill(num(0)))?;

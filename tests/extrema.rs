@@ -11,7 +11,7 @@ fn ties_unordered_terms_and_grouped_products() -> Result<()> {
         .start()?;
     let config = runtime.statistics().config();
     let n = 65_539;
-    let axis = Axis::new(n, None, None)?;
+    let axis = Axis::new(n, None);
     let inf = scalar!(Real,F64,bits 0x7ff0000000000000);
     let neg_inf = scalar!(Real,F64,bits 0xfff0000000000000);
     let pos = scalar!(Real, F64, 0.0);
@@ -34,11 +34,9 @@ fn ties_unordered_terms_and_grouped_products() -> Result<()> {
         let mut data = vec![pos; 2 * n];
         data[2 * first + 1] = nan;
         data[2 * n - 1] = nan;
-        let x = Tensor::new([axis.clone(), Axis::new(2, None, None)?], Values(data))?;
-        let view: View<_, _, 1> = x.borrow_slice(
-            Selection([AxisSelection::ALL, AxisSelection::fix(2)]),
-            Access::READ,
-        )?;
+        let x = Tensor::new([axis.clone(), Axis::new(2, None)], Values(data))?;
+        let view: View<_, _, 1> =
+            x.borrow_slice(Selection([AxisSelection::ALL, AxisSelection::fix(2)]))?;
         for op in [Reduction::MINIMUM, Reduction::MAXIMUM] {
             let error = (&view)
                 .result_in(NEW_OBJ)
@@ -57,7 +55,7 @@ fn ties_unordered_terms_and_grouped_products() -> Result<()> {
         Values([a, b].into_iter().cycle().take(n).collect::<Vec<_>>()),
     )?;
     let padded = Tensor::new(
-        [axis, Axis::new(2, None, None)?],
+        [axis, Axis::new(2, None)],
         Values(
             [a, a, b, a]
                 .into_iter()
@@ -66,10 +64,8 @@ fn ties_unordered_terms_and_grouped_products() -> Result<()> {
                 .collect::<Vec<_>>(),
         ),
     )?;
-    let view: View<_, _, 1> = padded.borrow_slice(
-        Selection([AxisSelection::ALL, AxisSelection::fix(1)]),
-        Access::READ,
-    )?;
+    let view: View<_, _, 1> =
+        padded.borrow_slice(Selection([AxisSelection::ALL, AxisSelection::fix(1)]))?;
     let mut baseline = None;
     let live = runtime.memory_usage().0;
     for (workers, tight) in [(1, false), (2, false), (4, false), (4, true)] {

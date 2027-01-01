@@ -140,7 +140,7 @@ pub fn run(t: &Trial) -> Result<()> {
             ];
             let tensor = |rhs| {
                 Tensor::new(
-                    [axis(n)?],
+                    [axis(n)],
                     Values((0..n).map(|i| table[index(rhs, i)]).collect::<Vec<_>>()),
                 )
             };

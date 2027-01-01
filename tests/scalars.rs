@@ -1,8 +1,8 @@
 //! Exact component conversion limits, checked arithmetic and object recovery.
-use wishbone::{Category, Reason, Result, prelude::*, runtime::*};
+use wishbone::{Category, Reason, Result, prelude::*};
 #[test]
 fn scalar_contract() -> Result<()> {
-    Runtime::setup(RuntimeConfig::default())?;
+    Runtime::DEFAULT.start()?;
     let z = Scalar::<Complex, F64>::new([scalar!(Real, F64, 3.0), scalar!(Real, F64, 4.0)]);
     let w = scalar!(Complex, F64, 1.0, 2.0);
     assert_eq!(

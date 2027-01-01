@@ -113,19 +113,23 @@ fn mapping() {
             let name = Key::Tuple(vec![Key::Integer(3), Key::Label("x".into())]);
             let ids = IndexSet::new([name.clone()])?;
             let id = ids.index(name.clone())?;
-            assert_eq!(id.describe().1, &name);
-            let a = Axis::new(1, Some((&ids, ids.members().to_vec())), Some("point"))?;
-            assert_eq!(a.describe(), (1, Some(ids.members()), Some("point")));
+            assert_eq!(id.describe().key, &name);
+            let a = Axis::new(&ids, Some("point"));
+            let desc = a.describe();
+            assert_eq!(desc.extent, 1);
+            assert_eq!(desc.indices, Some(ids.members()));
+            assert_eq!(desc.role, Some("point"));
+            assert_eq!(Axis::new((&ids, [&id]), Some("point"))?, a);
         }
     );
     let ids = IndexSet::new(["x", "y", "z"]).unwrap();
-    let a = Axis::new(3, Some((&ids, ids.members().to_vec())), Some("point")).unwrap();
+    let a = Axis::new(&ids, Some("point"));
     let y = ids.index("y").unwrap();
     case!(
         "Indexer.new Indexer.describe Indexer.resolve Indexer.inverse Indexer.compose Mapping.table",
         {
             let rev = Indexer::new([a.clone()], [a.clone()], Mapping::table([[3], [2], [1]]))?;
-            assert!(rev.describe().2);
+            assert!(rev.describe().injective);
             let x = ids.index("x")?;
             assert_eq!(rev.resolve([x.clone()])?, [3]);
             assert_eq!(rev.inverse([3])?[0], x);
@@ -156,7 +160,7 @@ fn mapping() {
                 Member::Identity(y.clone()),
                 Member::Position(1),
             ])]);
-            let cut: View<_, _, 1> = t.borrow_slice(s, Access::READ)?;
+            let cut: View<_, _, 1> = t.borrow_slice(s)?;
             assert_eq!(cut.read_component(Flat(1))?, real!(2.));
         }
     );
@@ -198,14 +202,14 @@ fn tensor_views() {
     );
     case!(
         concat!(
-            "Structure.permute Structure.reshape Structure.flatten Structure.borrow_slice Access.READ ",
-            "Access.WRITE ctor.Access AxisSelection.fix AxisSelection.ALL View.describe ",
+            "Structure.permute Structure.reshape Structure.flatten Structure.borrow_slice ",
+            "AxisSelection.fix AxisSelection.ALL View.describe ",
             "View.read_component ViewMut.describe ViewMut.read_component ViewMut.write_slice ",
             "ViewMut.write_component EntryMut.read_component EntryMut.write_component",
         ),
         {
             let mut t = tensor();
-            let mut v = (&mut t).permute([2, 1], Access::WRITE)?;
+            let mut v = (&mut t).permute([2, 1])?;
             assert_eq!(v.describe().shape, [3, 3]);
             v.write_slice(
                 Selection([AxisSelection::fix(1), AxisSelection::ALL]),
@@ -214,14 +218,12 @@ fn tensor_views() {
             )?;
             v.write_component(Flat(1), real!(4.))?;
             assert_eq!(v.read_component(Flat(1))?, real!(4.));
-            let mut e: EntryMut<_, _> = (&mut v).borrow_slice(
-                Selection([AxisSelection::fix(1), AxisSelection::fix(2)]),
-                Access::WRITE,
-            )?;
+            let mut e: EntryMut<_, _> =
+                (&mut v).borrow_slice(Selection([AxisSelection::fix(1), AxisSelection::fix(2)]))?;
             assert_eq!(e.read_component()?, real!(3.));
             e.write_component(real!(5.))?;
-            let flat = t.flatten(Access::READ)?;
-            let u = flat.reshape([axis(), axis()], Access::READ)?;
+            let flat = t.flatten()?;
+            let u = flat.reshape([axis(), axis()])?;
             assert_eq!(u.describe().shape, [3, 3]);
             assert_eq!(u.read_component(Canonical([2, 1]))?, real!(5.));
         }
@@ -269,11 +271,11 @@ fn wrappers() {
             "Vector.view.write_slice Vector.view.write_component",
         ),
         {
-            let mut v = V::from_tensor(vector().into_tensor(), [Role::COMPONENT]).unwrap();
+            let mut v = V::from_tensor(vector().into_tensor());
             assert_eq!(v.describe().shape, [3]);
             write_check!(v, 1..=2);
             let mut t = v.into_tensor();
-            let mut w = Vector::borrow((&mut t).permute([1], Access::WRITE)?, [Role::COMPONENT])?;
+            let mut w = Vector::borrow((&mut t).permute([1])?);
             write_check!(w, 1..=3);
             assert_eq!(w.as_tensor().read_component(Flat(3))?, real!(1.));
         }
@@ -290,25 +292,15 @@ fn wrappers() {
             write_check!(m, Block(1..=2, 1..=2));
             assert_eq!(m.describe().tensor.shape, [3, 3]);
             assert_eq!(
-                m.borrow_slice(Column(Position(1)), Access::READ)?
-                    .describe()
-                    .tensor
-                    .shape,
+                m.borrow_slice(Column(Position(1)))?.describe().tensor.shape,
                 [3, 1]
             );
             assert_eq!(
-                m.borrow_slice(Row(Position(1)), Access::READ)?
-                    .describe()
-                    .tensor
-                    .shape,
+                m.borrow_slice(Row(Position(1)))?.describe().tensor.shape,
                 [1, 3]
             );
             let mut t = m.into_tensor();
-            let mut w = Matrix::borrow(
-                (&mut t).permute([1, 2], Access::WRITE)?,
-                ROLES,
-                Property::GENERAL,
-            )?;
+            let mut w = Matrix::borrow((&mut t).permute([1, 2])?, ROLES, Property::GENERAL)?;
             write_check!(w, Block(1..=3, 1..=3));
             assert_eq!(w.as_tensor().read_component(Flat(3))?, real!(1.));
         }
@@ -346,7 +338,7 @@ fn wrappers() {
             assert_eq!(f.describe().shape, [3, 3]);
             write_check!(f, Selection([AxisSelection::ALL, AxisSelection::ALL]));
             let mut t = f.into_tensor();
-            let mut w = F::borrow((&mut t).permute([1, 2], Access::WRITE)?, MEMBERS)?;
+            let mut w = F::borrow((&mut t).permute([1, 2])?, MEMBERS)?;
             write_check!(w, Selection([AxisSelection::ALL, AxisSelection::ALL]));
             assert_eq!(w.as_tensor().read_component(Flat(3))?, real!(1.));
         }
@@ -356,10 +348,10 @@ fn wrappers() {
         {
             let mut f = F::from_members(axis(), &[vector(), vector(), vector()])?;
             (&mut f)
-                .borrow_member(Canonical([3]), Access::WRITE)?
+                .borrow_member(Canonical([3]))?
                 .write_component(Flat(1), real!(7.))?;
             let g: Family<V, 2, View<_, _, 2>> =
-                f.borrow_members(Selection([AxisSelection::members([3, 2])]), Access::READ)?;
+                f.borrow_members(Selection([AxisSelection::members([3, 2])]))?;
             assert_eq!(g.read_component(Flat(1))?, real!(7.));
         }
     );

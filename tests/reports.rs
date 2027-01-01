@@ -6,7 +6,7 @@ fn observations_keep_their_coverage() -> Result<()> {
         trace_capacity: 8,
         ..Runtime::DEFAULT.log_from(NORMAL)
     };
-    let rt = Runtime::setup(config)?;
+    let rt = config.start()?;
     let x = scalar!(Real, I8, 4);
     let z = scalar!(Real, I8, 0);
     let start = rt.statistics();

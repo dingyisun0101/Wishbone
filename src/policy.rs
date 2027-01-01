@@ -243,7 +243,7 @@ impl RuntimeConfig {
     }
     /// Validate and install this policy exactly once. On failure setup is retryable.
     pub fn start(self) -> Result<&'static Runtime> {
-        Runtime::setup(self)
+        Runtime::install(self, false)
     }
     pub(crate) fn resolved(mut self) -> Result<Self> {
         if let Some(limit) = self.limits.ram {

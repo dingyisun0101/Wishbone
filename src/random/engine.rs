@@ -66,11 +66,15 @@ impl Prefix {
     pub(super) fn address(&self, axes: &[Axis], pos: &[usize], origin: &[usize]) -> [u8; 32] {
         let mut h = self.address.clone();
         for (i, a) in axes.iter().enumerate() {
-            let (_, labels, role) = a.describe();
+            let crate::types::AxisInfo {
+                indices: labels,
+                role,
+                ..
+            } = a.describe();
             integer(&mut h, (i + 1) as u64);
             string(&mut h, role.unwrap_or_default());
             if let Some(members) = labels {
-                key(&mut h, members[pos[i] - 1].describe().1);
+                key(&mut h, members[pos[i] - 1].describe().key);
             } else {
                 h.update([0]);
                 integer(&mut h, (origin[i] + (pos[i] - 1)) as u64);

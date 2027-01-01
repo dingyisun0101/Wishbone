@@ -14,7 +14,7 @@ fn sparse_index_obeys_budget_and_owner_lifetime() -> Result<()> {
         .start()?;
     let initial = rt.statistics().config();
     let n = 8195;
-    let axis = Axis::new(n, None, None)?;
+    let axis = Axis::new(n, None);
     let zero = scalar!(Real, F64, 0.0);
     let one = scalar!(Real, F64, 1.0);
     let two = scalar!(Real, F64, 2.0);

@@ -19,7 +19,7 @@ fn subjects_coexist() -> wishbone::Result<()> {
     let _: Option<Storage<Real, F32>> = None;
     Runtime::DEFAULT.execute_on(CPU).start()?;
     let x = scalar!(Real, F64, 2.0);
-    let a = Tensor::new([Axis::new(2, None, None)?], Fill(x))?;
+    let a = Tensor::new([Axis::new(2, None)], Fill(x))?;
     let b = (&a)
         .result_in(NEW_OBJ)
         .stencil([Boundary::PERIODIC], |n| n.offset([1]))?

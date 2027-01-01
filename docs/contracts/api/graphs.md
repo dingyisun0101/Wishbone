@@ -54,7 +54,7 @@ The [construction from `UnorderedPairs`](distance-pairs.md#constructing-a-graph)
 | `records` | — | Read access to the complete logical records |
 | `incidences` | Vertex or edge index, role filter | Matching incidence records, including repeated occurrences. `RoleFilter::ALL` accepts every role. |
 | `neighbors` | Vertex index, traversal direction | Adjacent vertices with the connecting edge and incidence identities. Preserve parallel connections and loops. |
-| `attribute` | Entity set, [typed key](#typed-attribute-keys), access | [Borrow a numerical attribute](#numerical-attribute-views) as a read or writable tensor view, including any layer or time axes. |
+| `attribute` | Entity set, [typed key](#typed-attribute-keys) | [Borrow a numerical attribute](#numerical-attribute-views) as a read or writable tensor view, including any layer or time axes. |
 | `edit` | Set of record insertions, replacements and removals | Exclusive checked update. Apply the edits together only if the resulting graph satisfies both type parameters and all record constraints. |
 | `represent` | Representation description, fidelity | `NEW_OBJ` only. Owned `Representation` with numerical data, interpretation and any information loss report. |
 
@@ -78,7 +78,7 @@ Declare a numerical attribute's name and expected type once with `AttributeKey<D
 
 ```rust
 let weight = AttributeKey::<Real, F64, 1>::new("weight")?;
-let weights = graph.attribute(edges, weight, Access::READ)?;
+let weights = graph.attribute(edges, weight)?;
 ```
 
 The key determines the view's [domain and dtype](README.md#domain-and-dtype) and [tensor order](tensors.md#tensors). Count the entity axis and every additional axis. One weight per edge and time has order two. One complex weight per edge still has order one. The graph supplies the actual extents, index identities and member order.
@@ -87,22 +87,22 @@ Creating a key leaves the graph unchanged. At each lookup, the graph and entity 
 
 ### Numerical attribute views
 
-Call `attribute` directly on the graph to borrow existing vertex, edge or incidence values. Choose the [access permission](tensors.md#structural-operations) explicitly. The view retains the attribute's domain, dtype, order and axes. Check the requested attribute and type before returning the view. A missing attribute or mismatched type returns an error.
+Call `attribute` directly on the graph to borrow existing vertex, edge or incidence values. As with [tensor views](tensors.md#structural-operations), the receiver determines whether the borrow permits edits. The view retains the attribute's domain, dtype, order and axes. Check the requested attribute and type before returning the view. A missing attribute or mismatched type returns an error.
 
 | Call | Permitted operations |
 | --- | --- |
-| `graph.attribute(edges, weight, Access::READ)?` | Read through a `View` or calculate an independent result with `NEW_OBJ`. |
-| `(&mut graph).attribute(edges, weight, Access::WRITE)?` | Borrow a `ViewMut` exclusively. Read, write or assign entries, calculate an independent result, or update the attribute with `SAME_OBJ`. |
+| `graph.attribute(edges, weight)?` | Read through a `View` or calculate an independent result with `NEW_OBJ`. |
+| `(&mut graph).attribute(edges, weight)?` | Borrow a `ViewMut` exclusively. Read, write or assign entries, calculate an independent result, or update the attribute with `SAME_OBJ`. |
 
 For a graph with signed 8-bit weights, read the weight at `edge_address` before using the same key to triple all edge weights.
 
 ```rust
 let weight = AttributeKey::<Real, I8, 1>::new("weight")?;
 let factor = scalar!(Real, I8, 3);
-let before = graph.attribute(edges, weight, Access::READ)?
+let before = graph.attribute(edges, weight)?
     .read_component(edge_address)?;
 
-let mut weights = (&mut graph).attribute(edges, weight, Access::WRITE)?;
+let mut weights = (&mut graph).attribute(edges, weight)?;
 (&mut weights)
     .result_in(SAME_OBJ)
     .scalar_multiplication(&factor)?

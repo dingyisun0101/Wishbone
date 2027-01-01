@@ -9,7 +9,7 @@ fn middle_axes_and_affine_steps() -> Result<()> {
         .bitwise(true)
         .execute_on(CPU)
         .start()?;
-    let axis = |n| Axis::new(n, None, None);
+    let axis = |n| Axis::new(n, None);
     let high = scalar!(Complex, F64, 1.0e20, -1.0e20);
     let neg = scalar!(Complex, F64, -1.0e20, 1.0e20);
     let small = scalar!(Complex, F64, 1.0, 2.0);
@@ -25,7 +25,7 @@ fn middle_axes_and_affine_steps() -> Result<()> {
                 data[(4 * n + i) * k] = small;
             }
         }
-        let t = Tensor::new([axis(3)?, axis(2)?, axis(n)?, axis(k)?], Values(data))?;
+        let t = Tensor::new([axis(3), axis(2), axis(n), axis(k)], Values(data))?;
         let out: Tensor<_, _, 2> = (&t)
             .result_in(NEW_OBJ)
             .reduce(Reduction::SUM, [4, 1])?
@@ -47,7 +47,7 @@ fn middle_axes_and_affine_steps() -> Result<()> {
     for slabs in 1..=5 {
         for width in [11, 9001] {
             let src = Tensor::new(
-                [axis(slabs)?, axis(width)?, axis(4)?],
+                [axis(slabs), axis(width), axis(4)],
                 Values(
                     (0..slabs * width * 4)
                         .map(|i| {
@@ -81,7 +81,7 @@ fn middle_axes_and_affine_steps() -> Result<()> {
     }
     let table = [high, neg, small, zero, small, high, neg];
     let source = Tensor::new(
-        [axis(13)?, axis(6)?],
+        [axis(13), axis(6)],
         Values(table.iter().copied().cycle().take(78).collect::<Vec<_>>()),
     )?;
     for last in [4, 6] {
@@ -105,7 +105,7 @@ fn middle_axes_and_affine_steps() -> Result<()> {
     // Nonzero origin, one untouched end element, and a partial final group.
     let n = 65_555;
     let src = Tensor::new(
-        [axis(n)?],
+        [axis(n)],
         Values(table.iter().copied().cycle().take(n).collect::<Vec<_>>()),
     )?;
     for step in [1, 2, 3, 7] {

@@ -4,7 +4,7 @@ fn q(x: f64) -> S {
     scalar!(Real, F64, x)
 }
 fn a(n: usize) -> Axis {
-    Axis::new(n, None, None).unwrap()
+    Axis::new(n, None)
 }
 fn v<const N: usize>(x: [f64; N]) -> Vector<Real, F64> {
     Vector::new(a(N), Values(x.map(q))).unwrap()

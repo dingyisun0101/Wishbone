@@ -74,7 +74,7 @@ fn main() -> Result<()> {
         .collect(TRACE)
         .start()?;
     let two = scalar!(Real, F64, 2.0);
-    let axis = Axis::new(4096, None, None)?;
+    let axis = Axis::new(4096, None);
     let x = Tensor::new([axis], Values(vec![two; 4096]))?;
     let before = runtime.statistics();
     let y = (&x).result_in(NEW_OBJ).execute_on(GPU)

@@ -11,8 +11,8 @@ fn sparse_gaps_and_complex_transpose() -> Result<()> {
         .bitwise(true)
         .start()?;
     let n = 65_539;
-    let r = Axis::new(n, None, None)?;
-    let c = Axis::new(3, None, None)?;
+    let r = Axis::new(n, None);
+    let c = Axis::new(3, None);
     let z = scalar!(Complex, F64, 0.0, 0.0);
     let i = scalar!(Complex, F64, 0.0, 1.0);
     let a = scalar!(Complex, F64, 1.0, 0.0);
@@ -62,7 +62,7 @@ fn sparse_gaps_and_complex_transpose() -> Result<()> {
 
 fn check_empty_operator() -> Result<()> {
     let n = 100_000;
-    let axis = Axis::new(n, None, None)?;
+    let axis = Axis::new(n, None);
     let zero = scalar!(Real, I32, 0);
     let one = scalar!(Real, I32, 1);
     let mut matrix = Matrix::new(
@@ -87,8 +87,8 @@ fn check_empty_operator() -> Result<()> {
 // A zero which is absent from storage still contributes 0 * infinity.
 // Mutations must invalidate finite and nonfinite results alike.
 fn check_implicit_zero() -> Result<()> {
-    let row = Axis::new(1, None, None)?;
-    let pair = Axis::new(2, None, None)?;
+    let row = Axis::new(1, None);
+    let pair = Axis::new(2, None);
     let z = scalar!(Real, F64, 0.0);
     let one = scalar!(Real, F64, 1.0);
     let infinity = scalar!(Real,F64,bits 0x7ff0000000000000);
@@ -114,13 +114,11 @@ fn check_implicit_zero() -> Result<()> {
             }
         }
     }
-    let data = Tensor::new([Axis::new(3, None, None)?], Values([one, one, infinity]))?;
+    let data = Tensor::new([Axis::new(3, None)], Values([one, one, infinity]))?;
     for start in [1, 2, 1] {
-        let window: View<_, _, 1> = data.borrow_slice(
-            Selection([AxisSelection::range(start, start + 1, 1)]),
-            Access::READ,
-        )?;
-        let part = Vector::borrow(window, [Role::COMPONENT])?;
+        let window: View<_, _, 1> =
+            data.borrow_slice(Selection([AxisSelection::range(start, start + 1, 1)]))?;
+        let part = Vector::borrow(window);
         let result = (&m)
             .result_in(NEW_OBJ)
             .matrix_multiplication(&part, Pairing::ALIGNED);
@@ -130,11 +128,11 @@ fn check_implicit_zero() -> Result<()> {
             assert_eq!(result?.finish().read_component(Flat(1))?, one);
         }
     }
-    let view: View<_, _, 1> = data.borrow_slice(Selection([AxisSelection::ALL]), Access::READ)?;
-    let whole = Vector::borrow(view, [Role::COMPONENT])?;
+    let view: View<_, _, 1> = data.borrow_slice(Selection([AxisSelection::ALL]))?;
+    let whole = Vector::borrow(view);
     let wide = Matrix::new(
         row,
-        Axis::new(3, None, None)?,
+        Axis::new(3, None),
         Exceptions(z, vec![(1, one)]),
         Property::GENERAL,
     )?;

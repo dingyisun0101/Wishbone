@@ -1,12 +1,8 @@
 //! Canonical left folds and fixed-endpoint terms.
 use std::ops::Bound::Included;
 use wishbone::{Reason, Result, geometry::*, graph::*, prelude::*};
-fn axis(set: &IndexSet) -> Result<Axis> {
-    Axis::new(
-        set.members().len(),
-        Some((set, set.members().to_vec())),
-        None,
-    )
+fn axis(set: &IndexSet) -> Axis {
+    Axis::new(set, None)
 }
 fn edge(id: &Index, a: &Index, b: &Index) -> Edge {
     Edge {
@@ -30,10 +26,10 @@ fn visits() -> Result<()> {
         [edge(&ids[0], &m[0], &m[1]), edge(&ids[1], &m[1], &m[2])],
     )?;
     let vi = |x| scalar!(Real, I8, x);
-    let rev = Axis::new(4, Some((&v, m.iter().rev().cloned().collect())), None)?;
+    let rev = Axis::new((&v, m.iter().rev()), None)?;
     let values: Field<I8> = Family::new(rev.clone(), [], Values([0, -2, 1, 4].map(vi)))?;
-    let weights: Field<I8> = Family::new(axis(&e)?, [], Values([2, 3].map(vi)))?;
-    let mut totals: Field<I8> = Family::new(axis(&v)?, [], Values([10, 20, 30, 11].map(vi)))?;
+    let weights: Field<I8> = Family::new(axis(&e), [], Values([2, 3].map(vi)))?;
+    let mut totals: Field<I8> = Family::new(axis(&v), [], Values([10, 20, 30, 11].map(vi)))?;
     let mut builds = 0;
     let terms: Field<I8> = (&g)
         .result_in(NEW_OBJ)
@@ -75,7 +71,7 @@ fn visits() -> Result<()> {
     for (i, x) in [0, 3, 2, 2].into_iter().enumerate() {
         assert_eq!(other.read_component(Flat(i + 1))?, vi(x))
     }
-    let over: Field<I8> = Family::new(axis(&e)?, [], Values([20, -20].map(vi)))?;
+    let over: Field<I8> = Family::new(axis(&e), [], Values([20, -20].map(vi)))?;
     totals.write_component(Flat(2), vi(120))?;
     let error = (&mut totals)
         .result_in(SAME_OBJ)
@@ -100,11 +96,8 @@ fn visits() -> Result<()> {
         .result_in(NEW_OBJ)
         .map_edges::<FieldMember, 1>(|pair| pair.edge_value(&terms).scalar_division(&vi(0)));
     assert_eq!(bad.unwrap_err().coordinate, [1]);
-    let points: Family<Vector<Real, I8>> = Family::new(
-        axis(&v)?,
-        Axis::new(1, None, None)?,
-        Values([0, 1, 2, 5].map(vi)),
-    )?;
+    let points: Family<Vector<Real, I8>> =
+        Family::new(axis(&v), Axis::new(1, None), Values([0, 1, 2, 5].map(vi)))?;
     let pairs = (&points)
         .result_in(NEW_OBJ)
         .unordered_pairs_by_distance(Distance::EUCLIDEAN, Included(&vi(1)), Included(&vi(1)))?
@@ -136,7 +129,7 @@ fn visits() -> Result<()> {
         })?
         .finish();
     assert_eq!(x.read_component(Flat(4))?, vi(7));
-    let signed: Field<I8> = Family::new(axis(&v)?, [], Values([0, -128, 0, 0].map(vi)))?;
+    let signed: Field<I8> = Family::new(axis(&v), [], Values([0, -128, 0, 0].map(vi)))?;
     let g = Graph::<Undirected, Binary>::from_edges(v.clone(), [edge(&ids[0], &m[0], &m[1])])?;
     let x = (&signed)
         .result_in(NEW_OBJ)
@@ -197,7 +190,7 @@ fn large() -> Result<()> {
                 })
                 .collect();
             let fields: Field<$ty> = Family::new(
-                axis(&v)?,
+                axis(&v),
                 [],
                 Values(
                     (0..n)
@@ -205,8 +198,8 @@ fn large() -> Result<()> {
                         .collect::<Vec<_>>(),
                 ),
             )?;
-            let w: Field<$ty> = Family::new(axis(&e)?, [], Values(weights))?;
-            let zero: Field<$ty> = Family::new(axis(&v)?, [], Fill(num(0.)))?;
+            let w: Field<$ty> = Family::new(axis(&e), [], Values(weights))?;
+            let zero: Field<$ty> = Family::new(axis(&v), [], Fill(num(0.)))?;
             let x = (&zero)
                 .result_in(NEW_OBJ)
                 .ordered_neighborhood_reduction((&graph, Traversal::EITHER), |sum, v| {

@@ -2,26 +2,14 @@
 use wishbone::{Category, Result, indexing::mapping::Mapped, prelude::*, runtime::*};
 #[test]
 fn reordered_and_aligned_particle_steps() -> Result<()> {
-    let rt = Runtime::setup(RuntimeConfig::default().log_from(NORMAL))?;
+    let rt = RuntimeConfig::default().log_from(NORMAL).start()?;
     let particles = IndexSet::new(["A", "B", "C"])?;
     let components = IndexSet::new(["x", "y", "z"])?;
     let a = particles.index("A")?;
     let b = particles.index("B")?;
-    let p = Axis::new(
-        2,
-        Some((&particles, vec![a.clone(), b.clone()])),
-        Some("particle"),
-    )?;
-    let reverse = Axis::new(
-        2,
-        Some((&particles, vec![b.clone(), a.clone()])),
-        Some("particle"),
-    )?;
-    let c = Axis::new(
-        3,
-        Some((&components, components.members().to_vec())),
-        Some("component"),
-    )?;
+    let p = Axis::new((&particles, [&a, &b]), Some("particle"))?;
+    let reverse = Axis::new((&particles, [&b, &a]), Some("particle"))?;
+    let c = Axis::new(&components, Some("component"));
     let [
         zero,
         one,
@@ -105,13 +93,7 @@ fn reordered_and_aligned_particle_steps() -> Result<()> {
                 .is_err()
         );
         let other = IndexSet::new(["A", "B"])?;
-        let fake = Tensor::new(
-            [
-                Axis::new(2, Some((&other, other.members().to_vec())), None)?,
-                c.clone(),
-            ],
-            Fill(one),
-        )?;
+        let fake = Tensor::new([Axis::new(&other, None), c.clone()], Fill(one))?;
         let err = (&mut r)
             .result_in(SAME_OBJ)
             .componentwise_addition(&fake, Pairing::ALIGNED)

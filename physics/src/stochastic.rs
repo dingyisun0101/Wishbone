@@ -62,8 +62,8 @@ fn normals<T: Precision, const N: usize>(
 ) -> Result<Matrix<Real, T>> {
     let source = stream.branch(name)?;
     Matrix::new(
-        Axis::new(n, None, None)?,
-        Axis::new(N, None, None)?,
+        Axis::new(n, None),
+        Axis::new(N, None),
         Random(
             &source,
             Draw::at(event),
@@ -114,7 +114,7 @@ impl<T: Precision, const N: usize> Motion<T, N> {
                 )?;
                 let branch = stream.branch(label)?.branch(&k.to_string())?;
                 Vector::new(
-                    Axis::new(n, None, None)?,
+                    Axis::new(n, None),
                     Random(
                         &branch,
                         Draw::at(event),

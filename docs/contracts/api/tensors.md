@@ -13,19 +13,34 @@ An `IndexSet` gives keys a shared mathematical identity. A key can be an integer
 | IndexSet | `new` | Key description | A new set with independent identity, even when another set uses the same keys |
 | IndexSet | `members` | — | Its indices in declared order |
 | IndexSet | `index` | Key | The corresponding index or a missing-key error |
-| Index | `describe` | — | Set identity and key. Equality requires both. |
-| Indexer | `new` | Source sets, target extents, mapping | A reusable checked mapping from indices to logical coordinates |
+| Index | `describe` | — | `IndexInfo.set` and `.key`. Equality requires both. |
+| Indexer | `new` | Source axes, target axes, mapping | A reusable checked mapping from indices to logical coordinates |
 | Indexer | `resolve` | Ordered indices | Canonical coordinate after checking sets and bounds |
 | Indexer | `inverse` | Canonical coordinate | The unique preimage, or an error if missing, ambiguous or unavailable |
 | Indexer | `compose` | Next mapping | A new mapping applying the first rule and then the next, with a checked intermediate domain |
-| Axis | `new` | Extent, index description, optional role | A positional axis or a labelled axis with a declared set and ordered active members. Check that the active count matches the extent. |
+| Indexer | `describe` | — | `IndexerInfo.source`, `.target` and `.injective` |
+| Axis | `new` | Source and optional role | The source determines the extent and active ordering. |
+| Axis | `describe` | — | `AxisInfo.extent`, `.indices` and `.role` |
+
+An extent or a complete index set already specifies a valid axis. A complete set shares its ordering and lookup table with the axis. An explicit sequence may omit or reorder members. Wishbone checks for repeated indices and indices from other sets, even if their keys match.
+
+```rust
+let position = Axis::new(3, Some("component"));
+let modes = IndexSet::new([-1, 0, 1])?;
+let all = Axis::new(&modes, Some("mode"));
+let [low, _, high] = modes.members() else { unreachable!() };
+let selected = Axis::new((&modes, [high, low]), Some("mode"))?;
+assert_eq!(selected.describe().extent, 2);
+```
+
+For an empty labelled axis, `indices` is `Some(&[])`. For a positional axis it is `None`. These declarations and descriptions work before runtime startup.
 
 When constructing a tensor, vector, matrix or family from initial values, supply one explicit `Axis` for each dimension. For example, to construct a zero tensor with two positional axes, use
 
 ```rust
 let zero = scalar!(Real, F64, 0.0);
 let t: Tensor<Real, F64, 2> = Tensor::new(
-    [Axis::new(100, None, None)?, Axis::new(200, None, None)?],
+    [Axis::new(100, None), Axis::new(200, None)],
     Fill(zero),
 )?;
 ```
@@ -102,21 +117,21 @@ Initial values use canonical flat order. For exceptions, the position can be any
 
 Each structural operation has two forms. Call it directly on a tensor or view to borrow a view or [select one entry](#selecting-entries). For an independent result, start a [`NEW_OBJ` chain](README.md#where-a-result-goes) and use the operation in the last column. Both forms use the same [index mapping](../indexing.md#selection-and-reshaping) and preserve the domain and dtype.
 
-In the table, `access` is `Access::READ` or `Access::WRITE` subject to the source's permissions. The last column shows the step between `(&t).result_in(NEW_OBJ)` and `.finish()`. A calculation needs no access argument or intermediate `copy()`.
+For an owned tensor `t`, the direct calls below borrow for reading. Use `(&mut t)` as the receiver to edit the source through a view. A shared borrow cannot produce a writable view. The same rule applies to vector, matrix and family slices, family members and graph attributes. A read-only restored object still rejects edits. The last column shows the step between `(&t).result_in(NEW_OBJ)` and `.finish()`.
 
 | Operation | Direct call | Step in a `NEW_OBJ` chain |
 | --- | --- | --- |
-| Select members or fix indices | `t.borrow_slice(selection, access)?` | `.extract_slice(selection)?` |
-| Reorder axes | `t.permute(order, access)?` | `.permute(order)?` |
-| Reshape in canonical flat order | `t.reshape(axes, access)?` | `.reshape(axes)?` |
-| Flatten to one axis | `t.flatten(access)?` | `.flatten()?` |
+| Select members or fix indices | `t.borrow_slice(selection)?` | `.extract_slice(selection)?` |
+| Reorder axes | `t.permute(order)?` | `.permute(order)?` |
+| Reshape in canonical flat order | `t.reshape(axes)?` | `.reshape(axes)?` |
+| Flatten to one axis | `t.flatten()?` | `.flatten()?` |
 | Repeat entries along additional axes | `t.broadcast(axes, placement)?` | `.broadcast(axes, placement)?` |
 
 A permutation includes each source axis exactly once. A reshape preserves the number of entries and requires explicit labels for any new labelled axes. Flattening is a one-axis reshape. A step that changes order, extents or the ordered axes cannot use `SAME_OBJ`. The source keeps its axes in both forms. See [the two forms of permutation](../../readme/result-in.md#when-should-i-borrow-a-view) for a worked example.
 
 Identify axes by one-based position or unique role name for permutation, broadcast placement, reduction, trace and contraction. Broadcast placement refers to the target axes. For example, `["component"]` locates the vector axis in a family of vectors. A missing or ambiguous role fails.
 
-Direct broadcasting always gives a read-only view because several positions can refer to one source entry. It takes no permission argument. An owned broadcast lets the caller edit each repeated position independently.
+Direct broadcasting always gives a read-only view because several positions can refer to one source entry. An owned broadcast lets the caller edit each repeated position independently.
 
 #### Selecting entries
 
@@ -124,7 +139,7 @@ A `Selection` lists one choice per visible axis. Use the same description to bor
 
 ```rust
 let row = Selection([AxisSelection::fix(2), AxisSelection::ALL]);
-let view: View<_, _, 1> = t.borrow_slice(row.clone(), Access::READ)?;
+let view: View<_, _, 1> = t.borrow_slice(row.clone())?;
 let first = view.read_component(Canonical([1]))?;
 
 let independent: Tensor<_, _, 1> = (&t)
@@ -149,8 +164,8 @@ Use the result type to specify how many axes remain. For a matrix-shaped tensor 
 
 ```rust
 let cell = Selection([AxisSelection::fix(2), AxisSelection::fix(1)]);
-let before: Scalar<_, _> = t.borrow_slice(cell.clone(), Access::READ)?;
-let mut entry: EntryMut<_, _> = (&mut t).borrow_slice(cell, Access::WRITE)?;
+let before: Scalar<_, _> = t.borrow_slice(cell.clone())?;
+let mut entry: EntryMut<_, _> = (&mut t).borrow_slice(cell)?;
 entry.write_component(replacement)?;
 ```
 
