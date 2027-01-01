@@ -11,7 +11,8 @@ use crate::{
     *,
 };
 pub use distance::DISTANCE_VERSION;
-use geometry::{Coordinate, CoordinateSpace, GeometryError};
+pub(crate) use geometry::Coordinate;
+use geometry::{CoordinateSpace, GeometryError};
 pub use matching::{DegreeLimits, MatchingRule};
 use matching::{MatchingError, PairMatcher};
 pub use neighbors::PairMode;

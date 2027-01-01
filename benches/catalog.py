@@ -90,7 +90,7 @@ def contract(entries):
 
 
 # Review changed signatures and fixture coverage before updating this digest.
-REVIEWED = "ed69a445d719fb745ee8b773a0c8d5c4f575cc9f3f17ae871456a9ccd1a7922c"
+REVIEWED = "04997f621ae3aa4905620c5281371bdcf03bf8fc1dc400ddfda26de896e77e82"
 RELEASE_001 = "dbe98b33ae19c9fbf9d240b849e532adbd1aff3bee2c1bbe97b895fe4fd9e77a"
 # Replay may use the pinned pre-threshold inventory for its original plan only.
 ARCHIVED = "35fdbd204ca7b0b7ced4997fbbcb1e19de79be915875c94ebcabf871a2fa0f3e"

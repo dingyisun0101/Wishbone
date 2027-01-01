@@ -201,7 +201,7 @@ impl StructuralPartialEq for Normalization
 Binary32 and binary64 component encodings supported by the analysis kernels.
 
 ```text
-pub trait Precision: DType<Word: Float + Sum + NumAssign + FftNum> { }
+pub trait Precision: DType<Word: Coordinate + Sum + NumAssign + FftNum> { }
 ```
 
 ## Rational

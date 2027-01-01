@@ -24,7 +24,10 @@ pub use systems::{Convergence, Eigenpair, Tridiagonal};
 pub use transforms::{Direction, Fourier};
 
 /// Binary32 and binary64 component encodings supported by the analysis kernels.
-pub trait Precision: DType<Word: Float + Sum + num_traits::NumAssign + rustfft::FftNum> {}
+pub trait Precision:
+    DType<Word: crate::spatial::Coordinate + Sum + num_traits::NumAssign + rustfft::FftNum>
+{
+}
 impl Precision for F32 {}
 impl Precision for F64 {}
 

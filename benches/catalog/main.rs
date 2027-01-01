@@ -159,7 +159,10 @@ fn main() {
         "Calibration.select_alternative Experiment.splitmix64 Experiment.stream Rational.new Rational.new.rational_approximation Rational.slot.rational_arithmetic Rational.terms Scalar.slot.exponential_minus_one",
         analysis::declarations,
     );
-    run("Calculation.transition State.validate_successor", analysis::transition);
+    run(
+        "Calculation.transition State.validate_successor",
+        analysis::transition,
+    );
     scalars::check();
     arithmetic::check();
     sampling::check();
