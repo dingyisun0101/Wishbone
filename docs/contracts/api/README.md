@@ -2,7 +2,9 @@
 
 This reference defines the call patterns for the four public layers of [Wishbone contracts](../README.md). The individual contracts specify the required behavior. Rust declarations, kernel selection and execution strategy belong to implementation.
 
-**Public API design principle.** Define each public object by its mathematical meaning and preserve its defining properties. If an operation changes those properties, give the result its own appropriate type. Symmetry describes the current entries of a matrix. Breaking symmetry leaves the matrix type intact. Storage convenience cannot relax the definition of an object.
+**Explicit over implicit.** Use the vocabulary and conventions of mathematics and physics throughout the public API. Every name must describe the quantity, relation or operation with scientific precision. Where accepted conventions differ, require the caller to specify the choice. Make domains, component dtypes, index correspondence, conversions, object identity and result destinations explicit in the types or calls that establish them. Carry those choices forward without silently changing them.
+
+**Mathematical identity.** Define each public object by its mathematical meaning and preserve its defining properties. If an operation changes those properties, give the result its own appropriate type. Symmetry describes the current entries of a matrix. Breaking symmetry leaves the matrix type intact. Storage convenience cannot relax the definition of an object.
 
 Give symmetry and visual clarity priority when choosing how callers express equivalent operations. Keep names, argument order and the sequence of calls consistent across objects and destinations, even when one form could be shorter. Keep ownership explicit. This stylistic priority applies only to the public interface. [Backend design](../backends.md) follows correctness and measured performance.
 

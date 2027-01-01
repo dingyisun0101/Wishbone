@@ -2,13 +2,114 @@
 
 **Mathematical objects. Intelligent execution.**
 
-Wishbone is a [data-facing scientific computing library](docs/readme/data-facing.md) for Rust. Give your data a mathematical domain, a component dtype and meaningful indices. The runtime uses that information to choose storage and execution strategies within your resource limits.
+Wishbone is a [data-facing scientific computing library](docs/readme/data-facing.md) for Rust. Write your model in the language of mathematics and physics. Every public API follows the same naming principle. A mathematician or physicist should recognize the precise quantity, operation or relation from its name alone.
 
-[Quick start](#quick-start) · [User memos](docs/readme/README.md) · [API catalog](docs/catalog/README.md) · [Physics](physics/README.md) · [CUDA](cuda/README.md)
+**Explicit over implicit.** You should be able to reconstruct the calculation by [reading the model](#why-the-api-reads-this-way). The objects carry the domain, precision and index identities. The calls specify the operation, its conventions, where the result goes and which mathematical object keeps its identity.
 
-## Why Wishbone?
+**Index by what you study.** Give particles, modes, sensors or lattice sites [identities that travel with the data](#scientific-indexing). Fields can arrive in different orders and still agree on which observations belong together. Keep the labels from your equations, including zero and negative indices, throughout the calculation.
 
-Two instruments report particle positions and velocities in different orders. Both arrays have shape 2 × 3. Adding their rows in sequence would give particle A the velocity of B.
+**Let the runtime optimize execution.** Once you specify the mathematics and resource limits, Wishbone can choose a storage layout, parallelize work across CPU cores and weigh the cost of GPU computation against data transfers. You can inspect those decisions or require a particular processor.
+
+**Measured under load.** In the [0.0.2 study](#performance-measurements), Wishbone recorded a lower median time per step than the fastest independent reference tested on **18 of 21 large workloads**. On the other three, its median was within **2.5%**. These runs used automatic placement and default logging.
+
+[Scientific indexing](#scientific-indexing) · [Quick start](#quick-start) · [User memos](docs/readme/README.md) · [API catalog](docs/catalog/README.md) · [Physics](physics/README.md) · [CUDA](cuda/README.md)
+
+## Why the API reads this way
+
+Wishbone uses named methods for arithmetic because a familiar symbol can admit several interpretations. For square matrices, `matrix_multiplication` and `componentwise_multiplication` can produce results with identical dimensions. Their names tell you whether to sum over a shared index or multiply corresponding entries.
+
+When two scientific conventions coexist, the choice belongs in the call. For a complex inner product, `InnerProduct::LEFT` conjugates the first vector and `InnerProduct::RIGHT` conjugates the second. A reader can see which convention the author used without guessing from their field of study.
+
+| Scientific question | How Wishbone makes the answer explicit |
+| --- | --- |
+| What kind of number is this? | `Scalar<Real, F64>` names the mathematical domain and the precision of each component separately. |
+| Which entries correspond? | An `Index` identifies a member of a set. Its position can change. `Pairing::ALIGNED` matches identities on labelled axes. |
+| Which indices are summed over? | `tensor_contraction` takes the axis pairs to contract. The remaining axes define the result. |
+| When does precision change? | `convert` marks the exact point of conversion. Widening before a sum can prevent an overflow. Widening afterwards is too late. |
+| Where does the result go? | [`result_in`](docs/readme/result-in.md) chooses an independent object with `NEW_OBJ` or preserves the receiver’s mathematical identity with `SAME_OBJ`. |
+
+You specify each choice where it first matters. A scalar carries its domain through subsequent arithmetic. A destination applies to an entire calculation chain. The runtime can reorganize storage while preserving the identities and relationships you specified.
+
+## Scientific indexing
+
+An index answers **which member?** A position answers **where is it in this field?** Wishbone keeps those questions separate. Define an `IndexSet` once and share it across measurements, model inputs and simulation results. Each labelled axis can list its own subset in its own order.
+
+| Scientific task | What indexing lets you do |
+| --- | --- |
+| Combine measurements from different instruments | Match observations by sample identity with `Pairing::ALIGNED` even when the instruments report them in different orders. |
+| Sum over repeated trials | Name the axis `"trial"` and reduce over that role. Moving the trial axis leaves the instruction unchanged. |
+| Analyze a spectrum | Address modes by their signed mode numbers. Mode −1 keeps its physical meaning when you reorder a spectrum. |
+| Follow a changing population | Keep a particle’s identity across selections. Looking up an absent member reports an error, even if another particle now occupies its former row. |
+| Compare grids or coordinate conventions | Define a checked `Indexer` from a table or a rule. Reuse it across compatible fields and compose it with other mappings. |
+| Distinguish two populations with overlapping labels | A detector and a sample can both be called A. Separate index sets keep their identities distinct. |
+
+You can address the same tensor by identity, by coordinates, by flat position, by a mix of labels and positions, or through an explicit mapping. The [indexing guide](docs/readme/indices.md) shows all five forms on one spectrum. The [particle demonstration](#matching-particles-across-two-fields) shows how alignment prevents a plausible calculation from assigning a velocity to the wrong particle.
+
+## Mathematical objects
+
+Choose the object that expresses the relationships your calculation depends on. A matrix can represent a linear map. A family of vectors with the same rectangular shape can represent a population whose membership changes over time.
+
+| What you have | What to use |
+| --- | --- |
+| One time interval | A `Scalar` with a domain and a component dtype |
+| One displacement or a linear map | A `Vector` or `Matrix` |
+| A fixed set of grid axes | A `Tensor` with one axis per dimension |
+| A changing population of vectors | A `Family` with a separate membership axis |
+| Connections between particles | A `Graph` with explicit endpoints |
+
+See [choosing an object](docs/readme/objects.md) and [index identity](docs/readme/indices.md).
+
+## Intelligent execution
+
+**Express the mathematics. Automate the optimization.**
+
+Wishbone manages uniform, sparse and dense storage. A write can trigger a change in representation. The CPU backend uses Rayon, SIMD and specialized matrix kernels. On a GPU, reusing unchanged inputs can save an upload on every subsequent call.
+
+Start with [automatic placement](docs/readme/execution.md) and a resource budget. Use [runtime diagnostics](docs/readme/runtime.md) to see transfers, allocations and layout changes. The [mixed example](examples/mixed.rs) shows how to require different processors for successive operations. The [storage guide](docs/readme/layout.md) distinguishes the current layout choices from longer-term plans for optimization based on access history.
+
+## Scientific reliability
+
+For a stochastic ensemble, give each random variable a named stream and each event a stable address. Checkpoint the fields and stream together. Preserve the units, model parameters and build information alongside them. Test the next step after restoring.
+
+- [Explicit precision](docs/readme/dtype.md) keeps the numerical choice visible.
+- [Randomness](docs/readme/randomness.md) explains which draws repeat across runs.
+- [Snapshots](docs/readme/snapshots.md) cover integrity checks and the caller's role in storage.
+- [Failure boundaries](docs/readme/errors.md) explain which changes survive an error.
+
+## Performance measurements
+
+The 0.0.2 study measured repeated work separately from startup and first use. The test machine had an Intel Core i9-13900KF and an NVIDIA RTX 4090. The runtime could use up to 12 CPU workers and 70% of the GPU's streaming multiprocessors.
+
+All 21 large workloads passed the [sustained performance criterion](docs/contracts/release.md#sustained-performance). Each workload had to stay within 1.10 times its fastest eligible independent reference even at the upper end of the measured interval.
+
+| Recurring workload | Wishbone, automatic placement | Fastest independent reference tested |
+| --- | ---: | ---: |
+| Update 262,147 particle positions from velocities in reverse order and sum each coordinate | 87.30 µs | 218.99 µs, single-threaded Rust |
+| Update a 131,075-site field | 10.54 µs | 13.33 µs, 12-worker Rust |
+
+The particle benchmark measures a complete update. Wishbone matches the particle labels. The Rust reference uses the known reversal directly. These timings cover repeated steps with a fixed correspondence. They exclude the initial construction of the labelled fields.
+
+Workload size and logging matter. With full diagnostic summaries across three sizes, 27 comparisons passed, 34 failed and two were inconclusive. Separate ordered-ring and stochastic trajectory replays matched the reference values but took longer than the direct loops. See [how to measure your workload](docs/readme/performance.md).
+
+<!-- repository-only -->
+[Release evidence](docs/measurements/a94382a/README.md) · [All studies](docs/measurements/README.md) · [Reproduce the checks](benches/README.md)
+<!-- end-repository-only -->
+
+## Ecosystem
+
+[Wishbone Physics](physics/README.md) adds physical laws, integration, thermal baths, evolving networks and discrete models. [Wishbone CUDA](cuda/README.md) supplies NVIDIA acceleration. Both share the same numerical objects and runtime. Enable `cuda` on your application dependency to select the matching backend.
+
+## Quick start
+
+Add the CPU library to a Rust application. The first build requires a C toolchain, Make and M4 for GMP, MPFR and MPC.
+
+```sh
+cargo add wishbone@=0.0.4
+```
+
+### Matching particles across two fields
+
+Two instruments report particle positions and velocities in different orders. Both arrays have shape 2 × 3. Pairing rows by position would apply B’s velocity to A.
 
 | Row | Position | Velocity |
 | --- | --- | --- |
@@ -16,14 +117,6 @@ Two instruments report particle positions and velocities in different orders. Bo
 | 2 | B = (4, 5, 6) | A = (2, 0, −2) |
 
 For a time interval of 0.5, advance each particle by its own velocity times the interval. The index *i* in **x**ᵢ ← **x**ᵢ + **v**ᵢ Δt identifies the same particle in both fields. With `Pairing::ALIGNED`, Wishbone matches those indices even when the rows differ.
-
-## Quick start
-
-Add the CPU library to a Rust application. The first build requires a C toolchain, Make and M4 for GMP, MPFR and MPC.
-
-```sh
-cargo add wishbone@=0.0.3
-```
 
 Paste this into `src/main.rs` and run `cargo run`. The application starts the runtime once. Both fields share one set of particle identities.
 
@@ -64,50 +157,7 @@ fn main() -> Result<()> {
 
 A arrives at **(2, 2, 2)** and B at **(4, 4, 8)**. The assertions check their third coordinates. The [complete particle example](examples/particles.rs) checks every coordinate and reports allocation and layout activity.
 
-## Mathematical objects
-
 `NEW_OBJ` gives the displacement an independent identity. `SAME_OBJ` updates the tracked positions. The component dtype stays `F64` throughout. Changing precision requires an explicit conversion.
-
-| What you have | What to use |
-| --- | --- |
-| One time interval | A `Scalar` with a domain and a component dtype |
-| One displacement or a linear map | A `Vector` or `Matrix` |
-| A fixed set of grid axes | A `Tensor` with one axis per dimension |
-| A changing population of vectors | A `Family` with a separate membership axis |
-| Connections between particles | A `Graph` with explicit endpoints |
-
-See [choosing an object](docs/readme/objects.md), [index identity](docs/readme/indices.md) and [result destinations](docs/readme/result-in.md).
-
-## Intelligent execution
-
-**Express the mathematics. Automate the optimization.**
-
-At ten million particles, moving a field between processors can cost more than the arithmetic. Start with [automatic placement](docs/readme/execution.md) and a resource budget. Measure repeated updates separately from startup, allocation and first use. For eligible operations, the runtime weighs the available CPU workers, GPU capacity and data transfers. It can reuse unchanged inputs on the GPU. On the CPU it can use Rayon, SIMD and specialized matrix kernels. The [mixed example](examples/mixed.rs) makes placement explicit for each operation.
-
-Wishbone manages uniform, sparse and dense storage. A write can require a representation change. General layout optimization based on an object's entire access history remains a design goal. See [storage decisions](docs/readme/layout.md) and [runtime diagnostics](docs/readme/runtime.md) to inspect a real workload.
-
-## Scientific reliability
-
-For a stochastic ensemble, give each random variable a named stream and each event a stable address. Checkpoint the fields and stream together. Preserve the units, model parameters and build information alongside them. Test the next step after restoring.
-
-- [Explicit precision](docs/readme/dtype.md) keeps the numerical choice visible.
-- [Randomness](docs/readme/randomness.md) explains which draws repeat across runs.
-- [Snapshots](docs/readme/snapshots.md) cover integrity checks and the caller's role in storage.
-- [Failure boundaries](docs/readme/errors.md) explain which changes survive an error.
-
-## Performance measurements
-
-In the 0.0.2 release study, a 131,075-entry field update took **10.54 µs** per recurring step against **13.33 µs** for 12-worker Rust. All 21 large workloads passed the sustained criterion with default logging. Full diagnostic logging across three sizes yielded 27 passes, 34 failures and two inconclusive comparisons. The separate ordered-ring and stochastic replays matched reference values and ran slower.
-
-These results apply to the measured revision and hardware. See [how to measure your workload](docs/readme/performance.md) for a comparison that includes the cost of moving data.
-
-<!-- repository-only -->
-[Release evidence](docs/measurements/a94382a/README.md) · [All studies](docs/measurements/README.md) · [Reproduce the checks](benches/README.md)
-<!-- end-repository-only -->
-
-## Ecosystem
-
-When particles interact, their accelerations depend on the evolving state. [Wishbone Physics](physics/README.md) adds force laws, integration, thermal baths, networks and discrete models on the same runtime. Enable `cuda` on your application dependency for [NVIDIA acceleration](cuda/README.md). Cargo selects the matching backend.
 
 ## Documentation
 

@@ -3,16 +3,73 @@
 
 **From equations of motion to reproducible experiments.**
 
-Wishbone Physics gives a [Wishbone](https://crates.io/crates/wishbone/0.0.3) calculation a physical state, a law of motion and a clock. Advance particles, spring chains, changing networks or discrete populations. Inspect each accepted state immediately and checkpoint the data needed for the next step.
+Wishbone Physics is a Rust library for simulating particles, fields, evolving networks and discrete populations. Its API follows the way physicists describe an experiment. State the physical quantities and laws, choose how to integrate the equations and specify what to observe. You can change the integrator without rewriting the force law.
 
-[First experiment](#one-step-of-a-harmonic-oscillator) · [Model guides](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/readme/README.md) · [Physics API](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/catalog.md) · [Numerical API](https://docs.rs/crate/wishbone/0.0.3/source/docs/catalog/README.md)
+**Explicit over implicit.** The API names quantities by their physical meaning. You can read which particles interact, which boundary conditions apply and how the state evolves. Distinct types let Rust catch a mix-up between physical quantities even when they use the same numerical precision.
+
+**Resume from an accepted step.** [Wishbone](https://crates.io/crates/wishbone/0.0.4) supplies typed arithmetic, indexed randomness and a shared CPU and GPU runtime. Save the state, clock and random stream together so you can replay the next stochastic event under the same model settings.
+
+**Measured end to end.** In the 0.0.1 CPU study, median run times across [six small model scenarios](#performance-measurements) ranged from **26 to 529 µs**, including construction and validation. The stochastic scenario took **171 µs** to initialize the system, evolve it and verify that a restart reproduced the next step.
+
+[Model guides](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/README.md) · [Physics API](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/catalog.md) · [Numerical API](https://docs.rs/crate/wishbone/0.0.4/source/docs/catalog/README.md) · [First experiment](#one-step-of-a-harmonic-oscillator)
+
+## Why the API distinguishes physical quantities
+
+A mass and a timestep can both have the numerical value 1. Giving them distinct types, `Mass` and `TimeStep`, lets Rust reject a timestep where a mass is required. Constructors check the allowed range. You choose a consistent [unit system](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/units.md).
+
+The names also tell you which form of a physical law to use. For a drag force **F = −b v**, the [thermal bath](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/stochastic.md) takes the relaxation rate `FrictionRate`, **γ = b/m**. Its `ThermalEnergy` parameter is **k<sub>B</sub>T** in your chosen energy units.
+
+## Why the API separates a proposal from a transition
+
+An integrator may evaluate a force several times before it can accept one step. Each evaluation needs the positions, velocities and time of its own stage. That’s why the force callback receives a complete stage and why `advance` returns a proposed successor.
+
+Use `NEW_OBJ` to compare two trajectories starting from the same state or `SAME_OBJ` to continue one trajectory. The force law and integrator calls stay identical. A [transition](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/state.md) validates the complete proposal before it can replace the original.
+
+If any stage fails, the original state and clock remain available. The same rule applies when a proposal couples motion to a change in network connections.
+
+## Choose a model
+
+| Scientific question | Start with |
+| --- | --- |
+| How do forces move a collection of masses? | [Particles and boundaries](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/particles.md) with `Motion<T, N>` |
+| How does a disturbance propagate through identical masses? | Two site fields in [`ChainState<T>`](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/catalog.md) |
+| Which connections form when endpoints have limited capacity? | [Evolving networks](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/networks.md) with `Network<N>` |
+| How does a thermal bath affect the trajectory? | [Stochastic dynamics](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/stochastic.md) with `Bath<T>` |
+| Which sites or categories change after each sweep? | [Discrete dynamics](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/discrete.md) with `Threshold` or `Categorical` |
+
+## Keep the right quantities together
+
+Use [Wishbone indices](https://docs.rs/crate/wishbone/0.0.4/source/docs/readme/indices.md) to align measurements by identity before building a physical state. A pair of sensors can report displacement and velocity in different orders. Matching the site labels first prevents an apparent wave from emerging solely because the two files disagree on row order.
+
+For a spring chain, site order also determines which masses are neighbors. Put both fields in physical chain order. `ChainState` checks that displacement and velocity have identical, nonempty site axes. For a particle network, keep the correspondence between particle labels and the one-based endpoint positions used by `Network`.
+
+## From one step to a study
+
+Record the model, integration settings and units alongside the [checkpoint](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/restart.md). Compare the next accepted state after restoration with an uninterrupted run.
+
+The `cuda` feature enables [eligible NVIDIA operations](https://crates.io/crates/wishbone-cuda/0.0.4). Whole-field chain arithmetic and stencils can use the GPU. Chain energy observations and noise preparation run on the host. Network acceleration covers the nearest-image batch. Topology decisions, radial laws and accumulation run on the host. Allow memory for application-owned particle lists and topology in addition to runtime buffers.
+
+## Performance measurements
+
+The [model benchmark](https://docs.rs/crate/wishbone-physics/0.0.3/source/benches/models.rs) ran each [scenario](https://docs.rs/crate/wishbone-physics/0.0.3/source/tests/scenarios/mod.rs) once to warm up, then timed 11 runs on an Intel Core i9-13900KF. Each median covers a complete scenario with its checks.
+
+| Scenario | Median time |
+| --- | ---: |
+| Mechanics and boundary conditions | 25.95 µs |
+| Integrators and rejected updates | 30.55 µs |
+| Discrete dynamics | 32.86 µs |
+| Network evolution | 53.23 µs |
+| Stochastic dynamics and restart | 171.45 µs |
+| Chain fields and particle comparisons | 529.31 µs |
+
+These measurements give a baseline for checking changes to the models. They cover small, fixed inputs on the CPU. For a large simulation, measure your actual system size, integration method and observation schedule.
 
 ## Installation
 
-Add the model layer to a Rust application. It re-exports Wishbone 0.0.3 as `wishbone_physics::wishbone` and shares its process-wide runtime. The numerical dependency needs a C toolchain, Make and M4 for the first build.
+Add the model layer to a Rust application. It re-exports Wishbone 0.0.4 as `wishbone_physics::wishbone` and shares its process-wide runtime. The numerical dependency needs a C toolchain, Make and M4 for the first build.
 
 ```sh
-cargo add wishbone-physics@=0.0.2
+cargo add wishbone-physics@=0.0.3
 ```
 
 ## One step of a harmonic oscillator
@@ -53,38 +110,22 @@ fn main() -> Result<()> {
 }
 ```
 
-These are the discrete values for one deliberately large step. For a convergence check, halve the interval, take twice as many steps and compare with **x(t) = cos(t)** at the same final time. See [equations of motion](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/readme/equations.md) and [choosing an integrator](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/readme/integrators.md).
-
-## Choose a model
-
-| Scientific question | Start with |
-| --- | --- |
-| How do forces move a collection of masses? | [Particles and boundaries](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/readme/particles.md) with `Motion<T, N>` |
-| How does a disturbance propagate through identical masses? | Two site fields in [`ChainState<T>`](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/catalog.md) |
-| Which connections form when endpoints have limited capacity? | [Evolving networks](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/readme/networks.md) with `Network<N>` |
-| How does a thermal bath affect the trajectory? | [Stochastic dynamics](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/readme/stochastic.md) with `Bath<T>` |
-| Which sites or categories change after each sweep? | [Discrete dynamics](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/readme/discrete.md) with `Threshold` or `Categorical` |
-
-## From one step to a study
-
-Choose a [consistent unit system](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/readme/units.md) and component precision. Use `NEW_OBJ` to compare two proposals from the same input. Use `SAME_OBJ` to commit a validated [transition](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/readme/state.md). Record the model, integration settings and units alongside the [checkpoint](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/readme/restart.md). Check that a restored run produces the expected next state.
-
-The `cuda` feature enables [eligible NVIDIA operations](https://crates.io/crates/wishbone-cuda/0.0.3). Whole-field chain arithmetic and stencils can use the GPU. Chain energy observations and noise preparation run on the host. Network acceleration covers the nearest-image batch. Topology decisions, radial laws and accumulation run on the host. Allow memory for application-owned particle lists and topology in addition to runtime buffers.
+These are the discrete values for one deliberately large step. For a convergence check, halve the interval, take twice as many steps and compare with **x(t) = cos(t)** at the same final time. See [equations of motion](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/equations.md) and [choosing an integrator](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/integrators.md).
 
 ## Extending a model
 
-Use [custom laws](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/readme/custom.md) to express a new physical interaction and [the migration guide](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/readme/migration.md) to compare an existing Physics-in-Parallel study. The [model tests](https://docs.rs/crate/wishbone-physics/0.0.2/source/tests/models.rs) exercise the scenarios in the catalog. The independent open-chain solver carries an [MIT notice](https://docs.rs/crate/wishbone-physics/0.0.2/source/THIRD_PARTY.md).
+Use [custom laws](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/custom.md) to express a new physical interaction and [the migration guide](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/readme/migration.md) to compare an existing Physics-in-Parallel study. The [model tests](https://docs.rs/crate/wishbone-physics/0.0.3/source/tests/models.rs) exercise the scenarios in the catalog. The independent open-chain solver carries an [MIT notice](https://docs.rs/crate/wishbone-physics/0.0.3/source/THIRD_PARTY.md).
 
 ## Using Wishbone with an AI assistant
 
 Give a permitted assistant this instruction.
 
-> Before implementing anything, read the matching [physics catalog](https://docs.rs/crate/wishbone-physics/0.0.2/source/docs/catalog.md) and [Wishbone catalog](https://docs.rs/crate/wishbone/0.0.3/source/docs/catalog/README.md). Check the relevant signatures. Use the model API for physical laws and compose every mathematical operation through Wishbone's public API. Report any missing primitive before implementing that part.
+> Before implementing anything, read the matching [physics catalog](https://docs.rs/crate/wishbone-physics/0.0.3/source/docs/catalog.md) and [Wishbone catalog](https://docs.rs/crate/wishbone/0.0.4/source/docs/catalog/README.md). Check the relevant signatures. Use the model API for physical laws and compose every mathematical operation through Wishbone's public API. Report any missing primitive before implementing that part.
 
 ## License and stability
 
 Treat every pre-1.0 update as breaking. Pin the versions used for a study and keep its environment with the results.
 
-[MIT + NO ANTHROPIC (MITNA-1.1.471)](https://docs.rs/crate/wishbone-physics/0.0.2/source/LICENSE) restricts access and processing by Claude and other Anthropic systems. Do not knowingly submit covered material to those systems, including through third-party tools. See the complete license for its terms.
+[MIT + NO ANTHROPIC (MITNA-1.1.471)](https://docs.rs/crate/wishbone-physics/0.0.3/source/LICENSE) restricts access and processing by Claude and other Anthropic systems. Do not knowingly submit covered material to those systems, including through third-party tools. See the complete license for its terms.
 
 The source-available license template is by Qxw at [all_license_na](https://github.com/48ytw4q7zg-sudo/all_license_na), adapted from the [MIT + NO CLAUDE License](https://github.com/the-shop/mitnc), copyright © 2026 The Shop.

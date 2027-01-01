@@ -2,24 +2,72 @@
 
 [Wishbone](../../README.md) · [All memos](README.md)
 
-After sorting velocities by speed, the first row might belong to particle B. Particle A still has the same identity. How you ask for a value determines which fact you use.
+An index identifies a member of a mathematical set. A position locates that member on a particular axis. Particle A can be first in one field and third in another. Mode −1 can be the first mode, the last mode or absent from an observation.
 
-| Address | Meaning in the particle example |
+## Choose the labels your equations use
+
+An `IndexSet` accepts [integer, named and compound keys](../catalog/indexing.md#key). Use signed integers for mode numbers, names for components or ordered tuples for quantities identified by several labels. An index belongs to its set. Identical names in independently created sets refer to different members.
+
+A labelled axis specifies which members are present and in what order. Logical positions start at one. A declared label of zero or −1 is an ordinary identity. A negative label never counts backwards from the end of an axis.
+
+## Five ways to find one measurement
+
+Suppose a spectrum contains the modes 0, +1, −1 in that order, with two measured components x and y. The power in the y component of mode −1 occupies row 3, column 2.
+
+| Address | Question |
 | --- | --- |
-| `ByIndex([&a])` | The member identified by A in this family |
-| `Canonical([2, 3])` | The second row and third component of a rank-two tensor |
-| `Flat(3)` | The third logical entry, for example the z component of a vector |
+| `ByIndex([&minus, &y])` | What is the power at mode −1 for component y? |
+| `ByAxis([Identity(&minus), Position(2)])` | What is the second component of mode −1? |
+| `Canonical([3, 2])` | What is in row 3, column 2? |
+| `Flat(6)` | What is the sixth entry in logical order, with the last axis varying fastest? |
+| `Mapped(&map, [&y, &minus])` | How do I use a component-first convention to query a mode-first table? |
 
-Positions start at one. A flat position follows logical order even if the underlying buffer is compressed or a view permutes its axes.
+```rust
+use wishbone::{indexing::mapping::Mapped, prelude::*, Result};
 
-## Share the set
+fn main() -> Result<()> {
+    Runtime::DEFAULT.start()?;
+    let modes = IndexSet::new([0, 1, -1])?;
+    let components = IndexSet::new(["x", "y"])?;
+    let minus = modes.index(-1)?;
+    let y = components.index("y")?;
+    let rows = Axis::new(3, Some((&modes, modes.members().to_vec())), Some("mode"))?;
+    let columns = Axis::new(2, Some((&components, components.members().to_vec())), Some("component"))?;
+    let mut power = Tensor::new([rows, columns], Fill(scalar!(Real, F64, 0.)?))?;
+    let measured = scalar!(Real, F64, 7.)?;
+    power.write_component(ByIndex([&minus, &y]), measured)?;
 
-Create `IndexSet::new(["A", "B"])` once. Derive both labelled axes from that set, listing their indices in the order the corresponding values arrive. `Pairing::ALIGNED` can then match A with A. A second independently created set with the same printed keys has a different identity.
+    let map = power.indexer(["component", "mode"])?;
+    assert_eq!(power.read_component(ByIndex([&minus, &y]))?, measured);
+    assert_eq!(power.read_component(ByAxis([Identity(&minus), Position(2)]))?, measured);
+    assert_eq!(power.read_component(Canonical([3, 2]))?, measured);
+    assert_eq!(power.read_component(Flat(6))?, measured);
+    assert_eq!(power.read_component(Mapped(&map, [&y, &minus]))?, measured);
 
-If two instruments use different catalogues, reconcile their identifiers at the input boundary. Check for duplicates, missing observations and mismatched populations before declaring the correspondence. Positional pairing is appropriate only when the position itself defines the relationship.
+    // Read the same data with the modes in ascending order.
+    let sorted = power.borrow_slice::<View<'_, _, _, 2>>(
+        Selection([AxisSelection::members([3, 1, 2]), AxisSelection::ALL]),
+        Access::READ,
+    )?;
+    assert_eq!(sorted.read_component(ByIndex([&minus, &y]))?, measured);
+    assert_eq!(sorted.read_component(Canonical([1, 2]))?, measured);
+    assert_eq!(sorted.read_component(Canonical([3, 2]))?, scalar!(Real, F64, 0.)?);
+    Ok(())
+}
+```
 
-## Reuse a mapping
+All five addresses agree in the original table. In the reordered view, mode −1 moves to the first row. The same identity lookup still finds it. The address `Canonical([3, 2])` now refers to the y component of mode +1. Build a new mapping for the reordered view before using mapped addresses there.
 
-When you repeatedly translate the same coordinates, use an indexer tied to the relevant axes. Recheck the mapping after changing membership. A physical layout change alone leaves the logical addresses intact.
+## Align measurements before combining them
 
-[Indexing rules](../contracts/indexing.md) · [Mapping API](../catalog/indexing-mapping.md) · [Particle example](../../examples/particles.rs)
+In the [particle demonstration](../../README.md#matching-particles-across-two-fields), both instruments observe the same particles. Create `IndexSet::new(["A", "B"])` once and derive both axes from it. Keep the indices beside their values as you sort each field. `Pairing::ALIGNED` can then match A with A.
+
+If two instruments use different catalogues, reconcile their identifiers at the input boundary. Check for duplicates, missing observations and mismatched populations. Wishbone can check the identities you give it. It cannot deduce that two different instrument codes refer to the same sample.
+
+## Reuse a coordinate mapping
+
+Use an `Indexer` when an instrument numbers channels in a different order from the simulation, or when several images of a periodic lattice refer to the same site. Define the correspondence with a table or a function. Wishbone checks the finite mapping at construction. A compatible mapping can serve several fields and compose with another mapping.
+
+The inverse exists at a target coordinate only if exactly one source maps there. If two periodic images share a site, `inverse` reports ambiguity. If no channel maps to a coordinate, it reports a missing source. Keep any information needed to distinguish images when the experiment requires that distinction.
+
+[Indexing rules](../contracts/indexing.md) · [Mapping API](../catalog/indexing-mapping.md) · [Component access](../contracts/api/tensors.md#component-addresses)

@@ -2,7 +2,7 @@
 
 [Project overview](../../README.md) · [User memos](../readme/README.md)
 
-The public API review is complete for all four layers. This specification defines the target behavior for the first working release. The [current implementation](implementation-plan.md#implementation-status) covers part of the specification. Existing [measurements](../../README.md#performance-measurements) cover specific builds and workloads. The [0.0.1 candidate](../measurements/882c1a0/README.md) passed verification and all 21 sustained workload comparisons. [Packaging](release.md#packaging) was completed for 0.0.1. The [immediate execution extension](immediate.md) covers 0.0.2. The [documentation release](release.md#packaging-the-current-workspace) pairs Wishbone and Wishbone CUDA 0.0.3 with Wishbone Physics 0.0.2.
+The public API review is complete for all four layers. This specification defines the target behavior for the first working release. The [current implementation](implementation-plan.md#implementation-status) covers part of the specification. Existing [measurements](../../README.md#performance-measurements) cover specific builds and workloads. The [0.0.1 candidate](../measurements/882c1a0/README.md) passed verification and all 21 sustained workload comparisons. [Packaging](release.md#packaging) was completed for 0.0.1. The [immediate execution extension](immediate.md) covers 0.0.2. The [documentation release](release.md#packaging-the-current-workspace) pairs Wishbone and Wishbone CUDA 0.0.4 with Wishbone Physics 0.0.3.
 
 The [immediate execution and physics guide](immediate.md) maps prior scientific capabilities to the current workspace. See the [release record](../measurements/a94382a/README.md) for measured coverage.
 

@@ -9,7 +9,7 @@ Start with the [two-particle example](../../README.md#quick-start). These memos 
 1. [Thinking in mathematical objects](data-facing.md) — What information belongs in the data?
 2. [Why Wishbone asks where the result goes](result-in.md) — What survives a calculation, a conversion or an error?
 3. [Domain and dtype](dtype.md) — When does precision change?
-4. [What is an index?](indices.md) — How can two fields describe the same particles in different orders?
+4. [What is an index?](indices.md) — How do I align measurements, preserve signed mode numbers and translate between coordinate systems?
 5. [Choosing an object](objects.md) — Which dimensions belong to a member, and which identify the population?
 
 ## Run the calculation

@@ -1,6 +1,6 @@
 [package]
 name = "wishbone-physics"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2024"
 license-file.workspace = true
 description = "Immediate particle, spring, stochastic and discrete dynamics on Wishbone"
@@ -11,7 +11,7 @@ readme = "docs/readme/crates.md"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-wishbone = { path = "..", version = "=0.0.3" }
+wishbone = { path = "..", version = "=0.0.4" }
 
 [features]
 cuda = ["wishbone/cuda"]

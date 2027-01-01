@@ -88,11 +88,13 @@ A separate consumer ran the [0.0.1 complex multiplication example](https://docs.
 
 ### Packaging the current workspace
 
-The [documentation release](../measurements/c2b7a2d/README.md) records archive checks, the fresh dependency resolution and the registry status after publication.
+Open each crate README with the shared principle of explicit scientific choices, how the crate puts it into practice and a measured result from a named study. Explain why the API uses the precise vocabulary and conventions of mathematics and physics. Present individual methods as examples of that principle. State the workload and comparison clearly. Distinguish recurring costs from first use and whole scenarios from single steps. Introduce the worked example later as a demonstration of the design.
+
+The [previous documentation release](../measurements/c2b7a2d/README.md) records archive checks, the fresh dependency resolution and the registry status after publication.
 
 The [main manifest](../../Cargo.toml), [CUDA manifest](../../cuda/Cargo.toml) and [physics manifest](../../physics/Cargo.toml) inherit the [MIT + NO ANTHROPIC License (MITNA-1.1.471)](../../LICENSE) from the workspace. Check that all three packages include the complete license text and third-party notices.
 
-All three manifests target crates.io. The checkout uses local dependencies. Wishbone Physics 0.0.2 requires exactly Wishbone 0.0.3, which selects exactly wishbone-cuda 0.0.3 with the CUDA feature. The main archive includes the public catalog, examples, tests and benchmark tools. Historical measurement files stay in the repository. The [crate guide](../readme/crates.md), [physics guide](../../physics/docs/readme/crates.md) and [CUDA guide](../../cuda/docs/readme/crates.md) are generated from the repository READMEs. Run `python3 tools/user_docs.py` after changing a guide or release version. Verify the public links and execute the examples before packaging.
+All three manifests target crates.io. The checkout uses local dependencies. Wishbone Physics 0.0.3 requires exactly Wishbone 0.0.4, which selects exactly wishbone-cuda 0.0.4 with the CUDA feature. The main archive includes the public catalog, examples, tests and benchmark tools. Historical measurement files stay in the repository. The [crate guide](../readme/crates.md), [physics guide](../../physics/docs/readme/crates.md) and [CUDA guide](../../cuda/docs/readme/crates.md) are generated from the repository READMEs. Run `python3 tools/user_docs.py` after changing a guide or release version. Verify the public links and execute the examples before packaging.
 
 Use the workspace packaging command with cached dependencies to check the archives before publication.
 
@@ -101,7 +103,7 @@ set -eu
 python3 tools/user_docs.py --check
 python3 tools/test_memos.py --offline --hardware
 cargo package --workspace --locked --offline --no-verify --target-dir target/license-check
-for package in wishbone-0.0.3 wishbone-cuda-0.0.3 wishbone-physics-0.0.2; do
+for package in wishbone-0.0.4 wishbone-cuda-0.0.4 wishbone-physics-0.0.3; do
     tar -xOf "target/license-check/package/$package.crate" "$package/LICENSE" | cmp LICENSE -
 done
 ```

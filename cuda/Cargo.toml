@@ -1,6 +1,6 @@
 [package]
 name = "wishbone-cuda"
-version = "0.0.3"
+version = "0.0.4"
 edition = "2024"
 license-file.workspace = true
 description = "CUDA backend for Wishbone numerical operations"
