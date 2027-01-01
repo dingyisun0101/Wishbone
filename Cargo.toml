@@ -12,7 +12,9 @@ edition = "2024"
 license-file.workspace = true
 description = "Typed numerical objects with explicit result identity and mathematical indexing"
 repository = "https://github.com/dingyisun0101/Wishbone"
-publish = false
+readme = "docs/readme/crates.md"
+publish = ["crates-io"]
+exclude = ["/docs/measurements/"]
 
 [features]
 cuda = ["dep:wishbone-cuda"]

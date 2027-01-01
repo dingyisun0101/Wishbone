@@ -5,7 +5,7 @@ edition = "2024"
 license-file.workspace = true
 description = "CUDA backend for Wishbone numerical operations"
 repository = "https://github.com/dingyisun0101/Wishbone"
-publish = false
+publish = ["crates-io"]
 
 [dependencies]
 zerocopy = "0.8"

@@ -2,7 +2,7 @@
 
 Wishbone 0.0.1 must support correct, reproducible scientific calculations through a coherent public API and deliver competitive performance under sustained load. The [benchmark plan](benchmark-plan.md) defines how to collect the evidence.
 
-**The [verified candidate at `882c1a0`](../measurements/882c1a0/README.md) passed all 21 sustained performance comparisons.** Verification covered every catalog entry and all 174 workload checks. [Packaging](#packaging) remains open. The measurements apply to the recorded machine, numerical settings and working sets.
+**The [verified candidate at `882c1a0`](../measurements/882c1a0/README.md) passed all 21 sustained performance comparisons.** Verification covered every catalog entry and all 174 workload checks. See [packaging](#packaging) for the archive and downstream checks. The measurements apply to the recorded machine, numerical settings and working sets.
 
 | Previously unresolved workload | Fastest independent reference | Median time ratio | Resampling interval | Outcome |
 | --- | --- | ---: | ---: | --- |
@@ -78,7 +78,9 @@ Measure initialization, preparation and first conversion separately. Include eve
 
 The [main manifest](../../Cargo.toml) and [CUDA manifest](../../cuda/Cargo.toml) inherit the [MIT + NO ANTHROPIC License (MITNA-1.1.471)](../../LICENSE) from the workspace. Check that both packages include the complete license text.
 
-Both manifests disable publication. The checkout uses the local CUDA backend. The packaged dependency requires exactly `wishbone-cuda 0.0.1`. Until that version is available from the registry, use a command-local override to check the license in both archives from the workspace root.
+Both manifests target crates.io. The checkout uses the local CUDA backend. The packaged dependency requires exactly `wishbone-cuda 0.0.1`. The main archive includes the public catalog, examples, tests and benchmark tools. Historical measurement files stay in the repository. The [crate guide](../readme/crates.md) and [CUDA guide](../../cuda/README.md) are the registry descriptions.
+
+For an offline check before the CUDA package reaches the registry, use a command-local override from the workspace root with cached dependencies.
 
 ```sh
 set -eu
@@ -90,4 +92,4 @@ for crate in wishbone wishbone-cuda; do
 done
 ```
 
-This checks archive contents only. Before publishing, verify both packages from a clean checkout, run a publication dry run without the local override and test a downstream consumer with default features and with CUDA.
+This checks archive contents only. Verify the archives from a clean checkout and test an independent consumer with default features and with CUDA. Run `cargo publish --dry-run` without a local override for each package before upload. Publish `wishbone-cuda` first and check that the registry resolves its exact version before publishing `wishbone`. Repeat the consumer checks against the registry packages.
