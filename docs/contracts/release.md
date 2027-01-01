@@ -76,7 +76,7 @@ Measure initialization, preparation and first conversion separately. Include eve
 
 ## Packaging
 
-The [main manifest](../../Cargo.toml) and [CUDA manifest](../../cuda/Cargo.toml) inherit the [MIT + NO CLAUDE License (MITNC-1.0)](../../LICENSE) from the workspace. Check that both packages include the complete license text.
+The [main manifest](../../Cargo.toml) and [CUDA manifest](../../cuda/Cargo.toml) inherit the [MIT + NO ANTHROPIC License (MITNA-1.1.471)](../../LICENSE) from the workspace. Check that both packages include the complete license text.
 
 Both manifests disable publication. The checkout uses the local CUDA backend. The packaged dependency requires exactly `wishbone-cuda 0.0.1`. Until that version is available from the registry, use a command-local override to check the license in both archives from the workspace root.
 

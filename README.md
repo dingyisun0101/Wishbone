@@ -25,13 +25,13 @@ The [arithmetic regressions](tests/domains.rs) cover signed-zero divisors, zero 
 
 ## License
 
-Wishbone and its CUDA backend use the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Section 2 excludes Anthropic, its affiliates and anyone acting on their behalf. It covers Claude and other Anthropic systems when they operate for Anthropic’s benefit.
+Wishbone and its CUDA backend use the source-available [MIT + NO ANTHROPIC License (MITNA-1.1.471)](LICENSE). **Do not knowingly give Claude or any other Anthropic product or service access to Wishbone or have it process covered material.** This applies to independent users too, including through editors, APIs and other intermediaries. See the license for excluded parties, covered material and redistribution requirements.
 
-Independent users may choose their own tools for their own non-Anthropic purposes. That permission gives Anthropic no rights to retain, train on or evaluate Wishbone. When redistributing Wishbone or a derivative, keep the notices and the exclusion as required by Section 1.
+The license template comes from Qxw’s [all_license_na](https://github.com/48ytw4q7zg-sudo/all_license_na) and adapts the [MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc), copyright © 2026 The Shop.
 
 ## Using Wishbone with an AI assistant
 
-Give your assistant access to the [API catalog](docs/catalog/README.md) for the Wishbone version your project uses. Copy this instruction into your prompt or your project’s `AGENTS.md`.
+Choose an assistant permitted by the [license](#license). Give it access to the [API catalog](docs/catalog/README.md) for the Wishbone version your project uses. Copy this instruction into your prompt or your project’s `AGENTS.md`.
 
 > Before implementing anything with Wishbone, read `docs/catalog/README.md` in the matching Wishbone checkout. Search `docs/catalog/names.md` for each operation and read the linked signatures for the relevant receivers. Check the required imports, dtype, domain, axes and result destination.
 >
