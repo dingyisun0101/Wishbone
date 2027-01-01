@@ -4,6 +4,8 @@
 
 The public API review is complete for all four layers. This specification defines the target behavior for the first working release. The [current implementation](implementation-plan.md#implementation-status) covers part of the specification. Existing [measurements](../../README.md#performance-measurements) cover specific builds and workloads. The [0.0.1 candidate](../measurements/882c1a0/README.md) passed verification and all 21 sustained workload comparisons. [Packaging](release.md#packaging) was completed for 0.0.1. The [immediate execution extension](immediate.md) covers 0.0.2.
 
+The [immediate execution and physics guide](immediate.md) maps prior scientific capabilities to the current workspace. See the [release record](../measurements/a94382a/README.md) for measured coverage.
+
 ## Public layers
 
 Each layer works without the layers above it. The [public API reference](api/README.md) defines how callers express operations. The [import contract](api/imports.md) defines what comes from the prelude, optional subjects and explicit imports. The linked contracts define the results and errors that every implementation must produce.

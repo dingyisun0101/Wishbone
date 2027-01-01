@@ -1,0 +1,481 @@
+{
+  "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "catalog": {
+    "checked": 894,
+    "contract": "929c3807d4fe6b0b9625c7678691658ed4d6d56ff1ae9ffd1eef906566e14c16",
+    "declarations": 1549,
+    "entries": 2443,
+    "groups": [
+      {
+        "checked": 689,
+        "entries": 689,
+        "group": "Methods",
+        "timed": 0
+      },
+      {
+        "checked": 10,
+        "entries": 10,
+        "group": "Functions",
+        "timed": 0
+      },
+      {
+        "checked": 2,
+        "entries": 2,
+        "group": "Macros",
+        "timed": 0
+      },
+      {
+        "checked": 137,
+        "entries": 137,
+        "group": "Constructors and markers",
+        "timed": 0
+      },
+      {
+        "checked": 56,
+        "entries": 56,
+        "group": "Constants",
+        "timed": 0
+      }
+    ],
+    "hardware": true,
+    "kinds": {
+      "associatedconstant": 42,
+      "associatedtype": 10,
+      "constant": 14,
+      "enum": 59,
+      "fn": 10,
+      "impl": 879,
+      "macro": 2,
+      "method": 689,
+      "reexport": 7,
+      "struct": 209,
+      "structfield": 282,
+      "trait": 21,
+      "type": 5,
+      "variant": 214
+    },
+    "pending": [],
+    "scenarios": 473,
+    "timed": 0
+  },
+  "catalog_sha256": "348add7f9d6b8eff77f5337a4710fae51080b89876f9ade8e8d689fc03a01dea",
+  "changes": "",
+  "checks": 174,
+  "commands": [
+    {
+      "command": [
+        "/home/acht/micromamba/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "benches",
+        "-v"
+      ],
+      "environment": {},
+      "log": "python.log",
+      "seconds": 0.1494997750269249,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "environment": {},
+      "log": "fmt.log",
+      "seconds": 0.5224126210086979,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "--offline",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "environment": {},
+      "log": "clippy.log",
+      "seconds": 4.289012773020659,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--no-fail-fast",
+        "--",
+        "--test-threads=1"
+      ],
+      "environment": {},
+      "log": "cpu.log",
+      "seconds": 32.717192752985284,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "-p",
+        "wishbone-physics",
+        "--no-fail-fast",
+        "--",
+        "--test-threads=1"
+      ],
+      "environment": {},
+      "log": "physics.log",
+      "seconds": 0.8389874449931085,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "--offline",
+        "--workspace",
+        "--features",
+        "cuda",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "environment": {},
+      "log": "clippy-cuda.log",
+      "seconds": 5.278641478042118,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--workspace",
+        "--features",
+        "cuda",
+        "--no-fail-fast",
+        "--",
+        "--test-threads=1"
+      ],
+      "environment": {
+        "CUDA_VISIBLE_DEVICES": ""
+      },
+      "log": "cuda-hidden.log",
+      "seconds": 38.9875125529943,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "run",
+        "--locked",
+        "--offline",
+        "--features",
+        "cuda",
+        "--example",
+        "mixed"
+      ],
+      "environment": {},
+      "log": "mixed.log",
+      "seconds": 10.67883858596906,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--features",
+        "cuda",
+        "--tests",
+        "--",
+        "--test-threads=1",
+        "--ignored",
+        "--nocapture"
+      ],
+      "environment": {},
+      "log": "hardware.log",
+      "seconds": 7.840724793961272,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--features",
+        "cuda",
+        "-p",
+        "wishbone-physics",
+        "--test",
+        "models",
+        "--",
+        "--test-threads=1",
+        "--ignored",
+        "--nocapture"
+      ],
+      "environment": {},
+      "log": "physics-hardware.log",
+      "seconds": 0.290101122984197,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "wishbone-cuda",
+        "--lib",
+        "--",
+        "--test-threads=1",
+        "--ignored",
+        "--nocapture"
+      ],
+      "environment": {},
+      "log": "probes.log",
+      "seconds": 195.69166434800718,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "metadata",
+        "--locked",
+        "--offline",
+        "--no-deps",
+        "--format-version",
+        "1"
+      ],
+      "environment": {},
+      "log": "metadata.log",
+      "seconds": 0.01838589203543961,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "doc",
+        "--locked",
+        "--offline",
+        "--features",
+        "cuda",
+        "--no-deps",
+        "--lib",
+        "-p",
+        "wishbone",
+        "-p",
+        "wishbone-physics"
+      ],
+      "environment": {
+        "RUSTDOCFLAGS": "-D warnings",
+        "WISHBONE_MEASURE": "",
+        "WISHBONE_MEMORY_AUDIT": ""
+      },
+      "log": "rustdoc.log",
+      "seconds": 5.593941367988009,
+      "status": 0
+    },
+    {
+      "command": [
+        "/home/acht/micromamba/bin/python3",
+        "tools/api_catalog.py",
+        "--check",
+        "--doc",
+        "/home/acht/Documents/dev/ChatGPT/Science-tools/Wishbone/target/doc/wishbone",
+        "--inventory",
+        "/home/acht/Documents/dev/ChatGPT/Science-tools/Wishbone/target/qa-a94382a/inventory.json"
+      ],
+      "environment": {},
+      "log": "catalog-docs.log",
+      "seconds": 6.2797647539991885,
+      "status": 0
+    },
+    {
+      "command": [
+        "/home/acht/micromamba/bin/python3",
+        "tools/physics_catalog.py",
+        "--check",
+        "--doc",
+        "/home/acht/Documents/dev/ChatGPT/Science-tools/Wishbone/target/doc/wishbone_physics"
+      ],
+      "environment": {},
+      "log": "physics-docs.log",
+      "seconds": 0.6527417650213465,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--features",
+        "cuda",
+        "--bench",
+        "catalog",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "environment": {
+        "WISHBONE_MEASURE": "",
+        "WISHBONE_MEMORY_AUDIT": ""
+      },
+      "log": "catalog-build.log",
+      "seconds": 12.09283203794621,
+      "status": 0
+    },
+    {
+      "command": [
+        "/home/acht/Documents/dev/ChatGPT/Science-tools/Wishbone/target/debug/build/wishbone/e6ce2f2a93b0cedd/out/catalog-e6ce2f2a93b0cedd",
+        "--device",
+        "--managed"
+      ],
+      "environment": {
+        "WISHBONE_MEASURE": "",
+        "WISHBONE_MEMORY_AUDIT": ""
+      },
+      "log": "catalog-managed.log",
+      "seconds": 0.22744246700312942,
+      "status": 0
+    },
+    {
+      "command": [
+        "/home/acht/Documents/dev/ChatGPT/Science-tools/Wishbone/target/debug/build/wishbone/e6ce2f2a93b0cedd/out/catalog-e6ce2f2a93b0cedd",
+        "--device",
+        "--setup"
+      ],
+      "environment": {
+        "WISHBONE_MEASURE": "",
+        "WISHBONE_MEMORY_AUDIT": ""
+      },
+      "log": "catalog-setup.log",
+      "seconds": 0.19353696203324944,
+      "status": 0
+    },
+    {
+      "command": [
+        "/home/acht/Documents/dev/ChatGPT/Science-tools/Wishbone/target/debug/build/wishbone/e6ce2f2a93b0cedd/out/catalog-e6ce2f2a93b0cedd",
+        "--device"
+      ],
+      "environment": {
+        "WISHBONE_MEASURE": "",
+        "WISHBONE_MEMORY_AUDIT": ""
+      },
+      "log": "catalog-run.log",
+      "seconds": 0.20029830397106707,
+      "status": 0
+    },
+    {
+      "command": [
+        "cargo",
+        "bench",
+        "--locked",
+        "--offline",
+        "--features",
+        "cuda",
+        "--bench",
+        "compare",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "environment": {},
+      "log": "build.log",
+      "seconds": 46.02445860899752,
+      "status": 0
+    },
+    {
+      "command": [
+        "/home/acht/Documents/dev/ChatGPT/Science-tools/Wishbone/target/release/build/wishbone/823037bb48a0a059/out/compare-823037bb48a0a059",
+        "--check"
+      ],
+      "environment": {},
+      "log": "checks.txt",
+      "seconds": 0.0034093160065822303,
+      "status": 0
+    }
+  ],
+  "cpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           39 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  32\nOn-line CPU(s) list:                     0-31\nVendor ID:                               GenuineIntel\nModel name:                              13th Gen Intel(R) Core(TM) i9-13900KF\nCPU family:                              6\nModel:                                   183\nThread(s) per core:                      2\nCore(s) per socket:                      24\nSocket(s):                               1\nStepping:                                1\nCPU(s) scaling MHz:                      27%\nCPU max MHz:                             5300.0000\nCPU min MHz:                             800.0000\nBogoMIPS:                                5990.40\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb intel_pt sha_ni xsaveopt xsavec xgetbv1 xsaves split_lock_detect user_shstk avx_vnni dtherm ida arat pln pts hwp hwp_notify hwp_act_window hwp_epp hwp_pkg_req hfi vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid movdiri movdir64b fsrm md_clear serialize arch_lbr ibt flush_l1d arch_capabilities\nVirtualization:                          VT-x\nL1d cache:                               896 KiB (24 instances)\nL1i cache:                               1.3 MiB (24 instances)\nL2 cache:                                32 MiB (12 instances)\nL3 cache:                                36 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-31\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Not affected\nVulnerability Old microcode:             Not affected\nVulnerability Reg file data sampling:    Mitigation; Clear Register File\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS SW sequence; BHI BHI_DIS_S\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Mitigation; IBPB before exit to userspace",
+  "cuda": true,
+  "environment": {
+    "CARGO_BUILD_JOBS": "6",
+    "CARGO_ENCODED_RUSTFLAGS": null,
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CUDA_VISIBLE_DEVICES": null,
+    "MKL_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "12",
+    "RUSTDOCFLAGS": null,
+    "RUSTFLAGS": null,
+    "RUSTUP_TOOLCHAIN": null,
+    "WISHBONE_MEASURE": null,
+    "WISHBONE_MEMORY_AUDIT": null
+  },
+  "executable_sha256": "5d7ae1c62fa079539725e629a067dc8a0ff57912ee3ce231434bda4ca4e2db3b",
+  "finished": "20270101-092104-216730Z",
+  "invocation": [
+    "benches/verify.py",
+    "--offline",
+    "--hardware",
+    "--external-limits",
+    "--workers",
+    "12",
+    "--output",
+    "target/qa-a94382a"
+  ],
+  "kind": "checks",
+  "limits": {
+    "affinity": [
+      0,
+      2,
+      4,
+      6,
+      8,
+      10,
+      12,
+      14,
+      16,
+      17,
+      18,
+      19
+    ],
+    "cpu_capacity": 12,
+    "ram_bytes": 12493783040,
+    "workers": 12
+  },
+  "lock_sha256": "0367ffe3440cddc0cfba99161e026df981e9cd87968266eea11dcaa5493da75b",
+  "nvidia": "name, driver_version, memory.total [MiB]\nNVIDIA GeForce RTX 4090, 580.196.11, 24564 MiB",
+  "package": "0.0.2",
+  "platform": "Linux-7.0.0-56-generic-x86_64-with-glibc2.43",
+  "python": "3.13.2 | packaged by conda-forge | (main, Feb 17 2025, 14:10:22) [GCC 13.3.0]",
+  "resources": {
+    "cpu.max": "1200000 100000",
+    "cpu.stat": "usage_usec 779027346\nuser_usec 721063775\nsystem_usec 57963570\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 3689\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+    "cpuset.cpus.effective": null,
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+    "memory.max": "12493783040",
+    "memory.peak": "7229669376",
+    "memory.swap.max": "0"
+  },
+  "revision": "a94382a7c1a7341d862ef721e33a839279330e63",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5",
+  "started": "20270101-091455-391497Z"
+}

@@ -1,0 +1,81 @@
+{
+  "catalog": {
+    "methods": 60,
+    "models": 31,
+    "scenarios": 6
+  },
+  "consumer": {
+    "crates_io": [
+      "cpu",
+      "cuda"
+    ],
+    "default_excludes_cuda": true,
+    "docs_built": [
+      "cpu",
+      "cuda"
+    ],
+    "local_archives": [
+      "cpu",
+      "cuda"
+    ]
+  },
+  "latency": {
+    "collection": {
+      "failed": 32,
+      "passed": 16,
+      "unverified": 15
+    },
+    "dispatch": {
+      "failed": 9,
+      "passed": 37,
+      "unverified": 17
+    },
+    "overall": {
+      "failed": 34,
+      "passed": 27,
+      "unverified": 2
+    }
+  },
+  "license": "MITNA-1.1.471",
+  "registry": [
+    {
+      "checksum": "f6f98b8bb67454bf908a6b4cd338048ec9082b4f2cd5119c3f199c3825544048",
+      "crate": "wishbone-cuda",
+      "crate_size": 70165,
+      "created_at": "2027-01-01T09:43:59.632134Z",
+      "num": "0.0.2",
+      "yanked": false
+    },
+    {
+      "checksum": "9a7831c89e097ee521df6b8aae24dd9e32f45b4fff114090b32eb4287812d666",
+      "crate": "wishbone",
+      "crate_size": 997649,
+      "created_at": "2027-01-01T09:44:30.347288Z",
+      "num": "0.0.2",
+      "yanked": false
+    },
+    {
+      "checksum": "12ae8c5a686ab2f7728bf30db54f8aff801dc57e2f72b58b2c323bb15ddb06ca",
+      "crate": "wishbone-physics",
+      "crate_size": 53783,
+      "created_at": "2027-01-01T09:44:51.365321Z",
+      "num": "0.0.1",
+      "yanked": false
+    }
+  ],
+  "replay": {
+    "blocks": 4,
+    "reference": "fae0eb8f5161e800924a5bd03590b85c18ebd2d4",
+    "sha256": "122c7ce75d1b4699bde7cd730d3d6578481460de5fbceda457cf532242f2f5c3",
+    "values_per_replay": 1065090,
+    "workers": [
+      1,
+      6,
+      12
+    ]
+  },
+  "revision": "a94382a7c1a7341d862ef721e33a839279330e63",
+  "sustained": {
+    "passed": 21
+  }
+}

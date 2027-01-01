@@ -1,5 +1,7 @@
 # Release criteria
 
+[Wishbone 0.0.2 and Wishbone Physics 0.0.1](../measurements/a94382a/README.md) passed the sustained comparisons and package checks. The record distinguishes those comparisons from full logging and the separate PiP workloads.
+
 Wishbone 0.0.1 must support correct, reproducible scientific calculations through a coherent public API and deliver competitive performance under sustained load. The [benchmark plan](benchmark-plan.md) defines how to collect the evidence.
 
 **The [verified candidate at `882c1a0`](../measurements/882c1a0/README.md) passed all 21 sustained performance comparisons.** Verification covered every catalog entry and all 174 workload checks. See [packaging](#packaging) for the archive and downstream checks. The measurements apply to the recorded machine, numerical settings and working sets.
