@@ -76,26 +76,28 @@ Measure initialization, preparation and first conversion separately. Include eve
 
 ## Packaging
 
+### Historical 0.0.1 publication
+
 [Wishbone 0.0.1](https://crates.io/crates/wishbone/0.0.1) and [wishbone-cuda 0.0.1](https://crates.io/crates/wishbone-cuda/0.0.1) were published from `ed5d720`. The [release record](../measurements/ed5d720/qualification.json) includes the registry checksums, package sizes and verification totals. Downloaded archives matched the local publication archives byte for byte.
 
 The release checkout passed the hardware procedure. Its rebuilt catalog and comparison executables had the same SHA-256 digests as the measured `882c1a0` binaries. Replaying the original samples reproduced all 21 sustained passes. The release assessment uses those measurements.
 
 A separate consumer ran the [guide example](../readme/crates.md#multiply-two-complex-numbers) with both feature sets, [particle motion](../../examples/particles.rs) with defaults and [mixed execution](../../examples/mixed.rs) with CUDA. The checks passed first against the extracted archives and then against crates.io with no local overrides. The default dependency tree excluded the CUDA crate. Rustdoc built the registry packages locally with both feature sets.
 
-The [main manifest](../../Cargo.toml) and [CUDA manifest](../../cuda/Cargo.toml) inherit the [MIT + NO ANTHROPIC License (MITNA-1.1.471)](../../LICENSE) from the workspace. Check that both packages include the complete license text.
+### Packaging the current workspace
 
-Both manifests target crates.io. The checkout uses the local CUDA backend. The packaged dependency requires exactly `wishbone-cuda 0.0.1`. The main archive includes the public catalog, examples, tests and benchmark tools. Historical measurement files stay in the repository. The [crate guide](../readme/crates.md) and [CUDA guide](../../cuda/README.md) are the registry descriptions.
+The [main manifest](../../Cargo.toml), [CUDA manifest](../../cuda/Cargo.toml) and [physics manifest](../../physics/Cargo.toml) inherit the [MIT + NO ANTHROPIC License (MITNA-1.1.471)](../../LICENSE) from the workspace. Check that all three packages include the complete license text and third-party notices.
 
-For an offline check before the CUDA package reaches the registry, use a command-local override from the workspace root with cached dependencies.
+All three manifests target crates.io. The checkout uses local dependencies. Wishbone Physics 0.0.1 requires exactly Wishbone 0.0.2, which selects exactly wishbone-cuda 0.0.2 with the CUDA feature. The main archive includes the public catalog, examples, tests and benchmark tools. Historical measurement files stay in the repository. The [crate guide](../readme/crates.md), [physics guide](../../physics/README.md) and [CUDA guide](../../cuda/README.md) are the registry descriptions.
+
+Use the workspace packaging command with cached dependencies to check the archives before publication.
 
 ```sh
 set -eu
-cargo package --workspace --locked --offline --no-verify --target-dir target/license-check \
-    --config "patch.crates-io.wishbone-cuda.path='$PWD/cuda'"
-for crate in wishbone wishbone-cuda; do
-    package="$crate-0.0.1"
+cargo package --workspace --locked --offline --no-verify --target-dir target/license-check
+for package in wishbone-0.0.2 wishbone-cuda-0.0.2 wishbone-physics-0.0.1; do
     tar -xOf "target/license-check/package/$package.crate" "$package/LICENSE" | cmp LICENSE -
 done
 ```
 
-This checks archive contents only. Verify the archives from a clean checkout and test an independent consumer with default features and with CUDA. Run `cargo publish --dry-run` without a local override for each package before upload. Publish `wishbone-cuda` first and check that the registry resolves its exact version before publishing `wishbone`. Repeat the consumer checks against the registry packages.
+This checks archive contents only. Verify the archives from a clean checkout and test an independent consumer with default features and with CUDA. Run `cargo publish --dry-run` without a local override for each package before upload. Publish `wishbone-cuda` first and check that the registry resolves its exact version before publishing `wishbone`. Publish Wishbone Physics last, after verifying the numerical dependency on crates.io. Repeat the consumer checks against the registry packages.
