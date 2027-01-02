@@ -23,7 +23,7 @@ pub(super) trait Law<D: Domain, T: DType> {
     }
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        _ctx: Context<'_>,
     ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>;
 }
 
@@ -66,12 +66,12 @@ fn real<T: DType>(x: T::Word) -> Scalar<Real, T> {
 impl<T: DType, L: Field<T>, H: Field<T>> Law<Real, T> for Uniform<L, H> {
     fn prepare(
         self,
-        ctx: &Context<'_>,
+        ctx: Context<'_>,
     ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
         let (l, include_l) = self.0.split();
         let (h, include_h) = self.1.split();
-        let l = l.bind(ctx, false)?;
-        let h = h.bind(ctx, false)?;
+        let l = l.bind(&ctx, false)?;
+        let h = h.bind(&ctx, false)?;
         let mut ranges = vec![];
         let mut indices = vec![];
         let constant = if let (BoundField::Constant(a), BoundField::Constant(b)) = (&l, &h) {
@@ -223,7 +223,7 @@ fn interval<T: DType>(
 impl<D: Domain, T: DType, P: DType> Law<D, T> for Bernoulli<Scalar<Real, P>> {
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        _ctx: Context<'_>,
     ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync> {
         let prob = self.0.parts[0];
         if compare::<P>(prob, P::Word::default())?.is_lt() || compare::<P>(prob, P::ONE)?.is_gt() {
@@ -286,13 +286,13 @@ impl<T: DType, P: Field<T>> Dispersion<T> for Variance<P> {
 impl<T: DType, A: Field<T>, V: Dispersion<T>> Law<Real, T> for Normal<A, V> {
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        _ctx: Context<'_>,
     ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
         if !T::NATIVE_FLOAT {
             return Err(unsupported("normal requires F32 or F64"));
         }
-        let means = self.0.bind(_ctx, false)?;
-        let (spreads, variance) = self.1.bind(_ctx)?;
+        let means = self.0.bind(&_ctx, false)?;
+        let (spreads, variance) = self.1.bind(&_ctx)?;
         Ok(Prepared {
             #[cfg(feature = "cuda")]
             device: means

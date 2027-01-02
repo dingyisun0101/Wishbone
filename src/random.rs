@@ -108,6 +108,8 @@ pub struct RandomStream {
     bindings: Mutex<Vec<Axis>>,
     counters: Mutex<Arc<PlanSlot<CounterPlan>>>,
 }
+const INDEXED_MAPPING_VERSION: u32 = 2;
+
 impl RandomStream {
     /// Begin a stream without issuing a draw.
     pub fn new(seed: impl Into<Seeded>) -> Result<Self> {
@@ -128,7 +130,7 @@ impl RandomStream {
                 seed,
                 path: vec![],
                 cursor: Some(0),
-                version: 1,
+                version: INDEXED_MAPPING_VERSION,
                 generator,
             },
             vec![],
@@ -146,7 +148,7 @@ impl RandomStream {
         self.info.clone()
     }
     pub(crate) fn restore(info: StreamInfo, axes: Vec<Axis>) -> Result<Self> {
-        if info.version != 1
+        if info.version != INDEXED_MAPPING_VERSION
             || info.path.iter().any(String::is_empty)
             || axes.iter().any(|a| a.describe().role == Some(""))
         {
@@ -237,7 +239,7 @@ impl Law<Real, crate::U64> for Word {
     const RAW: bool = true;
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        _ctx: Context<'_>,
     ) -> Result<
         laws::Prepared<impl Fn(&mut engine::Words) -> Result<Scalar<Real, crate::U64>> + Sync>,
     > {
@@ -355,8 +357,9 @@ impl RandomStream {
             origin: &origin,
             split: split.then_some((self.info.seed, draw.index)),
             direct: explicit.is_some(),
+            path: Vec::new(),
         };
-        let sample = law.prepare(&ctx)?;
+        let sample = law.prepare(ctx)?;
         #[cfg(feature = "cuda")]
         let device = {
             let replay = Runtime::active()?.bitwise_policy();

@@ -471,7 +471,7 @@ impl<T: DType> Source for Except<'_, T> {
 impl<T: DType, W: Source> Law<Real, T> for Categorical<W, Ordinal> {
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        _ctx: Context<'_>,
     ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync>> {
         count::<T>(self.0.last()? as u128 + 1)?;
         let draw = self.0.prepare()?;
@@ -532,7 +532,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1> + Sync, W: Source> Law<D, T>
 {
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        _ctx: Context<'_>,
     ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>> {
         let view = self.0.as_tensor();
         let map = self.1.axis().pair(&view.plan.axes[0])?;
@@ -552,7 +552,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1> + Sync> Law<D, T>
 {
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        _ctx: Context<'_>,
     ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>> {
         let view = self.0.as_tensor();
         let positions = order(&view.plan.axes[0]);

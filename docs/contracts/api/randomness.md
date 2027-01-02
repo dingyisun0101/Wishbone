@@ -4,6 +4,8 @@
 
 [Imports](imports.md) · Add `wishbone::random::*` for ordinary sampling. Import `wishbone::random::generator::Generator` explicitly when choosing a generator.
 
+**Indexed mapping revision 2.** Every Cartesian component and mixture branch receives its own nested draw domain, including joint samples computed before evaluating individual entries. Revision 1 could reuse a group draw across branches. Restoration rejects earlier indexed stream checkpoints. The raw generators, ordinary uncoupled draws and native stream profile are unchanged. The mapping revision is independent of the snapshot schema.
+
 **Available now.** The [CPU implementation](../../../src/random.rs) provides indexed Philox4x32-10, named branches, explicit and sequential draws, positional origins, labelled coordinates and in-memory stream checkpoints. Use `Uniform` on finite real scalar bounds of the requested dtype, `Bernoulli` for zero or one, and `Normal` on real F32 or F64 with a standard deviation or variance. Constructors accept `Random`. Tensor, vector, matrix and family owners also accept `sample_from`. [Replay tests](../../../tests/random.rs) cover repartitioning, reordered labels, failed edits and restart.
 
 **CUDA coverage.** On an admitted device the [indexed kernel](../../../cuda/src/sampling.cu) supports real signed and unsigned 32- and 64-bit integer uniform draws, unit-interval F32 and F64 uniform draws from positive zero to one with either endpoint convention, and Bernoulli on those six dtypes for exact thresholds requiring at most 64 bits. F32 and F64 normal draws are available under the ordinary numerical policy. A bitwise request excludes the GPU normal transform. A required unsupported placement returns an error with the destination and cursor intact.

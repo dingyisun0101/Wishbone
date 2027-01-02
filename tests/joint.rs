@@ -6,6 +6,7 @@ fn axis(n: usize) -> Axis {
 #[test]
 fn joint() -> Result<()> {
     Runtime::DEFAULT.start()?;
+    separated_joint_domains()?;
     let root = RandomStream::new(Seed::fixed(3))?;
     let z = scalar!(Real, F64, 0.);
     let a = scalar!(Real, F64, 1.);
@@ -159,5 +160,72 @@ fn joint() -> Result<()> {
     let mix = [Normal(a, Variance(z)), Normal(b, Variance(z))];
     let x = Vector::new(axis(2), Random(&s, Draw::at(0), Mixture(&prob, &mix)))?;
     assert_eq!(x.read_component(Flat(1))?, a);
+    Ok(())
+}
+
+fn separated_joint_domains() -> Result<()> {
+    use wishbone::random::generator::Generator;
+    let values = Vector::new(
+        axis(8),
+        Values([1., 2., 3., 4., 5., 6., 7., 8.].map(|x| scalar!(Real, F64, x))),
+    )?;
+    let z = scalar!(Real, U16, 0);
+    let a = scalar!(Real, U16, 1);
+    let left = Vector::new(axis(2), Values([a, z]))?;
+    let right = Vector::new(axis(2), Values([z, a]))?;
+    for stream in [
+        RandomStream::new(Seed::fixed(218))?,
+        RandomStream::new(Generator::INDEXED_SPLITMIX64.seeded(Seed::fixed(218)))?,
+    ] {
+        assert_eq!(stream.describe().version, 2);
+        let mut counts = [0; 4];
+        let one = scalar!(Real, F64, 1.);
+        for i in 0..512 {
+            let v = Vector::<Complex, F64>::new(
+                axis(1),
+                Random(
+                    &stream,
+                    Draw::at(i),
+                    Cartesian(UniformDirection, UniformDirection),
+                ),
+            )?;
+            let [a, b] = v.read_component(Flat(1))?.components();
+            counts[2 * usize::from(a == one) + usize::from(b == one)] += 1;
+        }
+        assert!(counts.iter().all(|n| (80..176).contains(n)), "{counts:?}");
+        let permute = || {
+            Vector::<Complex, F64>::new(
+                axis(8),
+                Random(
+                    &stream,
+                    Draw::at(0),
+                    Cartesian(Permutation(&values), Permutation(&values)),
+                ),
+            )
+        };
+        let (a, b) = (permute()?, permute()?);
+        let mut distinct = false;
+        for i in 1..=8 {
+            let v = a.read_component(Flat(i))?;
+            assert_eq!(v, b.read_component(Flat(i))?);
+            let [l, r] = v.components();
+            distinct |= l != r;
+        }
+        assert!(distinct);
+        // Force opposite components of the same mixture at identical addresses.
+        let mix = |weights: &IntegerWeights<U16>| {
+            Vector::<Real, F64>::new(
+                axis(8),
+                Random(
+                    &stream,
+                    Draw::at(1),
+                    Mixture(weights, &[UniformDirection, UniformDirection]),
+                ),
+            )
+        };
+        let l = mix(&IntegerWeights::new(&left)?)?;
+        let r = mix(&IntegerWeights::new(&right)?)?;
+        assert_ne!(l.read_component(Flat(1))?, r.read_component(Flat(1))?);
+    }
     Ok(())
 }

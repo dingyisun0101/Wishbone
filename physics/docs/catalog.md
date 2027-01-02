@@ -55,7 +55,7 @@ pub struct Bath<T: Precision> {
 impl<T: Precision> Bath<T>
 ```
 
-- `pub fn velocity_step(self, mass: Mass<T>, dt: TimeStep<T>) -> Result<BathStep<T>>` — Resolve a given mass and interval. The small-rate noise variance uses expm1. Checked in `stochastic`.
+- `pub fn velocity_step(self, mass: Mass<T>, dt: TimeStep<T>) -> Result<BathStep<T>>` — Resolve a given mass and interval. Reject positive damping that rounds to zero loss. Checked in `stochastic`.
 
 ## BathStep
 

@@ -110,7 +110,7 @@ macro_rules! distribution {
         impl Law<Real, $ty> for $law {
             fn prepare(
                 self,
-                _ctx: &Context<'_>,
+                _ctx: Context<'_>,
             ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<Real, $ty>> + Sync>> {
                 let $l = self;
                 let dist = $build.map_err(|_| invalid("invalid distribution parameters"))?;
@@ -203,7 +203,7 @@ macro_rules! continuous {
         {
             fn prepare(
                 self,
-                _ctx: &Context<'_>,
+                _ctx: Context<'_>,
             ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<Real, $t>> + Sync>> {
                 let normal = Normal(self.0, self.1).prepare(_ctx)?;
                 Ok(cpu(move |w: &mut Words| {
@@ -218,7 +218,7 @@ macro_rules! continuous {
         impl Law<Real, $t> for PowerLaw<Scalar<Real, $t>> {
             fn prepare(
                 self,
-                _ctx: &Context<'_>,
+                _ctx: Context<'_>,
             ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<Real, $t>> + Sync>> {
                 let (Included(c), Excluded(l)) = (self.0, self.1) else {
                     return Err(invalid("power law requires [c,l)"));
@@ -280,7 +280,7 @@ fn check<T: DType>() -> Result<()> {
 impl<T: DType, P: DType> Law<Real, T> for Poisson<Scalar<Real, P>> {
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        _ctx: Context<'_>,
     ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
         check::<T>()?;
         let mu = argument(self.0.0)?;
@@ -304,7 +304,7 @@ impl<T: DType, P: DType> Law<Real, T> for Poisson<Scalar<Real, P>> {
 impl<T: DType, P: DType, N: DType> Law<Real, T> for Binomial<Scalar<Real, N>, Scalar<Real, P>> {
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        _ctx: Context<'_>,
     ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
         check::<T>()?;
         let d = rand_distr::Binomial::new(trials(self.0)?, argument(self.1)?)
@@ -315,7 +315,7 @@ impl<T: DType, P: DType, N: DType> Law<Real, T> for Binomial<Scalar<Real, N>, Sc
 impl<T: DType, N: DType> Law<Real, T> for Hypergeometric<Scalar<Real, N>> {
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        _ctx: Context<'_>,
     ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
         check::<T>()?;
         let (n, k, m) = (trials(self.0)?, trials(self.1)?, trials(self.2)?);
@@ -371,7 +371,7 @@ fn waiting<T: DType>(
 impl<T: DType, P: DType> Law<Real, T> for Geometric<Scalar<Real, P>> {
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        _ctx: Context<'_>,
     ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
         waiting(1, argument(self.0)?, self.1)
     }
@@ -381,7 +381,7 @@ impl<T: DType, P: DType, N: DType> Law<Real, T>
 {
     fn prepare(
         self,
-        _ctx: &Context<'_>,
+        _ctx: Context<'_>,
     ) -> Ready<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync> {
         waiting(trials(self.0)?, argument(self.1)?, self.2)
     }

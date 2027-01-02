@@ -20,17 +20,20 @@ pub struct BathStep<T: Precision> {
     pub deviation: Quantity<T>,
 }
 impl<T: Precision> Bath<T> {
-    /// Resolve a given mass and interval. The small-rate noise variance uses expm1.
+    /// Resolve a given mass and interval. Reject positive damping that rounds to zero loss.
     pub fn velocity_step(self, mass: Mass<T>, dt: TimeStep<T>) -> Result<BathStep<T>> {
         let x = mul(self.rate.0, dt.0)?;
         let decay = finite((&neg(x)?).result_in(NEW_OBJ).exponential()?.finish())?;
+        require(
+            self.rate.0 == zero() || decay.numeric_order(&one())?.is_lt(),
+            "positive bath damping is below the chosen dtype resolution",
+        )?;
         let deviation = if self.rate.0 == zero() || self.energy.0 == zero() {
             zero()
         } else {
-            let fraction = neg((&neg(add(x, x)?)?)
-                .result_in(NEW_OBJ)
-                .exponential_minus_one()?
-                .finish())?;
+            // Match the actual recurrence. Computing expm1(-2x) independently
+            // makes weak noise inconsistent with the rounded multiplier.
+            let fraction = mul(sub(one(), decay)?, add(one(), decay)?)?;
             let amplitude = div(mul(sqrt(self.energy.0)?, sqrt(fraction)?)?, sqrt(mass.0)?)?;
             require(positive(amplitude)?, "unrepresentable velocity deviation")?;
             amplitude

@@ -208,7 +208,7 @@ struct Pair<W, K>(Joint<W, K>);
 impl<W: Source, K: Kernel> Law<Real, U128> for Pair<W, K> {
     fn prepare(
         self,
-        _: &Context<'_>,
+        _: Context<'_>,
     ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<Real, U128>> + Sync>> {
         let Joint(source, kernel) = self.0;
         let a = source.axis();

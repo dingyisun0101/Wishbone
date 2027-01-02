@@ -2,7 +2,7 @@
 
 [Wishbone Physics](../../README.md) · [All memos](README.md)
 
-For a free particle, a bath with relaxation rate γ damps the velocity by exp(−γ Δt). Each independent component receives Gaussian noise with variance **(k_B T/m) [1 − exp(−2γ Δt)]**. `Bath::velocity_step` uses an exponential difference evaluated with `expm1` to retain small variances.
+For a free particle, a bath with relaxation rate γ damps the velocity by exp(−γ Δt). Each independent component receives Gaussian noise with variance **(k_B T/m) [1 − exp(−2γ Δt)]**. Let a be the damping multiplier rounded to the chosen dtype. `Bath::velocity_step` uses (1 − a)(1 + a) for the variance factor, so the stationary variance matches the multiplier actually applied. Positive friction that rounds to a = 1 returns an error. Choose a finer dtype or a longer physically appropriate interval. Zero friction gives a = 1 with no noise.
 
 ## Repeat the next event
 

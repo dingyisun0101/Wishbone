@@ -12,22 +12,64 @@ pub enum Variance {
     /// Divide by n-1.
     Sample,
 }
+// Keep the fractional part of the center separate. A rounded absolute
+// mean can coincide with one endpoint even for two distinct observations.
+struct Center<R> {
+    origin: R,
+    offset: R,
+}
+impl<R: Float> Center<R> {
+    fn delta(&self, x: R) -> R {
+        (x - self.origin) - self.offset
+    }
+}
+fn compensated<R: Float>(values: impl Iterator<Item = R>) -> R {
+    let (mut sum, mut correction) = (R::zero(), R::zero());
+    for x in values {
+        let next = sum + x;
+        let error = if sum.abs() >= x.abs() {
+            (sum - next) + x
+        } else {
+            (x - next) + sum
+        };
+        correction = correction + error;
+        sum = next;
+    }
+    sum + correction
+}
+fn average<R: Float>(values: impl Iterator<Item = R> + Clone, n: R) -> Option<R> {
+    let m = compensated(values.clone()) / n;
+    if m.is_finite() {
+        return Some(m);
+    }
+    let scale = values.clone().map(R::abs).fold(R::zero(), R::max);
+    let m = (compensated(values.map(|x| x / scale)) / n) * scale;
+    m.is_finite().then_some(m)
+}
+fn center<R: Float>(values: impl ExactSizeIterator<Item = R> + Clone) -> Option<Center<R>> {
+    let n = R::from(values.len())?;
+    let origin = average(values.clone(), n)?;
+    let offset = average(values.map(|x| x - origin), n)?;
+    Some(Center { origin, offset })
+}
 /// Unweighted arithmetic mean of finite observations.
 pub fn mean<R: Float + Sum>(x: &[R]) -> Option<R> {
-    if x.is_empty() {
-        return None;
-    }
-    let m = x.iter().copied().sum::<R>() / R::from(x.len())?;
-    m.is_finite().then_some(m)
+    average(x.iter().copied(), R::from(x.len())?)
 }
 /// Centered second moment, missing when degrees of freedom are insufficient.
 pub fn variance<R: Float + Sum>(x: &[R], convention: Variance) -> Option<R> {
-    let m = mean(x)?;
+    let m = center(x.iter().copied())?;
     let n = x.len() - usize::from(matches!(convention, Variance::Sample));
     if n == 0 {
         return None;
     }
-    let v = x.iter().map(|&v| (v - m).powi(2)).sum::<R>() / R::from(n)?;
+    let factor = R::from(n)?;
+    let scale = x.iter().map(|&v| m.delta(v).abs()).fold(R::zero(), R::max);
+    if scale == R::zero() {
+        return Some(R::zero());
+    }
+    let moment = compensated(x.iter().map(|&v| (m.delta(v) / scale).powi(2))) / factor;
+    let v = (moment * scale) * scale;
     v.is_finite().then_some(v)
 }
 /// Uncertainty of the arithmetic mean for independent realizations.
@@ -36,9 +78,9 @@ pub fn standard_error<R: Float + Sum>(x: &[R]) -> Option<R> {
 }
 /// Delete-one jackknife error of complete leave-one-group estimates.
 pub fn jackknife_error<R: Float + Sum>(leave: &[R]) -> Option<R> {
-    let m = mean(leave)?;
+    let m = center(leave.iter().copied())?;
     let n = R::from(leave.len())?;
-    let se = ((n - R::one()) / n * leave.iter().map(|&x| (x - m).powi(2)).sum::<R>()).sqrt();
+    let se = ((n - R::one()) / n * compensated(leave.iter().map(|&x| m.delta(x).powi(2)))).sqrt();
     (leave.len() > 1 && se.is_finite()).then_some(se)
 }
 /// Unweighted fit y = intercept + slope x. The residual uses n observations.
@@ -73,20 +115,35 @@ pub fn linear_fit<R: Float + Sum>(data: &[(R, R)]) -> Result<Fit<R>, SolveError>
         return Err(SolveError("constant predictor"));
     }
     let n = R::from(data.len()).ok_or(SolveError("invalid sample size"))?;
-    let x = data.iter().map(|p| p.0).sum::<R>() / n;
-    let y = data.iter().map(|p| p.1).sum::<R>() / n;
-    let xx = data.iter().map(|p| (p.0 - x).powi(2)).sum::<R>();
+    let x = center(data.iter().map(|p| p.0)).ok_or(SolveError("unresolved predictor"))?;
+    let y = center(data.iter().map(|p| p.1)).ok_or(SolveError("unresolved response"))?;
+    let sx = data
+        .iter()
+        .map(|p| x.delta(p.0).abs())
+        .fold(R::zero(), R::max);
+    let sy = data
+        .iter()
+        .map(|p| y.delta(p.1).abs())
+        .fold(R::zero(), R::max);
+    let xx = compensated(data.iter().map(|p| (x.delta(p.0) / sx).powi(2)));
     if xx <= R::zero() || !xx.is_finite() {
         return Err(SolveError("unresolved design"));
     }
-    let slope = data.iter().map(|p| (p.0 - x) * (p.1 - y)).sum::<R>() / xx;
-    let intercept = y - slope * x;
-    let rms = (data
+    let slope = if sy == R::zero() {
+        R::zero()
+    } else {
+        let xy = compensated(
+            data.iter()
+                .map(|p| (x.delta(p.0) / sx) * (y.delta(p.1) / sy)),
+        );
+        ((xy / xx) * sy) / sx
+    };
+    let intercept = (-slope).mul_add(x.origin, y.origin) + (-slope).mul_add(x.offset, y.offset);
+    let rms = data
         .iter()
-        .map(|p| (p.1 - intercept - slope * p.0).powi(2))
-        .sum::<R>()
-        / n)
-        .sqrt();
+        .map(|p| (-slope).mul_add(x.delta(p.0), y.delta(p.1)))
+        .fold(R::zero(), R::hypot)
+        / n.sqrt();
     if !slope.is_finite() || !intercept.is_finite() || !rms.is_finite() {
         return Err(SolveError("nonfinite regression"));
     }
@@ -163,8 +220,8 @@ pub fn correlation_time<R: Float + Sum>(v: &[R], until: usize, window: R) -> Opt
     if v.iter().all(|&x| x == first) || window <= R::zero() || !window.is_finite() || until <= 1 {
         return None;
     }
-    let avg = mean(v)?;
-    let var = v.iter().map(|x| (*x - avg).powi(2)).sum::<R>();
+    let avg = center(v.iter().copied())?;
+    let var = v.iter().map(|x| avg.delta(*x).powi(2)).sum::<R>();
     if var <= R::zero() || !var.is_finite() {
         return None;
     }
@@ -173,7 +230,7 @@ pub fn correlation_time<R: Float + Sum>(v: &[R], until: usize, window: R) -> Opt
         let c = v
             .iter()
             .zip(&v[lag..])
-            .map(|(&x, &y)| (x - avg) * (y - avg))
+            .map(|(&x, &y)| avg.delta(x) * avg.delta(y))
             .sum::<R>()
             / var;
         if !c.is_finite() {

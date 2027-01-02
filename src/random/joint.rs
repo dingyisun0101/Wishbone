@@ -10,6 +10,7 @@ use crate::{
     *,
 };
 use num_bigint::BigUint;
+#[derive(Clone)]
 pub(super) struct Context<'a> {
     pub(super) axes: &'a [Axis],
     pub(super) n: usize,
@@ -17,6 +18,7 @@ pub(super) struct Context<'a> {
     pub(super) origin: &'a [usize],
     pub(super) split: Option<(u64, u64)>,
     pub(super) direct: bool,
+    pub(super) path: Vec<u64>,
 }
 fn positions(axes: &[Axis], mut p: usize) -> Vec<usize> {
     let mut c = vec![1; axes.len()];
@@ -27,6 +29,13 @@ fn positions(axes: &[Axis], mut p: usize) -> Vec<usize> {
     c
 }
 impl Context<'_> {
+    // Group draws happen while preparing a law. Give them the same nested
+    // domain separation as the per-entry draws made during evaluation.
+    fn child(&self, domain: u64) -> Self {
+        let mut child = self.clone();
+        child.path.push(domain);
+        child
+    }
     fn group(&self, rank: usize, i: usize) -> Result<Words> {
         if self.direct {
             return Err(invalid("joint laws require general coordinates"));
@@ -39,6 +48,9 @@ impl Context<'_> {
         if let Some((seed, step)) = self.split {
             let read = |j: usize| u64::from_le_bytes(a[j..j + 8].try_into().unwrap());
             w.split(seed, step, read(0), Component(read(8), read(16), 0));
+        }
+        for &domain in &self.path {
+            w = w.fork(domain);
         }
         Ok(w)
     }
@@ -91,12 +103,12 @@ fn placed<D: Domain, T: DType>(
 impl<D: Domain, T: DType, B: TensorSource<D, T, 1>> Law<D, T> for Permutation<&Vector<D, T, B>> {
     fn prepare(
         self,
-        ctx: &Context<'_>,
+        ctx: Context<'_>,
     ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>> {
         let view = self.0.as_tensor();
         let mut indices = order(&view.plan.axes[0]);
         shuffle(&mut indices, &mut ctx.group(0, 0)?)?;
-        let data = placed(ctx, view, indices)?;
+        let data = placed(&ctx, view, indices)?;
         Ok(cpu(move |w: &mut Words| Ok(data[w.offset])))
     }
 }
@@ -105,7 +117,7 @@ impl<D: Domain, T: DType, C: DType, B: TensorSource<D, T, 1>, K: TensorSource<Re
 {
     fn prepare(
         self,
-        ctx: &Context<'_>,
+        ctx: Context<'_>,
     ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>> {
         let view = self.0.as_tensor();
         let counts = self.1.as_tensor();
@@ -120,7 +132,7 @@ impl<D: Domain, T: DType, C: DType, B: TensorSource<D, T, 1>, K: TensorSource<Re
             indices.extend(std::iter::repeat_n(p, n as usize))
         }
         shuffle(&mut indices, &mut ctx.group(0, 0)?)?;
-        let data = placed(ctx, view, indices)?;
+        let data = placed(&ctx, view, indices)?;
         Ok(cpu(move |w: &mut Words| Ok(data[w.offset])))
     }
 }
@@ -129,7 +141,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, W: Source> Law<D, T>
 {
     fn prepare(
         self,
-        ctx: &Context<'_>,
+        ctx: Context<'_>,
     ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>> {
         let view = self.0.as_tensor();
         let a = self.1.axis();
@@ -154,7 +166,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, W: Source> Law<D, T>
                 r -= &masses[p];
             }
         }
-        let data = placed(ctx, view, indices)?;
+        let data = placed(&ctx, view, indices)?;
         Ok(cpu(move |w: &mut Words| Ok(data[w.offset])))
     }
 }
@@ -163,7 +175,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>> Law<D, T>
 {
     fn prepare(
         self,
-        ctx: &Context<'_>,
+        ctx: Context<'_>,
     ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>> {
         let view = self.0.as_tensor();
         let mut indices = order(&view.plan.axes[0]);
@@ -176,7 +188,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>> Law<D, T>
             indices.swap(i, j);
         }
         indices.truncate(ctx.n);
-        let values = placed(ctx, view, indices)?;
+        let values = placed(&ctx, view, indices)?;
         Ok(cpu(move |w: &mut Words| Ok(values[w.offset])))
     }
 }
@@ -185,10 +197,10 @@ pub struct Cartesian<A, B>(pub A, pub B);
 impl<T: DType, A: Law<Real, T>, B: Law<Real, T>> Law<Complex, T> for Cartesian<A, B> {
     fn prepare(
         self,
-        ctx: &Context<'_>,
+        ctx: Context<'_>,
     ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<Complex, T>> + Sync>> {
-        let re = self.0.prepare(ctx)?;
-        let im = self.1.prepare(ctx)?;
+        let re = self.0.prepare(ctx.child(1))?;
+        let im = self.1.prepare(ctx.child(2))?;
         Ok(cpu(move |w: &mut Words| {
             Ok(Scalar {
                 parts: [
@@ -202,6 +214,7 @@ impl<T: DType, A: Law<Real, T>, B: Law<Real, T>> Law<Complex, T> for Cartesian<A
 /// Circular complex Gaussian with total squared dispersion.
 pub struct CircularNormal<M, V>(pub M, pub Variance<V>);
 /// Isotropic unit vectors along the final axis.
+#[derive(Clone, Copy)]
 pub struct UniformDirection;
 /// A joint Gaussian with either an explicit factor or a covariance.
 pub struct MultivariateNormal<M, P>(pub M, pub P);
@@ -302,7 +315,7 @@ impl<T: DType, A: Into<AxisRef>, const N: usize> Field<T> for Along<[A; N], &Ten
 impl<T: DType> Law<Complex, T> for CircularNormal<Scalar<Complex, T>, Scalar<Real, T>> {
     fn prepare(
         self,
-        ctx: &Context<'_>,
+        ctx: Context<'_>,
     ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<Complex, T>> + Sync>> {
         let [a, b] = self.0.components();
         let v = valid(self.1.0, true)?;
@@ -334,7 +347,7 @@ impl<T: DType> Law<Complex, T> for CircularNormal<Scalar<Complex, T>, Scalar<Rea
 impl<T: DType> Law<Real, T> for UniformDirection {
     fn prepare(
         self,
-        ctx: &Context<'_>,
+        ctx: Context<'_>,
     ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync>> {
         let axis = ctx
             .axes
@@ -347,7 +360,7 @@ impl<T: DType> Law<Real, T> for UniformDirection {
             Scalar::<Real, T>::zero(),
             StandardDeviation(Scalar::<Real, T>::one()),
         )
-        .prepare(ctx)?;
+        .prepare(ctx.clone())?;
         let mut data = Allocation::output(ctx.n)?;
         let ord = order(axis);
         for (i, v) in data.chunks_mut(axis.len).enumerate() {
@@ -502,7 +515,7 @@ fn multivariate<T: DType>(
         Scalar::<Real, T>::zero(),
         StandardDeviation(Scalar::<Real, T>::one()),
     )
-    .prepare(ctx)?;
+    .prepare(ctx.clone())?;
     let mut data = Allocation::output(ctx.n)?;
     let mut z = Allocation::output(m)?;
     for (i, out) in data.chunks_mut(axis.len).enumerate() {
@@ -527,9 +540,9 @@ macro_rules! vectors {
         {
             fn prepare(
                 self,
-                ctx: &Context<'_>,
+                ctx: Context<'_>,
             ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<Real, T>> + Sync>> {
-                let data = multivariate(ctx, self.0.as_tensor(), self.1.0.as_tensor(), $cov)?;
+                let data = multivariate(&ctx, self.0.as_tensor(), self.1.0.as_tensor(), $cov)?;
                 Ok(cpu(move |w: &mut Words| Ok(data[w.offset])))
             }
         }
@@ -545,7 +558,7 @@ impl<D: Domain, T: DType, W: Source, L: Law<D, T> + Clone, const K: usize> Law<D
 {
     fn prepare(
         self,
-        ctx: &Context<'_>,
+        ctx: Context<'_>,
     ) -> Result<Prepared<impl Fn(&mut Words) -> Result<Scalar<D, T>> + Sync>> {
         if self.0.axis().len != K {
             return Err(mismatch("mixture support"));
@@ -555,7 +568,8 @@ impl<D: Domain, T: DType, W: Source, L: Law<D, T> + Clone, const K: usize> Law<D
             .1
             .iter()
             .cloned()
-            .map(|x| x.prepare(ctx))
+            .enumerate()
+            .map(|(i, x)| x.prepare(ctx.child(1 + i as u64)))
             .collect::<Result<Vec<_>>>()?;
         Ok(cpu(move |w: &mut Words| {
             let i = draw(&mut w.fork(0))?;

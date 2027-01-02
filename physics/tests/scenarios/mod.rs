@@ -200,10 +200,7 @@ pub fn stochastic() -> Result<()> {
         rate: FrictionRate::new(q!(1e-20))?,
         ..bath
     };
-    assert_ne!(
-        weak.velocity_step(Mass::new(q!(1.))?, dt)?.deviation,
-        q!(0.)
-    );
+    assert!(weak.velocity_step(Mass::new(q!(1.))?, dt).is_err());
     let initial = pair()?;
     for law in [
         VelocityLaw::MaxwellBoltzmann(bath.energy),

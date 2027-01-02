@@ -909,6 +909,13 @@ Isotropic unit vectors along the final axis.
 pub struct UniformDirection;
 ```
 
+Direct trait implementations
+
+```text
+impl Clone for UniformDirection
+impl Copy for UniformDirection
+```
+
 ## Variance
 
 Variance of a normal variate.
