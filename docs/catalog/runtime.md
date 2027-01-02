@@ -505,7 +505,7 @@ pub struct Record {
 - `emulated` — Requests using a software arithmetic kernel for the requested encoding.
 - `parallel` — Requests that dispatched independent blocks to Rayon.
 - `simd` — Requests that executed at least one complete SIMD vector.
-- `gpu` — Requests completed by an accelerator.
+- `gpu` — Requests with a recorded accelerator, including any that failed.
 - `faer` — Requests using faer for CPU matrix products.
 - `blas` — Requests using cuBLAS or cuSPARSE under the current numerical policy.
 - `upload_bytes` — Bytes of numerical data and index tables sent from the host.
@@ -776,7 +776,7 @@ impl Statistics
 - `pub fn events(&self) -> impl Iterator<Item = &Event>` — Retained events in completion order.
 - `pub fn folded(&self) -> u64` — Number of completed owner profiles folded into process totals.
 - `pub fn operations(&self) -> impl Iterator<Item = (Option<ObjectId>, &'static str, &'static str, &Record)>` — Per-owner aggregates. A missing owner denotes scalar and process operations or earlier completed owners whose detail was folded into process totals.
-- `pub fn since(&self, earlier: &Self) -> Result<Self>` — Subtract a previous cumulative snapshot without resetting shared counters.
+- `pub fn since(&self, earlier: &Self) -> Result<Self>` — Subtract a cumulative snapshot of the same runtime or task grant.
 
 Direct trait implementations
 

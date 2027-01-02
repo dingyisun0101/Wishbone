@@ -27,6 +27,40 @@ fn main() -> Result<()> {
 
 Use `Draw::NEXT` with a mutable stream when sequence order is part of the experiment. Advancing that external cursor inside a proposal can affect the next attempt even if the state transition fails. Archive the stream with the state.
 
+## Draw a block and retry one event
+
+For a distribution already provided by Wishbone, draw it directly. When an algorithm specifies its own random words, an indexed SplitMix64 root can fill a reusable buffer and supply individual retries. The address is zero-based. `Items(4, 2)` starts with item 4 and assigns two components per item. The buffer below ends after the first component of item 5.
+
+Suppose a choice has three equally likely outcomes. Use the two highest bits of a uniform word and reject the fourth outcome. Only the rejected component advances its local word number.
+
+```rust
+use wishbone::{prelude::*, random::*, Result};
+
+fn main() -> Result<()> {
+    Runtime::DEFAULT.start()?;
+    let root = RandomStream::new(
+        generator::Generator::INDEXED_SPLITMIX64.seeded(Seed::fixed(17))
+    )?;
+    let indexed = root.indexed(2, 3)?;
+    let mut block = [0_u64; 3];
+    indexed.fill(Items(4, 2), &mut block)?;
+    assert_eq!(block[1], indexed.word(Component(4, 1, 0))?);
+    assert_eq!(block[1] >> 62, 3);
+
+    let mut candidate = block[1] >> 62;
+    let mut retry = 0;
+    while candidate == 3 {
+        retry += 1;
+        candidate = indexed.word(Component(4, 1, retry))? >> 62;
+    }
+    assert_eq!((retry, candidate), (1, 1));
+    assert_eq!(block[2], indexed.word(Component(5, 0, 0))?);
+    Ok(())
+}
+```
+
+The handle borrows the stream and resolves the step and namespace once. A retry leaves the other events, the stream cursor and any bound tensor axes unchanged. To replay the original proposal, use its original address. These [explicit word operations](../contracts/api/randomness.md) require a CPU-capable runtime or task grant.
+
 ## Preserve the address scheme
 
 Record `stream.describe().version` with each experiment. Indexed mapping revision 2 assigns separate draws to nested Cartesian components and mixture branches, including laws that shuffle or sample the whole group in advance. Revision 1 could reuse those draws, so review earlier experiments that assumed independent components. To continue a revision 1 checkpoint, use its original Wishbone revision. The [mapping contract](../contracts/api/randomness.md) describes the change.

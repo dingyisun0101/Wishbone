@@ -28,6 +28,26 @@ fn main() -> Result<(), std::num::ParseFloatError> {
 
 Parsing may fail, so `?` belongs on the parse call. Once Rust knows the exact type and number of components, construction returns the value directly. To consume a bit pattern, supply the exact unsigned word for the [encoding](../contracts/api/values.md#scalars). A random draw can still fail and uses `Scalar::new(Random(...))?`.
 
+## Return an observation to the caller
+
+Use `native()` when a real scalar has a matching Rust type. It returns that type directly and preserves the bits, including signed zero and floating-point NaN payloads. For a complex value, read the real and imaginary components in order. Neither operation needs runtime setup.
+
+```rust
+use wishbone::prelude::*;
+
+fn main() {
+    let seed = scalar!(Real, U64, 9_007_199_254_740_993_u64);
+    let amplitude = scalar!(Complex, F32, -0.0, 0.25);
+    let recorded_seed: u64 = seed.native();
+    let parts: [f32; 2] = amplitude.components().map(|x| x.native());
+    assert_eq!(recorded_seed, 9_007_199_254_740_993);
+    assert_eq!(parts[0].to_bits(), (-0.0_f32).to_bits());
+    assert_eq!(parts[1], 0.25);
+}
+```
+
+Keep these types through the recording boundary. Passing the seed through `f64` loses its low bit. Passing an `f32` observation through an intermediate `f64` field can change its decimal representation. Check the bytes or values **after reading the recording back**. The output format determines which distinctions survive. Use [Wishbone snapshots](snapshots.md) when you need to restore the numerical object.
+
 ## Choose the precision before the operation
 
 The values 120 and 20 both fit in a signed byte. Their sum does not. If the sum belongs in a wider dtype, widen the operands first.

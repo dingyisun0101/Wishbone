@@ -36,6 +36,14 @@ Missing setup and duplicate setup are `Configuration` errors with distinct reaso
 
 Wishbone manages planning, reuse and shutdown. In `Collection::SUMMARY` and `Collection::TRACE` modes the planner may [try an eligible alternative](../runtime.md#bounded-active-exploration) on a recurring request. Each request runs once and returns its own result or error. `Collection::DISABLED` turns off these trials. No caller action is needed to manage exploration. An unsupported request fails at the affected operation before it changes the target. Earlier successful steps retain their [usual effects](README.md#where-a-result-goes).
 
+### Managed task grants
+
+The host installs `start_managed()` once. The scheduler owns admission, retries, storage and publication. Wishbone reserves numerical resources through `host.grant(config, guard)?` and applies the task policy inside `scope.run(...)`. Use a fresh grant for each independent task. A clone of the scope shares its reservation and observation history. Nested execution can reuse the same grant. Entering another grant inside a running task returns an error.
+
+The host sets the GPU unit and device memory ceilings. A task can request one exclusive device from that allocation. `scope.device()` identifies the reservation. Verify actual [mixed execution](../../readme/performance.md#verify-mixed-execution) using successful calls to the requested operations. A task that only acquires a device has no recorded GPU work.
+
+Returning an error or unwinding restores the previous execution context. The reservation and its guard live until the last owner releases them, including any retained numerical storage. A statistics snapshot can outlive the scope without retaining its resources.
+
 ### Configuration
 
 The defaults are automatic selection, `Collection::SUMMARY` and a minimum severity of `CRITICAL`. Choose `Collection::DISABLED` to turn off statistics or `Collection::TRACE` for a bounded history of events. Configuration also covers the memory budget and numerical reproducibility.
@@ -202,10 +210,12 @@ The subject table describes the target scope. Currently `LAYOUTS` selects commit
 
 | Operation on Statistics | Arguments | Result |
 | --- | --- | --- |
-| `since` | Earlier snapshot | Measurements between observations of the same runtime. Reject reversed intervals or snapshots from different processes. |
+| `since` | Earlier cumulative snapshot | Measurements between ordered snapshots of one observation history. Different histories return `Statistics` with reason `Mismatch`. A reversed interval or an interval used as an endpoint returns `Reversed`. |
 | `report` | Subject, filters, ordering | Records for the requested measurements |
 
-Snapshots include concurrent work from every caller in the process. To examine one simulation, filter by its logical object identities and select the relevant interval. If two simulations use the same tensor, its records include both. There is no implicit division into jobs.
+In standalone mode, runtime snapshots include concurrent work from callers in the process. In managed mode, each grant has its own history. Use `scope.statistics()` at both endpoints. The host history is separate. Within a history, filter by logical object identity to examine one simulation. If two simulations share a tensor and a grant, its records include both.
+
+`Record::gpu` counts requests with a recorded accelerator, including those that subsequently failed. The count is per request, independent of the number of kernels. With failures in a summary row, `gpu.saturating_sub(failures)` gives a lower bound on successful GPU requests. A complete trace can associate each recorded device with its outcome.
 
 Choose a subject from the table below. A filter can restrict the report by logical object identity, operation, access pattern or outcome. Select all entries to inspect the whole process. Order aggregate reports by count, total time, mean time, maximum time or bytes. Events retain execution order.
 

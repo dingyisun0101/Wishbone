@@ -19,6 +19,9 @@ fn exclusive_device_grant() -> Result<()> {
     let gpu = cfg.limit(GPU, devices(1));
     let first = host.grant(gpu, ())?;
     assert!(first.device().is_some());
+    let admitted = first.statistics();
+    assert!(!admitted.incomplete());
+    assert_eq!(admitted.operations().count(), 0);
     assert!(host.grant(gpu, ()).is_err());
     let other = host.grant(cfg, ())?;
     let compute = || {
@@ -34,6 +37,7 @@ fn exclusive_device_grant() -> Result<()> {
     };
     assert!(other.run(compute).is_err());
     drop(other);
+    assert_eq!(first.statistics().since(&admitted)?.operations().count(), 0);
     first.run(|| {
         use wishbone::analysis::{Direction, Fourier, Normalization};
         use wishbone::spatial::Cartesian;
@@ -94,7 +98,15 @@ fn exclusive_device_grant() -> Result<()> {
         }
         Ok(())
     })?;
+    let before = first.statistics();
     let value = first.run(compute)?;
+    let interval = first.statistics().since(&before)?;
+    let mut products = interval
+        .operations()
+        .filter(|(_, op, _, _)| *op == "scalar_multiplication");
+    let (_, _, _, product) = products.next().expect("missing GPU multiplication");
+    assert_eq!((product.calls, product.gpu, product.failures), (1, 1, 0));
+    assert!(products.next().is_none());
     drop(first);
     assert!(host.grant(gpu, ()).is_err());
     drop(value);

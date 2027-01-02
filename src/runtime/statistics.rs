@@ -9,7 +9,7 @@ use crate::{Category, Error, Reason, Result};
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
     time::Instant,
@@ -19,6 +19,8 @@ type Key = (Option<ObjectId>, &'static str, &'static str);
 /// A read-only observation independent of later work.
 #[derive(Clone, Debug)]
 pub struct Statistics {
+    // Identifies one observer without retaining its runtime or resource grant.
+    source: Arc<()>,
     sequence: u64,
     start: u64,
     gaps: u64,
@@ -58,8 +60,16 @@ impl Statistics {
             .iter()
             .map(|(&(id, op, dt), record)| (id, op, dt, record))
     }
-    /// Subtract a previous cumulative snapshot without resetting shared counters.
+    /// Subtract a cumulative snapshot of the same runtime or task grant.
     pub fn since(&self, earlier: &Self) -> Result<Self> {
+        if !Arc::ptr_eq(&self.source, &earlier.source) {
+            return Err(Error::new(
+                "since",
+                Category::Statistics,
+                Reason::Mismatch,
+                "expected snapshots from the same runtime or task grant",
+            ));
+        }
         if self.sequence < earlier.sequence || self.start != 0 || earlier.start != 0 {
             return Err(Error::new(
                 "since",
@@ -174,6 +184,7 @@ impl Observer {
             history: Mutex::new(Collector {
                 completed: VecDeque::new(),
                 live: Statistics {
+                    source: Arc::new(()),
                     sequence: 1,
                     start: 0,
                     gaps: u64::from(config.restricted()),

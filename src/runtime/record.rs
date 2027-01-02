@@ -36,7 +36,7 @@ pub struct Record {
     pub parallel: u64,
     /// Requests that executed at least one complete SIMD vector.
     pub simd: u64,
-    /// Requests completed by an accelerator.
+    /// Requests with a recorded accelerator, including any that failed.
     pub gpu: u64,
     /// Requests using faer for CPU matrix products.
     pub faer: u64,

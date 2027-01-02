@@ -6,6 +6,36 @@ Start the runtime once in the application when you need managed work. You can pr
 
 Start the runtime before allocating tensor storage, sampling, serializing or using `execute_on`. When a scheduler owns resource grants, run calculations inside its execution scope. A missing grant is an error, even with logging disabled. See the [setup rules](../contracts/api/runtime.md#when-setup-is-required).
 
+## Measure a task inside a long-lived worker
+
+The scheduler decides which tasks may start. Start one managed runtime in the worker, then give each task its own grant. The model uses the same Wishbone operations inside `run` as it would in a standalone process. A scheduler can pass its reservation token as the second argument to `grant`. This example uses `()` because the worker owns its entire budget.
+
+```rust
+use wishbone::{prelude::*, runtime::*, Result};
+
+fn main() -> Result<()> {
+    let policy = Runtime::DEFAULT.limit(CPU, threads(1)).limit(RAM, mib(8));
+    let host = policy.start_managed()?;
+    for (value, expected) in [(2.0_f64, 4.0), (3.0, 9.0)] {
+        let task = host.grant(policy.log_from(NORMAL), ())?;
+        let start = task.statistics();
+        let x = scalar!(Real, F64, value);
+        let square = task.run(|| {
+            Ok((&x).result_in(NEW_OBJ).scalar_multiplication(&x)?.finish())
+        })?;
+        let interval = task.statistics().since(&start)?;
+        assert!(!interval.incomplete());
+        assert_eq!(interval.operations().map(|(_, _, _, row)| row.calls).sum::<u64>(), 1);
+        assert_eq!(square.native(), expected);
+    }
+    Ok(())
+}
+```
+
+Take both snapshots from the same grant. Keeping a statistics snapshot for later analysis is safe. Retaining a tensor, view or serialized buffer can keep the grant's resources reserved after `run` returns. Drop the last such owner before scheduling a task that needs that capacity.
+
+For mixed execution, check [which operations ran](performance.md#verify-mixed-execution) before accepting a result. Admission alone tells you which devices the task may use.
+
 ## When the application supplies the clock
 
 Use [real-time mode](../../README.md#real-time-mode) when the same calculation runs on each incoming sample. Enable the `realtime` Cargo feature and import `wishbone::realtime::PrepareRealtime`. The [live signal filter](../../README.md#smooth-a-live-signal) prepares a stencil once and carries its output from one reading to the next.

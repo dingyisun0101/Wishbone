@@ -16,6 +16,13 @@ fn retained_grants_and_unwinding() -> Result<()> {
     let weak = Arc::downgrade(&guard);
     let a = host.grant(request, guard)?;
     let b = host.grant(request, ())?;
+    // Different grants start with the same counters and policy.
+    let start = a.statistics();
+    for other in [b.statistics(), host.statistics()] {
+        let error = other.since(&start).unwrap_err();
+        assert_eq!(error.category, wishbone::Category::Statistics);
+        assert_eq!(error.reason, wishbone::Reason::Mismatch);
+    }
     assert!(host.grant(request, ()).is_err());
     assert!(a.device().is_none());
     assert!(a.run(|| b.run(|| Ok(()))).is_err());
@@ -69,6 +76,9 @@ fn retained_grants_and_unwinding() -> Result<()> {
         invoke(&b)?;
         p.join().unwrap()
     })?;
+    let after = a.statistics();
+    assert!(after.since(&start)?.operations().count() > 0);
+    assert!(after.since(&b.statistics()).is_err());
     let n = b.statistics().operations().count();
     let snap = a.run(|| {
         let x = scalar!(Real, F64, 2.0);
@@ -85,6 +95,9 @@ fn retained_grants_and_unwinding() -> Result<()> {
     assert!(weak.upgrade().is_none());
     drop(b);
     let all = host.grant(policy, ())?;
+    // Snapshots outlive the grant without holding its resources.
+    assert!(all.statistics().since(&start).is_err());
+    assert!(after.since(&start)?.operations().count() > 0);
     all.run(|| {
         let x = scalar!(Real, F64, 2.0);
         let t = Tensor::new([Axis::new(65000, None)], Values(vec![x; 65000]))?;

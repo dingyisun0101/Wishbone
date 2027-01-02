@@ -6,6 +6,7 @@
 - **Reproducibility change.** Indexed random streams use mapping 2. Reusing a seed and index from mapping 1 can change the sample. Restoration rejects mapping 1. Keep the original environment to continue an existing experiment. The snapshot schema label remains `v0.1`.
 - Real scalars with a native Rust representation support `native()` before runtime setup. The returned component keeps all its bits. Use `components()` first for a complex value.
 - For explicit SplitMix64 addresses, `stream.indexed(step, domain)?` prepares a borrowed handle for individual words and item-major blocks. Retrying an event leaves the ordinary cursor and bound axes unchanged.
+- In a managed worker, take both [statistics snapshots](api/runtime.md#statistics) from the same task grant. Comparing independent grants or a grant and its host now returns a `Statistics` error, even when the counters match.
 - **Physics change.** The thermal bath rejects positive damping that rounds away at the selected precision. Its noise variance uses the damping coefficient represented at that precision. Recheck simulations that used very small damping steps.
 
 Record the exact revision and locked dependencies for experiments. Advance package versions and exact cross-crate pins together, regenerate the guides and catalogs, verify packaged dependencies from a fresh application and qualify the same revision. The performance records below refer to their stated versions.

@@ -15,6 +15,17 @@ How long does it take to advance the ensemble by one accepted step? Decide first
 
 If initialization costs an extra 40 ms and saves 2 µs per step, the savings equal the extra cost after 20,000 steps. Count a layout change on every step as a recurring cost. If a plan saves no recurring time, more repetitions cannot pay back extra setup.
 
+## Verify mixed execution
+
+Use a fresh [task grant](runtime.md#measure-a-task-inside-a-long-lived-worker) for each independent calculation. A visible GPU, an assigned device and a completed GPU operation answer different questions.
+
+1. Set `NORMAL` on the grant before the first snapshot. Measure the numerical update separately from initialization and reporting. Check `incomplete()` before interpreting a zero.
+2. Verify the expected operations on each processor. For example, a forward and inverse Fourier transform per step should produce two transform requests per completed step. A reduction for a diagnostic cannot establish that the field evolved on the device.
+3. Check failures alongside the processor counts. For a failure-free row, `gpu` counts GPU requests and `calls - gpu` counts the rest. To distinguish successful calls after an error, use a complete `TRACE` interval and check both the operation and the outcome. One request may launch several kernels.
+4. Compare the results after the transfer or restart your application actually performs. Match dtype, coordinates, seeds, time steps and output frequency. Use exact comparisons for discrete identities and the calculation's specified tolerance for floating-point observables.
+
+Prepared [real-time steps](runtime.md#when-the-application-supplies-the-clock) have separate counters. Measure their completion and readback directly.
+
 ## Diagnose before rewriting
 
 1. Compare the [particle example](../../examples/particles.rs) with the same model at the intended working size. Confirm the coordinates by particle identity.
