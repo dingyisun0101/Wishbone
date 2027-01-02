@@ -1,0 +1,2488 @@
+{
+  "caller_cpu": 0,
+  "catalog": {
+    "checked": 911,
+    "contract": "f972c766a8083539ecfc54b23fd94e545a01ddeed8e2936760f5c1ddb1e35171",
+    "declarations": 1647,
+    "entries": 2558,
+    "groups": [
+      {
+        "checked": 707,
+        "entries": 707,
+        "group": "Methods",
+        "timed": 707
+      },
+      {
+        "checked": 10,
+        "entries": 10,
+        "group": "Functions",
+        "timed": 10
+      },
+      {
+        "checked": 2,
+        "entries": 2,
+        "group": "Macros",
+        "timed": 2
+      },
+      {
+        "checked": 138,
+        "entries": 138,
+        "group": "Constructors and markers",
+        "timed": 138
+      },
+      {
+        "checked": 54,
+        "entries": 54,
+        "group": "Constants",
+        "timed": 54
+      }
+    ],
+    "hardware": true,
+    "kinds": {
+      "associatedconstant": 40,
+      "associatedtype": 13,
+      "constant": 14,
+      "enum": 61,
+      "fn": 10,
+      "impl": 942,
+      "macro": 2,
+      "method": 707,
+      "reexport": 9,
+      "struct": 215,
+      "structfield": 293,
+      "trait": 23,
+      "type": 5,
+      "variant": 224
+    },
+    "pending": [],
+    "scenarios": 477,
+    "timed": 911
+  },
+  "checks": 174,
+  "clean": true,
+  "counts": {
+    "collection": {
+      "failed": 25,
+      "passed": 5,
+      "unverified": 33
+    },
+    "dispatch": {
+      "failed": 10,
+      "passed": 21,
+      "unverified": 32
+    },
+    "overall": {
+      "failed": 32,
+      "passed": 17,
+      "unverified": 14
+    }
+  },
+  "critical_counts": {
+    "collection": {
+      "failed": 24,
+      "passed": 8,
+      "unverified": 31
+    },
+    "dispatch": {
+      "failed": 10,
+      "passed": 21,
+      "unverified": 32
+    },
+    "overall": {
+      "failed": 32,
+      "passed": 20,
+      "unverified": 11
+    }
+  },
+  "diagnostics": 172,
+  "physics": {
+    "discrete": {
+      "max_ns": 17154,
+      "median_ns": 12380,
+      "min_ns": 11885,
+      "repeats": 11
+    },
+    "fields": {
+      "max_ns": 191020,
+      "median_ns": 181478,
+      "min_ns": 179168,
+      "repeats": 11
+    },
+    "integrators": {
+      "max_ns": 9624,
+      "median_ns": 9054,
+      "min_ns": 8943,
+      "repeats": 11
+    },
+    "mechanics": {
+      "max_ns": 8172,
+      "median_ns": 7337,
+      "min_ns": 7200,
+      "repeats": 11
+    },
+    "network": {
+      "max_ns": 28739,
+      "median_ns": 18146,
+      "min_ns": 17016,
+      "repeats": 11
+    },
+    "stochastic": {
+      "max_ns": 63813,
+      "median_ns": 59426,
+      "min_ns": 58406,
+      "repeats": 11
+    }
+  },
+  "processes": 2940,
+  "revision": "d4c341590abe2e59f4e8a86025a905032853f9db",
+  "rows": [
+    {
+      "automatic_us": 0.5090874125874125,
+      "case": "dense",
+      "collection": {
+        "high": 1.235232280708673,
+        "low": 1.1970561450887842,
+        "ratio": 1.2092994126302732,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.069498707445556,
+        "low": 0.6586914256871121,
+        "ratio": 1.0570189420426968,
+        "status": "unverified"
+      },
+      "fastest": "faer",
+      "fastest_us": 0.07200999000999,
+      "independent": "faer",
+      "independent_high": 8.523679597376159,
+      "independent_low": 7.067961636349767,
+      "independent_us": 0.07200999000999,
+      "independent_workers": 12,
+      "overall": {
+        "high": 8.523679597376159,
+        "low": 7.067961636349767,
+        "ratio": 7.069677589412058,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 7.069677589412058,
+      "workers": 12
+    },
+    {
+      "automatic_us": 0.8552487512487513,
+      "case": "strided",
+      "collection": {
+        "high": 1.112397748073202,
+        "low": 1.0896909489143312,
+        "ratio": 1.0972633881225822,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.0364375908849501,
+        "low": 1.0050719126392664,
+        "ratio": 1.016493854152604,
+        "status": "passed"
+      },
+      "fastest": "ndarray",
+      "fastest_us": 0.09311188811188811,
+      "independent": "ndarray",
+      "independent_high": 14.703217898958188,
+      "independent_low": 9.006683890056173,
+      "independent_us": 0.09311188811188811,
+      "independent_workers": 1,
+      "overall": {
+        "high": 14.703217898958188,
+        "low": 9.006683890056173,
+        "ratio": 9.185172469288128,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 9.18517246928813,
+      "workers": 1
+    },
+    {
+      "automatic_us": 1.0714385614385615,
+      "case": "sparse",
+      "collection": {
+        "high": 1.170673079484914,
+        "low": 1.1303815332663112,
+        "ratio": 1.1640566092300149,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.0705174630189567,
+        "low": 1.0216625859100426,
+        "ratio": 1.0525878078546036,
+        "status": "unverified"
+      },
+      "fastest": "rust-stencil",
+      "fastest_us": 0.0440974025974026,
+      "independent": "rust-stencil",
+      "independent_high": 24.43230457822557,
+      "independent_low": 22.675828532163433,
+      "independent_us": 0.0440974025974026,
+      "independent_workers": 12,
+      "overall": {
+        "high": 24.43230457822557,
+        "low": 22.675828532163433,
+        "ratio": 24.297090039985047,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 24.297090039985047,
+      "workers": 12
+    },
+    {
+      "automatic_us": 1.0127452547452547,
+      "case": "particles",
+      "collection": {
+        "high": 1.334078645651303,
+        "low": 1.2565771784122368,
+        "ratio": 1.2749139569690118,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.5242697379619319,
+        "low": 1.0386774931974259,
+        "ratio": 1.0716806702783916,
+        "status": "unverified"
+      },
+      "fastest": "rust",
+      "fastest_us": 0.007084415584415585,
+      "independent": "rust",
+      "independent_high": 165.92413299110606,
+      "independent_low": 142.64960463146005,
+      "independent_us": 0.007084415584415585,
+      "independent_workers": 1,
+      "overall": {
+        "high": 165.92413299110606,
+        "low": 142.64960463146005,
+        "ratio": 142.95395896495805,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 142.95395896495802,
+      "workers": 1
+    },
+    {
+      "automatic_us": 1.0650874125874126,
+      "case": "field",
+      "collection": {
+        "high": 1.534693274068872,
+        "low": 1.2836401641269486,
+        "ratio": 1.4359307602269584,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.2937013230248273,
+        "low": 1.0868654125142154,
+        "ratio": 1.0971112622861674,
+        "status": "failed"
+      },
+      "fastest": "rust",
+      "fastest_us": 0.007075924075924076,
+      "independent": "rust",
+      "independent_high": 168.97877741673437,
+      "independent_low": 137.6313389075904,
+      "independent_us": 0.007075924075924076,
+      "independent_workers": 1,
+      "overall": {
+        "high": 168.97877741673437,
+        "low": 137.6313389075904,
+        "ratio": 150.52273048143442,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 150.52273048143442,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.4914250749250749,
+      "case": "graph",
+      "collection": {
+        "high": 2.2731242079166707,
+        "low": 2.0273295944779983,
+        "ratio": 2.1480130878936983,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.240162430247551,
+        "low": 1.145168695280803,
+        "ratio": 1.1778517117892953,
+        "status": "failed"
+      },
+      "fastest": "rust",
+      "fastest_us": 0.016677322677322675,
+      "independent": "rust",
+      "independent_high": 37.03107927017833,
+      "independent_low": 28.231375854076994,
+      "independent_us": 0.016677322677322675,
+      "independent_workers": 1,
+      "overall": {
+        "high": 37.03107927017833,
+        "low": 28.231375854076994,
+        "ratio": 29.466664669941295,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 29.4666646699413,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.6108706293706293,
+      "case": "contract",
+      "collection": {
+        "high": 1.1757912160983177,
+        "low": 0.6949378798866768,
+        "ratio": 1.1604493172924044,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.05305339633186,
+        "low": 1.0335797809634988,
+        "ratio": 1.0480139234134216,
+        "status": "unverified"
+      },
+      "fastest": "rust",
+      "fastest_us": 0.03200949050949051,
+      "independent": "rust",
+      "independent_high": 23.25933692389193,
+      "independent_low": 18.860361193293887,
+      "independent_us": 0.03200949050949051,
+      "independent_workers": 1,
+      "overall": {
+        "high": 23.25933692389193,
+        "low": 18.860361193293887,
+        "ratio": 19.084047251221072,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 19.084047251221072,
+      "workers": 1
+    },
+    {
+      "automatic_us": 4.317807692307692,
+      "case": "checkpoint",
+      "collection": {
+        "high": 1.1140709744024362,
+        "low": 0.923500724572072,
+        "ratio": 1.1094446722112856,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.0377361009267059,
+        "low": 0.9429756485769457,
+        "ratio": 1.0135922274027054,
+        "status": "passed"
+      },
+      "fastest": "rust",
+      "fastest_us": 2.567953546453546,
+      "independent": "rust",
+      "independent_high": 1.8957432819761184,
+      "independent_low": 1.6260387826474547,
+      "independent_us": 2.567953546453546,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.8957432819761184,
+        "low": 1.6260387826474547,
+        "ratio": 1.6814197041339667,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 1.6814197041339667,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.13466733266733266,
+      "case": "map",
+      "collection": {
+        "high": 1.4972233635899543,
+        "low": 1.1273956598473738,
+        "ratio": 1.185635386667664,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.1778291567223549,
+        "low": 1.114037273960843,
+        "ratio": 1.1261582957374716,
+        "status": "failed"
+      },
+      "fastest": "ndarray",
+      "fastest_us": 0.002997002997002997,
+      "independent": "ndarray",
+      "independent_high": 45.40814963259853,
+      "independent_low": 30.073241968097058,
+      "independent_us": 0.002997002997002997,
+      "independent_workers": 1,
+      "overall": {
+        "high": 45.40814963259853,
+        "low": 30.073241968097058,
+        "ratio": 44.934,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 44.934,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.3174115884115884,
+      "case": "stencil",
+      "collection": {
+        "high": 1.364578155711248,
+        "low": 1.2657230663275973,
+        "ratio": 1.3279234759373353,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.1020971143334228,
+        "low": 1.0480076874165811,
+        "ratio": 1.096567503701236,
+        "status": "unverified"
+      },
+      "fastest": "rust",
+      "fastest_us": 0.007078921078921079,
+      "independent": "rust",
+      "independent_high": 45.03890144027111,
+      "independent_low": 32.88924708818636,
+      "independent_us": 0.007078921078921079,
+      "independent_workers": 1,
+      "overall": {
+        "high": 45.03890144027111,
+        "low": 32.88924708818636,
+        "ratio": 44.83897826700536,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 44.83897826700536,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.30876123876123873,
+      "case": "convolution",
+      "collection": {
+        "high": 1.3348642601620535,
+        "low": 0.7846989705599624,
+        "ratio": 1.122014797185064,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.8477881250562282,
+        "low": 1.0398884043333358,
+        "ratio": 1.2889120178579987,
+        "status": "unverified"
+      },
+      "fastest": "rust",
+      "fastest_us": 0.007964535464535464,
+      "independent": "rust",
+      "independent_high": 46.096735369339555,
+      "independent_low": 30.901317744971763,
+      "independent_us": 0.007964535464535464,
+      "independent_workers": 1,
+      "overall": {
+        "high": 46.096735369339555,
+        "low": 30.901317744971763,
+        "ratio": 38.76701160238319,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 38.76701160238319,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.16054145854145854,
+      "case": "sum",
+      "collection": {
+        "high": 1.9687508777054392,
+        "low": 1.7720873620607211,
+        "ratio": 1.9466647354405981,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.250729932057509,
+        "low": 1.1497254267591843,
+        "ratio": 1.2429355841601983,
+        "status": "failed"
+      },
+      "fastest": "rust",
+      "fastest_us": 0.002755244755244755,
+      "independent": "rust",
+      "independent_high": 70.12312404287901,
+      "independent_low": 58.01447701773434,
+      "independent_us": 0.002755244755244755,
+      "independent_workers": 1,
+      "overall": {
+        "high": 70.12312404287901,
+        "low": 58.01447701773434,
+        "ratio": 58.2675852066715,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 58.267585206671505,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.49895204795204795,
+      "case": "densef32",
+      "collection": {
+        "high": 1.2255062278199151,
+        "low": 1.1641028759044203,
+        "ratio": 1.1998107544285808,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.0597269294083471,
+        "low": 0.99529096600786,
+        "ratio": 1.030224731382323,
+        "status": "unverified"
+      },
+      "fastest": "faer",
+      "fastest_us": 0.039928071928071934,
+      "independent": "faer",
+      "independent_high": 19.340215483619346,
+      "independent_low": 12.115883865303818,
+      "independent_us": 0.039928071928071934,
+      "independent_workers": 12,
+      "overall": {
+        "high": 19.340215483619346,
+        "low": 12.115883865303818,
+        "ratio": 12.496272017614091,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 12.49627201761409,
+      "workers": 12
+    },
+    {
+      "automatic_us": 0.638576923076923,
+      "case": "batchf64",
+      "collection": {
+        "high": 1.2176670243527448,
+        "low": 1.1625642272141088,
+        "ratio": 1.1834961264575408,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.057592900382733,
+        "low": 1.022624766153723,
+        "ratio": 1.0526251579033319,
+        "status": "unverified"
+      },
+      "fastest": "rust",
+      "fastest_us": 0.13623876123876125,
+      "independent": "rust",
+      "independent_high": 4.90829261952275,
+      "independent_low": 2.5462930449702728,
+      "independent_us": 0.13623876123876125,
+      "independent_workers": 1,
+      "overall": {
+        "high": 4.90829261952275,
+        "low": 2.5462930449702728,
+        "ratio": 4.687189734188817,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 4.687189734188817,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.5167902097902098,
+      "case": "batchmvf64",
+      "collection": {
+        "high": 1.244019092243533,
+        "low": 1.1965964595038234,
+        "ratio": 1.2191474089195622,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.0655998518673726,
+        "low": 1.0221543828277353,
+        "ratio": 1.0573138794456778,
+        "status": "unverified"
+      },
+      "fastest": "rust",
+      "fastest_us": 0.05953646353646353,
+      "independent": "rust",
+      "independent_high": 9.290534351145038,
+      "independent_low": 5.66048936720873,
+      "independent_us": 0.05953646353646353,
+      "independent_workers": 1,
+      "overall": {
+        "high": 9.290534351145038,
+        "low": 5.66048936720873,
+        "ratio": 8.680230216793074,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 8.680230216793076,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.38869180819180815,
+      "case": "family",
+      "collection": {
+        "high": 1.2592003095492028,
+        "low": 1.1416059583539844,
+        "ratio": 1.2334907862359261,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.1415229968572835,
+        "low": 1.0553300972539064,
+        "ratio": 1.0789692052369537,
+        "status": "failed"
+      },
+      "fastest": "rust",
+      "fastest_us": 0.027443556443556442,
+      "independent": "rust",
+      "independent_high": 15.269387984699618,
+      "independent_low": 12.337158141301595,
+      "independent_us": 0.027443556443556442,
+      "independent_workers": 1,
+      "overall": {
+        "high": 15.269387984699618,
+        "low": 12.337158141301595,
+        "ratio": 14.163317680463035,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 14.163317680463033,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.1528016983016983,
+      "case": "add",
+      "collection": {
+        "high": 1.6893819597821436,
+        "low": 1.5713438820384582,
+        "ratio": 1.6854114130403421,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.427590454195535,
+        "low": 1.3086117533281956,
+        "ratio": 1.3186096590347052,
+        "status": "failed"
+      },
+      "fastest": "rust",
+      "fastest_us": 0.0027927072927072926,
+      "independent": "rust",
+      "independent_high": 55.86735788344655,
+      "independent_low": 51.35791355960928,
+      "independent_us": 0.0027927072927072926,
+      "independent_workers": 1,
+      "overall": {
+        "high": 55.86735788344655,
+        "low": 51.35791355960928,
+        "ratio": 54.71454122697192,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 54.71454122697192,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.13836213786213786,
+      "case": "dot",
+      "collection": {
+        "high": 2.417562118447433,
+        "low": 2.0685417260039873,
+        "ratio": 2.4056340249149604,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.3757297911523843,
+        "low": 1.290144096807579,
+        "ratio": 1.328823199251637,
+        "status": "failed"
+      },
+      "fastest": "ndarray",
+      "fastest_us": 0.004130369630369631,
+      "independent": "ndarray",
+      "independent_high": 39.70492957746479,
+      "independent_low": 33.4322853688029,
+      "independent_us": 0.004130369630369631,
+      "independent_workers": 1,
+      "overall": {
+        "high": 39.70492957746479,
+        "low": 33.4322853688029,
+        "ratio": 33.49873019712178,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 33.49873019712177,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.3655954045954046,
+      "case": "norm",
+      "collection": {
+        "high": 1.390870384588539,
+        "low": 1.2572745506307335,
+        "ratio": 1.3117861679902223,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.1220361321021146,
+        "low": 1.0573808302488386,
+        "ratio": 1.0825503902494664,
+        "status": "failed"
+      },
+      "fastest": "ndarray",
+      "fastest_us": 0.0038796203796203797,
+      "independent": "ndarray",
+      "independent_high": 120.60747663551402,
+      "independent_low": 92.0869342223362,
+      "independent_us": 0.0038796203796203797,
+      "independent_workers": 1,
+      "overall": {
+        "high": 120.60747663551402,
+        "low": 92.0869342223362,
+        "ratio": 94.23483970645037,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 94.23483970645037,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.5593711288711289,
+      "case": "complexf64",
+      "collection": {
+        "high": 1.1863505423969274,
+        "low": 1.1368318556475383,
+        "ratio": 1.1722038672861768,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.0833222353953844,
+        "low": 0.8854605179662628,
+        "ratio": 1.0523948772343703,
+        "status": "unverified"
+      },
+      "fastest": "faer",
+      "fastest_us": 0.08184115884115885,
+      "independent": "faer",
+      "independent_high": 7.297562243552849,
+      "independent_low": 5.997483520222843,
+      "independent_us": 0.08184115884115885,
+      "independent_workers": 12,
+      "overall": {
+        "high": 7.297562243552849,
+        "low": 5.997483520222843,
+        "ratio": 6.834838812055223,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 6.834838812055223,
+      "workers": 12
+    },
+    {
+      "automatic_us": 0.5146968031968032,
+      "case": "transpose",
+      "collection": {
+        "high": 1.2254109231138197,
+        "low": 0.8797999422660885,
+        "ratio": 1.1927689956069631,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.4963811243327982,
+        "low": 1.0251775944228734,
+        "ratio": 1.0661018853291746,
+        "status": "unverified"
+      },
+      "fastest": "transpose",
+      "fastest_us": 0.03305044955044955,
+      "independent": "transpose",
+      "independent_high": 17.53590816361813,
+      "independent_low": 15.425802745358892,
+      "independent_us": 0.03305044955044955,
+      "independent_workers": 1,
+      "overall": {
+        "high": 17.53590816361813,
+        "low": 15.425802745358892,
+        "ratio": 15.573065123097617,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "small",
+      "to_independent": 15.573065123097617,
+      "workers": 1
+    },
+    {
+      "automatic_us": 2136.9495849056602,
+      "case": "dense",
+      "collection": {
+        "high": 33.49574787628079,
+        "low": 0.94683620680839,
+        "ratio": 1.4872350661628388,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.0817713117746801,
+        "low": 0.029021963212750936,
+        "ratio": 0.7926902686008396,
+        "status": "unverified"
+      },
+      "fastest": "gpu",
+      "fastest_us": 26.962509433962264,
+      "independent": "cublas-pinned",
+      "independent_high": 83.93062029054997,
+      "independent_low": 26.983892178031166,
+      "independent_us": 57.612179245283016,
+      "independent_workers": 1,
+      "overall": {
+        "high": 95.16481276368373,
+        "low": 60.72343117853259,
+        "ratio": 79.25633146794326,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 37.09197626091574,
+      "workers": 1
+    },
+    {
+      "automatic_us": 1647.5883867924529,
+      "case": "strided",
+      "collection": {
+        "high": 1.1228467157163131,
+        "low": 0.7505113792001551,
+        "ratio": 0.9710023372957756,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.544676240152478,
+        "low": 0.8870505853890085,
+        "ratio": 1.0176709693836796,
+        "status": "unverified"
+      },
+      "fastest": "gpu",
+      "fastest_us": 27.327084905660374,
+      "independent": "cublas-pinned",
+      "independent_high": 44.197946338622764,
+      "independent_low": 23.48080847111044,
+      "independent_us": 57.713660377358494,
+      "independent_workers": 1,
+      "overall": {
+        "high": 88.98054801939038,
+        "low": 50.8533601700747,
+        "ratio": 60.29140658362652,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 28.5476328484411,
+      "workers": 1
+    },
+    {
+      "automatic_us": 3.555618811881188,
+      "case": "sparse",
+      "collection": {
+        "high": 1.1629036520755738,
+        "low": 1.055767536814616,
+        "ratio": 1.0827019488107354,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.0313409131231257,
+        "low": 0.8849014803620945,
+        "ratio": 1.0034504496932,
+        "status": "passed"
+      },
+      "fastest": "fixed",
+      "fastest_us": 2.3639702970297027,
+      "independent": "rust-stencil",
+      "independent_high": 1.078580085226162,
+      "independent_low": 0.6037808533886196,
+      "independent_us": 4.188589108910891,
+      "independent_workers": 12,
+      "overall": {
+        "high": 1.7616221793815658,
+        "low": 0.7789778944734677,
+        "ratio": 1.5040877697781463,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 0.8488822177178685,
+      "workers": 12
+    },
+    {
+      "automatic_us": 25.940460396039605,
+      "case": "particles",
+      "collection": {
+        "high": 1.3394050078175335,
+        "low": 0.32779365689466355,
+        "ratio": 1.1955274211050015,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 3.9917591891557462,
+        "low": 0.8015870861792818,
+        "ratio": 1.164519072064976,
+        "status": "unverified"
+      },
+      "fastest": "rust",
+      "fastest_us": 13.60670297029703,
+      "independent": "rust",
+      "independent_high": 10.30565026362367,
+      "independent_low": 1.2325801549537878,
+      "independent_us": 13.60670297029703,
+      "independent_workers": 1,
+      "overall": {
+        "high": 10.30565026362367,
+        "low": 1.2325801549537878,
+        "ratio": 1.9064471718583662,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 1.9064471718583662,
+      "workers": 1
+    },
+    {
+      "automatic_us": 4.047882793017457,
+      "case": "field",
+      "collection": {
+        "high": 1.1252897238007793,
+        "low": 1.101873728691581,
+        "ratio": 1.1032237498349988,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.0185343245766747,
+        "low": 1.0097469043563485,
+        "ratio": 1.017685897191764,
+        "status": "passed"
+      },
+      "fastest": "ndarray",
+      "fastest_us": 1.3346795511221945,
+      "independent": "ndarray",
+      "independent_high": 3.042315265759074,
+      "independent_low": 2.9908008907176393,
+      "independent_us": 1.3346795511221945,
+      "independent_workers": 1,
+      "overall": {
+        "high": 3.042315265759074,
+        "low": 2.9908008907176393,
+        "ratio": 3.032849937360626,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 3.0328499373606266,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.44120558882235533,
+      "case": "graph",
+      "collection": {
+        "high": 2.596572866378167,
+        "low": 2.38306720768319,
+        "ratio": 2.5061618671844483,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.4210674577167626,
+        "low": 1.1693630598546332,
+        "ratio": 1.1710452174028334,
+        "status": "failed"
+      },
+      "fastest": "fixed",
+      "fastest_us": 0.17629840319361278,
+      "independent": "rust",
+      "independent_high": 0.37213474220475906,
+      "independent_low": 0.24650691704858416,
+      "independent_us": 1.2092025948103793,
+      "independent_workers": 1,
+      "overall": {
+        "high": 2.567038963832642,
+        "low": 1.7569364972299484,
+        "ratio": 2.5026068349457407,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 0.3648731740370958,
+      "workers": 12
+    },
+    {
+      "automatic_us": 8.296043046357617,
+      "case": "contract",
+      "collection": {
+        "high": 1.0304575846234825,
+        "low": 0.8630320684392294,
+        "ratio": 1.0218395095925716,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.1862314879849607,
+        "low": 0.9951313452513345,
+        "ratio": 1.0042144117239178,
+        "status": "unverified"
+      },
+      "fastest": "faer",
+      "fastest_us": 6.635016556291391,
+      "independent": "faer",
+      "independent_high": 1.4556010242080153,
+      "independent_low": 1.2465702945593529,
+      "independent_us": 6.635016556291391,
+      "independent_workers": 12,
+      "overall": {
+        "high": 1.4556010242080153,
+        "low": 1.2465702945593529,
+        "ratio": 1.250342478571696,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 1.2503424785716961,
+      "workers": 12
+    },
+    {
+      "automatic_us": 56.87024193548387,
+      "case": "checkpoint",
+      "collection": {
+        "high": 1.014816131715837,
+        "low": 1.0068645946712043,
+        "ratio": 1.0098632875779325,
+        "status": "passed"
+      },
+      "dispatch": {
+        "high": 1.0050270132120622,
+        "low": 0.9978171113015948,
+        "ratio": 1.0028561073807059,
+        "status": "passed"
+      },
+      "fastest": "rust",
+      "fastest_us": 55.44491935483871,
+      "independent": "rust",
+      "independent_high": 1.0370286497667889,
+      "independent_low": 1.0219733604573713,
+      "independent_us": 55.44491935483871,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.0370286497667889,
+        "low": 1.0219733604573713,
+        "ratio": 1.025707000699619,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 1.025707000699619,
+      "workers": 1
+    },
+    {
+      "automatic_us": 0.9066870324189527,
+      "case": "map",
+      "collection": {
+        "high": 1.0293722244767256,
+        "low": 0.9774928328089307,
+        "ratio": 1.0162811524845026,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.0358308024879648,
+        "low": 0.9946748228806988,
+        "ratio": 1.0330949479354148,
+        "status": "passed"
+      },
+      "fastest": "ndarray",
+      "fastest_us": 0.7359812967581046,
+      "independent": "ndarray",
+      "independent_high": 1.2358326364384251,
+      "independent_low": 1.022429631066802,
+      "independent_us": 0.7359812967581046,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.2358326364384251,
+        "low": 1.0540593560497513,
+        "ratio": 1.2319430349830667,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 1.231943034983067,
+      "workers": 1
+    },
+    {
+      "automatic_us": 1.4996895261845387,
+      "case": "stencil",
+      "collection": {
+        "high": 1.0764182451220548,
+        "low": 1.0274566984354425,
+        "ratio": 1.0405969273829248,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.0479772838218953,
+        "low": 1.0077637007002795,
+        "ratio": 1.0305177366947176,
+        "status": "passed"
+      },
+      "fastest": "ndarray",
+      "fastest_us": 1.3409501246882793,
+      "independent": "ndarray",
+      "independent_high": 1.1376192011275377,
+      "independent_low": 0.8704922050257319,
+      "independent_us": 1.3409501246882793,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.1376192011275377,
+        "low": 0.8704922050257319,
+        "ratio": 1.1183783039903594,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 1.1183783039903592,
+      "workers": 1
+    },
+    {
+      "automatic_us": 1.4901558603491272,
+      "case": "convolution",
+      "collection": {
+        "high": 1.0764456819588084,
+        "low": 1.061572825428842,
+        "ratio": 1.0657515914737528,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.0249165808300424,
+        "low": 1.0165651094151644,
+        "ratio": 1.021331975637713,
+        "status": "passed"
+      },
+      "fastest": "ndarray",
+      "fastest_us": 1.3783715710723192,
+      "independent": "ndarray",
+      "independent_high": 1.0938329530369988,
+      "independent_low": 1.0529823497343433,
+      "independent_us": 1.3783715710723192,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.0938329530369988,
+        "low": 1.0657419678768298,
+        "ratio": 1.081098806463227,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 1.0810988064632268,
+      "workers": 1
+    },
+    {
+      "automatic_us": 4.7356732673267325,
+      "case": "sum",
+      "collection": {
+        "high": 1.0999134709207061,
+        "low": 1.0144063674552288,
+        "ratio": 1.0616242508702753,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.0068921794710188,
+        "low": 0.7553187748356015,
+        "ratio": 0.9190293857240026,
+        "status": "passed"
+      },
+      "fastest": "ndarray",
+      "fastest_us": 4.398930693069307,
+      "independent": "ndarray",
+      "independent_high": 1.090068735871302,
+      "independent_low": 0.9380590484556898,
+      "independent_us": 4.398930693069307,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.090068735871302,
+        "low": 0.9959629152833299,
+        "ratio": 1.0765510069953994,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 1.0765510069953994,
+      "workers": 1
+    },
+    {
+      "automatic_us": 20.812745283018867,
+      "case": "densef32",
+      "collection": {
+        "high": 52.360841545838504,
+        "low": 0.556233466006509,
+        "ratio": 0.8242774685856317,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.140559780988878,
+        "low": 0.015221189946657514,
+        "ratio": 1.0002350491640555,
+        "status": "unverified"
+      },
+      "fastest": "cublas-pinned",
+      "fastest_us": 19.6901320754717,
+      "independent": "cublas-pinned",
+      "independent_high": 1.1733416364222036,
+      "independent_low": 0.9554628844281092,
+      "independent_us": 19.6901320754717,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.1733416364222036,
+        "low": 1.0053508261420172,
+        "ratio": 1.0570140008834998,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 1.0570140008834996,
+      "workers": 1
+    },
+    {
+      "automatic_us": 51.170811320754716,
+      "case": "batchf64",
+      "collection": {
+        "high": 1.2538436388574346,
+        "low": 1.0271089743589743,
+        "ratio": 1.0512179353393412,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.0397212140359127,
+        "low": 0.8589055075799039,
+        "ratio": 0.9420453008458379,
+        "status": "passed"
+      },
+      "fastest": "fixed",
+      "fastest_us": 45.337707547169806,
+      "independent": "faer",
+      "independent_high": 0.2888139685775412,
+      "independent_low": 0.2339407090067785,
+      "independent_us": 196.1711037735849,
+      "independent_workers": 12,
+      "overall": {
+        "high": 1.2542890297787455,
+        "low": 1.017447874111729,
+        "ratio": 1.1286589924626447,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 0.26084785341175737,
+      "workers": 12
+    },
+    {
+      "automatic_us": 32.64070792079208,
+      "case": "batchmvf64",
+      "collection": {
+        "high": 1.2463277275040843,
+        "low": 0.9390838464615945,
+        "ratio": 0.9650810436421698,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.1880447691264584,
+        "low": 1.0015580684781382,
+        "ratio": 1.102395768239856,
+        "status": "unverified"
+      },
+      "fastest": "fixed",
+      "fastest_us": 35.465856435643566,
+      "independent": "cublas-pinned",
+      "independent_high": 0.3372324741653284,
+      "independent_low": 0.2737297114421404,
+      "independent_us": 105.59116336633664,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.0117155372842284,
+        "low": 0.833440483974585,
+        "ratio": 0.920341737130245,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 0.3091234804142542,
+      "workers": 12
+    },
+    {
+      "automatic_us": 21.732330188679246,
+      "case": "family",
+      "collection": {
+        "high": 1.0269596164924775,
+        "low": 0.5884197795652111,
+        "ratio": 1.0217260030197697,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.3498752895925892,
+        "low": 0.9570370811621082,
+        "ratio": 0.9698576771338077,
+        "status": "unverified"
+      },
+      "fastest": "rust",
+      "fastest_us": 16.34116037735849,
+      "independent": "rust",
+      "independent_high": 1.8164447195516005,
+      "independent_low": 1.3171803913229865,
+      "independent_us": 16.34116037735849,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.8164447195516005,
+        "low": 1.3171803913229865,
+        "ratio": 1.3299135243045834,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 1.3299135243045832,
+      "workers": 1
+    },
+    {
+      "automatic_us": 3.701089108910891,
+      "case": "add",
+      "collection": {
+        "high": 1.07491376797275,
+        "low": 0.6961888193443763,
+        "ratio": 0.959464840874886,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 2.6315486848042853,
+        "low": 0.13883683362891425,
+        "ratio": 1.3955349443305292,
+        "status": "unverified"
+      },
+      "fastest": "fixed",
+      "fastest_us": 3.6051089108910888,
+      "independent": "ndarray",
+      "independent_high": 1.1569690159047659,
+      "independent_low": 0.623436833878073,
+      "independent_us": 4.507034653465347,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.1574941876164946,
+        "low": 0.8294404456839198,
+        "ratio": 1.0266233837568248,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 0.8211805307654371,
+      "workers": 12
+    },
+    {
+      "automatic_us": 8.301059405940595,
+      "case": "dot",
+      "collection": {
+        "high": 1.0386817372562858,
+        "low": 1.0106028260902093,
+        "ratio": 1.0246326160061687,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.0035144112159315,
+        "low": 0.9879874016750435,
+        "ratio": 0.9913671116638554,
+        "status": "passed"
+      },
+      "fastest": "ndarray",
+      "fastest_us": 7.979861386138614,
+      "independent": "ndarray",
+      "independent_high": 1.0608940817881636,
+      "independent_low": 1.0227633671891867,
+      "independent_us": 7.979861386138614,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.0608940817881636,
+        "low": 1.0227633671891867,
+        "ratio": 1.040251077588881,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 1.0402510775888811,
+      "workers": 1
+    },
+    {
+      "automatic_us": 8.753034653465347,
+      "case": "norm",
+      "collection": {
+        "high": 1.851740497413764,
+        "low": 1.0095274472803561,
+        "ratio": 1.024804314487854,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.013231015320123,
+        "low": 0.9911516402456562,
+        "ratio": 1.0078335792458988,
+        "status": "passed"
+      },
+      "fastest": "ndarray",
+      "fastest_us": 6.053816831683169,
+      "independent": "ndarray",
+      "independent_high": 1.5209250344364613,
+      "independent_low": 1.4325088970011415,
+      "independent_us": 6.053816831683169,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.8203675948568274,
+        "low": 1.4325088970011415,
+        "ratio": 1.4458704147861876,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 1.4458704147861876,
+      "workers": 1
+    },
+    {
+      "automatic_us": 2259.7607264150943,
+      "case": "complexf64",
+      "collection": {
+        "high": 1.8102452313451673,
+        "low": 0.7806062959494304,
+        "ratio": 0.9613318712298671,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.108480999635919,
+        "low": 0.7764948444920202,
+        "ratio": 0.9548750750501289,
+        "status": "unverified"
+      },
+      "fastest": "gpu",
+      "fastest_us": 56.23348113207547,
+      "independent": "cublas-pinned",
+      "independent_high": 27.327920543098905,
+      "independent_low": 19.602743922742686,
+      "independent_us": 100.62570754716982,
+      "independent_workers": 1,
+      "overall": {
+        "high": 48.75196945763922,
+        "low": 35.554264255105174,
+        "ratio": 40.185325199903566,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 22.457091547463627,
+      "workers": 1
+    },
+    {
+      "automatic_us": 5.289920792079208,
+      "case": "transpose",
+      "collection": {
+        "high": 1.011057801840115,
+        "low": 0.9941653562465149,
+        "ratio": 0.9982327695026508,
+        "status": "passed"
+      },
+      "dispatch": {
+        "high": 1.0137108028713078,
+        "low": 0.9944981387440618,
+        "ratio": 1.0101917936406275,
+        "status": "passed"
+      },
+      "fastest": "ndarray",
+      "fastest_us": 4.769826732673267,
+      "independent": "ndarray",
+      "independent_high": 1.509438508869037,
+      "independent_low": 1.1035594003144769,
+      "independent_us": 4.769826732673267,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.509438508869037,
+        "low": 1.1035594003144769,
+        "ratio": 1.1090383547568512,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "medium",
+      "to_independent": 1.1090383547568514,
+      "workers": 1
+    },
+    {
+      "automatic_us": 230.81264150943394,
+      "case": "dense",
+      "collection": {
+        "high": 1.1218073532121868,
+        "low": 0.8621148184642642,
+        "ratio": 0.9253816210192048,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.0630165424204503,
+        "low": 0.8637362114305305,
+        "ratio": 0.9765926123672382,
+        "status": "unverified"
+      },
+      "fastest": "gpu",
+      "fastest_us": 229.94475471698112,
+      "independent": "cublas-pinned",
+      "independent_high": 0.539698403901864,
+      "independent_low": 0.488722620321076,
+      "independent_us": 444.8954811320755,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.032537713450804,
+        "low": 1.0005427004007552,
+        "ratio": 1.0037743274184316,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.5188019462955905,
+      "workers": 1
+    },
+    {
+      "automatic_us": 230.84529245283017,
+      "case": "strided",
+      "collection": {
+        "high": 1.2195503494461277,
+        "low": 1.0118268028955417,
+        "ratio": 1.17077163521048,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.1082049545599577,
+        "low": 0.9388737427737712,
+        "ratio": 0.9709501448939215,
+        "status": "unverified"
+      },
+      "fastest": "gpu",
+      "fastest_us": 230.29015094339624,
+      "independent": "cublas-pinned",
+      "independent_high": 0.5246622517203876,
+      "independent_low": 0.49197241662436514,
+      "independent_us": 440.17543396226415,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.004821949532996,
+        "low": 1.0011071758695225,
+        "ratio": 1.0024106176801735,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.5244392908865066,
+      "workers": 1
+    },
+    {
+      "automatic_us": 15.57890099009901,
+      "case": "sparse",
+      "collection": {
+        "high": 1.5126421721794794,
+        "low": 0.8263588942109302,
+        "ratio": 0.9607152497413578,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 5.559891337865817,
+        "low": 0.9693469528086075,
+        "ratio": 1.1086334692387934,
+        "status": "unverified"
+      },
+      "fastest": "fixed",
+      "fastest_us": 16.12093564356436,
+      "independent": "rust-stencil",
+      "independent_high": 1.4346697063686775,
+      "independent_low": 0.5753923586750651,
+      "independent_us": 17.994455445544556,
+      "independent_workers": 12,
+      "overall": {
+        "high": 1.6642204216364527,
+        "low": 0.798155470899854,
+        "ratio": 0.9663769730585251,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.8657611805616691,
+      "workers": 12
+    },
+    {
+      "automatic_us": 210.97031683168316,
+      "case": "particles",
+      "collection": {
+        "high": 2.5246328677456913,
+        "low": 1.035584339064587,
+        "ratio": 2.108349131622206,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.0380516563910727,
+        "low": 0.47964658395286763,
+        "ratio": 0.621325965448631,
+        "status": "passed"
+      },
+      "fastest": "fixed",
+      "fastest_us": 129.67732673267327,
+      "independent": "rust",
+      "independent_high": 1.576049386298554,
+      "independent_low": 0.4884680417722381,
+      "independent_us": 236.3998613861386,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.9831703188074776,
+        "low": 1.0121547368060306,
+        "ratio": 1.6268866898111918,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.8924299515010353,
+      "workers": 12
+    },
+    {
+      "automatic_us": 13.831740648379053,
+      "case": "field",
+      "collection": {
+        "high": 1.6746968186782913,
+        "low": 0.6919265017258434,
+        "ratio": 1.2187820706245056,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 0.9709924452698673,
+        "low": 0.5130825176396984,
+        "ratio": 0.7609812757706469,
+        "status": "passed"
+      },
+      "fastest": "rust",
+      "fastest_us": 15.88207855361596,
+      "independent": "rust",
+      "independent_high": 1.3356910748925939,
+      "independent_low": 0.807045512448989,
+      "independent_us": 15.88207855361596,
+      "independent_workers": 12,
+      "overall": {
+        "high": 1.3356910748925939,
+        "low": 0.8436326566043951,
+        "ratio": 0.8709024200884528,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.8709024200884528,
+      "workers": 12
+    },
+    {
+      "automatic_us": 0.45086826347305387,
+      "case": "graph",
+      "collection": {
+        "high": 2.5436958652217507,
+        "low": 2.3711354521033714,
+        "ratio": 2.5103418232838117,
+        "status": "failed"
+      },
+      "dispatch": {
+        "high": 1.2572988289643316,
+        "low": 1.146717593075399,
+        "ratio": 1.1677446206901108,
+        "status": "failed"
+      },
+      "fastest": "fixed",
+      "fastest_us": 0.1764051896207585,
+      "independent": "rust",
+      "independent_high": 0.02335183709116065,
+      "independent_low": 0.022783567476174018,
+      "independent_us": 19.421193612774452,
+      "independent_workers": 1,
+      "overall": {
+        "high": 2.5728493709622575,
+        "low": 2.4263833332443245,
+        "ratio": 2.55586734405232,
+        "status": "failed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.023215270516457418,
+      "workers": 12
+    },
+    {
+      "automatic_us": 35.21790066225166,
+      "case": "contract",
+      "collection": {
+        "high": 1.104588037929351,
+        "low": 1.000819549117268,
+        "ratio": 1.0725623630334122,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.1079859537501888,
+        "low": 0.9938517545374287,
+        "ratio": 1.0381832555516926,
+        "status": "unverified"
+      },
+      "fastest": "fixed",
+      "fastest_us": 34.726831125827815,
+      "independent": "faer",
+      "independent_high": 0.829077407896133,
+      "independent_low": 0.6059737574462026,
+      "independent_us": 50.36784437086093,
+      "independent_workers": 12,
+      "overall": {
+        "high": 1.0656262893518367,
+        "low": 0.9835444147191186,
+        "ratio": 1.0141409256331082,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.699213974752235,
+      "workers": 12
+    },
+    {
+      "automatic_us": 1693.726129032258,
+      "case": "checkpoint",
+      "collection": {
+        "high": 1.0078161828731087,
+        "low": 0.9904392035826924,
+        "ratio": 1.0007282107004716,
+        "status": "passed"
+      },
+      "dispatch": {
+        "high": 1.0063155418649812,
+        "low": 0.9989870079164938,
+        "ratio": 0.9996650466598646,
+        "status": "passed"
+      },
+      "fastest": "fixed",
+      "fastest_us": 1692.0616774193547,
+      "independent": "rust",
+      "independent_high": 0.9681568903442953,
+      "independent_low": 0.9652799428472768,
+      "independent_us": 1750.2597096774193,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.0027618597099657,
+        "low": 0.9918556727405602,
+        "ratio": 1.000983682589775,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.9676998902890928,
+      "workers": 12
+    },
+    {
+      "automatic_us": 4.379234413965087,
+      "case": "map",
+      "collection": {
+        "high": 1.3421918625535936,
+        "low": 1.0025070028490224,
+        "ratio": 1.1339819295928355,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.0233264633400774,
+        "low": 0.7554919344083573,
+        "ratio": 0.8887917740908827,
+        "status": "passed"
+      },
+      "fastest": "fixed",
+      "fastest_us": 3.8355099750623443,
+      "independent": "rust",
+      "independent_high": 0.44213195423930546,
+      "independent_low": 0.3853327391994509,
+      "independent_us": 10.510159600997506,
+      "independent_workers": 12,
+      "overall": {
+        "high": 1.362086300763502,
+        "low": 0.9868078202306263,
+        "ratio": 1.141760663494013,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.41666678530261897,
+      "workers": 12
+    },
+    {
+      "automatic_us": 6.022809226932668,
+      "case": "stencil",
+      "collection": {
+        "high": 1.1134305492759284,
+        "low": 0.5904587725260503,
+        "ratio": 0.6317368687840217,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.0726751888538917,
+        "low": 0.6064953332415782,
+        "ratio": 0.9974540977637685,
+        "status": "unverified"
+      },
+      "fastest": "fixed",
+      "fastest_us": 8.420023690773068,
+      "independent": "rust",
+      "independent_high": 0.5115427845596222,
+      "independent_low": 0.31262084226881753,
+      "independent_us": 16.61634164588529,
+      "independent_workers": 12,
+      "overall": {
+        "high": 1.1282414764122577,
+        "low": 0.6804202253735903,
+        "ratio": 0.7152959953702572,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.362463011130016,
+      "workers": 12
+    },
+    {
+      "automatic_us": 8.236290523690773,
+      "case": "convolution",
+      "collection": {
+        "high": 1.44801396358147,
+        "low": 0.7751163217577609,
+        "ratio": 0.9175567756703292,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.4746053817093425,
+        "low": 0.7415846108272378,
+        "ratio": 1.162746711906236,
+        "status": "unverified"
+      },
+      "fastest": "fixed",
+      "fastest_us": 6.739346633416459,
+      "independent": "rust",
+      "independent_high": 1.0623122604808337,
+      "independent_low": 0.3019216017234001,
+      "independent_us": 16.311541147132168,
+      "independent_workers": 12,
+      "overall": {
+        "high": 2.278623592986789,
+        "low": 0.8382735372501164,
+        "ratio": 1.2221200320594654,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.5049363790581398,
+      "workers": 12
+    },
+    {
+      "automatic_us": 14.829202970297029,
+      "case": "sum",
+      "collection": {
+        "high": 1.0427787514005804,
+        "low": 0.9493518552638874,
+        "ratio": 1.0192929897472744,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 0.998846376549443,
+        "low": 0.8472306941378136,
+        "ratio": 0.9067344373095365,
+        "status": "passed"
+      },
+      "fastest": "gpu",
+      "fastest_us": 14.632326732673267,
+      "independent": "ndarray",
+      "independent_high": 0.10296250754594752,
+      "independent_low": 0.09787870471668977,
+      "independent_us": 144.2274702970297,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.0167458737831214,
+        "low": 1.0107056703980242,
+        "ratio": 1.0134548825501652,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.10281815898009569,
+      "workers": 1
+    },
+    {
+      "automatic_us": 67.13105660377359,
+      "case": "densef32",
+      "collection": {
+        "high": 1.4568219199338726,
+        "low": 0.7536776534651979,
+        "ratio": 0.988074277786495,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.3996643142787388,
+        "low": 0.8145274198260247,
+        "ratio": 1.1581446163469018,
+        "status": "unverified"
+      },
+      "fastest": "cublas-pinned",
+      "fastest_us": 65.00475471698113,
+      "independent": "cublas-pinned",
+      "independent_high": 1.065698339210226,
+      "independent_low": 1.0035864402928871,
+      "independent_us": 65.00475471698113,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.065698339210226,
+        "low": 1.0208402038166358,
+        "ratio": 1.032709944004096,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 1.032709944004096,
+      "workers": 1
+    },
+    {
+      "automatic_us": 177.3265566037736,
+      "case": "batchf64",
+      "collection": {
+        "high": 1.1689626255569752,
+        "low": 0.6238350624876892,
+        "ratio": 0.8573749902241895,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.5594785006884373,
+        "low": 0.9967590915338272,
+        "ratio": 1.1654157209863725,
+        "status": "unverified"
+      },
+      "fastest": "fixed",
+      "fastest_us": 206.51667924528303,
+      "independent": "faer",
+      "independent_high": 0.841241828083229,
+      "independent_low": 0.6340586117034291,
+      "independent_us": 245.9965471698113,
+      "independent_workers": 12,
+      "overall": {
+        "high": 1.0627543081174675,
+        "low": 0.7350861168107922,
+        "ratio": 0.8586548904999587,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.72084977876281,
+      "workers": 12
+    },
+    {
+      "automatic_us": 26.367633663366334,
+      "case": "batchmvf64",
+      "collection": {
+        "high": 1.0241827560320702,
+        "low": 0.9569837686695168,
+        "ratio": 0.998800856109433,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.0521584094830698,
+        "low": 0.8327628053448396,
+        "ratio": 0.9905640073794371,
+        "status": "unverified"
+      },
+      "fastest": "gpu",
+      "fastest_us": 26.17648514851485,
+      "independent": "cublas-pinned",
+      "independent_high": 0.8789123548046462,
+      "independent_low": 0.850195849789412,
+      "independent_us": 30.228475247524752,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.0117304865599295,
+        "low": 0.9924972335490913,
+        "ratio": 1.007302298752754,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.8722779911145349,
+      "workers": 1
+    },
+    {
+      "automatic_us": 164.81871698113207,
+      "case": "family",
+      "collection": {
+        "high": 1.019523378232836,
+        "low": 0.964761339411235,
+        "ratio": 1.0137075632379682,
+        "status": "passed"
+      },
+      "dispatch": {
+        "high": 1.0020190898767853,
+        "low": 0.7725752122313163,
+        "ratio": 0.9909435306220699,
+        "status": "passed"
+      },
+      "fastest": "fixed",
+      "fastest_us": 163.95094339622642,
+      "independent": "rust",
+      "independent_high": 0.4885143583152286,
+      "independent_low": 0.4315058734306089,
+      "independent_us": 360.25053773584904,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.019940996675143,
+        "low": 0.9530424864667477,
+        "ratio": 1.0052928855847354,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.45751136977339957,
+      "workers": 12
+    },
+    {
+      "automatic_us": 25.39770297029703,
+      "case": "add",
+      "collection": {
+        "high": 1.671862444665606,
+        "low": 1.0198730916378418,
+        "ratio": 1.5089049901432825,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.7613847956493498,
+        "low": 0.657270604923194,
+        "ratio": 0.7351391828424725,
+        "status": "unverified"
+      },
+      "fastest": "fixed",
+      "fastest_us": 17.35510396039604,
+      "independent": "ndarray",
+      "independent_high": 0.7993209079767399,
+      "independent_low": 0.10294107408095061,
+      "independent_us": 153.5979801980198,
+      "independent_workers": 1,
+      "overall": {
+        "high": 4.685168117543574,
+        "low": 0.9897669246475232,
+        "ratio": 1.4634140497374157,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.1653518030481527,
+      "workers": 12
+    },
+    {
+      "automatic_us": 17.56000495049505,
+      "case": "dot",
+      "collection": {
+        "high": 1.032466825259358,
+        "low": 0.8268853282697459,
+        "ratio": 1.0017122045925606,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.0230883471019994,
+        "low": 0.7966709418390676,
+        "ratio": 0.9067113614315545,
+        "status": "passed"
+      },
+      "fastest": "gpu",
+      "fastest_us": 17.333470297029702,
+      "independent": "cublas-pinned",
+      "independent_high": 0.9113212806711922,
+      "independent_low": 0.8819172167600662,
+      "independent_us": 19.85861386138614,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.041497347399731,
+        "low": 1.0105863310926084,
+        "ratio": 1.0130692036610907,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.8842512913068623,
+      "workers": 1
+    },
+    {
+      "automatic_us": 28.351133663366337,
+      "case": "norm",
+      "collection": {
+        "high": 1.1854598707677289,
+        "low": 0.887125560619102,
+        "ratio": 1.005448349055471,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 0.9780153381252861,
+        "low": 0.739711706753913,
+        "ratio": 0.9416770040776162,
+        "status": "passed"
+      },
+      "fastest": "gpu",
+      "fastest_us": 27.400722772277227,
+      "independent": "cublas-pinned",
+      "independent_high": 0.25024863125058633,
+      "independent_low": 0.22646844992437593,
+      "independent_us": 122.36317821782178,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.077753011356493,
+        "low": 1.0054443352773095,
+        "ratio": 1.0346856139156553,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.23169661066581457,
+      "workers": 1
+    },
+    {
+      "automatic_us": 700.7134716981132,
+      "case": "complexf64",
+      "collection": {
+        "high": 1.0314962207872713,
+        "low": 0.7259340073887495,
+        "ratio": 0.9520757191387554,
+        "status": "unverified"
+      },
+      "dispatch": {
+        "high": 1.5086367555588882,
+        "low": 0.9523916426014047,
+        "ratio": 1.075910459342248,
+        "status": "unverified"
+      },
+      "fastest": "gpu",
+      "fastest_us": 699.0154339622642,
+      "independent": "cublas-pinned",
+      "independent_high": 0.8092668116662961,
+      "independent_low": 0.8035227813042043,
+      "independent_us": 866.1729433962264,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.0028017862749425,
+        "low": 0.9948851803608935,
+        "ratio": 1.0024291848982847,
+        "status": "passed"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.8089764025076172,
+      "workers": 1
+    },
+    {
+      "automatic_us": 186.89297029702968,
+      "case": "transpose",
+      "collection": {
+        "high": 1.004998066751924,
+        "low": 0.8331411387474066,
+        "ratio": 0.9576685385858053,
+        "status": "passed"
+      },
+      "dispatch": {
+        "high": 1.1258814382707212,
+        "low": 0.9266643524121024,
+        "ratio": 1.0737979692275819,
+        "status": "unverified"
+      },
+      "fastest": "fixed",
+      "fastest_us": 195.61206435643567,
+      "independent": "ndarray",
+      "independent_high": 0.2939256233150343,
+      "independent_low": 0.2230523392011384,
+      "independent_us": 773.5782673267327,
+      "independent_workers": 1,
+      "overall": {
+        "high": 1.180112998958294,
+        "low": 0.8005829541716111,
+        "ratio": 0.9554266037317699,
+        "status": "unverified"
+      },
+      "plans": 1,
+      "size": "large",
+      "to_independent": 0.24159542504067344,
+      "workers": 12
+    }
+  ],
+  "settings": {
+    "blocks": 4,
+    "cases": [
+      "dense",
+      "strided",
+      "sparse",
+      "particles",
+      "field",
+      "graph",
+      "contract",
+      "checkpoint",
+      "map",
+      "stencil",
+      "convolution",
+      "sum",
+      "densef32",
+      "batchf64",
+      "batchmvf64",
+      "family",
+      "add",
+      "dot",
+      "norm",
+      "complexf64",
+      "transpose"
+    ],
+    "checkpoint_reference": true,
+    "cpu_only": false,
+    "diagnostics": true,
+    "matched": true,
+    "paired_logging": true,
+    "samples": 11,
+    "sizes": [
+      "small",
+      "medium",
+      "large"
+    ],
+    "sustained": {
+      "limit": 1.1,
+      "mode": "critical",
+      "reference": "independent",
+      "size": "large"
+    },
+    "workers": 12
+  },
+  "sustained": {
+    "cases": {
+      "add": {
+        "automatic_us": 44.55415346534654,
+        "high": 1.1303170226081514,
+        "low": 0.10293282965758582,
+        "ratio": 0.29006991763763396,
+        "reference": "ndarray",
+        "reference_us": 153.5979801980198,
+        "status": "unverified",
+        "workers": 1
+      },
+      "batchf64": {
+        "automatic_us": 173.28724528301888,
+        "high": 0.8340188996776257,
+        "low": 0.6221357736897508,
+        "ratio": 0.7044295835721578,
+        "reference": "faer",
+        "reference_us": 245.9965471698113,
+        "status": "passed",
+        "workers": 12
+      },
+      "batchmvf64": {
+        "automatic_us": 26.360524752475246,
+        "high": 0.8785490364308343,
+        "low": 0.8486322605965463,
+        "ratio": 0.8720428184558786,
+        "reference": "cublas-pinned",
+        "reference_us": 30.228475247524752,
+        "status": "passed",
+        "workers": 1
+      },
+      "checkpoint": {
+        "automatic_us": 1702.3496612903227,
+        "high": 0.9732146023666541,
+        "low": 0.9671860577676439,
+        "ratio": 0.9726268918137144,
+        "reference": "rust",
+        "reference_us": 1750.2597096774193,
+        "status": "passed",
+        "workers": 1
+      },
+      "complexf64": {
+        "automatic_us": 702.3318867924528,
+        "high": 0.8141411996326819,
+        "low": 0.8024009239023904,
+        "ratio": 0.8108448689688229,
+        "reference": "cublas-pinned",
+        "reference_us": 866.1729433962264,
+        "status": "passed",
+        "workers": 1
+      },
+      "contract": {
+        "automatic_us": 32.77909933774835,
+        "high": 0.7603645309887106,
+        "low": 0.5950886862983042,
+        "ratio": 0.6507941673341073,
+        "reference": "faer",
+        "reference_us": 50.36784437086093,
+        "status": "passed",
+        "workers": 12
+      },
+      "convolution": {
+        "automatic_us": 6.037397755610973,
+        "high": 0.7417923648379284,
+        "low": 0.323634227628379,
+        "ratio": 0.37013043103363924,
+        "reference": "rust",
+        "reference_us": 16.311541147132168,
+        "status": "passed",
+        "workers": 12
+      },
+      "dense": {
+        "automatic_us": 241.19594339622643,
+        "high": 0.549973850131174,
+        "low": 0.4886075145988835,
+        "ratio": 0.5421406906235195,
+        "reference": "cublas-pinned",
+        "reference_us": 444.8954811320755,
+        "status": "passed",
+        "workers": 1
+      },
+      "densef32": {
+        "automatic_us": 67.1602075471698,
+        "high": 1.0681343278889865,
+        "low": 1.0129356101363802,
+        "ratio": 1.03315838725295,
+        "reference": "cublas-pinned",
+        "reference_us": 65.00475471698113,
+        "status": "passed",
+        "workers": 1
+      },
+      "dot": {
+        "automatic_us": 17.55177722772277,
+        "high": 0.8857354014425346,
+        "low": 0.8222655445635269,
+        "ratio": 0.8838369762479309,
+        "reference": "cublas-pinned",
+        "reference_us": 19.85861386138614,
+        "status": "passed",
+        "workers": 1
+      },
+      "family": {
+        "automatic_us": 163.64499999999998,
+        "high": 0.5572907806837128,
+        "low": 0.4282571187329929,
+        "ratio": 0.4542533122323649,
+        "reference": "rust",
+        "reference_us": 360.25053773584904,
+        "status": "passed",
+        "workers": 1
+      },
+      "field": {
+        "automatic_us": 23.974307980049876,
+        "high": 2.707518978948808,
+        "low": 0.8685679312903943,
+        "ratio": 1.5095195442533254,
+        "reference": "rust",
+        "reference_us": 15.88207855361596,
+        "status": "unverified",
+        "workers": 12
+      },
+      "graph": {
+        "automatic_us": 0.2842115768463074,
+        "high": 0.015702678310778338,
+        "low": 0.014445849109311047,
+        "ratio": 0.01463409420208678,
+        "reference": "rust",
+        "reference_us": 19.421193612774452,
+        "status": "passed",
+        "workers": 1
+      },
+      "map": {
+        "automatic_us": 4.3532294264339155,
+        "high": 0.43004841730866494,
+        "low": 0.310610671392396,
+        "ratio": 0.4141925138815928,
+        "reference": "rust",
+        "reference_us": 10.510159600997506,
+        "status": "passed",
+        "workers": 12
+      },
+      "norm": {
+        "automatic_us": 28.241930693069307,
+        "high": 0.24332552815255917,
+        "low": 0.22560482390158806,
+        "ratio": 0.230804161058935,
+        "reference": "cublas-pinned",
+        "reference_us": 122.36317821782178,
+        "status": "passed",
+        "workers": 1
+      },
+      "particles": {
+        "automatic_us": 287.2407079207921,
+        "high": 1.4798576347832522,
+        "low": 0.4886275697121246,
+        "ratio": 1.2150629287028616,
+        "reference": "rust",
+        "reference_us": 236.3998613861386,
+        "status": "unverified",
+        "workers": 1
+      },
+      "sparse": {
+        "automatic_us": 15.396945544554455,
+        "high": 1.2222594760597876,
+        "low": 0.5703682145142513,
+        "ratio": 0.8556494299674267,
+        "reference": "rust-stencil",
+        "reference_us": 17.994455445544556,
+        "status": "unverified",
+        "workers": 12
+      },
+      "stencil": {
+        "automatic_us": 5.264801745635911,
+        "high": 0.3245729656117647,
+        "low": 0.2967360059116941,
+        "ratio": 0.3168448180613592,
+        "reference": "rust",
+        "reference_us": 16.61634164588529,
+        "status": "passed",
+        "workers": 12
+      },
+      "strided": {
+        "automatic_us": 241.89549056603772,
+        "high": 0.5511211284061839,
+        "low": 0.4916560143980802,
+        "ratio": 0.5495433681716441,
+        "reference": "cublas-pinned",
+        "reference_us": 440.17543396226415,
+        "status": "passed",
+        "workers": 1
+      },
+      "sum": {
+        "automatic_us": 14.798925742574257,
+        "high": 0.10275327043325498,
+        "low": 0.09784924744156723,
+        "ratio": 0.10260823206630862,
+        "reference": "ndarray",
+        "reference_us": 144.2274702970297,
+        "status": "passed",
+        "workers": 1
+      },
+      "transpose": {
+        "automatic_us": 197.44939108910893,
+        "high": 0.27346864787959485,
+        "low": 0.2348758852860411,
+        "ratio": 0.2552416470688067,
+        "reference": "ndarray",
+        "reference_us": 773.5782673267327,
+        "status": "passed",
+        "workers": 1
+      }
+    },
+    "complete": true,
+    "counts": {
+      "passed": 17,
+      "unverified": 4
+    },
+    "limit": 1.1,
+    "mode": "critical",
+    "planned": true,
+    "reference": "independent",
+    "size": "large",
+    "status": "unverified"
+  }
+}
