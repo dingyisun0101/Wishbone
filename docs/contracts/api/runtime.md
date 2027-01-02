@@ -6,7 +6,7 @@
 
 The application explicitly sets up [one runtime per process](../runtime.md#lifetime-and-scope) before requesting managed execution. Libraries and workers then share it automatically. Concurrent startup attempts take turns validating and acquiring resources, so only the winning configuration creates a lasting worker pool and device allocation. A failed attempt releases its resources and permits a retry. Ordinary calculations execute immediately without a runtime argument.
 
-The optional [prepared CPU path](realtime.md) uses this same runtime and its resource limits. One application can use ordinary operations during setup and a fixed formula inside a host-controlled loop. Prepared steps have their own counters and bypass the per-operation observation policy.
+The optional [prepared execution path](realtime.md) uses this same runtime and its resource limits. One application can use ordinary operations during setup and a fixed formula inside a host-controlled loop. Prepared steps have their own counters and bypass the per-operation observation policy.
 
 ## When setup is required
 

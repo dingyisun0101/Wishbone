@@ -11,15 +11,16 @@ from user_docs import CRATES, ROOT
 
 
 def examples(hardware):
-    gpu_example = ROOT / "docs/readme/cuda/setup.md"
-    if not gpu_example.is_file():
-        raise ValueError(f"Missing placement example: {gpu_example}")
+    gpu_examples = {ROOT / "docs/readme/cuda" / name for name in ("setup.md", "realtime.md")}
+    for path in gpu_examples:
+        if not path.is_file():
+            raise ValueError(f"Missing placement example: {path}")
     for base in CRATES:
         for path in [base / "README.md", *sorted((base / "docs/readme").rglob("*.md"))]:
             if path.name == "crates.md":  # Generated copies are checked by user_docs.py.
                 continue
             blocks = re.findall(r"^```rust\n(.*?)^```$", path.read_text(), re.M | re.S)
-            if path == gpu_example:
+            if path in gpu_examples:
                 if not blocks:
                     raise ValueError("Expected a runnable GPU placement example")
                 if not hardware:
@@ -37,7 +38,7 @@ def examples(hardware):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--hardware", action="store_true", help="include the required GPU example")
+    parser.add_argument("--hardware", action="store_true", help="include the examples that require a GPU")
     parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
     target = Path(os.getenv("CARGO_TARGET_DIR", ROOT / "target")).resolve()

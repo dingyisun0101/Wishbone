@@ -1,58 +1,13 @@
 //! Exercise the public loop, including the very first call, with heap traffic counted.
 #![cfg(feature = "realtime")]
 
-use std::{
-    alloc::{GlobalAlloc, Layout, System},
-    cell::Cell,
-};
+#[path = "fixtures/heap.rs"]
+mod heap;
+use heap::no_heap;
 use wishbone::{
     Category, Reason, Result, discrete::Boundary, prelude::*, realtime::*, runtime::*,
     serialization::*,
 };
-
-struct Counting;
-#[global_allocator]
-static ALLOCATOR: Counting = Counting;
-thread_local! {
-    // Use a const, destructor-free cell so the counter cannot allocate recursively.
-    static CALLS: Cell<Option<usize>> = const { Cell::new(None) };
-}
-
-fn count() {
-    CALLS.with(|slot| {
-        if let Some(n) = slot.get() {
-            slot.set(Some(n.saturating_add(1)));
-        }
-    });
-}
-
-// SAFETY: the test forwards every block and its unmodified layout to System.
-// The thread-local counter never reads or writes the block.
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        count();
-        unsafe { System.alloc(layout) }
-    }
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        count();
-        unsafe { System.alloc_zeroed(layout) }
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, n: usize) -> *mut u8 {
-        count();
-        unsafe { System.realloc(ptr, layout, n) }
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        count();
-        unsafe { System.dealloc(ptr, layout) }
-    }
-}
-
-fn no_heap<R>(work: impl FnOnce() -> R) -> R {
-    CALLS.set(Some(0));
-    let result = std::hint::black_box(work());
-    assert_eq!(CALLS.replace(None), Some(0));
-    result
-}
 
 fn axis(n: usize) -> Axis {
     Axis::new(n, None)
@@ -270,6 +225,15 @@ fn rejection() -> Result<()> {
     );
     let mut field = Tensor::new([axis(2)], Fill(scalar!(Real, F64, 1.)))?;
     let before = field.describe();
+    #[cfg(feature = "cuda")]
+    {
+        let mut plan = (&field).result_in(NEW_OBJ).prepare_realtime()?.map(|s| s)?;
+        assert_eq!(no_heap(|| plan.submit()), Err(StepError::RequiresGpu));
+        assert_eq!(no_heap(|| plan.try_complete()), Err(StepError::RequiresGpu));
+        no_heap(|| plan.execute()).unwrap();
+        assert!(plan.observe_components([Canonical([1])]).is_err());
+    }
+    #[cfg(not(feature = "cuda"))]
     assert_eq!(
         (&field)
             .result_in(NEW_OBJ)

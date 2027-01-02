@@ -57,7 +57,7 @@ pub struct Formula<'a> {
     pub steps: &'a [Instruction<'a>],
 }
 impl Formula<'_> {
-    fn encode(&self, plan: Plan) -> Result<Vec<u32>> {
+    pub(super) fn encode(&self, plan: Plan) -> Result<Vec<u32>> {
         let width = plan.format.width();
         if plan.op != Op::Local
             || plan.rows == 0

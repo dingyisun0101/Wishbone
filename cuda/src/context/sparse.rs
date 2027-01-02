@@ -204,7 +204,7 @@ impl Engine {
             self.sparse.paired
         } else if pair_bytes <= self.allocated {
             true
-        } else if pair_bytes <= self.capacity && (opposite || csr(c)? <= 64 << 20) {
+        } else if pair_bytes <= self.workspace_limit() && (opposite || csr(c)? <= 64 << 20) {
             match self.reserve(pair_bytes) {
                 Ok(()) => true,
                 Err(Failure::Capacity) => false,
@@ -219,7 +219,7 @@ impl Engine {
         let vx = csr(r)? + if paired { csr(c)? } else { 0 };
         let vy = vx + vector_size;
         let work = vy + vector_size;
-        if work > self.capacity {
+        if work > self.workspace_limit() {
             return Err(Failure::Capacity);
         }
         let mut bytes = work
@@ -304,7 +304,7 @@ impl Engine {
                         sparse_status(sp::cusparseSpMV_bufferSize(
                             handle, reverse, alpha, d.a, d.y, beta, d.x, ty, alg, &mut other,
                         ))?;
-                        if other <= self.capacity - work {
+                        if other <= self.workspace_limit() - work {
                             scratch = scratch.max(other);
                         }
                     }

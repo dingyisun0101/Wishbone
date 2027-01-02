@@ -85,7 +85,7 @@ struct Context {
     device: dr::CUdevice,
     handle: dr::CUcontext,
     green: dr::CUgreenCtx,
-    bound: std::sync::Mutex<()>,
+    bound: BindingLock,
 }
 // SAFETY: handles are immutable after initialization. Binding requires the
 // mutex. Only the final owner can destroy the context.
@@ -94,7 +94,7 @@ unsafe impl Sync for Context {}
 
 impl Context {
     fn bind(&self) -> Result<Binding<'_>> {
-        let locked = self.bound.lock().unwrap_or_else(|e| e.into_inner());
+        let locked = self.bound.acquire();
         // SAFETY: the binding holds exclusive access and borrows this context.
         unsafe {
             check(dr::cuCtxPushCurrent_v2(self.handle))?;
@@ -115,8 +115,10 @@ impl Drop for Context {
         }
     }
 }
+mod binding;
+use binding::{BindingGuard, BindingLock};
 struct Binding<'a> {
-    _locked: std::sync::MutexGuard<'a, ()>,
+    _locked: BindingGuard<'a>,
 }
 impl Drop for Binding<'_> {
     fn drop(&mut self) {
@@ -140,7 +142,11 @@ struct Options<'a> {
     result: Option<&'a crate::InputId>,
 }
 mod local;
+#[cfg(feature = "realtime")]
+mod realtime;
 pub use local::{Border, Formula, Instruction, RealFunction};
+#[cfg(feature = "realtime")]
+pub use realtime::ResidentLocal;
 mod conversion;
 mod download;
 pub use download::{Destination, HostBlock, Pinned, Target};
@@ -166,6 +172,8 @@ pub struct Engine {
     sparse: sparse::Sparse,
     workspace: dr::CUdeviceptr,
     dense: Cache,
+    #[cfg(feature = "realtime")]
+    resident: Arc<std::sync::atomic::AtomicUsize>,
     allocated: usize,
     capacity: usize,
     units: usize,
@@ -189,7 +197,7 @@ impl Engine {
                 device: 0,
                 handle: null_mut(),
                 green: null_mut(),
-                bound: std::sync::Mutex::new(()),
+                bound: BindingLock::default(),
             }),
             stream: null_mut(),
             transform: None,
@@ -205,6 +213,8 @@ impl Engine {
             sparse: Default::default(),
             workspace: 0,
             dense: Cache::default(),
+            #[cfg(feature = "realtime")]
+            resident: Arc::default(),
             allocated: 0,
             capacity,
             units: info.units,
@@ -276,7 +286,21 @@ impl Engine {
         self.units
     }
     pub fn allocated(&self) -> usize {
-        self.allocated
+        self.allocated + self.resident_bytes()
+    }
+    fn resident_bytes(&self) -> usize {
+        #[cfg(feature = "realtime")]
+        {
+            self.resident.load(std::sync::atomic::Ordering::Acquire)
+        }
+        #[cfg(not(feature = "realtime"))]
+        {
+            0
+        }
+    }
+    // Prepared plans own dedicated buffers outside the ordinary scratch cache.
+    fn workspace_limit(&self) -> usize {
+        self.capacity - self.resident_bytes()
     }
     pub fn capacity(&self) -> usize {
         self.capacity
@@ -328,15 +352,9 @@ fn align(n: usize) -> Result<usize> {
 }
 
 impl Engine {
-    fn reserve(&mut self, bytes: usize) -> Result<()> {
-        if bytes > self.capacity {
-            return Err(Failure::Capacity);
-        }
-        if bytes <= self.allocated {
-            return Ok(());
-        }
-        // SAFETY: all prior launches on the exclusive stream have completed.
-        // Release the old scratch allocation before growing to respect the cap.
+    // Called only with the context bound and all ordinary submissions complete.
+    fn release_workspace(&mut self) -> Result<()> {
+        // SAFETY: exclusive ownership excludes any active borrower of the cache.
         unsafe {
             self.sparse.operators = [None, None];
             self.dense = Cache::default();
@@ -345,6 +363,20 @@ impl Engine {
                 self.workspace = 0;
                 self.allocated = 0;
             }
+        }
+        Ok(())
+    }
+    fn reserve(&mut self, bytes: usize) -> Result<()> {
+        if bytes > self.workspace_limit() {
+            return Err(Failure::Capacity);
+        }
+        if bytes <= self.allocated {
+            return Ok(());
+        }
+        // SAFETY: all prior launches on the exclusive stream have completed.
+        // Release the old scratch allocation before growing to respect the cap.
+        unsafe {
+            self.release_workspace()?;
             let mut next = 0;
             check(dr::cuMemAlloc_v2(&mut next, bytes))?;
             self.workspace = next;
@@ -356,6 +388,11 @@ impl Engine {
         if let Some(&(_, function)) = self.modules.get(&fmt) {
             return Ok(function);
         }
+        let (module, function) = Self::compile(fmt)?;
+        self.modules.insert(fmt, (module, function));
+        Ok(function)
+    }
+    fn compile(fmt: Option<Format>) -> Result<(dr::CUmodule, dr::CUfunction)> {
         if !Self::has_compiler() {
             return Err(Failure::Unavailable("NVRTC is unavailable".into()));
         }
@@ -431,7 +468,7 @@ impl Engine {
         }
         let (mut module, mut function) = (null_mut(), null_mut());
         // SAFETY: NVRTC owns this nul-terminated image until loading completes.
-        // The module stays live in the map for the lifetime of the function.
+        // The caller owns the module for the lifetime of the function.
         unsafe {
             check(dr::cuModuleLoadData(&mut module, image.as_ptr().cast()))?;
             if let Err(err) = check(dr::cuModuleGetFunction(
@@ -443,8 +480,7 @@ impl Engine {
                 return Err(err);
             }
         }
-        self.modules.insert(fmt, (module, function));
-        Ok(function)
+        Ok((module, function))
     }
     /// Avoid loading cuBLAS to select a kernel implemented through NVRTC.
     pub fn has_compiler() -> bool {
@@ -603,7 +639,7 @@ impl Engine {
                 .and_then(|s| s.checked_mul(3))
                 .and_then(|s| s.checked_add(align(rows.checked_mul(8)?).ok()?))
                 .and_then(|s| s.checked_add(8))
-                .is_some_and(|s| s <= self.capacity)
+                .is_some_and(|s| s <= self.workspace_limit())
     }
     /// The right operand can stay in its own order. A leading member map
     /// lives in the same bounded allocation as the numerical operands.
@@ -785,7 +821,7 @@ impl Engine {
             && (matches!(plan.op, Op::Product | Op::SharedMatrix) || dot || single_norm)
             && plan.library
             && matches!(plan.format.component, Precision::F32 | Precision::F64)
-            && status.saturating_add(extra) <= self.capacity
+            && status.saturating_add(extra) <= self.workspace_limit()
             && self.blas()?;
         // Mapped reductions can choose a lane per output or a tree.
         // Resource allocation affects this choice only in ordinary mode.
@@ -826,13 +862,13 @@ impl Engine {
             output_bytes.checked_mul(tiles as usize)
         }
         .ok_or(Failure::Capacity)?;
-        if status.saturating_add(partials) > self.capacity {
+        if status.saturating_add(partials) > self.workspace_limit() {
             tiles = 1;
         }
         let norm = if use_blas {
             None
         } else {
-            norm::Norm::prepare(plan, self.capacity.saturating_sub(status))
+            norm::Norm::prepare(plan, self.workspace_limit().saturating_sub(status))
         };
         let fourier = matches!(plan.op, Op::FourierForward | Op::FourierInverse);
         let scratch = if fourier {
@@ -863,7 +899,7 @@ impl Engine {
                 0
             };
             let goal = need.saturating_add(spare);
-            if goal > self.capacity || goal == need {
+            if goal > self.workspace_limit() || goal == need {
                 self.reserve(need)?;
             } else {
                 match self.reserve(goal) {

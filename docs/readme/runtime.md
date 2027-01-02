@@ -21,6 +21,8 @@ Use [real-time mode](../../README.md#real-time-mode) when the same calculation r
 | `StepError::Arithmetic` | Inspect the reason and output coordinate. Correct the input before retrying. No partial output was committed. |
 | `StepError::Position` or `StepError::WrongScope` | Check the component coordinates or return to the grant that prepared the calculation. |
 
+**For [prepared CUDA steps](cuda/realtime.md)**, `execute()` waits for the worker. Use `submit()` to return immediately, then call `try_complete()` once per host update. While it returns `Pending`, keep the previous sample available to consumers. Wait for `Complete` before reading from the calculation or writing the next sample. A second submission returns `Busy` and leaves the first one outstanding.
+
 **Outside the loop**, use `statistics()` for the completed, busy and failed step counts. Prepared steps skip ordinary runtime tracing. Measure elapsed time in the application, including input and output handling. Call `finish()` outside the time-sensitive interval to release the working memory. See the [execution contract](../contracts/api/realtime.md) for admission rules and the [API catalog](../catalog/realtime.md) for exact signatures.
 
 ## Observe one interval

@@ -11,6 +11,7 @@ Enable the `cuda` feature on `wishbone` or `wishbone-physics`. Keep the same equ
 | Can this process use the GPU? | [Enable CUDA and verify a calculation](setup.md) |
 | Will this operation run at my chosen precision? | [Operations and precision](operations.md) |
 | Can I reuse the input between steps? | [Device memory and transfers](memory.md) |
+| Can the host loop continue during GPU work? | [Prepare a formula and collect selected outputs](realtime.md) |
 | Will the whole calculation run faster? | [Measure first use and repeated work](performance.md) |
 | Why did placement fail or stay on CPU? | [Diagnose a run](diagnostics.md) |
 

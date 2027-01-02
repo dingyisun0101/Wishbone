@@ -20,7 +20,7 @@ Start with the [two-particle example](../../README.md#quick-start). These memos 
 
 ### Real-time mode
 
-Start with the [live signal filter](../../README.md#smooth-a-live-signal). The [runtime guide](runtime.md#when-the-application-supplies-the-clock) explains what to prepare before the first reading, how to handle a busy CPU and when an update takes effect.
+Start with the [live signal filter](../../README.md#smooth-a-live-signal). The [runtime guide](runtime.md#when-the-application-supplies-the-clock) explains what to prepare before the first reading, how to handle a busy CPU and when an update takes effect. For a large field with a few probes, see [prepared CUDA steps](cuda/realtime.md).
 
 ### NVIDIA acceleration
 

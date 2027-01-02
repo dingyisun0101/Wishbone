@@ -13,7 +13,7 @@ Three choices determine where an update can run. Cargo builds the available back
 
 An explicit requirement that cannot be satisfied returns an error. Automatic placement can keep work on the CPU even in a CUDA build.
 
-In [real-time mode](runtime.md#when-the-application-supplies-the-clock), `AUTOMATIC` and `CPU` both select the calling CPU thread for every prepared step. A required GPU placement fails during preparation. You can still use CUDA for ordinary calculations elsewhere in the same application.
+In [real-time mode](runtime.md#when-the-application-supplies-the-clock), `AUTOMATIC` and `CPU` both select the calling CPU thread for every prepared step. With both `cuda` and `realtime`, request `GPU` or `Execution::device(handle)` before preparation to [keep a field on the device](cuda/realtime.md). Placement stays fixed for the lifetime of the calculation.
 
 For NVIDIA devices, [enable the `cuda` feature and verify placement](cuda/setup.md). Check [operation coverage](cuda/operations.md) for the required domain, dtype and shape. A device requirement stays in effect until the chain changes placement or ends.
 

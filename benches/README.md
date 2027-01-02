@@ -12,7 +12,7 @@ Run the commands below from the repository root. Each command creates a new dire
 
 ## Check a checkout
 
-Verification checks all three package guides against the repository READMEs. It runs the Rust examples in the READMEs and user memos in separate processes. The destination memo runs as one example with shared inputs and checks for its expected errors. The [GPU placement example](../docs/readme/cuda/setup.md#verify-placement) runs with `--hardware`. To repeat just these checks, run `python3 tools/user_docs.py --check` and `python3 tools/test_memos.py`. Append `--hardware` to the second command on an admitted GPU host.
+Verification checks all three package guides against the repository READMEs. It runs the Rust examples in the READMEs and user memos in separate processes. The destination memo runs as one example with shared inputs and checks for its expected errors. The [GPU placement](../docs/readme/cuda/setup.md#verify-placement) and [prepared CUDA](../docs/readme/cuda/realtime.md) examples run with `--hardware`. To repeat just these checks, run `python3 tools/user_docs.py --check` and `python3 tools/test_memos.py`. Append `--hardware` to the second command on an admitted GPU host.
 
 ```sh
 python3 benches/verify.py
@@ -32,17 +32,30 @@ python3 benches/catalog.py --cuda --checks-only
 python3 benches/catalog.py --cuda
 ```
 
-Omit `--cuda` for the portable subset. Without hardware, five entries stay explicitly pending. They are `Device::ordinal`, `Device::memory`, `Device::units`, `Execution::device` and the `Execution::Device` constructor. The device procedure requires a real handle and fails if none is available. It uses the CPU for ordinary fixture arithmetic. The separate hardware tests and workload comparisons exercise CUDA kernels.
+Omit `--cuda` for the portable subset. Without hardware, 16 entries stay explicitly pending. Five cover device handles and placement. Eleven cover prepared GPU submission, observation and readback. The device procedure requires a real handle and fails if none is available. It uses the CPU for ordinary fixture arithmetic. The separate hardware tests and workload comparisons exercise CUDA kernels.
 
 1. Compile rustdoc, regenerate the public inventory in memory and compare every generated catalog page to the checkout. Record each declaration with its module path, receiver bounds and full signature. Each declaration must match the reviewed inventory.
 2. Compile and run a downstream Rust program using only the public API. Treat each method overload, trait method, free function, macro path, public tuple or unit constructor, payload variant constructor and constant as a separate exercise. Some share a fixture, such as a projection followed by reconstruction. Check numerical answers, identity, error behavior or deterministic replay as appropriate. The two runtime installation paths require separate processes.
 3. Join each exercise to exactly one successful scenario. A missing, repeated or unexpected exercise fails the procedure. Inspect `catalog/catalog.csv` for the complete ledger, `catalog/scenarios.csv` for the checked groups and `catalog/summary.json` for totals and pending entries. Static declarations such as trait implementation headers and fields undergo a signature check. They have no independent execution time.
 
-The catalog build always enables `realtime`. Three scenarios cover prepared maps, stencils and convolutions, including setup and teardown. The ordinary comparison driver keeps its selected features. For the first-call allocation check and grant isolation tests alone, run `cargo test --locked --features realtime --test realtime --test realtime_managed`. Neither the allocation counter nor a catalog timing establishes a deadline bound.
+The declaration inventory includes `cuda,realtime`. The portable fixtures enable `realtime` for prepared maps, stencils and convolutions. Two hardware scenarios cover asynchronous completion and selective observation. The ordinary comparison driver keeps its selected features. For the first-call allocation check and grant isolation tests alone, run `cargo test --locked --features realtime --test realtime --test realtime_managed`. Neither the allocation counter nor a catalog timing establishes a deadline bound.
 
-The hardware run checks 900 executable numerical entries in 475 scenarios plus 1,630 declarations. The physics catalog separately checks 31 model declarations and maps 60 methods to six scenarios. A test run records no durations. A benchmark uses the release profile with one warmup and eleven observations in the same process. It reports the median, median absolute deviation and range of each complete scenario in nanoseconds. Each runtime installation has one cold observation. Scenario times include local fixture construction and validation. Use them to investigate regressions in the same sequence. For sustained throughput or a comparison with native code, use the matched workloads below.
+The hardware run checks 911 executable numerical entries in 477 scenarios plus 1,645 declarations. The physics catalog separately checks 31 model declarations and maps 60 methods to six scenarios. A test run records no durations. A benchmark uses the release profile with one warmup and eleven observations in the same process. It reports the median, median absolute deviation and range of each complete scenario in nanoseconds. Each runtime installation has one cold observation. Scenario times include local fixture construction and validation. Use them to investigate regressions in the same sequence. For sustained throughput or a comparison with native code, use the matched workloads below.
 
 When an API changes, update the [catalog](../docs/catalog/README.md#regenerate-and-check-the-catalog) and fixtures together. Run `python3 tools/api_catalog.py --check --inventory target/catalog.json` after rustdoc. Inspect the inventory and the changed [exercise mapping](catalog.py). Update the reviewed digest only after checking the declaration changes and the exercised receivers. Re-run both standard procedures. An unmatched call, an ambiguous overload, a stale digest or an incomplete sample series blocks a complete report.
+
+## Prepared CUDA latency
+
+On a [configured CUDA host](../docs/readme/cuda/setup.md) with SM partition support, run
+
+```sh
+cargo test --locked --features cuda,realtime --test realtime_cuda --test realtime_cuda_managed -- --ignored --test-threads=1
+WISHBONE_DEADLINE_NS=1000000 cargo bench --locked --features cuda,realtime --bench realtime_cuda > realtime.csv
+```
+
+The benchmark requests four CPU workers, 512 MiB each of host and device numerical memory, one GPU and at most 70% of its SMs. It runs 4,096 back-to-back attempts per case on a 65,536-component real F64 field. Each update alternates the left boundary value, averages the two neighbors and checks a distant probe. When all attempts succeed, the benchmark also checks the response near the boundary after the final download. Compare full readback, a single probe and the same probe with a competing 262,144-component GPU map. The competitor completes one warmup before sampling. `competing_steps` includes that warmup.
+
+`setup_ns` covers preparation and optional observation selection. `device_bytes` is the increase in Wishbone device allocation. `submit` measures the caller’s handoff. `step` spans the component write, submission, polling and result read. All times use the host clock. For successful attempts, report the first sample, nearest-rank percentiles, maximum and count strictly over the supplied budget. Count `Busy` separately. The default 1 ms budget is illustrative. The benchmark checks caller heap activity and aborts on unexpected errors. It does not simulate a periodic scheduler or establish a deadline guarantee.
 
 ## Measure a workload
 

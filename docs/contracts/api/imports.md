@@ -57,7 +57,7 @@ use wishbone::{prelude::*, graph::*, random::*};
 | `wishbone::discrete::*` | [Discrete boundaries](boundaries.md#discrete-boundaries), stencil and convolution conventions |
 | `wishbone::statistics::*` | [Histograms and counted assignments](histograms.md) and other mathematical statistics |
 | `wishbone::serialization::*` | [Datasets, snapshots, capture and reconstruction](datasets.md) |
-| `wishbone::realtime::*` | [Prepared CPU steps](realtime.md), available only with the `realtime` feature |
+| `wishbone::realtime::*` | [Prepared steps](realtime.md) with `realtime`. Add `cuda` for device execution and nonblocking completion |
 | `wishbone::runtime::*` | [Execution policy](runtime.md), resources, reproducibility and monitoring |
 
 The runtime subject configures and measures execution. Mathematical statistics describe the data. Observing runtime costs requires no import from `statistics`. Application startup happens once, even when different modules use different subjects.

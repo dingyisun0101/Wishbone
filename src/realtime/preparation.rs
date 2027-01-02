@@ -17,13 +17,15 @@ pub trait PrepareRealtime {
     type Builder;
 
     /// Bind to the current runtime or task grant and reserve a full output.
-    /// Supports real and complex F32 and F64. Required GPU execution fails here.
+    /// Supports real and complex F32 and F64. Required GPU execution needs CUDA.
     fn prepare_realtime(self) -> Result<Self::Builder>;
 }
 
 /// Choose one formula and reserve its working memory before entering the loop.
 #[must_use = "select a formula to prepare"]
 pub struct Preparation<D: Domain, T: DType, const N: usize, S> {
+    #[cfg(feature = "cuda")]
+    device: Option<crate::Execution>,
     state: S,
     active: Active,
     scratch: Allocation<Scalar<D, T>>,
@@ -60,11 +62,18 @@ impl<D: Domain, T: DType, const N: usize, S: BorrowMut<Tensor<D, T, N>>> Prepara
             return Err(policy::unsupported("realtime requires F32 or F64").during(OP));
         }
         let active = Runtime::active()?;
+        #[cfg(feature = "cuda")]
+        let device = policy::selection().filter(|target| target.required());
+        // Copy the host identity without dispatching a numerical conversion.
+        #[cfg(feature = "cuda")]
+        let _host = policy::Scope::enter(Some(crate::Execution::Cpu));
         let (scratch, state) = {
             let _permit = active.workers.as_ref().and_then(|pool| pool.enter());
             (Allocation::filled(len, Scalar::zero())?, state()?)
         };
         Ok(Self {
+            #[cfg(feature = "cuda")]
+            device,
             active,
             scratch,
             state,
@@ -119,6 +128,22 @@ impl<D: Domain, T: DType, const N: usize, S: BorrowMut<Tensor<D, T, N>>> Prepara
             .ok_or_else(|| Error::capacity(OP))?;
         let instructions = self.active.budget.claim(bytes, false)?;
         let stack = Allocation::filled(program.stack_depth(), Scalar::zero())?;
+        let scratch = Some(self.scratch);
+        #[cfg(feature = "cuda")]
+        let mut scratch = scratch;
+        #[cfg(feature = "cuda")]
+        let gpu = if let Some(target) = self.device {
+            let field = self.state.borrow();
+            let mut payload = scratch.take().unwrap();
+            for (dest, value) in payload.iter_mut().zip(field.storage.iter()) {
+                *dest = value;
+            }
+            let resident =
+                crate::accelerator::prepare_local(target, &field.axes, &program, &payload)?;
+            Some(super::cuda::Worker::new(resident, payload)?)
+        } else {
+            None
+        };
         let storage = &mut self.state.borrow_mut().storage;
         if let Buffer::Dense(data) = &mut storage.buffer
             && let Some(private) = Arc::get_mut(data)
@@ -136,7 +161,9 @@ impl<D: Domain, T: DType, const N: usize, S: BorrowMut<Tensor<D, T, N>>> Prepara
         Ok(Prepared {
             active: self.active,
             state: self.state,
-            scratch: self.scratch,
+            #[cfg(feature = "cuda")]
+            gpu,
+            scratch,
             stack,
             program,
             _instructions: instructions,

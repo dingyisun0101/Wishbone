@@ -60,6 +60,8 @@ def verify():
     if args.hardware:
         p.run("mixed.log", ["cargo", "run", *p.flags, *p.features, "--example", "mixed"])
         tests("hardware", [*p.features, "--tests"], ["--ignored", "--nocapture"])
+        tests("hardware-realtime", [*rt, "--test", "realtime_cuda", "--test", "realtime_cuda_managed"],
+              ["--ignored", "--nocapture"])
         tests("physics-hardware", [*p.features, "-p", "wishbone-physics", "--test", "models"],
               ["--ignored", "--nocapture"])
         tests("probes", ["--release", "-p", "wishbone-cuda", "--lib"], ["--ignored", "--nocapture"])

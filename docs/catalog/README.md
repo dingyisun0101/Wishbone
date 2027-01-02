@@ -20,7 +20,7 @@ Use Wishbone operations for all mathematical work. If a formula has no single me
 | Multiply or transform matrices | [Matrix-vector product](calculate-vector.md#matrix_vector_product), [matrix multiplication](calculate-matrix.md#matrix_multiplication), [transpose](calculate-matrix.md#transpose), [determinant](calculate-matrix.md#determinant), [trace](calculate-matrix.md#trace) |
 | Sum, reduce axes or contract indices | [`Reduction`](prelude.md#reduction), [tensor reduction](calculate-tensor.md#reduce), [family reduction](calculate-family.md#reduce), [tensor contraction](calculate-tensor.md#tensor_contraction) |
 | Change shape or axis order | [`reshape`](calculate-tensor.md#reshape), [`permute`](calculate-tensor.md#permute), [`broadcast`](calculate-tensor.md#broadcast), [`extract_slice`](calculate-tensor.md#extract_slice) |
-| Repeat a fixed tensor formula on the caller’s clock | [`PrepareRealtime`](realtime.md#preparerealtime), [`Prepared`](realtime.md#prepared) with the [`realtime` feature](../contracts/api/realtime.md) |
+| Repeat a fixed tensor formula on the caller’s clock | [`PrepareRealtime`](realtime.md#preparerealtime), [`Prepared`](realtime.md#prepared) with the [`realtime` feature](../contracts/api/realtime.md), [`Observed`](realtime.md#observed) for selective CUDA readback |
 | Apply a local formula or a filter | [`map`](calculate-tensor.md#map), [`Expression`](discrete.md#expression), [`stencil`](calculate-tensor.md#stencil), [`convolution`](calculate-tensor.md#convolution), [`Boundary`](discrete.md#boundary) |
 | Sample, resample or count outcomes | [`RandomStream`](random.md#randomstream), [`Draw`](random.md#draw), [distribution inputs](random.md), [`sample_from`](calculate-tensor.md#sample_from), [`CountedAssignment`](statistics.md#countedassignment) |
 | Find nearby pairs or aggregate neighbor contributions | [Distance search](calculate-family.md#unordered_pairs_by_distance), [ordered reduction](calculate-family.md#ordered_neighborhood_reduction), [edge mapping](calculate-graph.md#map_edges), [`Visit`](types.md#visit) |
@@ -76,7 +76,7 @@ Use the [import guide](../contracts/api/imports.md) to choose the narrowest usef
 | --- | --- |
 | Ordinary calculations | [`wishbone::prelude`](prelude.md) |
 | Optional subjects | [`discrete`](discrete.md) · [`geometry`](geometry.md) · [`graph`](graph.md) · [`random`](random.md) · [`runtime`](runtime.md) · [`serialization`](serialization.md) · [`statistics`](statistics.md) |
-| Optional feature | [`realtime`](realtime.md) |
+| Optional features | [`realtime`](realtime.md) for CPU steps. Add `cuda` for `submit`, `try_complete`, `Completion`, `observe_components` and `Observed`. |
 | Explicit imports | [`types`](types.md) · [`storage`](storage.md) · [`indexing`](indexing.md) · [`indexing::mapping`](indexing-mapping.md) · [`graph::projection`](graph-projection.md) · [`random::generator`](random-generator.md) · [`runtime::diagnostics`](runtime-diagnostics.md) · [`serialization::integrity`](serialization-integrity.md) · [`serialization::region`](serialization-region.md) |
 
 ## Read a signature
@@ -96,9 +96,8 @@ The [generator](../../tools/api_catalog.py) reads the public module tables and i
 Use Python 3 with Beautiful Soup 4 and the project’s Rust toolchain. This edition was generated with Rust 1.100.1 and Beautiful Soup 4.13.5. From the repository root, run
 
 ```sh
-cargo doc --locked --no-deps --lib -p wishbone --features realtime
-python3 tools/api_catalog.py
 cargo doc --locked --no-deps --lib -p wishbone --features cuda,realtime
+python3 tools/api_catalog.py
 python3 tools/api_catalog.py --check
 ```
 

@@ -1,4 +1,9 @@
-//! Repeated, fixed-shape CPU calculations for a host-controlled loop.
+//! Fixed-shape CPU and optional CUDA calculations for a host-controlled loop.
+//!
+//! To prepare on a GPU, enable `cuda` and `realtime` and request GPU placement
+//! before preparation. CPU and automatic placement keep the caller on the CPU.
+//! `execute` waits for completion. Use `submit` followed by
+//! `try_complete` for a nonblocking host loop with one outstanding step.
 //!
 //! Enable the `realtime` feature and import [PrepareRealtime]. Prepare and
 //! finish outside the loop. Each execution reads a complete input and
@@ -36,6 +41,14 @@
 //! }
 //! ```
 
+#[cfg(feature = "cuda")]
+mod cuda;
+#[cfg(feature = "cuda")]
+pub use cuda::{
+    Completion,
+    Completion::{Complete, Pending},
+    Observed,
+};
 mod execution;
 mod preparation;
 

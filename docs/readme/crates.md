@@ -75,8 +75,10 @@ Start with [automatic placement](https://docs.rs/crate/wishbone/0.0.5/source/doc
 When a sensor or simulation sets the pace, you can move memory allocation and planning outside the update loop. Enable the optional `realtime` feature to prepare a `map`, `stencil` or `convolution` on a fixed-shape tensor. It supports real and complex values in `F32` and `F64`.
 
 1. **Prepare once.** Choose `SAME_OBJ` or `NEW_OBJ` as usual. Call `prepare_realtime()?` before the operation. Wishbone captures the formula and reserves its working memory.
-2. **Advance one step.** Each `execute()` runs on the calling CPU thread without heap allocation or replanning. If CPU capacity is unavailable, it returns `StepError::Busy` immediately. A failed step preserves the state it received.
+2. **Advance one step.** With `CPU` or `AUTOMATIC`, `execute()` runs on the calling thread without heap allocation or replanning. If CPU capacity is unavailable, it returns `StepError::Busy` immediately. A failed step preserves its input.
 3. **Decide when to use the result.** A successful step has already updated the state, even if it finished late. The application owns scheduling and deadlines. Wishbone makes no hard real-time guarantee.
+
+**For CUDA**, enable `cuda,realtime` and request `.execute_on(GPU)` before `.prepare_realtime()?`. Wishbone keeps the field on the device. Use `execute()` to wait for the result, or `submit()` and `try_complete()` to keep the host loop free. If you sample only a few positions, [choose which components to read back](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/realtime.md) and transfer the whole field once at the end.
 
 Try [smoothing a live signal](#smooth-a-live-signal) or see the [runtime guide](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/runtime.md) for memory requirements and error handling.
 

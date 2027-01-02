@@ -505,11 +505,13 @@ pub(crate) fn scalar_function<D: Domain, T: DType>(
     out.received(result.generation);
     Ok(out[0])
 }
-pub(crate) fn local<D: Domain, T: DType, const N: usize>(
-    v: &View<'_, D, T, N>,
+// Encode ordinary and prepared calculations from the same domain, offsets,
+// axis order and boundary rules. The backend copies any retained bytecode.
+fn with_formula<D: Domain, T: DType, const N: usize, R>(
+    shape: &[crate::Axis; N],
     p: &crate::local::Program<D, T, N>,
-    n: usize,
-) -> Result<Allocation<Scalar<D, T>>> {
+    run: impl FnOnce(wishbone_cuda::Formula<'_>) -> Result<R>,
+) -> Result<R> {
     use crate::{Boundary, local::Step};
     use wishbone_cuda::{Border, Formula, Instruction};
     let steps: Vec<_> = p
@@ -526,11 +528,6 @@ pub(crate) fn local<D: Domain, T: DType, const N: usize>(
             })
         })
         .collect::<Result<_>>()?;
-    let (card, plan) = request::<D, T>(Op::Local, [n, 1, 1, 1])?;
-    if n == 0 {
-        return Allocation::from_vec(Vec::new());
-    }
-    let input = values(v)?;
     let axes: [_; N] = std::array::from_fn(|i| {
         let border = match p.boundary[i] {
             Boundary::PRESERVE => Border::Preserve,
@@ -540,22 +537,51 @@ pub(crate) fn local<D: Domain, T: DType, const N: usize>(
             Boundary::REFLECT_WITHOUT_REPEATING_ENDPOINTS => Border::Reflect,
             Boundary::REFLECT_WITH_REPEATED_ENDPOINTS => Border::Repeat,
         };
-        (v.plan.axes[i].len, p.before[i], p.after[i], border)
+        (shape[i].len, p.before[i], p.after[i], border)
     });
+    run(Formula {
+        axes: &axes,
+        steps: &steps,
+    })
+}
+
+#[cfg(feature = "realtime")]
+pub(crate) fn prepare_local<D: Domain, T: DType, const N: usize>(
+    target: Execution,
+    shape: &[crate::Axis; N],
+    p: &crate::local::Program<D, T, N>,
+    input: &[Scalar<D, T>],
+) -> Result<wishbone_cuda::ResidentLocal> {
+    if input.is_empty() {
+        return Err(unsupported(
+            "a prepared GPU tensor must have at least one component",
+        ));
+    }
+    let _scope = crate::policy::Scope::enter(Some(target));
+    let (card, plan) = request::<D, T>(Op::Local, [input.len(), 1, 1, 1])?;
+    with_formula(shape, p, |formula| {
+        card.lock()?
+            .prepare_local(plan, input.as_bytes(), formula)
+            .map_err(error)
+    })
+}
+
+pub(crate) fn local<D: Domain, T: DType, const N: usize>(
+    v: &View<'_, D, T, N>,
+    p: &crate::local::Program<D, T, N>,
+    n: usize,
+) -> Result<Allocation<Scalar<D, T>>> {
+    let (card, plan) = request::<D, T>(Op::Local, [n, 1, 1, 1])?;
+    if n == 0 {
+        return Allocation::from_vec(Vec::new());
+    }
+    let input = values(v)?;
     let mut out = card.download(n)?;
-    let (upload, result) = card
-        .lock()?
-        .run_local(
-            plan,
-            input.as_bytes(),
-            out.destination(n),
-            key(v),
-            Formula {
-                axes: &axes,
-                steps: &steps,
-            },
-        )
-        .map_err(|e| locate(v, error(e)))?;
+    let (upload, result) = with_formula(&v.plan.axes, p, |formula| {
+        card.lock()?
+            .run_local(plan, input.as_bytes(), out.destination(n), key(v), formula)
+            .map_err(|e| locate(v, error(e)))
+    })?;
     crate::runtime::used_gpu(card.info, false, upload, size_of_val(&out[..]));
     out.received(result.generation);
     Ok(out)

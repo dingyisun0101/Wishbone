@@ -61,6 +61,10 @@ pub(crate) fn enter(
     if let Some(target) = placement
         && target.required()
     {
+        #[cfg(all(feature = "cuda", feature = "realtime"))]
+        if operation == "prepare_realtime" {
+            return Runtime::active()?.gpu_scope(target);
+        }
         #[cfg(feature = "cuda")]
         if matches!(
             operation,

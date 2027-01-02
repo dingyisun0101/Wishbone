@@ -17,10 +17,10 @@ publish = ["crates-io"]
 exclude = ["/docs/measurements/"]
 
 [package.metadata.docs.rs]
-features = ["realtime"]
+features = ["cuda", "realtime"]
 
 [features]
-realtime = []
+realtime = ["wishbone-cuda?/realtime"]
 cuda = ["dep:wishbone-cuda"]
 
 [dependencies]
@@ -80,3 +80,8 @@ harness = false
 [[bench]]
 name = "catalog"
 harness = false
+
+[[bench]]
+name = "realtime_cuda"
+harness = false
+required-features = ["cuda", "realtime"]

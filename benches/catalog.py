@@ -14,7 +14,12 @@ import sys
 from procedure import Procedure, common, limits, main, write_json
 
 ARTIFACT = "catalog.json.gz"
-DEVICE = {"Device.ordinal", "Device.memory", "Device.units", "Execution.device", "Execution.Device"}
+BASE_DEVICE = {"Device.ordinal", "Device.memory", "Device.units", "Execution.device", "Execution.Device"}
+DEVICE = BASE_DEVICE | {
+    "Prepared.submit", "Prepared.try_complete", "Prepared.observe_components", "StepError.Unobserved",
+    "Observed.execute", "Observed.finish", "Observed.read_component", "Observed.statistics",
+    "Observed.submit", "Observed.try_complete", "Observed.write_component",
+}
 STARTUP = {"RuntimeConfig.start_managed", "RuntimeConfig.start"}
 REPEATS = 11
 
@@ -90,7 +95,8 @@ def contract(entries):
 
 
 # Review changed signatures and fixture coverage before updating this digest.
-REVIEWED = "a283d19cb1976faab9e5bb1ca166655fae74ff81577b38c6b85b905bbaf9a848"
+REVIEWED = "f66f1ea1a296efa6dba18f982adbf73ed1f834b99961cf4fb67410da438da92d"
+CPU_REALTIME = "a283d19cb1976faab9e5bb1ca166655fae74ff81577b38c6b85b905bbaf9a848"
 BEFORE_REALTIME = "1e587c85bf2ba561d95be881a13a18931a1dea0f31f83eb081ce08e137f803f3"
 SCALAR_LITERALS = "929c3807d4fe6b0b9625c7678691658ed4d6d56ff1ae9ffd1eef906566e14c16"
 CORE_02 = "04997f621ae3aa4905620c5281371bdcf03bf8fc1dc400ddfda26de896e77e82"
@@ -103,7 +109,7 @@ def validate(data, timed, hardware, *, archived=False):
     if data["timed"] is not timed or data["hardware"] is not hardware:
         raise ValueError("wrong catalog profile")
     expected = index(data["entries"])
-    deferred = set() if hardware else DEVICE
+    deferred = set() if hardware else (BASE_DEVICE if archived else DEVICE)
     active = {}
     for case in data["cases"]:
         labels, samples = case["labels"], case["ns"]
@@ -127,7 +133,7 @@ def validate(data, timed, hardware, *, archived=False):
         raise ValueError(f"catalog coverage mismatch, missing {sorted(missing)}, "
                          f"unexpected {sorted(extra)}, unknown device entries {sorted(deferred - expected)}")
     signature = contract(data["entries"])
-    if signature not in ({ARCHIVED, RELEASE_001, CORE_02, SCALAR_LITERALS, BEFORE_REALTIME} if archived else {REVIEWED}):
+    if signature not in ({ARCHIVED, RELEASE_001, CORE_02, SCALAR_LITERALS, BEFORE_REALTIME, CPU_REALTIME} if archived else {REVIEWED}):
         raise ValueError(f"catalog declaration changes need fixture review, found {signature}")
     return active
 
@@ -217,9 +223,9 @@ def run(proc, timed, hardware):
     metadata = proc.run("metadata.log", ["cargo", "metadata", *proc.flags, "--no-deps",
                                          "--format-version", "1"])
     target = Path(json.loads(metadata.read_text())["target_directory"])
-    # Always inventory optional CPU APIs, without enabling them in baseline comparisons.
+    # Inventory both optional paths even when only CPU fixtures can run.
     features = [*proc.features, "--features", "realtime"]
-    proc.run("rustdoc.log", ["cargo", "doc", *proc.flags, *features,
+    proc.run("rustdoc.log", ["cargo", "doc", *proc.flags, "--features", "cuda,realtime",
                              "--no-deps", "--lib", "-p", "wishbone", "-p", "wishbone-physics"],
              {"RUSTDOCFLAGS": (os.environ.get("RUSTDOCFLAGS", "") + " -D warnings").strip(),
               "WISHBONE_MEASURE": "", "WISHBONE_MEMORY_AUDIT": ""})

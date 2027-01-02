@@ -3,6 +3,54 @@
 
 [API catalog](README.md) · [Name index](names.md) · [Imports](../contracts/api/imports.md)
 
+- `wishbone::realtime::Complete` re-exports [`wishbone::realtime::Completion::Complete`](realtime.md#completion).
+- `wishbone::realtime::Pending` re-exports [`wishbone::realtime::Completion::Pending`](realtime.md#completion).
+
+## Completion
+
+Result of a nonblocking completion check.
+
+```text
+pub enum Completion {
+    Complete,
+    Pending,
+}
+```
+
+- `Complete` — The step was successful and its result is available.
+- `Pending` — The outstanding step has no result yet.
+
+Direct trait implementations
+
+```text
+impl Clone for Completion
+impl Copy for Completion
+impl Debug for Completion
+impl Eq for Completion
+impl PartialEq for Completion
+impl StructuralPartialEq for Completion
+```
+
+## Observed
+
+A GPU calculation with explicitly selected per-step observations. Its borrowed host tensor is published only by a successful `finish`.
+
+```text
+pub struct Observed<D: Domain, T: DType, const N: usize, S>(/* private fields */);
+```
+
+```text
+impl<D: Domain, T: DType, const N: usize, S: BorrowMut<Tensor<D, T, N>>> Observed<D, T, N, S>
+```
+
+- `pub fn execute(&mut self) -> Result<(), StepError<N>>` — Advance one device step synchronously and read back the selected positions.
+- `pub fn submit(&mut self) -> Result<(), StepError<N>>` — Submit a device step without waiting.
+- `pub fn try_complete(&mut self) -> Result<Completion, StepError<N>>` — Collect selected outputs once the worker completes.
+- `pub fn read_component(&self, at: Canonical<N>) -> Result<Scalar<D, T>, StepError<N>>` — Read a selected component. Other valid positions return `Unobserved`.
+- `pub fn write_component(&mut self, at: Canonical<N>, value: Scalar<D, T>) -> Result<(), StepError<N>>` — Stage an input at any valid component, including unobserved positions.
+- `pub fn statistics(&self) -> StepStatistics` — Snapshot local submission and completion counters.
+- `pub fn finish(self) -> Result<S, StepError<N>>` — Wait for any outstanding step, then transfer and publish the whole state. Failure leaves the host tensor as it was when observation began.
+
 ## Preparation
 
 Choose one formula and reserve its working memory before entering the loop.
@@ -31,11 +79,14 @@ pub struct Prepared<D: Domain, T: DType, const N: usize, S> { /* private fields 
 impl<D: Domain, T: DType, const N: usize, S: BorrowMut<Tensor<D, T, N>>> Prepared<D, T, N, S>
 ```
 
-- `pub fn execute(&mut self) -> Result<(), StepError<N>>` — Try one CPU step on this thread. Never queue, retry or invoke user code. An error preserves the complete state at entry, including prior component writes.
+- `pub fn submit(&mut self) -> Result<(), StepError<N>>` — Hand one GPU step to the worker. Only one submission may be outstanding. Check `try_complete` before reading, writing or submitting again.
+- `pub fn try_complete(&mut self) -> Result<Completion, StepError<N>>` — Check once without waiting or invoking CUDA. Each outcome can be collected once.
+- `pub fn observe_components<const K: usize>(self, positions: [Canonical<N>; K]) -> Result<Observed<D, T, N, S>>` — During setup, restrict recurring GPU downloads to these canonical positions. The full tensor stays on the device until `Observed::finish` succeeds. Dropping the observation session discards its unpublished changes.
+- `pub fn execute(&mut self) -> Result<(), StepError<N>>` — Run one step to completion. GPU execution waits for the submission worker. An error preserves the complete state at entry, including prior component writes.
 - `pub fn read_component(&self, at: Canonical<N>) -> Result<Scalar<D, T>, StepError<N>>` — Read a component from the current state without constructing a view.
 - `pub fn write_component(&mut self, at: Canonical<N>, value: Scalar<D, T>) -> Result<(), StepError<N>>` — Supply a typed component immediately, before or between executions.
 - `pub fn statistics(&self) -> StepStatistics` — Snapshot the execution counts without consulting the runtime logger.
-- `pub fn finish(self) -> S` — Release preparation resources and return the selected tensor or exclusive borrow. Call outside the time-sensitive loop.
+- `pub fn finish(self) -> S` — Release preparation resources and return the selected tensor or exclusive borrow. Call outside the time-sensitive loop. Collect a GPU submission first. An uncollected step is discarded, including during drop.
 
 ## PrepareRealtime
 
@@ -51,7 +102,7 @@ pub trait PrepareRealtime {
 ```
 
 - `type Builder` — A builder with the selected ownership and fixed scalar type.
-- `fn prepare_realtime(self) -> Result<Self::Builder>` — Bind to the current runtime or task grant and reserve a full output. Supports real and complex F32 and F64. Required GPU execution fails here.
+- `fn prepare_realtime(self) -> Result<Self::Builder>` — Bind to the current runtime or task grant and reserve a full output. Supports real and complex F32 and F64. Required GPU execution needs CUDA.
 
 ## StepError
 
@@ -60,6 +111,10 @@ A fixed-size failure. Coordinates are canonical and one-based.
 ```text
 pub enum StepError<const N: usize> {
     Busy,
+    NoSubmission,
+    RequiresGpu,
+    Device,
+    Unobserved([usize; N]),
     WrongScope,
     Position([usize; N]),
     Arithmetic {
@@ -69,7 +124,11 @@ pub enum StepError<const N: usize> {
 }
 ```
 
-- `Busy` — A CPU permit was unavailable on the single admission attempt.
+- `Busy` — The plan or a required worker is already busy.
+- `NoSubmission` — No outstanding GPU submission to collect.
+- `RequiresGpu` — Asynchronous execution requires a GPU plan.
+- `Device` — The device or submission worker failed. Retire this plan.
+- `Unobserved` — The selected readback set does not contain this component.
 - `WrongScope` — The caller is outside the task grant that prepared this step.
 - `Position` — A component address lies outside the fixed axes.
 - `Arithmetic` — The first failing output in canonical order.
@@ -100,8 +159,8 @@ pub struct StepStatistics {
 ```
 
 - `completed` — Executions that committed a complete state.
-- `busy` — Executions declined at CPU admission.
-- `failed` — Executions rejected for a scope or arithmetic error.
+- `busy` — Requests declined because the plan or CPU permit was busy.
+- `failed` — Executions rejected for a scope, placement, arithmetic or device error.
 
 Direct trait implementations
 

@@ -1,6 +1,8 @@
 //! Internal driver boundary. No public Rust data types depend on CUDA handles.
 #![deny(unsafe_op_in_unsafe_fn)]
 mod context;
+#[cfg(feature = "realtime")]
+pub use context::ResidentLocal;
 pub use context::{
     Border, Csr, Destination, Device, Encoding, Engine, Formula, Gather, HostBlock, Instruction,
     Operator, Pinned, RealFunction, SparseMode, Target, devices,
