@@ -27,6 +27,9 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(usage.len(), 1);
     assert!(usage[0].units > 0 && usage[0].units * 100 <= devices_list[0].units() * 70);
     assert_eq!(usage[0].capacity, 8 << 30);
+    // Establish the exact live-byte boundary before products can leave
+    // reclaimable host buffers in the shared runtime.
+    check_pinned_outputs(rt)?;
     let (z, one, two, three, four, five) = (
         scalar!(Real, F64, 0.0),
         scalar!(Real, F64, 1.0),
@@ -532,7 +535,6 @@ fn cuda_conformance() -> Result<()> {
     assert_eq!(rt.statistics().events().last().unwrap().upload_bytes, 16);
     assert_eq!(next.read_component(Flat(3))?, two);
     check_sparse(rt)?;
-    check_pinned_outputs(rt)?;
     check_mixed_sparse(rt)?;
     check_zero_operator(rt)?;
     check_partial_placement(rt)?;
@@ -942,6 +944,7 @@ fn check_pinned_outputs(rt: &Runtime) -> Result<()> {
     let two = scalar!(Real, F64, 2.0);
     let x = Tensor::new([Axis::new(n, None)], Values(vec![one; n]))?;
     let base = rt.memory_usage().0;
+    assert_eq!(base, size, "only the source tensor is live");
     let mut y = (&x)
         .result_in(NEW_OBJ)
         .scalar_multiplication(&two)?
