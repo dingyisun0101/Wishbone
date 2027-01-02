@@ -1,0 +1,114 @@
+{
+  "catalog": {
+    "checked": 915,
+    "contract": "a47d49714aa95fd7dbd728f9e9e3275cccda7158c5428eb294dcfda6cf2a52ec",
+    "declarations": 1648,
+    "entries": 2563,
+    "groups": [
+      {
+        "checked": 711,
+        "entries": 711,
+        "group": "Methods",
+        "timed": 0
+      },
+      {
+        "checked": 10,
+        "entries": 10,
+        "group": "Functions",
+        "timed": 0
+      },
+      {
+        "checked": 2,
+        "entries": 2,
+        "group": "Macros",
+        "timed": 0
+      },
+      {
+        "checked": 138,
+        "entries": 138,
+        "group": "Constructors and markers",
+        "timed": 0
+      },
+      {
+        "checked": 54,
+        "entries": 54,
+        "group": "Constants",
+        "timed": 0
+      }
+    ],
+    "hardware": true,
+    "kinds": {
+      "associatedconstant": 40,
+      "associatedtype": 13,
+      "constant": 14,
+      "enum": 61,
+      "fn": 10,
+      "impl": 942,
+      "macro": 2,
+      "method": 711,
+      "reexport": 9,
+      "struct": 216,
+      "structfield": 293,
+      "trait": 23,
+      "type": 5,
+      "variant": 224
+    },
+    "pending": [],
+    "scenarios": 479,
+    "timed": 0
+  },
+  "comparison_checks": 174,
+  "hardware": true,
+  "suites": {
+    "cpu": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 122
+    },
+    "cuda-hidden": {
+      "failed": 0,
+      "ignored": 20,
+      "passed": 151
+    },
+    "hardware": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 9
+    },
+    "hardware-realtime": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 2
+    },
+    "memos": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 18
+    },
+    "physics": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 4
+    },
+    "physics-hardware": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 1
+    },
+    "probes": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 10
+    },
+    "realtime": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 37
+    },
+    "realtime-doc": {
+      "failed": 0,
+      "ignored": 0,
+      "passed": 2
+    }
+  }
+}

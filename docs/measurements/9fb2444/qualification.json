@@ -1,0 +1,103 @@
+{
+  "ci": "https://github.com/dingyisun0101/Wishbone/actions/runs/53291037336",
+  "crates_io_metadata": [
+    {
+      "categories": [
+        "hardware-support",
+        "mathematics",
+        "science"
+      ],
+      "keywords": [
+        "cublas",
+        "cuda",
+        "gpu",
+        "scientific",
+        "tensor"
+      ],
+      "name": "wishbone-cuda",
+      "version": "0.0.6"
+    },
+    {
+      "categories": [
+        "concurrency",
+        "mathematics",
+        "science"
+      ],
+      "keywords": [
+        "cuda",
+        "linear-algebra",
+        "math",
+        "scientific",
+        "tensor"
+      ],
+      "name": "wishbone",
+      "version": "0.0.6"
+    },
+    {
+      "categories": [
+        "science",
+        "simulation"
+      ],
+      "keywords": [
+        "dynamics",
+        "physics",
+        "scientific",
+        "simulation",
+        "stochastic"
+      ],
+      "name": "wishbone-physics",
+      "version": "0.0.5"
+    }
+  ],
+  "diagnostics": 172,
+  "extracted_consumer": [
+    "default",
+    "realtime",
+    "cuda",
+    "cuda,realtime"
+  ],
+  "license": "MITNA-1.1.471",
+  "nonpassing": [],
+  "published": true,
+  "registry": [
+    {
+      "checksum": "143e8e0d6f0d67df63aee4a8745840952bb277fcc21fa012fdb637f77049e36d",
+      "crate": "wishbone-cuda",
+      "crate_size": 77753,
+      "num": "0.0.6",
+      "old_status_unchanged": true,
+      "yanked": false
+    },
+    {
+      "checksum": "4d85422def8750242861c9ee5ab81a0c13a426d8169de99514f1e2556bdd1814",
+      "crate": "wishbone",
+      "crate_size": 1069147,
+      "num": "0.0.6",
+      "old_status_unchanged": true,
+      "yanked": false
+    },
+    {
+      "checksum": "5437e745ef062488979cd509880e0d9f1dcf03c537e50a64547ea68e2721f58d",
+      "crate": "wishbone-physics",
+      "crate_size": 67662,
+      "num": "0.0.5",
+      "old_status_unchanged": true,
+      "yanked": false
+    }
+  ],
+  "registry_consumer": [
+    "default",
+    "realtime",
+    "cuda",
+    "cuda,realtime"
+  ],
+  "replayed": true,
+  "revision": "9fb244418cf14bd7ef5734fce89079ef8d2cc24c",
+  "source_links_checked": 63,
+  "status": "published",
+  "sustained": {
+    "passed": 21
+  },
+  "timed": 2940,
+  "workspace_dry_run": true
+}

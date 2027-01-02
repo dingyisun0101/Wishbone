@@ -1,0 +1,10 @@
+[workspace]
+
+[package]
+name = "wishbone-readback-probe"
+edition = "2024"
+version = "0.0.0"
+publish = false
+
+[dependencies]
+wishbone = { path = "../../..", version = "=0.0.6" }

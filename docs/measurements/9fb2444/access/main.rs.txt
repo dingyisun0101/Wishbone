@@ -1,0 +1,165 @@
+//! Measure public access paths on the same values and indexed coordinates.
+//! The counter stays off during timing. Allocation counts use a separate call.
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    hint::black_box,
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
+    time::Instant,
+};
+use wishbone::{prelude::*, random::*, runtime::*};
+
+struct Counter;
+static COUNT: AtomicBool = AtomicBool::new(false);
+static N: AtomicUsize = AtomicUsize::new(0);
+fn record() {
+    if COUNT.load(Relaxed) {
+        N.fetch_add(1, Relaxed);
+    }
+}
+// SAFETY: each request and its original layout are forwarded to System.
+// Counting uses no heap memory and does not change the returned pointer.
+unsafe impl GlobalAlloc for Counter {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        record();
+        unsafe { System.alloc(l) }
+    }
+    unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
+        record();
+        unsafe { System.alloc_zeroed(l) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        unsafe { System.dealloc(p, l) }
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
+        record();
+        unsafe { System.realloc(p, l, n) }
+    }
+}
+#[global_allocator]
+static ALLOCATOR: Counter = Counter;
+
+fn paired(
+    label: &str,
+    items: usize,
+    calls: usize,
+    mut a: impl FnMut() -> u64,
+    mut b: impl FnMut() -> u64,
+) {
+    let expected = a();
+    assert_eq!(expected, b());
+    for round in 0..12 {
+        for path in [round % 2, 1 - round % 2] {
+            let mut run = || if path == 0 { a() } else { b() };
+            let start = Instant::now();
+            for _ in 0..calls {
+                black_box(run());
+            }
+            let ns = start.elapsed().as_nanos();
+            N.store(0, Relaxed);
+            COUNT.store(true, Relaxed);
+            let actual = run();
+            COUNT.store(false, Relaxed);
+            let requests = N.load(Relaxed);
+            assert_eq!(actual, expected);
+            println!("{label},{items},{round},{path},{calls},{ns},{requests}");
+        }
+    }
+}
+
+fn main() -> wishbone::Result<()> {
+    let workers: usize = std::env::args().nth(1).unwrap().parse().unwrap();
+    println!("operation,items,round,path,calls,ns,allocation_requests");
+    let values: Vec<f64> = (0..65539_u64)
+        .map(|i| f64::from_bits(i.wrapping_mul(0x9e3779b97f4a7c15)))
+        .collect();
+    // Cover infinities, signed zeros and NaNs as well as ordinary observations.
+    for bits in [0, 1, 1 << 63, 0x7ff0_0000_0000_0000, 0x7ff8_0123_4567_89ab] {
+        assert_eq!(
+            scalar!(Real, F64, f64::from_bits(bits)).native().to_bits(),
+            bits
+        );
+    }
+    paired(
+        "readback",
+        values.len(),
+        32,
+        || {
+            values
+                .iter()
+                .fold(0, |acc, &v| acc ^ black_box(v).to_bits())
+        },
+        || {
+            values.iter().fold(0, |acc, &v| {
+                acc ^ scalar!(Real, F64, black_box(v)).native().to_bits()
+            })
+        },
+    );
+    assert!(Runtime::current().is_err());
+    let start = Instant::now();
+    Runtime::DEFAULT
+        .limit(CPU, threads(workers))
+        .limit(RAM, mib(256))
+        .execute_on(CPU)
+        .start()?;
+    eprintln!("runtime_start_ns={}", start.elapsed().as_nanos());
+    let make =
+        || RandomStream::new(generator::Generator::INDEXED_SPLITMIX64.seeded(Seed::fixed(17)));
+    let root = make()?;
+    let typed = make()?;
+    let one = |address| {
+        Scalar::<Real, U64>::new(Random(&typed, Draw::at(2).coordinates(3, address), Word))
+            .unwrap()
+            .native()
+    };
+    let idx = root.indexed(2, 3)?;
+    assert_eq!(idx.word(Component(4, 1, 1))?, 0x7c0c_4acd_2135_f99e);
+    for size in [257_usize, 65539] {
+        let vector_root = make()?;
+        let vector = || {
+            Vector::<Real, U64>::new(
+                Axis::new(size, None),
+                Random(&vector_root, Draw::at(2).coordinates(3, Items(4, 2)), Word),
+            )
+            .unwrap()
+        };
+        let mut out = vec![0; size];
+        idx.fill(Items(4, 2), &mut out)?;
+        let reference = vector();
+        for (i, &word) in out.iter().enumerate() {
+            assert_eq!(word, reference.read_component(Flat(i + 1))?.native());
+        }
+        let points: Vec<_> = (0..size)
+            .map(|i| Component(4 + ((97 * i) % size) as u64, 1, (i % 7) as u64))
+            .collect();
+        for &point in &points {
+            assert_eq!(one(point), idx.word(point)?);
+        }
+        paired(
+            "scattered",
+            size,
+            if size < 1024 { 64 } else { 1 },
+            || points.iter().fold(0, |acc, &p| acc ^ one(p)),
+            || {
+                let h = root.indexed(2, 3).unwrap();
+                points.iter().fold(0, |acc, &p| acc ^ h.word(p).unwrap())
+            },
+        );
+        paired(
+            "fill",
+            size,
+            if size < 1024 { 500 } else { 12 },
+            || {
+                black_box(vector())
+                    .read_component(Flat(size))
+                    .unwrap()
+                    .native()
+            },
+            || {
+                let h = root.indexed(2, 3).unwrap();
+                h.fill(Items(4, 2), black_box(&mut out)).unwrap();
+                black_box(&out)[size - 1]
+            },
+        );
+    }
+    Ok(())
+}

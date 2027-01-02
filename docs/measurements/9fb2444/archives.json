@@ -1,0 +1,62 @@
+{
+  "wishbone-cuda": {
+    "keywords": [
+      "cuda",
+      "gpu",
+      "cublas",
+      "tensor",
+      "scientific"
+    ],
+    "categories": [
+      "science",
+      "mathematics",
+      "hardware-support"
+    ],
+    "revision": "9fb244418cf14bd7ef5734fce89079ef8d2cc24c",
+    "version": "0.0.6",
+    "sha256": "143e8e0d6f0d67df63aee4a8745840952bb277fcc21fa012fdb637f77049e36d",
+    "bytes": 77753,
+    "dependencies": {}
+  },
+  "wishbone": {
+    "keywords": [
+      "tensor",
+      "linear-algebra",
+      "math",
+      "scientific",
+      "cuda"
+    ],
+    "categories": [
+      "science",
+      "mathematics",
+      "concurrency"
+    ],
+    "revision": "9fb244418cf14bd7ef5734fce89079ef8d2cc24c",
+    "version": "0.0.6",
+    "sha256": "4d85422def8750242861c9ee5ab81a0c13a426d8169de99514f1e2556bdd1814",
+    "bytes": 1069147,
+    "dependencies": {
+      "wishbone-cuda": "=0.0.6"
+    }
+  },
+  "wishbone-physics": {
+    "keywords": [
+      "physics",
+      "simulation",
+      "scientific",
+      "dynamics",
+      "stochastic"
+    ],
+    "categories": [
+      "science",
+      "simulation"
+    ],
+    "revision": "9fb244418cf14bd7ef5734fce89079ef8d2cc24c",
+    "version": "0.0.5",
+    "sha256": "5437e745ef062488979cd509880e0d9f1dcf03c537e50a64547ea68e2721f58d",
+    "bytes": 67662,
+    "dependencies": {
+      "wishbone": "=0.0.6"
+    }
+  }
+}

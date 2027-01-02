@@ -1,0 +1,7 @@
+scenario,repeats,median_ns,min_ns,max_ns
+mechanics,11,12966,12751,15050
+integrators,11,13524,13445,16042
+fields,11,833233,306705,1109937
+stochastic,11,127139,124996,136051
+network,11,37711,35948,44862
+discrete,11,26956,25920,36095
