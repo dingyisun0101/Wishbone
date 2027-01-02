@@ -1,0 +1,89 @@
+name: Scientific verification
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      hardware:
+        description: Run the provisioned GPU qualification on main
+        type: boolean
+        required: false
+        default: false
+permissions:
+  contents: read
+env:
+  CARGO_BUILD_JOBS: "2"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+  RAYON_NUM_THREADS: "2"
+  OPENBLAS_NUM_THREADS: "1"
+  OMP_NUM_THREADS: "1"
+  RUSTDOCFLAGS: "-D warnings"
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: default
+            flags: ""
+          - profile: realtime
+            flags: --features wishbone/realtime
+          - profile: cuda
+            flags: --features wishbone/cuda,wishbone-physics/cuda
+          - profile: combined
+            flags: --all-features
+    name: Host – ${{ matrix.profile }}
+    env:
+      CUDA_VISIBLE_DEVICES: ""
+      FEATURES: ${{ matrix.flags }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Select the catalog toolchain
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt
+          rustup override set 1.100.1
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace $FEATURES --all-targets -- -D warnings
+      - run: cargo test --locked --workspace $FEATURES --no-fail-fast -- --test-threads=1
+      - name: Check the public guides and both API catalogs
+        if: matrix.profile == 'combined'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/checks"
+          source "$RUNNER_TEMP/checks/bin/activate"
+          python3 -m pip install -r benches/requirements.txt
+          python3 -m unittest discover -s benches
+          python3 tools/user_docs.py --check
+          python3 tools/test_memos.py
+          python3 benches/catalog.py --checks-only --external-limits --workers 2
+  hardware:
+    if: github.event_name == 'workflow_dispatch' && inputs.hardware && github.ref == 'refs/heads/main' && vars.WISHBONE_GPU_RUNNER == 'enabled'
+    needs: host
+    runs-on: [self-hosted, linux, wishbone-gpu]
+    timeout-minutes: 120
+    concurrency: wishbone-gpu
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify physical execution and capture the catalog
+        run: |
+          python3 benches/verify.py --hardware --workers 4 --output target/hardware
+          python3 benches/catalog.py --cuda --workers 4 --output target/timed
+          for trial in 1 2 3; do
+            cargo bench --locked --features cuda,realtime --bench realtime_cuda > "target/timed/latency-$trial.csv"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: physical-evidence
+          path: |
+            target/hardware/summary.json
+            target/timed/catalog.json.gz
+            target/timed/catalog/
+            target/timed/latency-*.csv
+          if-no-files-found: error
