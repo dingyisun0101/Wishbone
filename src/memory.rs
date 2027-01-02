@@ -291,6 +291,34 @@ enum Payload<T> {
     #[cfg(feature = "cuda")]
     Locked(Box<pinned::Loan<T>>),
 }
+/// A live charge acquired before building a payload of known maximum length.
+/// All writers bound their appends by the initial capacity. Failed builders
+/// release the charge along with the partial vector.
+pub(crate) struct Draft<T: Send + 'static> {
+    data: Vec<T>,
+    claim: Claim,
+}
+impl<T: Send + 'static> Draft<T> {
+    pub(crate) fn new(n: usize) -> Result<Self> {
+        let claim = Allocation::<T>::reserve(n)?;
+        let data = crate::storage::buffer(n)?;
+        Ok(Self { data, claim })
+    }
+    pub(crate) fn finish(self) -> Result<Allocation<T>> {
+        Allocation::commit(self.data, self.claim)
+    }
+}
+impl<T: Send + 'static> Deref for Draft<T> {
+    type Target = Vec<T>;
+    fn deref(&self) -> &Self::Target {
+        &self.data
+    }
+}
+impl<T: Send + 'static> DerefMut for Draft<T> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.data
+    }
+}
 /// A numerical vector with fixed capacity until explicitly replaced.
 #[derive(Debug)]
 pub(crate) struct Allocation<T: Send + 'static> {
@@ -330,32 +358,45 @@ impl<T: Send + 'static> Drop for Allocation<T> {
     }
 }
 impl<T: Send + 'static> Allocation<T> {
-    /// Reserve before allocating buffers sized from a validated external description.
-    pub(crate) fn filled(n: usize, value: T) -> Result<Self>
-    where
-        T: Clone,
-    {
+    fn reserve(n: usize) -> Result<Claim> {
         let bytes = n
             .checked_mul(size_of::<T>())
             .ok_or_else(|| Error::capacity("allocate"))?;
-        let claim = Runtime::active()?.budget.claim(bytes, false)?;
-        let mut data = crate::storage::buffer(n)?;
-        data.resize(n, value);
+        Runtime::active()?.budget.claim(bytes, false)
+    }
+    fn commit(data: Vec<T>, claim: Claim) -> Result<Self> {
+        if data.capacity().checked_mul(size_of::<T>()) != Some(claim.bytes) {
+            return Err(Error::capacity("unexpected allocation capacity"));
+        }
         Ok(Self::new(Payload::Vector {
             data,
             _claim: claim,
         }))
     }
+    pub(crate) fn build(n: usize, make: impl FnOnce() -> Result<Vec<T>>) -> Result<Self> {
+        let claim = Self::reserve(n)?;
+        Self::commit(make()?, claim)
+    }
+    pub(crate) fn copy(data: &[T]) -> Result<Self>
+    where
+        T: Copy,
+    {
+        let mut v = Draft::new(data.len())?;
+        v.extend_from_slice(data);
+        v.finish()
+    }
+    pub(crate) fn filled(n: usize, value: T) -> Result<Self>
+    where
+        T: Clone,
+    {
+        let mut v = Draft::new(n)?;
+        v.resize(n, value);
+        v.finish()
+    }
+    // Adoption of an existing allocation, e.g. user-supplied Values.
     pub(crate) fn from_vec(data: Vec<T>) -> Result<Self> {
-        let bytes = data
-            .capacity()
-            .checked_mul(size_of::<T>())
-            .ok_or_else(|| Error::capacity("allocate"))?;
-        let claim = Runtime::active()?.budget.claim(bytes, false)?;
-        Ok(Self::new(Payload::Vector {
-            data,
-            _claim: claim,
-        }))
+        let claim = Self::reserve(data.capacity())?;
+        Self::commit(data, claim)
     }
     fn new(data: Payload<T>) -> Self {
         Self {
@@ -438,10 +479,10 @@ impl<T: Send + 'static> Allocation<T> {
         T: Copy,
     {
         if self.len() == self.capacity() {
-            let mut next = crate::storage::buffer(self.len() + 1)?;
+            let mut next = Draft::new(self.len() + 1)?;
             next.extend_from_slice(self);
             next.insert(k, value);
-            *self = Self::from_vec(next)?;
+            *self = next.finish()?;
         } else {
             self.invalidate();
             self.exceptions().insert(k, value);

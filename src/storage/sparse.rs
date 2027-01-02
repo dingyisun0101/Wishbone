@@ -78,11 +78,14 @@ impl<D: crate::Domain, T: crate::DType> Entries<crate::Scalar<D, T>> {
 }
 impl<V: Send + 'static> Entries<V> {
     pub(crate) fn new(data: Vec<(usize, V)>) -> Result<Self> {
-        Ok(Self {
-            data: Allocation::from_vec(data)?,
+        Ok(Self::allocated(Allocation::from_vec(data)?))
+    }
+    pub(crate) fn allocated(data: Allocation<(usize, V)>) -> Self {
+        Self {
+            data,
             rows: Default::default(),
             finite: OnceLock::new(),
-        })
+        }
     }
 
     pub(crate) fn index(&self, n: usize, k: usize, transposed: bool) -> Option<Arc<Cached<Rows<V>>>>

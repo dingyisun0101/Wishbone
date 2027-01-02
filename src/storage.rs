@@ -263,9 +263,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
         let (base, used) = match &mut self.buffer {
             Buffer::Dense(v) => {
                 if Arc::get_mut(v).is_none() {
-                    let mut private = buffer(v.len())?;
-                    private.extend_from_slice(v);
-                    *v = Arc::new(Allocation::from_vec(private)?);
+                    *v = Arc::new(Allocation::copy(v)?);
                 }
                 Arc::get_mut(v).expect("private numerical buffer")[i] = value;
                 return Ok(());
@@ -291,19 +289,18 @@ impl<D: Domain, T: DType> Storage<D, T> {
         if used >= max {
             let from = self.describe().layout;
             let start = crate::runtime::layout_start();
-            let mut v = buffer(self.len)?;
+            let mut v = crate::memory::Draft::new(self.len)?;
             v.extend(self.iter());
             v[i] = value;
-            self.buffer = Buffer::Dense(Arc::new(Allocation::from_vec(v)?));
+            self.buffer = Buffer::Dense(Arc::new(v.finish()?));
             crate::runtime::layout_changed(from, self.describe(), start);
         } else if let Buffer::Sparse(_, v) = &mut self.buffer {
             let slot = v.partition_point(|e| e.0 < i);
             v.insert(slot, (i, value))?;
         } else {
             let start = crate::runtime::layout_start();
-            let mut v = buffer(1)?;
-            v.push((i, value));
-            self.buffer = Buffer::Sparse(base, Box::new(Entries::new(v)?));
+            let v = Allocation::filled(1, (i, value))?;
+            self.buffer = Buffer::Sparse(base, Box::new(Entries::allocated(v)));
             crate::runtime::layout_changed(Layout::Uniform, self.describe(), start);
         }
         Ok(())
@@ -335,7 +332,9 @@ impl<D: Domain, T: DType> Storage<D, T> {
         {
             return Ok(None);
         }
-        let mut out = buffer(capacity)?;
+        // A cancellation may leave only the background. Allocate only once
+        // an exception is needed, preserving evaluation in coordinate order.
+        let mut out = None;
         let (mut i, mut j, mut next) = (0, 0, 0);
         let mut background = None;
         while i < xs.len() || j < ys.len() {
@@ -357,18 +356,29 @@ impl<D: Domain, T: DType> Storage<D, T> {
             } else {
                 *b
             };
-            out.push((k, f(k, x, y)?));
+            let value = f(k, x, y)?;
+            if background.is_none_or(|bg| !bg.same_bits(&value)) {
+                if out.is_none() {
+                    out = Some(crate::memory::Draft::new(capacity)?);
+                }
+                if let Some(entries) = &mut out {
+                    entries.push((k, value));
+                }
+            }
             next = k + 1;
         }
         if next < self.len && background.is_none() {
             background = Some(f(next, *a, *b)?)
         }
         let bg = background.unwrap_or_else(Scalar::zero);
-        out.retain(|(_, v)| !bg.same_bits(v));
-        let data = if out.is_empty() {
-            Buffer::Uniform(bg)
-        } else {
-            Buffer::Sparse(bg, Box::new(Entries::new(out)?))
+        if let Some(entries) = &mut out {
+            entries.retain(|(_, v)| !bg.same_bits(v));
+        }
+        let data = match out {
+            Some(entries) if !entries.is_empty() => {
+                Buffer::Sparse(bg, Box::new(Entries::allocated(entries.finish()?)))
+            }
+            _ => Buffer::Uniform(bg),
         };
         Ok(Some(Self {
             id,
@@ -389,7 +399,7 @@ impl<D: Domain, T: DType> Storage<D, T> {
                 Buffer::Uniform(if len == 0 { Scalar::zero() } else { f(0, *bg)? })
             }
             Buffer::Sparse(bg, entries) => {
-                let mut transformed = buffer(entries.len())?;
+                let mut transformed = crate::memory::Draft::new(entries.len())?;
                 let mut background = None;
                 let mut next = 0;
                 for &(i, value) in entries.iter() {
@@ -407,12 +417,13 @@ impl<D: Domain, T: DType> Storage<D, T> {
                 if transformed.is_empty() {
                     Buffer::Uniform(bg)
                 } else {
-                    Buffer::Sparse(bg, Box::new(Entries::new(transformed)?))
+                    Buffer::Sparse(bg, Box::new(Entries::allocated(transformed.finish()?)))
                 }
             }
             Buffer::Dense(entries) => {
-                let result = crate::cpu::generate(len, 1, |i| f(i, entries[i]))?;
-                Buffer::Dense(Arc::new(Allocation::from_vec(result)?))
+                let result =
+                    Allocation::build(len, || crate::cpu::generate(len, 1, |i| f(i, entries[i])))?;
+                Buffer::Dense(Arc::new(result))
             }
         };
         Ok(Storage {
@@ -429,15 +440,9 @@ impl<D: Domain, T: DType> Storage<D, T> {
         let data = match &self.buffer {
             Buffer::Uniform(x) => Buffer::Uniform(*x),
             Buffer::Sparse(x, entries) => {
-                let mut v = buffer(entries.len())?;
-                v.extend_from_slice(entries);
-                Buffer::Sparse(*x, Box::new(Entries::new(v)?))
+                Buffer::Sparse(*x, Box::new(Entries::allocated(Allocation::copy(entries)?)))
             }
-            Buffer::Dense(entries) => {
-                let mut v = buffer(entries.len())?;
-                v.extend_from_slice(entries);
-                Buffer::Dense(Arc::new(Allocation::from_vec(v)?))
-            }
+            Buffer::Dense(entries) => Buffer::Dense(Arc::new(Allocation::copy(entries)?)),
         };
         Ok(Self {
             id: Owner::fresh(),

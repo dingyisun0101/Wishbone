@@ -1,7 +1,7 @@
 //! In-memory v0.1 snapshots. The caller supplies the expected digest independently.
 //! Compatible dense numerical buffers are shared until a write requires a private copy.
 mod codec;
-use crate::memory::Allocation;
+use crate::memory::{Allocation, Draft};
 use crate::{
     Axis, Category, DType, Domain, Error, Family, IndexSet, Key, Matrix, ObjectId, Property,
     Reason, Result, Role, Runtime, Scalar, Storage, Tensor, TensorSource, Vector, View, ViewMut,
@@ -338,7 +338,7 @@ fn capture_storage<D: Domain, T: DType>(
         }
         Buffer::Uniform(x) if cfg!(target_endian = "little") => (
             Layout::Uniform,
-            ImmutableRegion(Arc::new(Allocation::from_vec(vec![*x])?)),
+            ImmutableRegion(Arc::new(Allocation::filled(1, *x)?)),
         ),
         Buffer::Sparse(bg, entries) => {
             let width = size_of::<Scalar<D, T>>();
@@ -347,25 +347,25 @@ fn capture_storage<D: Domain, T: DType>(
                 .checked_mul(width + 8)
                 .and_then(|n| n.checked_add(width))
                 .ok_or_else(|| Error::capacity("serialize"))?;
-            let mut bytes = buffer(n)?;
+            let mut bytes = Draft::new(n)?;
             codec::append(&mut bytes, bg);
             for &(i, x) in entries.iter() {
                 bytes.extend_from_slice(&(i as u64).to_le_bytes());
                 codec::append(&mut bytes, &x);
             }
-            (Layout::Sparse, ImmutableRegion::new(bytes))
+            (Layout::Sparse, ImmutableRegion(Arc::new(bytes.finish()?)))
         }
         Buffer::Dense(v) => {
-            let mut bytes = buffer(size_of_val(&v[..]))?;
+            let mut bytes = Draft::new(size_of_val(&v[..]))?;
             for x in v.iter() {
                 codec::append(&mut bytes, x)
             }
-            (Layout::Dense, ImmutableRegion::new(bytes))
+            (Layout::Dense, ImmutableRegion(Arc::new(bytes.finish()?)))
         }
         Buffer::Uniform(x) => {
-            let mut bytes = buffer(size_of_val(x))?;
+            let mut bytes = Draft::new(size_of_val(x))?;
             codec::append(&mut bytes, x);
-            (Layout::Uniform, ImmutableRegion::new(bytes))
+            (Layout::Uniform, ImmutableRegion(Arc::new(bytes.finish()?)))
         }
     };
     Ok(Captured {
@@ -391,7 +391,29 @@ fn capture_storage<D: Domain, T: DType>(
 }
 // Identity roots have no numerical domain. Their axes share the same recorded
 // namespace as every numerical and graph root in the snapshot.
-fn capture_metadata(form: Form, axes: &[Axis], payload: Vec<u8>) -> Captured {
+fn encode_json(value: &impl Serialize) -> Result<Allocation<u8>> {
+    // Measure variable-length payloads without retaining a second byte vector.
+    struct Size(usize);
+    impl std::io::Write for Size {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0 = self
+                .0
+                .checked_add(b.len())
+                .ok_or_else(|| std::io::Error::other("region too large"))?;
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut length = Size(0);
+    serde_json::to_writer(&mut length, value).map_err(|e| format_error(e.to_string()))?;
+    let mut data = Allocation::filled(length.0, 0u8)?;
+    serde_json::to_writer(&mut data[..], value).map_err(|e| format_error(e.to_string()))?;
+    Ok(data)
+}
+
+fn capture_metadata(form: Form, axes: &[Axis], payload: Allocation<u8>) -> Captured {
     Captured {
         fields: Vec::new(),
         spec: Spec {
@@ -410,12 +432,12 @@ fn capture_metadata(form: Form, axes: &[Axis], payload: Vec<u8>) -> Captured {
             bytes: payload.len(),
             digest: [0; 32],
         },
-        region: ImmutableRegion::new(payload),
+        region: ImmutableRegion(Arc::new(payload)),
     }
 }
 impl Capture for crate::geometry::UnorderedPairs {
     fn capture(&self) -> Result<Captured> {
-        let mut bytes = crate::storage::buffer(
+        let mut bytes = Draft::new(
             self.pairs
                 .len()
                 .checked_mul(16)
@@ -428,7 +450,7 @@ impl Capture for crate::geometry::UnorderedPairs {
         Ok(capture_metadata(
             Form::UnorderedPairs,
             std::slice::from_ref(&self.axis),
-            bytes,
+            bytes.finish()?,
         ))
     }
 }
@@ -468,7 +490,7 @@ fn capture_assignments<const N: usize>(
 ) -> Result<Captured> {
     let mut axes = family.data.axes.to_vec();
     axes.push(family.data.categories.clone());
-    let mut bytes = buffer(
+    let mut bytes = Draft::new(
         family
             .data
             .ordinals
@@ -484,7 +506,7 @@ fn capture_assignments<const N: usize>(
     Ok(capture_metadata(
         Form::Assignments { width, native },
         &axes,
-        bytes,
+        bytes.finish()?,
     ))
 }
 impl<const N: usize> Capture for Family<crate::Index, N> {
@@ -590,14 +612,21 @@ fn weights_form<T: DType>() -> Form {
 }
 impl<T: DType> Capture for crate::random::IntegerWeights<T> {
     fn capture(&self) -> Result<Captured> {
-        let mut bytes = self.capacity.to_le_bytes().to_vec();
+        let n = self
+            .weights
+            .len()
+            .checked_mul(size_of::<T::Word>())
+            .and_then(|n| n.checked_add(size_of_val(&self.capacity)))
+            .ok_or_else(|| Error::capacity("weights"))?;
+        let mut bytes = Draft::new(n)?;
+        bytes.extend_from_slice(&self.capacity.to_le_bytes());
         for x in self.weights.iter() {
             bytes.extend_from_slice(&T::bits(x.parts[0]).to_le_bytes()[..size_of::<T::Word>()]);
         }
         Ok(capture_metadata(
             weights_form::<T>(),
             std::slice::from_ref(&self.axis),
-            bytes,
+            bytes.finish()?,
         ))
     }
 }
@@ -672,7 +701,7 @@ impl Capture for crate::random::NativeStream {
         Ok(capture_metadata(
             Form::NativeStream,
             &[],
-            serde_json::to_vec(self).map_err(|_| format_error("native stream"))?,
+            encode_json(self)?,
         ))
     }
 }
@@ -694,8 +723,7 @@ impl Decode for crate::random::NativeStream {
 }
 impl Capture for crate::random::RandomStream {
     fn capture(&self) -> Result<Captured> {
-        let state = serde_json::to_vec(&self.describe())
-            .map_err(|_| format_error("random stream state"))?;
+        let state = encode_json(&self.describe())?;
         Ok(capture_metadata(Form::RandomStream, &self.axes()?, state))
     }
 }
@@ -717,13 +745,17 @@ impl Capture for Axis {
         Ok(capture_metadata(
             Form::Axis,
             std::slice::from_ref(self),
-            vec![],
+            Allocation::filled(0, 0u8)?,
         ))
     }
 }
 impl Capture for IndexSet {
     fn capture(&self) -> Result<Captured> {
-        Ok(capture_metadata(Form::Set, &[self.axis()], vec![]))
+        Ok(capture_metadata(
+            Form::Set,
+            &[self.axis()],
+            Allocation::filled(0, 0u8)?,
+        ))
     }
 }
 impl Capture for crate::Index {
@@ -731,7 +763,7 @@ impl Capture for crate::Index {
         Ok(capture_metadata(
             Form::Index,
             &[IndexSet::existing(vec![self.clone()])?.axis()],
-            vec![],
+            Allocation::filled(0, 0u8)?,
         ))
     }
 }
@@ -742,12 +774,22 @@ impl<const N: usize, const S: usize> Capture for crate::Indexer<N, S> {
         axes.extend_from_slice(target);
         let pairs = self.record();
         let direct = pairs.is_none();
-        let mut payload = Vec::new();
+        let mut payload = Draft::new(
+            pairs
+                .as_ref()
+                .map_or(0, Vec::len)
+                .checked_mul(16)
+                .ok_or_else(|| Error::capacity("indexer"))?,
+        )?;
         for (a, b) in pairs.unwrap_or_default() {
             payload.extend_from_slice(&(a as u64).to_le_bytes());
             payload.extend_from_slice(&(b as u64).to_le_bytes());
         }
-        let mut root = capture_metadata(Form::Indexer { sources: S, direct }, &axes, payload);
+        let mut root = capture_metadata(
+            Form::Indexer { sources: S, direct },
+            &axes,
+            payload.finish()?,
+        );
         root.spec.entries = length(target)?;
         root.spec.history = SourceAxes::record(self.history());
         Ok(root)
@@ -841,10 +883,10 @@ impl<M: MemberType, const N: usize> Capture for Family<M, N> {
 impl<D: Domain, T: DType, const N: usize> Capture for View<'_, D, T, N> {
     fn capture(&self) -> Result<Captured> {
         let n = length(&self.plan.axes)?;
-        let mut data = buffer(n)?;
+        let mut data = Draft::new(n)?;
         data.extend((0..n).map(|i| self.get(i)));
         capture_storage(
-            &Storage::dense(crate::runtime::Owner::fresh(), data)?,
+            &Storage::allocated(crate::runtime::Owner::fresh(), data.finish()?),
             &self.plan.axes,
             Form::Tensor,
             0,
@@ -882,7 +924,7 @@ impl<D: crate::graph::Direction, A: crate::graph::Arity> Capture for crate::Grap
                 i.position,
             ));
         }
-        let bytes = serde_json::to_vec(&entries).map_err(|e| format_error(e.to_string()))?;
+        let bytes = encode_json(&entries)?;
         let mut capture = capture_metadata(graph_form::<D, A>(), &axes, bytes);
         for ((entity, name), value) in &r.attributes {
             capture
@@ -1867,15 +1909,15 @@ impl Entry {
                 if let Ok(existing) = region.downcast::<Allocation<Scalar<D, T>>>() {
                     Buffer::Dense(existing)
                 } else {
-                    let mut values = buffer(spec.entries)?;
+                    let mut values = Draft::new(spec.entries)?;
                     for word in bytes.chunks_exact(width) {
                         values.push(scalar(word))
                     }
-                    Buffer::Dense(Arc::new(Allocation::from_vec(values)?))
+                    Buffer::Dense(Arc::new(values.finish()?))
                 }
             }
             Layout::Sparse => {
-                let mut entries = buffer((bytes.len() - width) / (width + 8))?;
+                let mut entries = Draft::new((bytes.len() - width) / (width + 8))?;
                 for item in bytes[width..].chunks_exact(width + 8) {
                     let index = usize::try_from(u64::from_le_bytes(item[..8].try_into().unwrap()))
                         .map_err(|_| format_error("sparse index width"))?;
@@ -1883,7 +1925,7 @@ impl Entry {
                 }
                 Buffer::Sparse(
                     scalar(&bytes[..width]),
-                    Box::new(crate::storage::Entries::new(entries)?),
+                    Box::new(crate::storage::Entries::allocated(entries.finish()?)),
                 )
             }
         };
