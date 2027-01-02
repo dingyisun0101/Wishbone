@@ -1,0 +1,35 @@
+{
+  "ci": "https://github.com/dingyisun0101/Wishbone/actions/runs/53273259214",
+  "diagnostics": 172,
+  "extracted_consumer": [
+    "default",
+    "realtime",
+    "cuda",
+    "cuda,realtime"
+  ],
+  "initial": {
+    "nonpassing": [
+      "field"
+    ],
+    "replayed": true,
+    "sustained": {
+      "passed": 20,
+      "unverified": 1
+    }
+  },
+  "license": "MITNA-1.1.471",
+  "nonpassing": [
+    "batchmvf64"
+  ],
+  "published": false,
+  "replayed": true,
+  "revision": "e53811f77cf562108616de3b170eb384b5396321",
+  "source_links_checked": 63,
+  "status": "withheld",
+  "sustained": {
+    "passed": 20,
+    "unverified": 1
+  },
+  "timed": 2940,
+  "workspace_dry_run": true
+}
