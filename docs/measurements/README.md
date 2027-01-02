@@ -8,6 +8,7 @@ The [0.0.4 release record](2cd9668/README.md) covers the published guides, packa
 
 | Study | What it measures |
 | --- | --- |
+| [Scientific regressions and changing CUDA probes](525bded/README.md) | Numerical, stochastic and memory checks, all 911 executable catalog entries and 36,864 CUDA updates checked against a changing reference. |
 | [Prepared CUDA steps](fe7992f/README.md) | Host submission and completion times for full and selective readback, including competition with an ordinary GPU calculation. |
 | [0.0.5 and physics 0.0.4](0d74ea6/README.md) | All 21 large workloads passed. Includes whole-set axis timings, 2,491 catalog entries, all-size diagnostic results and a migration guide. |
 | [0.0.2 and physics 0.0.1](a94382a/README.md) | All 21 large workloads passed. The record includes the 2,443-entry numerical catalog, model checks, release archives and remaining PiP replay costs. |

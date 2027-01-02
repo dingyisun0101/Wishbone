@@ -1,0 +1,58 @@
+{
+  "checked": 911,
+  "contract": "f972c766a8083539ecfc54b23fd94e545a01ddeed8e2936760f5c1ddb1e35171",
+  "declarations": 1647,
+  "entries": 2558,
+  "groups": [
+    {
+      "checked": 707,
+      "entries": 707,
+      "group": "Methods",
+      "timed": 707
+    },
+    {
+      "checked": 10,
+      "entries": 10,
+      "group": "Functions",
+      "timed": 10
+    },
+    {
+      "checked": 2,
+      "entries": 2,
+      "group": "Macros",
+      "timed": 2
+    },
+    {
+      "checked": 138,
+      "entries": 138,
+      "group": "Constructors and markers",
+      "timed": 138
+    },
+    {
+      "checked": 54,
+      "entries": 54,
+      "group": "Constants",
+      "timed": 54
+    }
+  ],
+  "hardware": true,
+  "kinds": {
+    "associatedconstant": 40,
+    "associatedtype": 13,
+    "constant": 14,
+    "enum": 61,
+    "fn": 10,
+    "impl": 942,
+    "macro": 2,
+    "method": 707,
+    "reexport": 9,
+    "struct": 215,
+    "structfield": 293,
+    "trait": 23,
+    "type": 5,
+    "variant": 224
+  },
+  "pending": [],
+  "scenarios": 477,
+  "timed": 911
+}

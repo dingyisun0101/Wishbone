@@ -29,6 +29,8 @@ Use `Draw::NEXT` with a mutable stream when sequence order is part of the experi
 
 ## Preserve the address scheme
 
+Record `stream.describe().version` with each experiment. Indexed mapping revision 2 assigns separate draws to nested Cartesian components and mixture branches, including laws that shuffle or sample the whole group in advance. Revision 1 could reuse those draws, so review earlier experiments that assumed independent components. To continue a revision 1 checkpoint, use its original Wishbone revision. The [mapping contract](../contracts/api/randomness.md) describes the change.
+
 Record the generator, seed, branch names, event numbering, dtype, distribution and mapping from items to draw positions. When particles change order, verify how the selected sampling mode associates draws with identities. A shared seed by itself does not establish the mapping.
 
 For paired experiments, use `Experiment::splitmix64` and give the corresponding cases the same group and replicate. Checkpoint the assignments. Keep unrelated random variables on separate branches.

@@ -1,0 +1,478 @@
+scenario,exercises,entries,samples,median_ns,mad_ns,min_ns,max_ns
+RuntimeConfig.start_managed,RuntimeConfig.start_managed,1,1,119268779,,119268779,119268779
+Runtime.grant,Runtime.grant ExecutionScope.device ExecutionScope.memory_usage ExecutionScope.run ExecutionScope.statistics,5,11,28625,3102,23571,41546
+RuntimeConfig.start,RuntimeConfig.start,1,1,84736745,,84736745,84736745
+PrepareRealtime.prepare_realtime,PrepareRealtime.prepare_realtime Preparation.map Prepared.read_component Prepared.write_component Prepared.execute Prepared.statistics Prepared.finish StepError.Position,8,11,1469,38,1425,5005
+Preparation.stencil,Preparation.stencil,1,11,1277,39,1211,5670
+Preparation.convolution,Preparation.convolution,1,11,1360,11,1337,2064
+Prepared.submit,Prepared.submit Prepared.try_complete,2,11,17411906,201503,17084926,17911218
+Prepared.observe_components,Prepared.observe_components Observed.execute Observed.finish Observed.read_component Observed.statistics Observed.submit Observed.try_complete Observed.write_component StepError.Unobserved,9,11,18071928,243844,17616636,19263495
+Scalar.additive_identity,Scalar.additive_identity Scalar.multiplicative_identity Scalar.numeric_order Scalar.within_tolerance Estimate.CorrelationTime Estimate.Variance Integral.CrossingPeriod Vector.new.estimate Vector.new.least_squares_fit Vector.new.trajectory_integral,10,11,5027,117,4820,7502
+Grid.coordinates,Grid.coordinates Grid.spacing Grid.uniform Tridiagonal.factor Vector.new.conjugate_gradient Vector.new.grid_integral Vector.new.linear_system_solution Vector.slot.grid_laplacian Vector.slot.runge_kutta_step Vector.slot.tridiagonal_solution Matrix.new.symmetric_eigenpairs,11,11,15707,293,15356,18674
+Fourier.new,Fourier.new Fourier.wave_numbers Vector.new.inverse_real_fourier_transform Vector.new.real_fourier_transform Vector.slot.fourier_transform,5,11,24360,445,23915,26875
+CellList.new,CellList.new CellList.rebuild CellList.describe CellList.visit_candidates Cartesian.pair_geometry Cartesian.displacement Cartesian.displacement_in_image Cartesian.distance Cartesian.image_after_crossings Cartesian.nearest_image Cartesian.new Cartesian.periods Cartesian.visit_neighbors DISTANCE_VERSION DegreeLimits.incident Search.Incident Matrix.new.periodic_sign_products degree_matching,18,11,7777,168,7520,9589
+PairSequence.fill_pairs,PairSequence.fill_pairs PairSequence.pair_at PairSequence.pairs Random.indexed_pairs Random.lattice_pairs StepLaw.Fixed StepLaw.Mixture StepLaw.PowerRadius StepLaw.UniformRadius,9,11,75802,396,74717,81279
+Calibration.select_alternative,Calibration.select_alternative Experiment.splitmix64 Experiment.stream Experiment.checkpoint Experiment.restore Scalar.binary_digit Rational.new Rational.new.rational_approximation Rational.slot.rational_arithmetic Rational.terms Scalar.slot.exponential_minus_one,11,11,6576,116,6371,10287
+Calculation.transition,Calculation.transition State.validate_successor,2,11,215,3,212,249
+Scalar.slot.scalar_addition,Scalar.slot.scalar_addition,1,11,121,1,116,196
+Scalar.transfer.scalar_addition,Scalar.transfer.scalar_addition,1,11,119,1,117,143
+Expression.scalar_addition,Expression.scalar_addition,1,11,671,30,605,1236
+Scalar.slot.scalar_subtraction,Scalar.slot.scalar_subtraction,1,11,121,2,119,208
+Scalar.transfer.scalar_subtraction,Scalar.transfer.scalar_subtraction,1,11,124,4,119,256
+Expression.scalar_subtraction,Expression.scalar_subtraction,1,11,647,17,612,794
+Scalar.slot.scalar_multiplication,Scalar.slot.scalar_multiplication,1,11,121,1,119,159
+Scalar.transfer.scalar_multiplication,Scalar.transfer.scalar_multiplication,1,11,121,1,119,149
+Expression.scalar_multiplication,Expression.scalar_multiplication,1,11,653,13,605,795
+Scalar.slot.scalar_division,Scalar.slot.scalar_division,1,11,119,2,117,168
+Scalar.transfer.scalar_division,Scalar.transfer.scalar_division,1,11,120,1,118,146
+Expression.scalar_division,Expression.scalar_division,1,11,630,6,605,772
+Scalar.slot.additive_inverse,Scalar.slot.additive_inverse,1,11,106,1,104,287
+Scalar.transfer.additive_inverse,Scalar.transfer.additive_inverse,1,11,109,2,106,152
+Expression.additive_inverse,Expression.additive_inverse,1,11,661,18,632,781
+Scalar.slot.complex_conjugate,Scalar.slot.complex_conjugate,1,11,108,1,107,229
+Scalar.transfer.complex_conjugate,Scalar.transfer.complex_conjugate,1,11,116,5,110,137
+Expression.complex_conjugate,Expression.complex_conjugate,1,11,672,21,635,863
+Scalar.slot.power,Scalar.slot.power,1,11,131,1,129,233
+Scalar.transfer.power,Scalar.transfer.power,1,11,135,4,131,164
+Expression.power,Expression.power,1,11,746,43,698,946
+Scalar.slot.square_root,Scalar.slot.square_root,1,11,114,2,111,218
+Scalar.transfer.square_root,Scalar.transfer.square_root,1,11,117,3,114,162
+Expression.square_root,Expression.square_root,1,11,704,19,642,914
+Scalar.slot.exponential,Scalar.slot.exponential,1,11,110,1,107,188
+Scalar.transfer.exponential,Scalar.transfer.exponential,1,11,113,1,111,140
+Expression.exponential,Expression.exponential,1,11,693,40,651,847
+Scalar.slot.natural_logarithm,Scalar.slot.natural_logarithm,1,11,119,2,115,196
+Scalar.transfer.natural_logarithm,Scalar.transfer.natural_logarithm,1,11,122,2,119,156
+Expression.natural_logarithm,Expression.natural_logarithm,1,11,693,23,651,776
+Scalar.slot.sine,Scalar.slot.sine,1,11,114,2,112,211
+Scalar.transfer.sine,Scalar.transfer.sine,1,11,118,2,115,143
+Expression.sine,Expression.sine,1,11,686,21,643,861
+Scalar.slot.cosine,Scalar.slot.cosine,1,11,114,1,111,194
+Scalar.transfer.cosine,Scalar.transfer.cosine,1,11,116,1,114,157
+Expression.cosine,Expression.cosine,1,11,691,26,655,833
+Scalar.slot.magnitude,Scalar.slot.magnitude,1,11,118,1,117,291
+Scalar.transfer.magnitude,Scalar.transfer.magnitude,1,11,122,2,118,153
+Expression.magnitude,Expression.magnitude,1,11,690,21,651,801
+Scalar.slot.squared_magnitude,Scalar.slot.squared_magnitude,1,11,115,0,115,201
+Scalar.transfer.squared_magnitude,Scalar.transfer.squared_magnitude,1,11,122,1,119,144
+Expression.squared_magnitude,Expression.squared_magnitude,1,11,686,16,663,740
+Scalar.slot.integer_square_root,Scalar.slot.integer_square_root,1,11,126,2,123,337
+Scalar.transfer.integer_square_root,Scalar.transfer.integer_square_root,1,11,128,1,126,161
+Expression.integer_square_root,Expression.integer_square_root,1,11,761,20,707,1043
+Scalar.slot.hypotenuse,Scalar.slot.hypotenuse,1,11,118,1,116,198
+Scalar.transfer.hypotenuse,Scalar.transfer.hypotenuse,1,11,120,1,119,146
+Expression.hypotenuse,Expression.hypotenuse,1,11,722,48,670,885
+Scalar.slot.minimum,Scalar.slot.minimum,1,11,138,1,134,282
+Scalar.transfer.minimum,Scalar.transfer.minimum,1,11,136,3,133,175
+Expression.minimum,Expression.minimum,1,11,745,22,712,869
+Scalar.slot.maximum,Scalar.slot.maximum,1,11,136,11,122,219
+Scalar.transfer.maximum,Scalar.transfer.maximum,1,11,131,2,125,153
+Expression.maximum,Expression.maximum,1,11,798,64,710,939
+Scalar.slot.clamp,Scalar.slot.clamp,1,11,149,12,134,280
+Scalar.transfer.clamp,Scalar.transfer.clamp,1,11,146,11,134,183
+Expression.clamp,Expression.clamp,1,11,825,14,804,1017
+Scalar.slot.periodic_representative,Scalar.slot.periodic_representative,1,11,123,3,120,253
+Scalar.transfer.periodic_representative,Scalar.transfer.periodic_representative,1,11,128,1,126,164
+Expression.periodic_representative,Expression.periodic_representative,1,11,728,14,701,884
+Scalar.slot.reflection_into_interval,Scalar.slot.reflection_into_interval,1,11,125,3,122,257
+Scalar.transfer.reflection_into_interval,Scalar.transfer.reflection_into_interval,1,11,124,3,120,156
+Expression.reflection_into_interval,Expression.reflection_into_interval,1,11,719,27,669,876
+Scalar.slot.floor,Scalar.slot.floor,1,11,111,1,110,182
+Scalar.transfer.floor,Scalar.transfer.floor,1,11,114,2,112,143
+Expression.floor,Expression.floor,1,11,669,25,640,797
+Scalar.slot.ceiling,Scalar.slot.ceiling,1,11,105,1,104,360
+Scalar.transfer.ceiling,Scalar.transfer.ceiling,1,11,109,2,107,149
+Expression.ceiling,Expression.ceiling,1,11,667,16,651,944
+Scalar.slot.round,Scalar.slot.round,1,11,120,2,118,208
+Scalar.transfer.round,Scalar.transfer.round,1,11,122,2,118,146
+Expression.round,Expression.round,1,11,662,10,646,773
+Scalar.slot.next_down,Scalar.slot.next_down,1,11,111,1,109,203
+Scalar.transfer.next_down,Scalar.transfer.next_down,1,11,116,3,112,141
+Expression.next_down,Expression.next_down,1,11,655,12,642,780
+Scalar.slot.next_up,Scalar.slot.next_up,1,11,111,1,110,191
+Scalar.transfer.next_up,Scalar.transfer.next_up,1,11,116,1,114,149
+Expression.next_up,Expression.next_up,1,11,670,24,642,860
+Scalar.slot.euclidean_remainder,Scalar.slot.euclidean_remainder,1,11,148,4,142,267
+Scalar.transfer.euclidean_remainder,Scalar.transfer.euclidean_remainder,1,11,150,3,146,213
+Expression.euclidean_remainder,Expression.euclidean_remainder,1,11,820,27,786,997
+Scalar.complex.magnitude,Scalar.complex.magnitude Expression.complex.magnitude,2,11,1406,8,1372,1653
+Scalar.complex.squared_magnitude,Scalar.complex.squared_magnitude Expression.complex.squared_magnitude,2,11,1153,20,1132,1367
+Scalar.new,Scalar.new Scalar.components Scalar.is_finite scalar! Scalar.has_odd_reflection_count,5,11,118,5,113,171
+Scalar.new.copy,Scalar.new.copy Calculation.execute_on ResultIn.result_in Calculation.owned.finish,4,11,107,1,105,148
+Scalar.new.convert,Scalar.new.convert,1,11,125,6,119,235
+Scalar.transfer.convert,Scalar.transfer.convert Calculation.transfer.finish,2,11,134,9,119,171
+Calculation.mut.finish,Calculation.mut.finish,1,11,129,0,127,191
+Vector.slot.additive_inverse,Vector.slot.additive_inverse,1,11,629,26,589,974
+Vector.slot.complex_conjugate,Vector.slot.complex_conjugate,1,11,623,18,595,762
+Vector.slot.componentwise_addition,Vector.slot.componentwise_addition,1,11,665,16,633,894
+Vector.slot.componentwise_division,Vector.slot.componentwise_division,1,11,656,29,614,871
+Vector.slot.componentwise_multiplication,Vector.slot.componentwise_multiplication,1,11,666,16,642,751
+Vector.slot.componentwise_subtraction,Vector.slot.componentwise_subtraction,1,11,635,9,623,765
+Vector.slot.scalar_division,Vector.slot.scalar_division,1,11,621,22,594,744
+Vector.slot.scalar_multiplication,Vector.slot.scalar_multiplication,1,11,618,17,580,715
+Vector.transfer.additive_inverse,Vector.transfer.additive_inverse,1,11,702,37,567,742
+Vector.transfer.complex_conjugate,Vector.transfer.complex_conjugate,1,11,588,33,555,783
+Vector.transfer.componentwise_addition,Vector.transfer.componentwise_addition,1,11,734,61,615,872
+Vector.transfer.componentwise_division,Vector.transfer.componentwise_division,1,11,691,44,615,861
+Vector.transfer.componentwise_multiplication,Vector.transfer.componentwise_multiplication,1,11,687,73,596,826
+Vector.transfer.componentwise_subtraction,Vector.transfer.componentwise_subtraction,1,11,683,28,610,836
+Vector.transfer.scalar_division,Vector.transfer.scalar_division,1,11,670,60,589,802
+Vector.transfer.scalar_multiplication,Vector.transfer.scalar_multiplication,1,11,693,34,598,740
+Vector.slot.convolution,Vector.slot.convolution,1,11,1144,47,1056,1466
+Vector.slot.stencil,Vector.slot.stencil,1,11,859,13,824,969
+Vector.slot.map,Vector.slot.map,1,11,911,28,878,970
+Vector.new.convert,Vector.new.convert,1,11,647,32,613,943
+Vector.transfer.convert,Vector.transfer.convert,1,11,703,77,607,989
+Vector.new.copy,Vector.new.copy,1,11,642,16,605,737
+Vector.read.additive_inverse,Vector.read.additive_inverse,1,11,881,13,839,1240
+Vector.read.complex_conjugate,Vector.read.complex_conjugate,1,11,886,26,853,1025
+Vector.read.componentwise_addition,Vector.read.componentwise_addition,1,11,900,9,871,1115
+Vector.read.componentwise_division,Vector.read.componentwise_division,1,11,922,29,888,1123
+Vector.read.componentwise_multiplication,Vector.read.componentwise_multiplication,1,11,988,18,965,1134
+Vector.read.componentwise_subtraction,Vector.read.componentwise_subtraction,1,11,866,17,846,1320
+Vector.read.scalar_division,Vector.read.scalar_division,1,11,890,19,853,1023
+Vector.read.scalar_multiplication,Vector.read.scalar_multiplication,1,11,868,15,847,1007
+Vector.writable.additive_inverse,Vector.writable.additive_inverse,1,11,1007,22,934,1372
+Vector.writable.complex_conjugate,Vector.writable.complex_conjugate,1,11,1067,38,956,1200
+Vector.writable.componentwise_addition,Vector.writable.componentwise_addition,1,11,1011,9,949,1257
+Vector.writable.componentwise_division,Vector.writable.componentwise_division,1,11,1002,19,966,1152
+Vector.writable.componentwise_multiplication,Vector.writable.componentwise_multiplication,1,11,998,13,961,1133
+Vector.writable.componentwise_subtraction,Vector.writable.componentwise_subtraction,1,11,994,15,976,1125
+Vector.writable.scalar_division,Vector.writable.scalar_division,1,11,977,14,951,1152
+Vector.writable.scalar_multiplication,Vector.writable.scalar_multiplication,1,11,968,15,945,1161
+Vector.write.additive_inverse,Vector.write.additive_inverse,1,11,1328,69,1225,1463
+Vector.write.complex_conjugate,Vector.write.complex_conjugate,1,11,811,49,741,1096
+Vector.write.componentwise_addition,Vector.write.componentwise_addition,1,11,1363,60,1251,1739
+Vector.write.componentwise_division,Vector.write.componentwise_division,1,11,1342,66,1276,3678
+Vector.write.componentwise_multiplication,Vector.write.componentwise_multiplication,1,11,1341,57,1247,1677
+Vector.write.componentwise_subtraction,Vector.write.componentwise_subtraction,1,11,1307,60,1221,1492
+Vector.write.scalar_division,Vector.write.scalar_division,1,11,1332,43,1268,1443
+Vector.write.scalar_multiplication,Vector.write.scalar_multiplication,1,11,1247,32,1191,1406
+Vector.read.convolution,Vector.read.convolution,1,11,1154,60,1078,1412
+Vector.read.stencil,Vector.read.stencil,1,11,855,13,834,1077
+Vector.read.map,Vector.read.map,1,11,915,29,870,1151
+Vector.writable.convolution,Vector.writable.convolution,1,11,1210,23,1166,1337
+Vector.writable.stencil,Vector.writable.stencil,1,11,997,24,960,1185
+Vector.writable.map,Vector.writable.map,1,11,1059,23,1029,1216
+Vector.write.convolution,Vector.write.convolution,1,11,1620,9,1577,1975
+Vector.write.stencil,Vector.write.stencil,1,11,966,29,932,1278
+Vector.write.map,Vector.write.map,1,11,1425,8,1396,1666
+Vector.slot.matrix_vector_product,Vector.slot.matrix_vector_product,1,11,1311,35,1254,1612
+Vector.read.matrix_vector_product,Vector.read.matrix_vector_product,1,11,1281,40,1241,1526
+Vector.writable.matrix_vector_product,Vector.writable.matrix_vector_product,1,11,1483,19,1435,1661
+Vector.write.matrix_vector_product,Vector.write.matrix_vector_product,1,11,1820,30,1776,2071
+Vector.read.copy,Vector.read.copy,1,11,859,29,825,1064
+Vector.writable.copy,Vector.writable.copy,1,11,992,16,956,1196
+Vector.new.cross_product,Vector.new.cross_product,1,11,1057,23,1022,1189
+Vector.mutate.cross_product,Vector.mutate.cross_product,1,11,1426,14,1408,1532
+Vector.new.outer_product,Vector.new.outer_product,1,11,1010,17,981,1229
+Vector.new.extract_slice,Vector.new.extract_slice,1,11,931,13,918,1030
+Vector.new.inner_product,Vector.new.inner_product,1,11,1382,24,1352,1498
+Vector.new.euclidean_norm,Vector.new.euclidean_norm Vector.new.euclidean_normalization Vector.mutate.euclidean_normalization,3,11,2015,50,1924,2356
+Matrix.slot.additive_inverse,Matrix.slot.additive_inverse,1,11,684,17,648,976
+Matrix.slot.complex_conjugate,Matrix.slot.complex_conjugate,1,11,677,22,645,806
+Matrix.slot.componentwise_addition,Matrix.slot.componentwise_addition,1,11,716,20,696,776
+Matrix.slot.componentwise_division,Matrix.slot.componentwise_division,1,11,800,29,685,844
+Matrix.slot.componentwise_multiplication,Matrix.slot.componentwise_multiplication,1,11,697,13,671,806
+Matrix.slot.componentwise_subtraction,Matrix.slot.componentwise_subtraction,1,11,713,19,691,774
+Matrix.slot.scalar_division,Matrix.slot.scalar_division,1,11,677,22,650,814
+Matrix.slot.scalar_multiplication,Matrix.slot.scalar_multiplication,1,11,663,17,646,814
+Matrix.transfer.additive_inverse,Matrix.transfer.additive_inverse,1,11,676,34,631,771
+Matrix.transfer.complex_conjugate,Matrix.transfer.complex_conjugate,1,11,650,12,627,711
+Matrix.transfer.componentwise_addition,Matrix.transfer.componentwise_addition,1,11,701,24,656,840
+Matrix.transfer.componentwise_division,Matrix.transfer.componentwise_division,1,11,695,24,646,921
+Matrix.transfer.componentwise_multiplication,Matrix.transfer.componentwise_multiplication,1,11,707,25,662,901
+Matrix.transfer.componentwise_subtraction,Matrix.transfer.componentwise_subtraction,1,11,666,9,644,838
+Matrix.transfer.scalar_division,Matrix.transfer.scalar_division,1,11,630,11,619,762
+Matrix.transfer.scalar_multiplication,Matrix.transfer.scalar_multiplication,1,11,628,10,610,774
+Matrix.slot.convolution,Matrix.slot.convolution,1,11,1480,39,1419,2038
+Matrix.slot.stencil,Matrix.slot.stencil,1,11,987,23,959,1295
+Matrix.slot.map,Matrix.slot.map,1,11,1067,12,1053,1299
+Matrix.new.convert,Matrix.new.convert,1,11,706,14,677,1042
+Matrix.transfer.convert,Matrix.transfer.convert,1,11,757,41,689,893
+Matrix.new.copy,Matrix.new.copy,1,11,699,25,660,797
+Matrix.read.additive_inverse,Matrix.read.additive_inverse,1,11,1018,15,977,1302
+Matrix.read.complex_conjugate,Matrix.read.complex_conjugate,1,11,1057,46,1001,1151
+Matrix.read.componentwise_addition,Matrix.read.componentwise_addition,1,11,1112,19,1075,1324
+Matrix.read.componentwise_division,Matrix.read.componentwise_division,1,11,1122,21,1083,1286
+Matrix.read.componentwise_multiplication,Matrix.read.componentwise_multiplication,1,11,1188,11,1144,3046
+Matrix.read.componentwise_subtraction,Matrix.read.componentwise_subtraction,1,11,1049,19,1027,1306
+Matrix.read.scalar_division,Matrix.read.scalar_division,1,11,1008,14,991,1196
+Matrix.read.scalar_multiplication,Matrix.read.scalar_multiplication,1,11,1017,28,974,1146
+Matrix.writable.additive_inverse,Matrix.writable.additive_inverse,1,11,1158,24,1117,1494
+Matrix.writable.complex_conjugate,Matrix.writable.complex_conjugate,1,11,1241,51,1150,1389
+Matrix.writable.componentwise_addition,Matrix.writable.componentwise_addition,1,11,1195,20,1166,1371
+Matrix.writable.componentwise_division,Matrix.writable.componentwise_division,1,11,1213,31,1174,1347
+Matrix.writable.componentwise_multiplication,Matrix.writable.componentwise_multiplication,1,11,1211,42,1152,1306
+Matrix.writable.componentwise_subtraction,Matrix.writable.componentwise_subtraction,1,11,1210,23,1172,1338
+Matrix.writable.scalar_division,Matrix.writable.scalar_division,1,11,1170,22,1113,1314
+Matrix.writable.scalar_multiplication,Matrix.writable.scalar_multiplication,1,11,1185,15,1118,1291
+Matrix.write.additive_inverse,Matrix.write.additive_inverse,1,11,1935,10,1892,2273
+Matrix.write.complex_conjugate,Matrix.write.complex_conjugate,1,11,952,14,924,1119
+Matrix.write.componentwise_addition,Matrix.write.componentwise_addition,1,11,2001,29,1945,2283
+Matrix.write.componentwise_division,Matrix.write.componentwise_division,1,11,2001,41,1938,2207
+Matrix.write.componentwise_multiplication,Matrix.write.componentwise_multiplication,1,11,2056,41,1994,2199
+Matrix.write.componentwise_subtraction,Matrix.write.componentwise_subtraction,1,11,2068,63,1949,2376
+Matrix.write.scalar_division,Matrix.write.scalar_division,1,11,1998,48,1914,2213
+Matrix.write.scalar_multiplication,Matrix.write.scalar_multiplication,1,11,1959,67,1892,2114
+Matrix.read.convolution,Matrix.read.convolution,1,11,1506,34,1445,1832
+Matrix.read.stencil,Matrix.read.stencil,1,11,1040,10,1015,1264
+Matrix.read.map,Matrix.read.map,1,11,1568,16,1540,2279
+Matrix.writable.convolution,Matrix.writable.convolution,1,11,1695,19,1643,1890
+Matrix.writable.stencil,Matrix.writable.stencil,1,11,1199,4,1172,1418
+Matrix.writable.map,Matrix.writable.map,1,11,1797,22,1744,1956
+Matrix.write.convolution,Matrix.write.convolution,1,11,2596,19,2533,2756
+Matrix.write.stencil,Matrix.write.stencil,1,11,1188,17,1161,1399
+Matrix.write.map,Matrix.write.map,1,11,2615,23,2564,2778
+Matrix.read.copy,Matrix.read.copy,1,11,1129,21,1092,1387
+Matrix.writable.copy,Matrix.writable.copy,1,11,1281,20,1235,1464
+Matrix.new.matrix_multiplication,Matrix.new.matrix_multiplication,1,11,1658,12,1626,1874
+Matrix.mutate.matrix_multiplication,Matrix.mutate.matrix_multiplication,1,11,1550,51,1478,1698
+Matrix.write.matrix_multiplication,Matrix.write.matrix_multiplication,1,11,2723,24,2676,2905
+Matrix.new.diagonal,Matrix.new.diagonal,1,11,917,22,880,1072
+Matrix.new.transpose,Matrix.new.transpose,1,11,802,16,771,968
+Matrix.new.extract_slice,Matrix.new.extract_slice,1,11,977,10,956,1102
+Matrix.new.trace,Matrix.new.trace,1,11,505,19,479,580
+Matrix.new.determinant,Matrix.new.determinant,1,11,615,10,599,753
+Matrix.new.frobenius_norm,Matrix.new.frobenius_norm,1,11,573,6,560,702
+Matrix.new.frobenius_normalization,Matrix.new.frobenius_normalization,1,11,1077,25,1014,1174
+Matrix.mutate.frobenius_normalization,Matrix.mutate.frobenius_normalization,1,11,1981,35,1939,2074
+Family.slot.additive_inverse,Family.slot.additive_inverse,1,11,815,67,704,1053
+Family.slot.complex_conjugate,Family.slot.complex_conjugate,1,11,714,21,689,939
+Family.slot.componentwise_addition,Family.slot.componentwise_addition,1,11,802,31,750,954
+Family.slot.componentwise_division,Family.slot.componentwise_division,1,11,791,28,763,935
+Family.slot.componentwise_multiplication,Family.slot.componentwise_multiplication,1,11,846,38,779,996
+Family.slot.componentwise_subtraction,Family.slot.componentwise_subtraction,1,11,784,24,750,999
+Family.slot.scalar_division,Family.slot.scalar_division,1,11,766,27,730,2507
+Family.slot.scalar_multiplication,Family.slot.scalar_multiplication,1,11,760,39,720,897
+Family.transfer.additive_inverse,Family.transfer.additive_inverse,1,11,683,27,638,898
+Family.transfer.complex_conjugate,Family.transfer.complex_conjugate,1,11,682,32,650,1099
+Family.transfer.componentwise_addition,Family.transfer.componentwise_addition,1,11,740,18,715,938
+Family.transfer.componentwise_division,Family.transfer.componentwise_division,1,11,764,34,716,941
+Family.transfer.componentwise_multiplication,Family.transfer.componentwise_multiplication,1,11,749,14,735,939
+Family.transfer.componentwise_subtraction,Family.transfer.componentwise_subtraction,1,11,748,20,716,1015
+Family.transfer.scalar_division,Family.transfer.scalar_division,1,11,671,13,658,794
+Family.transfer.scalar_multiplication,Family.transfer.scalar_multiplication,1,11,695,23,669,795
+Family.slot.convolution,Family.slot.convolution,1,11,1529,51,1455,1748
+Family.slot.stencil,Family.slot.stencil,1,11,1063,20,1021,1308
+Family.slot.map,Family.slot.map,1,11,1139,32,1099,1265
+Family.new.convert,Family.new.convert,1,11,730,13,704,893
+Family.transfer.convert,Family.transfer.convert,1,11,726,10,697,979
+Family.new.copy,Family.new.copy,1,11,778,15,755,977
+Family.read.additive_inverse,Family.read.additive_inverse,1,11,1072,22,1040,1287
+Family.read.complex_conjugate,Family.read.complex_conjugate,1,11,1087,25,1055,1276
+Family.read.componentwise_addition,Family.read.componentwise_addition,1,11,1334,29,1289,1680
+Family.read.componentwise_division,Family.read.componentwise_division,1,11,1349,33,1316,1561
+Family.read.componentwise_multiplication,Family.read.componentwise_multiplication,1,11,1401,16,1367,1555
+Family.read.componentwise_subtraction,Family.read.componentwise_subtraction,1,11,1288,31,1256,1647
+Family.read.scalar_division,Family.read.scalar_division,1,11,1051,12,1022,1270
+Family.read.scalar_multiplication,Family.read.scalar_multiplication,1,11,1044,7,1017,1257
+Family.writable.additive_inverse,Family.writable.additive_inverse,1,11,1137,11,1110,1765
+Family.writable.complex_conjugate,Family.writable.complex_conjugate,1,11,1242,113,1093,2975
+Family.writable.componentwise_addition,Family.writable.componentwise_addition,1,11,1321,10,1287,1649
+Family.writable.componentwise_division,Family.writable.componentwise_division,1,11,1327,24,1289,1543
+Family.writable.componentwise_multiplication,Family.writable.componentwise_multiplication,1,11,1326,12,1282,1480
+Family.writable.componentwise_subtraction,Family.writable.componentwise_subtraction,1,11,1329,20,1301,1482
+Family.writable.scalar_division,Family.writable.scalar_division,1,11,1137,30,1080,1280
+Family.writable.scalar_multiplication,Family.writable.scalar_multiplication,1,11,1132,11,1115,1226
+Family.write.additive_inverse,Family.write.additive_inverse,1,11,1891,20,1860,2129
+Family.write.complex_conjugate,Family.write.complex_conjugate,1,11,940,6,902,1063
+Family.write.componentwise_addition,Family.write.componentwise_addition,1,11,2098,10,2050,2318
+Family.write.componentwise_division,Family.write.componentwise_division,1,11,2091,25,2039,2341
+Family.write.componentwise_multiplication,Family.write.componentwise_multiplication,1,11,2103,20,2054,2239
+Family.write.componentwise_subtraction,Family.write.componentwise_subtraction,1,11,2100,29,2037,2209
+Family.write.scalar_division,Family.write.scalar_division,1,11,2533,273,1857,2900
+Family.write.scalar_multiplication,Family.write.scalar_multiplication,1,11,1883,15,1823,1981
+Family.read.convolution,Family.read.convolution,1,11,1554,23,1507,1800
+Family.read.stencil,Family.read.stencil,1,11,1088,15,1070,1346
+Family.read.map,Family.read.map,1,11,1720,52,1658,2088
+Family.writable.convolution,Family.writable.convolution,1,11,1669,21,1645,1813
+Family.writable.stencil,Family.writable.stencil,1,11,1178,27,1134,1396
+Family.writable.map,Family.writable.map,1,11,1736,23,1712,2014
+Family.write.convolution,Family.write.convolution,1,11,2562,32,2500,2709
+Family.write.stencil,Family.write.stencil,1,11,1156,15,1107,1469
+Family.write.map,Family.write.map,1,11,2610,31,2570,2795
+Family.slot.matrix_vector_product,Family.slot.matrix_vector_product,1,11,1424,49,1353,1696
+Family.read.matrix_vector_product,Family.read.matrix_vector_product,1,11,1407,26,1361,1711
+Family.writable.matrix_vector_product,Family.writable.matrix_vector_product,1,11,1618,18,1574,1729
+Family.write.matrix_vector_product,Family.write.matrix_vector_product,1,11,2451,19,2413,2798
+Family.new.cross_product,Family.new.cross_product,1,11,1386,60,1289,1562
+Family.mutate.cross_product,Family.mutate.cross_product,1,11,2262,37,2200,2465
+Family.new.extract_slice,Family.new.extract_slice,1,11,1187,15,1165,1343
+Family.new.reduce,Family.new.reduce,1,11,1160,37,1105,1304
+Family.new.inner_product,Family.new.inner_product Family.new.outer_product,2,11,2232,32,2193,2782
+Family.new.memberwise_l2_norm,Family.new.memberwise_l2_norm Family.new.memberwise_l2_normalization Family.mutate.memberwise_l2_normalization,3,11,2694,54,2640,3229
+Family.new.matrix_multiplication,Family.new.matrix_multiplication Family.mutate.matrix_multiplication Family.write.matrix_multiplication,3,11,6142,51,6080,7147
+Family.new.trace,Family.new.trace Family.new.determinant Family.new.diagonal Family.new.transpose,4,11,4119,48,4027,4728
+Tensor.slot.additive_inverse,Tensor.slot.additive_inverse,1,11,738,19,599,852
+Tensor.slot.complex_conjugate,Tensor.slot.complex_conjugate,1,11,667,25,615,843
+Tensor.slot.componentwise_addition,Tensor.slot.componentwise_addition,1,11,648,22,625,887
+Tensor.slot.componentwise_division,Tensor.slot.componentwise_division,1,11,666,20,643,840
+Tensor.slot.componentwise_multiplication,Tensor.slot.componentwise_multiplication,1,11,720,30,645,809
+Tensor.slot.componentwise_subtraction,Tensor.slot.componentwise_subtraction,1,11,746,85,633,935
+Tensor.slot.scalar_division,Tensor.slot.scalar_division,1,11,738,18,634,865
+Tensor.slot.scalar_multiplication,Tensor.slot.scalar_multiplication,1,11,676,20,644,841
+Tensor.transfer.additive_inverse,Tensor.transfer.additive_inverse,1,11,629,22,576,929
+Tensor.transfer.complex_conjugate,Tensor.transfer.complex_conjugate,1,11,632,42,585,898
+Tensor.transfer.componentwise_addition,Tensor.transfer.componentwise_addition,1,11,671,44,616,4536
+Tensor.transfer.componentwise_division,Tensor.transfer.componentwise_division,1,11,630,11,603,778
+Tensor.transfer.componentwise_multiplication,Tensor.transfer.componentwise_multiplication,1,11,638,12,606,781
+Tensor.transfer.componentwise_subtraction,Tensor.transfer.componentwise_subtraction,1,11,623,22,601,788
+Tensor.transfer.scalar_division,Tensor.transfer.scalar_division,1,11,631,15,608,672
+Tensor.transfer.scalar_multiplication,Tensor.transfer.scalar_multiplication,1,11,620,19,599,687
+Tensor.slot.convolution,Tensor.slot.convolution,1,11,1394,33,1359,1523
+Tensor.slot.stencil,Tensor.slot.stencil,1,11,948,12,919,1093
+Tensor.slot.map,Tensor.slot.map,1,11,1036,8,1019,1192
+Tensor.new.convert,Tensor.new.convert,1,11,658,8,627,817
+Tensor.transfer.convert,Tensor.transfer.convert,1,11,643,24,601,764
+Tensor.new.copy,Tensor.new.copy,1,11,672,18,618,804
+Tensor.transfer.convolution,Tensor.transfer.convolution,1,11,1366,12,1354,1560
+Tensor.transfer.stencil,Tensor.transfer.stencil,1,11,917,17,894,1081
+Tensor.transfer.map,Tensor.transfer.map,1,11,974,17,935,1098
+Tensor.new.broadcast,Tensor.new.broadcast,1,11,1237,25,1183,1556
+Tensor.new.permute,Tensor.new.permute,1,11,1133,30,1081,1275
+Tensor.new.reshape,Tensor.new.reshape,1,11,1109,58,1028,1184
+Tensor.new.flatten,Tensor.new.flatten,1,11,1101,65,965,1336
+Tensor.new.frobenius_normalization,Tensor.new.frobenius_normalization,1,11,1036,44,957,1183
+Tensor.new.frobenius_norm,Tensor.new.frobenius_norm,1,11,577,8,558,629
+Tensor.new.extract_slice,Tensor.new.extract_slice,1,11,980,20,958,1230
+Tensor.new.reduce,Tensor.new.reduce,1,11,961,23,924,1262
+Tensor.new.tensor_contraction,Tensor.new.tensor_contraction,1,11,1608,71,1487,1724
+Tensor.new.tensor_product,Tensor.new.tensor_product,1,11,2776,45,2684,3069
+Tensor.new.trace,Tensor.new.trace,1,11,531,18,485,601
+Tensor.mutate.tensor_contraction,Tensor.mutate.tensor_contraction,1,11,1529,12,1490,1746
+Tensor.mutate.frobenius_normalization,Tensor.mutate.frobenius_normalization,1,11,1938,37,1885,2168
+Tensor.owned.tensor_contraction,Tensor.owned.tensor_contraction,1,11,1918,70,1828,2141
+Tensor.owned.tensor_product,Tensor.owned.tensor_product,1,11,3226,46,3121,3449
+Tensor.owned.trace,Tensor.owned.trace,1,11,801,29,759,892
+View.new.additive_inverse,View.new.additive_inverse,1,11,927,46,878,1232
+View.new.complex_conjugate,View.new.complex_conjugate,1,11,897,14,865,1172
+View.new.componentwise_addition,View.new.componentwise_addition,1,11,979,21,942,1151
+View.new.componentwise_division,View.new.componentwise_division,1,11,979,7,956,1209
+View.new.componentwise_multiplication,View.new.componentwise_multiplication,1,11,977,22,950,1154
+View.new.componentwise_subtraction,View.new.componentwise_subtraction,1,11,1064,47,1003,1184
+View.new.scalar_division,View.new.scalar_division,1,11,983,24,935,1184
+View.new.scalar_multiplication,View.new.scalar_multiplication,1,11,953,31,899,1077
+View.new.convolution,View.new.convolution,1,11,1459,25,1417,1673
+View.new.stencil,View.new.stencil,1,11,1036,18,1003,1188
+View.new.map,View.new.map,1,11,1068,19,1030,1309
+View.new.broadcast,View.new.broadcast,1,11,1214,13,1183,1439
+View.new.permute,View.new.permute,1,11,1098,17,1063,1251
+View.new.reshape,View.new.reshape,1,11,1008,13,980,1202
+View.new.flatten,View.new.flatten,1,11,1040,31,981,1230
+View.new.frobenius_normalization,View.new.frobenius_normalization,1,11,1033,12,1011,1155
+View.new.frobenius_norm,View.new.frobenius_norm,1,11,588,12,571,677
+View.new.extract_slice,View.new.extract_slice,1,11,1009,20,972,1132
+View.new.reduce,View.new.reduce,1,11,1014,17,991,1288
+View.new.tensor_contraction,View.new.tensor_contraction,1,11,1542,26,1482,1747
+View.new.tensor_product,View.new.tensor_product,1,11,2848,83,2651,3058
+View.new.trace,View.new.trace,1,11,526,20,478,667
+View.new.copy,View.new.copy,1,11,986,26,946,1156
+View.new.convert,View.new.convert,1,11,1150,25,1117,1407
+ViewMut.new.additive_inverse,ViewMut.new.additive_inverse,1,11,1095,22,1034,1306
+ViewMut.new.complex_conjugate,ViewMut.new.complex_conjugate,1,11,1063,13,1007,1279
+ViewMut.new.componentwise_addition,ViewMut.new.componentwise_addition,1,11,1119,19,1059,1399
+ViewMut.new.componentwise_division,ViewMut.new.componentwise_division,1,11,1141,24,1091,1274
+ViewMut.new.componentwise_multiplication,ViewMut.new.componentwise_multiplication,1,11,1092,19,1063,1293
+ViewMut.new.componentwise_subtraction,ViewMut.new.componentwise_subtraction,1,11,1118,13,1082,1271
+ViewMut.new.scalar_division,ViewMut.new.scalar_division,1,11,1087,25,1050,1247
+ViewMut.new.scalar_multiplication,ViewMut.new.scalar_multiplication,1,11,1077,8,1051,1279
+ViewMut.mutate.additive_inverse,ViewMut.mutate.additive_inverse,1,11,1878,24,1818,2178
+ViewMut.mutate.complex_conjugate,ViewMut.mutate.complex_conjugate,1,11,883,8,851,1092
+ViewMut.mutate.componentwise_addition,ViewMut.mutate.componentwise_addition,1,11,1905,17,1879,4958
+ViewMut.mutate.componentwise_division,ViewMut.mutate.componentwise_division,1,11,1899,10,1844,2054
+ViewMut.mutate.componentwise_multiplication,ViewMut.mutate.componentwise_multiplication,1,11,1894,18,1857,2066
+ViewMut.mutate.componentwise_subtraction,ViewMut.mutate.componentwise_subtraction,1,11,1885,13,1840,2040
+ViewMut.mutate.scalar_division,ViewMut.mutate.scalar_division,1,11,1858,17,1821,1948
+ViewMut.mutate.scalar_multiplication,ViewMut.mutate.scalar_multiplication,1,11,1843,18,1800,2023
+ViewMut.new.convolution,ViewMut.new.convolution,1,11,1606,11,1572,1947
+ViewMut.new.stencil,ViewMut.new.stencil,1,11,1117,11,1099,1313
+ViewMut.new.map,ViewMut.new.map,1,11,1639,14,1609,1938
+ViewMut.mutate.convolution,ViewMut.mutate.convolution,1,11,2502,28,2465,2697
+ViewMut.mutate.stencil,ViewMut.mutate.stencil,1,11,1117,13,1084,1413
+ViewMut.mutate.map,ViewMut.mutate.map,1,11,2559,16,2521,2829
+ViewMut.new.broadcast,ViewMut.new.broadcast,1,11,1420,16,1388,1643
+ViewMut.new.permute,ViewMut.new.permute,1,11,1252,21,1215,1468
+ViewMut.new.reshape,ViewMut.new.reshape,1,11,1210,13,1161,1395
+ViewMut.new.flatten,ViewMut.new.flatten,1,11,1212,37,1167,1482
+ViewMut.new.frobenius_normalization,ViewMut.new.frobenius_normalization,1,11,1242,28,1202,1482
+ViewMut.new.frobenius_norm,ViewMut.new.frobenius_norm,1,11,718,12,691,811
+ViewMut.new.extract_slice,ViewMut.new.extract_slice,1,11,1274,19,1106,1457
+ViewMut.new.reduce,ViewMut.new.reduce,1,11,1121,20,1096,1337
+ViewMut.new.tensor_contraction,ViewMut.new.tensor_contraction,1,11,1683,14,1656,1926
+ViewMut.new.tensor_product,ViewMut.new.tensor_product,1,11,3218,18,3188,3382
+ViewMut.new.trace,ViewMut.new.trace,1,11,660,33,626,736
+ViewMut.new.copy,ViewMut.new.copy,1,11,1181,61,1070,1423
+ViewMut.new.convert,ViewMut.new.convert,1,11,1321,16,1288,1548
+ViewMut.mutate.frobenius_normalization,ViewMut.mutate.frobenius_normalization,1,11,2113,21,2089,2438
+ViewMut.mutate.tensor_contraction,ViewMut.mutate.tensor_contraction,1,11,2672,41,2625,3055
+Vector.slot.sample_from,Vector.slot.sample_from,1,11,1764,18,1700,2092
+Matrix.slot.sample_from,Matrix.slot.sample_from,1,11,2824,22,2762,3446
+Family.slot.sample_from,Family.slot.sample_from,1,11,3141,53,3068,3874
+Tensor.slot.sample_from,Tensor.slot.sample_from,1,11,3015,42,2962,3385
+ViewMut.mutate.sample_from,ViewMut.mutate.sample_from,1,11,3816,37,3779,4193
+RandomStream.new,RandomStream.new RandomStream.describe RandomStream.branch Seed.fixed Seed.ENTROPY,5,11,228,12,214,544
+Generator.seeded,Generator.seeded Generator.INDEXED_SPLITMIX64 ctor.Word Draw.at Draw.coordinates Namespace.Named Namespace.Numeric Coordinates.Component Coordinates.Items ctor.Component ctor.Items,11,11,2031,38,1943,3144
+Generator.PCG64,Generator.PCG64 Generator.PCG64_MCG Generator.SMALL_RNG Generator.CHACHA8 Generator.CHACHA12 Generator.CHACHA20 NativeStream.new NativeStream.describe Draw.NEXT ctor.Next,10,11,17943,211,17711,21159
+Draw.origin,Draw.origin ctor.Random,2,11,2336,38,2284,2701
+ctor.Uniform,ctor.Uniform Bound.Excluded Bound.Included,3,11,4784,50,4722,5058
+ctor.Normal,ctor.Normal ctor.StandardDeviation,2,11,2958,37,2904,3185
+ctor.Exponential,ctor.Exponential ctor.Rate,2,11,2738,15,2716,3002
+ctor.LogNormal,ctor.LogNormal,1,11,3107,62,2971,3269
+ctor.Gamma,ctor.Gamma ctor.Scale,2,11,2807,28,2738,3108
+ctor.Beta,ctor.Beta,1,11,2876,22,2847,3239
+ctor.Weibull,ctor.Weibull,1,11,2844,26,2800,3151
+ctor.Cauchy,ctor.Cauchy,1,11,2784,33,2733,3094
+ctor.StudentT,ctor.StudentT,1,11,2798,14,2746,3032
+ctor.ChiSquared,ctor.ChiSquared,1,11,2755,18,2734,3045
+ctor.PowerLaw,ctor.PowerLaw ctor.Exponent,2,11,2938,22,2909,3222
+ctor.Bernoulli,ctor.Bernoulli,1,11,2803,24,2768,3220
+ctor.Binomial,ctor.Binomial,1,11,2767,6,2738,2987
+ctor.Poisson,ctor.Poisson ctor.Mean,2,11,2941,17,2920,3254
+ctor.Geometric,ctor.Geometric,1,11,2892,12,2871,3104
+ctor.NegativeBinomial,ctor.NegativeBinomial,1,11,3040,39,2975,3400
+ctor.Hypergeometric,ctor.Hypergeometric,1,11,2830,33,2770,3059
+ctor.UniformDirection,ctor.UniformDirection,1,11,3505,19,3470,3778
+ctor.Cartesian,ctor.Cartesian ctor.CircularNormal ctor.Variance,3,11,1763,11,1751,1919
+ctor.ExactComposition,ctor.ExactComposition ctor.Permutation ctor.WithoutReplacement Weighting.EQUAL ctor.Weighting,5,11,4955,22,4871,5405
+ctor.MultivariateNormal,ctor.MultivariateNormal ctor.Covariance ctor.Factor,3,11,8514,66,8398,11427
+ctor.Along,ctor.Along ctor.Mixture,2,11,6647,54,6537,8495
+Random.sample_pair,Random.sample_pair ctor.Joint ctor.ConditionalRows ctor.Increments ctor.Outcome,5,11,17088,198,16850,18293
+Graph.new,Graph.new Graph.from_edges Graph.records Graph.incidences Graph.neighbors Graph.edges_with_endpoints GraphRecords.new GraphRecords.set GraphRecords.insert_edge RoleFilter.ALL RoleFilter.role Direction.allows Arity.BINARY,13,11,1674,29,1626,5688
+EndpointMap.new,EndpointMap.new EndpointMap.graph EndpointMap.order EndpointMap.edge_at EndpointMap.edit,5,11,1275,33,1206,1441
+Graph.edit,Graph.edit Graph.describe GraphRecords.set_attribute AttributeKey.new AttributeAccess.attribute Adjacency.weight Projection.new,7,11,2817,25,2742,4003
+ctor.Occurrences,ctor.Occurrences ctor.Endpoints ctor.Directed ctor.Binary ctor.Undirected ctor.Mixed ctor.Hyper,7,11,4033,52,3935,4534
+Graph.new.represent,Graph.new.represent GraphForm.encode GraphInput.records Incidence.SIGNED Incidence.COUNTS Incidence.MEMBERSHIP Fidelity.LOSSLESS,7,11,4029,34,3987,5365
+Adjacency.PRESENCE,Adjacency.PRESENCE Adjacency.MULTIPLICITY ctor.Adjacency Interpretation.MULTIPLICITY graph.projection.EdgeIds.Ordered,5,11,3200,28,3135,4050
+Family.new.unordered_pairs_by_distance,Family.new.unordered_pairs_by_distance UnorderedPairs.describe UnorderedPairs.neighbors Interpretation.UNORDERED_PAIRS VertexIds.ByPosition graph.EdgeIds.Ordered,6,11,1671,17,1636,2279
+Graph.new.map_edges,Graph.new.map_edges Family.slot.ordered_neighborhood_reduction Visit.endpoint_value Visit.receiver_value Visit.neighbor_value Visit.edge_value Visit.receiver_endpoint_position Side.equal Term.is_finite Predicate.choose Term.scalar_addition Term.scalar_subtraction Term.scalar_division Term.scalar_multiplication,14,11,4158,27,4109,5043
+Term.componentwise_addition,Term.componentwise_addition Term.componentwise_subtraction,2,11,2544,29,2483,2787
+Family.assignment_axes,Family.assignment_axes Family.borrow_member Family.replace_member Family.index.extract_slice ctor.Assignments,5,11,756,22,728,1167
+CountedAssignment.new,CountedAssignment.new CountedAssignment.assignments CountedAssignment.borrow_histogram CountedAssignment.replace_member Histogram.axes Histogram.read_component,6,11,538,13,517,882
+CountedAssignment.new.convert,CountedAssignment.new.convert CountedAssignment.transfer.convert,2,11,1453,10,1408,1909
+Change.new,Change.new Change.and Change.assignments Change.counted Family.edit_membership,5,11,3715,101,3570,4543
+IntegerWeights.new,IntegerWeights.new IntegerWeights.bounded IntegerWeights.describe IntegerWeights.item_at_mass_order IntegerWeights.excluding IntegerWeights.slot.weight_transfer IntegerWeights.slot.weight_replacement Index.new Outcome.IDENTITY ctor.Categorical,10,11,1884,13,1856,2691
+ctor.LargestRemainder,ctor.LargestRemainder ctor.RelativeWeights ctor.Choice Outcome.POSITION,4,11,9535,134,9367,10268
+RuntimeConfig.log_from,RuntimeConfig.log_from NORMAL IMPORTANT CRITICAL,4,11,64,1,63,153
+Runtime.DEFAULT,Runtime.DEFAULT Runtime.current Runtime.configure Runtime.cpu_threads RuntimeConfig.execute_on RuntimeConfig.limit RuntimeConfig.collect RuntimeConfig.bitwise RuntimeConfig.trace_capacity CPU RAM GPU VRAM ctor.Cpu ctor.Gpu ctor.Ram ctor.Vram SUMMARY DISABLED AUTOMATIC bytes devices threads percent units gib mib per_device,28,11,16990,204,16786,23228
+Runtime.devices,Runtime.devices Runtime.gpu_usage,2,11,1487,29,1422,2098
+Device.ordinal,Device.ordinal Device.units Device.memory Execution.device Execution.Device,5,11,12,0,12,24
+Result.Ok,Result.Ok Result.Err SAME_OBJ,3,11,316,9,301,430
+Runtime.statistics,Runtime.statistics Runtime.memory_usage TRACE Statistics.config Statistics.incomplete Statistics.dropped Statistics.events Statistics.folded Statistics.operations Statistics.since Statistics.report ReportFilter.Object ReportFilter.Operation ReportFilter.DType ReportRows.Summary,15,11,97256,1616,93635,122148
+Dataset.new,Dataset.new Dataset.serialize Snapshot.describe Snapshot.verify Snapshot.parts Snapshot.from_parts Snapshot.deserialize Roots.Named Restored.get Restored.take ImmutableRegion.new ImmutableRegion.bytes ImmutableRegion.shares_storage,13,11,6260,153,5975,10990
+Storage.new,Storage.new Storage.describe Storage.write_entry Storage.read_entry Storage.fill Storage.iter Storage.new.copy ctor.Fill NEW_OBJ,9,11,1757,92,1650,2560
+Initial.Fill,Initial.Fill Initial.Values Initial.Exceptions Initial.Storage ctor.Exceptions ctor.Values Tensor.into_storage,7,11,2874,68,2791,3721
+Formula,Formula Symbol.equal Equality.choose prelude.scalar!,4,11,859,14,835,1148
+DType.describe,DType.describe DType.NAME DType.FORMAT Format.bits Format.Signed Format.Unsigned Domain.COUNT Domain.array ctor.Real ctor.Complex ctor.I8 ctor.I16 ctor.I32 ctor.I64 ctor.I128 ctor.Isize ctor.U8 ctor.U16 ctor.U32 ctor.U64 ctor.U128 ctor.Usize ctor.F8E4M3FN ctor.F8E5M2 ctor.F16 ctor.BF16 ctor.F32 ctor.F64 ctor.F128,29,11,18,0,18,24
+IndexSet.new,IndexSet.new IndexSet.members IndexSet.index Index.describe Axis.new Axis.describe Key.Label Key.Integer Key.Tuple,9,11,378,10,362,848
+Indexer.new,Indexer.new Indexer.describe Indexer.resolve Indexer.inverse Indexer.compose Mapping.table,6,11,451,10,422,793
+Tensor.indexer,Tensor.indexer TensorSource.indexer TensorSource.as_view TensorSource.broadcast ctor.Mapped AxisRef.Position AxisRef.Role ctor.ByAxis ctor.ByIndex Coordinate.Position Coordinate.Identity Member.Position Member.Identity,13,11,1698,32,1629,2276
+Pairing.correspondence,Pairing.correspondence Pairing.ALIGNED,2,11,1604,98,1489,2008
+Tensor.new,Tensor.new Tensor.write_slice Tensor.write_component Tensor.read_component Tensor.describe Tensor.is_finite ctor.Canonical ctor.Flat ctor.Selection AxisSelection.range AxisSelection.members,11,11,2587,33,2495,3383
+Structure.permute,Structure.permute Structure.reshape Structure.flatten Structure.borrow_slice AxisSelection.fix AxisSelection.ALL View.describe View.read_component ViewMut.describe ViewMut.read_component ViewMut.write_slice ViewMut.write_component EntryMut.read_component EntryMut.write_component,14,11,2269,36,2218,2930
+Neighborhood.offset,Neighborhood.offset Boundary.CLAMP Boundary.PERIODIC Boundary.PRESERVE Boundary.REFLECT_WITHOUT_REPEATING_ENDPOINTS Boundary.REFLECT_WITH_REPEATED_ENDPOINTS Boundary.ZERO,7,11,4379,49,4214,4808
+Vector.new,Vector.new Vector.into_tensor Vector.from_tensor Vector.borrow Vector.as_tensor Vector.describe Vector.read_component Vector.write_slice Vector.write_component Vector.view.write_slice Vector.view.write_component,11,11,2471,143,2324,3044
+Matrix.new,Matrix.new Matrix.into_tensor Matrix.from_tensor Matrix.borrow Matrix.as_tensor Matrix.describe Matrix.read_component Matrix.write_slice Matrix.write_component Matrix.view.write_slice Matrix.view.write_component ctor.Block ctor.Column ctor.Row SliceAccess.borrow_slice,15,11,3840,35,3717,4670
+Property.GENERAL,Property.GENERAL Property.DIAGONAL Property.UPPER_TRIANGULAR Property.LOWER_TRIANGULAR Property.SYMMETRIC Property.HERMITIAN Property.ZERO_DIAGONAL Property.SKEW_SYMMETRIC Property.contains Matrix.declare_properties,10,11,1409,35,1367,1821
+Family.new,Family.new Family.from_tensor Family.into_tensor Family.borrow Family.as_tensor Family.describe Family.read_component Family.write_slice Family.write_component Family.view.write_slice Family.view.write_component,11,11,3355,38,3315,4042
+Family.from_members,Family.from_members FamilyAccess.borrow_member FamilyAccess.borrow_members,3,11,1678,18,1628,2159
