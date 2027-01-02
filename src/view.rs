@@ -368,12 +368,12 @@ impl<'a, D: Domain, T: DType, const N: usize> View<'a, D, T, N> {
                 || crate::accelerator::convert_view(self).map(Output::ready),
             );
         }
-        self.produce(op, || {
+        self.produce(op, 4, |simd| {
             if let crate::storage::Buffer::Dense(data) = &self.storage.buffer
                 && let Some((start, step)) = self.plan.linear_step()
             {
                 let n = length(&self.plan.axes)?;
-                if !crate::cpu::parallel(n, crate::cpu::GRAIN, 1) {
+                if !simd || !crate::cpu::parallel(n, crate::cpu::GRAIN, 1) {
                     let mut out = crate::storage::buffer(n)?;
                     let src = &data[start..=start + (n - 1) * step];
                     match step {
@@ -405,12 +405,13 @@ impl<'a, D: Domain, T: DType, const N: usize> View<'a, D, T, N> {
         op: &'static str,
         f: impl Fn(usize, Scalar<D, T>) -> Result<Scalar<D, U>> + Sync,
     ) -> Result<Output<Tensor<D, U, N>>> {
-        self.produce(op, || self.values(f))
+        self.produce(op, 1, |_| self.values(f))
     }
     fn produce<U: DType>(
         &self,
         op: &'static str,
-        values: impl FnOnce() -> Result<Vec<Scalar<D, U>>>,
+        lanes: usize,
+        values: impl FnOnce(bool) -> Result<Vec<Scalar<D, U>>>,
     ) -> Result<Output<Tensor<D, U, N>>> {
         run(
             op,
@@ -426,7 +427,14 @@ impl<'a, D: Domain, T: DType, const N: usize> View<'a, D, T, N> {
                 Ok(Output::ready(Tensor {
                     axes: self.plan.axes.clone(),
                     lineage: self.plan.lineage(),
-                    storage: Storage::dense(Owner::fresh(), values()?)?,
+                    storage: Storage::allocated(
+                        Owner::fresh(),
+                        crate::memory::Allocation::grouped(
+                            length(&self.plan.axes)?,
+                            lanes,
+                            values,
+                        )?,
+                    ),
                 }))
             },
         )
@@ -941,7 +949,7 @@ macro_rules! view_math {
                         })?;
                         Ok(Output::ready(Tensor {
                             axes:a.plan.axes.clone(),lineage:a.plan.lineage(),
-                            storage:Storage::dense(Owner::fresh(),out)?,
+                            storage:Storage::allocated(Owner::fresh(),out),
                         }))
                     });
                 }
@@ -1007,8 +1015,8 @@ macro_rules! view_math {
                     });
                 }
                 let v=self.slot.as_view();
-                v.produce("convert", || {
-                    if let Some(x)=v.dense()
+                v.produce("convert", 8, |simd| {
+                    if simd && let Some(x)=v.dense()
                         && let Some(out)=crate::cpu::convert::native(x, |i,mut e| {
                             e.owner_coordinate=v.plan.owner_coordinate(v.plan.resolve(i));
                             e.at(coords(&v.plan.axes,i).to_vec())

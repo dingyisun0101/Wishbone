@@ -152,18 +152,19 @@ fn normalized<D: Domain, T: DType, const N: usize>(
     {
         let mut divisor = Scalar::<D, T>::zero();
         divisor.parts.as_mut()[0] = sizes[0].parts[0];
-        return cpu::dense_output(values, &[divisor], Op::Divide, |_, e| e)
-            .and_then(crate::memory::Allocation::from_vec);
+        return cpu::dense_output(values, &[divisor], Op::Divide, |_, e| e);
     }
-    cpu::generate(length(&v.plan.axes)?, 1, |i| {
-        let mut entry = v.get(i);
-        let divisor = sizes[i / width].parts[0];
-        for part in entry.parts.as_mut() {
-            *part = T::apply(Op::Divide, *part, divisor)?;
-        }
-        Ok(entry)
+    let n = length(&v.plan.axes)?;
+    crate::memory::Allocation::build(n, || {
+        cpu::generate(n, 1, |i| {
+            let mut entry = v.get(i);
+            let divisor = sizes[i / width].parts[0];
+            for part in entry.parts.as_mut() {
+                *part = T::apply(Op::Divide, *part, divisor)?;
+            }
+            Ok(entry)
+        })
     })
-    .and_then(crate::memory::Allocation::from_vec)
 }
 fn independent<D: Domain, T: DType, const N: usize>(
     operation: &'static str,

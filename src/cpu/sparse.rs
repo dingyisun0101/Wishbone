@@ -33,9 +33,14 @@ pub(crate) fn multiply<D: Domain, T: DType>(
         overwrite(rows, x, &mut out, part)?;
         return Ok(Some(out));
     }
-    let values = fresh(rows, x)?;
+    // 32 is the largest row block in the two stencil kernels below.
+    let capacity = if D::COUNT == 1 && rows.stencil().is_some() {
+        n.next_multiple_of(32)
+    } else {
+        n
+    };
+    let mut out = Allocation::try_build(capacity, || fresh(rows, x))?;
     drop(plan);
-    let mut out = values.map(Allocation::from_vec).transpose()?;
     if run.is_some()
         && let Some(out) = &mut out
     {

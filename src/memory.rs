@@ -104,6 +104,22 @@ impl Budget {
         self.changed.notify_all();
         Ok(())
     }
+    // Optional SIMD padding and results built under borrowed workspace must
+    // never wait for other work or evict a plan currently held by the caller.
+    fn try_live(self: &Arc<Self>, bytes: usize) -> Option<Claim> {
+        let mut s = self.state.lock().unwrap();
+        if bytes > s.limit - s.live - s.workspace {
+            return None;
+        }
+        s.live += bytes;
+        s.peak = s.peak.max(s.live + s.workspace);
+        RESERVED.set(RESERVED.get() + bytes as u128);
+        Some(Claim {
+            budget: self.clone(),
+            bytes,
+            role: Role::Live,
+        })
+    }
     pub(crate) fn claim(self: &Arc<Self>, bytes: usize, temporary: bool) -> Result<Claim> {
         let mut s = self.state.lock().unwrap();
         loop {
@@ -368,9 +384,20 @@ impl<T: Send + 'static> Allocation<T> {
             .ok_or_else(|| Error::capacity("allocate"))?;
         Runtime::active()?.budget.claim(bytes, false)
     }
-    fn commit(data: Vec<T>, claim: Claim) -> Result<Self> {
-        if data.capacity().checked_mul(size_of::<T>()) != Some(claim.bytes) {
+    fn commit(data: Vec<T>, mut claim: Claim) -> Result<Self> {
+        let bytes = data
+            .capacity()
+            .checked_mul(size_of::<T>())
+            .ok_or_else(|| Error::capacity("allocate"))?;
+        if bytes > claim.bytes {
             return Err(Error::capacity("unexpected allocation capacity"));
+        }
+        // The kernel can fall back to an unpadded result.
+        if bytes < claim.bytes {
+            let mut state = claim.budget.state.lock().unwrap();
+            state.live -= claim.bytes - bytes;
+            claim.bytes = bytes;
+            claim.budget.changed.notify_all();
         }
         Ok(Self::new(Payload::Vector {
             data,
@@ -380,6 +407,39 @@ impl<T: Send + 'static> Allocation<T> {
     pub(crate) fn build(n: usize, make: impl FnOnce() -> Result<Vec<T>>) -> Result<Self> {
         let claim = Self::reserve(n)?;
         Self::commit(make()?, claim)
+    }
+    /// A kernel holding a cached plan must be able to decline a result
+    /// reservation without waiting for that same plan to be evicted.
+    pub(crate) fn try_build(
+        n: usize,
+        make: impl FnOnce() -> Result<Option<Vec<T>>>,
+    ) -> Result<Option<Self>> {
+        let bytes = n
+            .checked_mul(size_of::<T>())
+            .ok_or_else(|| Error::capacity("allocate"))?;
+        let Some(claim) = Runtime::active()?.budget.try_live(bytes) else {
+            return Ok(None);
+        };
+        make()?.map(|data| Self::commit(data, claim)).transpose()
+    }
+    /// Reserve the longest possible SIMD tail without denying an exact fit.
+    /// All supported group widths divide `lanes`. If padding cannot be
+    /// admitted, the builder must produce exactly n entries without padding.
+    pub(crate) fn grouped(
+        n: usize,
+        lanes: usize,
+        make: impl FnOnce(bool) -> Result<Vec<T>>,
+    ) -> Result<Self> {
+        if n >= lanes
+            && !n.is_multiple_of(lanes)
+            && let Some(bytes) = n
+                .checked_next_multiple_of(lanes)
+                .and_then(|count| count.checked_mul(size_of::<T>()))
+            && let Some(claim) = Runtime::active()?.budget.try_live(bytes)
+        {
+            return Self::commit(make(true)?, claim);
+        }
+        Self::build(n, || make(n.is_multiple_of(lanes)))
     }
     pub(crate) fn copy(data: &[T]) -> Result<Self>
     where

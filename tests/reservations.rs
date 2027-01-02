@@ -19,6 +19,16 @@ fn retained_regions_and_private_copies() -> Result<()> {
     let denied = heap::no_allocation_of_size(8192, || x.write_component(Flat(1), z));
     assert_eq!(denied.unwrap_err().category, Category::Resources);
     assert_eq!(x.read_component(Flat(1))?, a);
+    let denied = heap::no_allocation_of_size(8192, || {
+        (&mut x)
+            .result_in(SAME_OBJ)
+            .scalar_multiplication(&a)
+            .map(|v| v.finish())
+    });
+    assert!(matches!(denied,Err(e) if e.category == Category::Resources));
+    let denied = heap::no_allocation_of_size(8192, || (&x).result_in(NEW_OBJ).copy());
+    assert!(matches!(denied,Err(e) if e.category == Category::Resources));
+    assert_eq!(x.read_component(Flat(1024))?, a);
     drop(snapshot);
     drop(x);
     let configure = |n| rt.configure(Runtime::DEFAULT.limit(RAM, bytes(n)));

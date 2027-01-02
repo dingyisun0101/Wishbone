@@ -2,6 +2,7 @@ name: Scientific verification
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/measurements/**']
   pull_request:
   workflow_dispatch:
     inputs:

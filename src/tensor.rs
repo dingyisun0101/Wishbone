@@ -256,13 +256,15 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         id: Owner,
         f: impl Fn(usize, Scalar<D, T>) -> Result<Scalar<D, U>> + Sync,
     ) -> Result<Tensor<D, U, N>> {
-        let data = crate::cpu::generate(self.storage.len, 1, |i| {
-            f(i, self.storage.get(i)).map_err(|e| e.at(coords(&self.axes, i).to_vec()))
+        let data = crate::memory::Allocation::build(self.storage.len, || {
+            crate::cpu::generate(self.storage.len, 1, |i| {
+                f(i, self.storage.get(i)).map_err(|e| e.at(coords(&self.axes, i).to_vec()))
+            })
         })?;
         Ok(Tensor {
             axes: self.axes.clone(),
             lineage: self.lineage.clone(),
-            storage: Storage::dense(id, data)?,
+            storage: Storage::allocated(id, data),
         })
     }
     pub(crate) fn converted<U: DType>(&self, id: Owner) -> Result<Tensor<D, U, N>> {
@@ -278,12 +280,15 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
             })?;
             return Ok(self.with_storage(storage));
         }
-        if let crate::storage::Buffer::Dense(data) = &self.storage.buffer
-            && let Some(result) =
-                crate::cpu::convert::native(data, |i, e| e.at(coords(&self.axes, i).to_vec()))?
-        {
-            let storage = Storage::dense(id, result)?;
-            return Ok(self.with_storage(storage));
+        if let crate::storage::Buffer::Dense(data) = &self.storage.buffer {
+            let values = crate::memory::Allocation::grouped(data.len(), 8, |simd| {
+                let locate = |i, e: crate::Error| e.at(coords(&self.axes, i).to_vec());
+                if simd && let Some(result) = crate::cpu::convert::native(data, locate)? {
+                    return Ok(result);
+                }
+                crate::cpu::generate(data.len(), 1, |i| data[i].cast().map_err(|e| locate(i, e)))
+            })?;
+            return Ok(self.with_storage(Storage::allocated(id, values)));
         }
         self.transform(id, |x| x.cast())
     }
@@ -446,7 +451,7 @@ impl<D: Domain, T: DType, const N: usize> Tensor<D, T, N> {
         Ok(Self {
             axes: self.axes.clone(),
             lineage: self.lineage.clone(),
-            storage: Storage::dense(id, out)?,
+            storage: Storage::allocated(id, out),
         })
     }
     pub(crate) fn by_scalar(&self, factor: Scalar<D, T>, op: Op, same: bool) -> Result<Self> {

@@ -33,23 +33,30 @@ pub(crate) fn dense_output<D: Domain, T: DType>(
     right: &[Scalar<D, T>],
     op: Op,
     locate: impl Fn(usize, crate::Error) -> crate::Error + Sync,
-) -> Result<Vec<Scalar<D, T>>> {
+) -> Result<crate::memory::Allocation<Scalar<D, T>>> {
     debug_assert!(right.len() == 1 || left.len() == right.len());
     validate_dense(left, right, op, &locate)?;
-    if let Some(mut out) = T::fresh(left, right, op)? {
-        for i in out.len()..left.len() {
-            out.push(
-                left[i]
-                    .binary(op, if right.len() == 1 { right[0] } else { right[i] })
-                    .map_err(|e| locate(i, e))?,
-            );
+    let lanes = if T::NATIVE_FLOAT {
+        32 / size_of::<T::Word>()
+    } else {
+        1
+    };
+    crate::memory::Allocation::grouped(left.len(), lanes, |simd| {
+        if simd && let Some(mut out) = T::fresh(left, right, op)? {
+            for i in out.len()..left.len() {
+                out.push(
+                    left[i]
+                        .binary(op, if right.len() == 1 { right[0] } else { right[i] })
+                        .map_err(|e| locate(i, e))?,
+                );
+            }
+            return Ok(out);
         }
-        return Ok(out);
-    }
-    let mut out = buffer(left.len())?;
-    out.extend_from_slice(left);
-    dense_validated(&mut out, right, op, locate, false)?;
-    Ok(out)
+        let mut out = buffer(left.len())?;
+        out.extend_from_slice(left);
+        dense_validated(&mut out, right, op, locate, false)?;
+        Ok(out)
+    })
 }
 
 /// The right input is a scalar or a dense slice in matching logical order.

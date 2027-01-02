@@ -163,9 +163,9 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
         && pair.map.direct
         && let Some(x) = b.dense()
         && let Some(plan) = entries.index(n, k, transposed)
+        && let Some(output) = crate::cpu::sparse::multiply(plan, x)?
     {
-        return Ok(crate::cpu::sparse::multiply(plan, x)?
-            .map(|output| Storage::allocated(crate::runtime::Owner::fresh(), output)));
+        return Ok(Some(wrap(output)));
     }
     let mut values = crate::memory::Allocation::filled(n, Scalar::zero())?;
     if n == 0 || k == 0 {
