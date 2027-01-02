@@ -179,8 +179,7 @@ impl<
                     && let Some(values) =
                         crate::cpu::products::apply(y, x, false, [length(members)?, 1, n])?
                 {
-                    return assembled(members, &[], crate::memory::Allocation::from_vec(values)?)
-                        .map(Output::ready);
+                    return assembled(members, &[], values).map(Output::ready);
                 }
                 collect(members, &[], |m, _| {
                     let other = align.offset(m);
@@ -351,7 +350,7 @@ fn products<
                         if direct { p } else { align.offset(p) }
                     })?
                 {
-                    return assembled(members, &axes, crate::memory::Allocation::from_vec(values)?);
+                    return assembled(members, &axes, values);
                 }
             }
             if cols == 1
@@ -361,7 +360,7 @@ fn products<
                 && let Some(values) =
                     crate::cpu::products::apply(y, x, false, [length(members)?, rows, n])?
             {
-                return assembled(members, &axes, crate::memory::Allocation::from_vec(values)?);
+                return assembled(members, &axes, values);
             }
             collect(members, &axes, |m, k| {
                 let other = align.offset(m);

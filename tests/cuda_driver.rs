@@ -465,7 +465,7 @@ fn check_scalar_download(engine: &mut Engine) {
 }
 
 fn check_host_result(units: usize) {
-    let mut engine = Engine::new(0, units, 4096).unwrap();
+    let mut engine = Engine::new(0, units, 8 << 20).unwrap();
     assert!(matches!(engine.pinned(0), Err(Failure::Invalid)));
     assert!(matches!(
         engine.pinned(9).unwrap().typed::<f64>(),
@@ -511,6 +511,32 @@ fn check_host_result(units: usize) {
         engine.zero(Target::Locked(&mut output)),
         Err(Failure::Invalid)
     ));
+    // A pinned product may enqueue the readback on its producing stream.
+    // Every completed call must expose only this generation, even when
+    // the same allocation is immediately recycled and the inputs change.
+    let matrix = [1f64, 2., 3., 4.];
+    let product = Plan {
+        op: Op::Product,
+        inner: 2,
+        library: true,
+        ..plan
+    };
+    for i in 0..32 {
+        output = output.recycle().typed::<f64>().unwrap();
+        let n = f64::from(i);
+        let vector = [n, -1.];
+        let (used_blas, _) = engine
+            .run_cached(
+                product,
+                matrix.as_bytes(),
+                vector.as_bytes(),
+                Target::Locked(&mut output),
+                [None, None],
+            )
+            .unwrap();
+        assert_eq!(used_blas, Engine::has_blas());
+        assert_eq!(&*output, &[n - 2., 3. * n - 4.]);
+    }
     let mut output = output.recycle().typed::<u32>().unwrap();
     assert!(output.is_empty());
     engine.zero(Target::Locked(&mut output)).unwrap();

@@ -16,14 +16,14 @@ mod sealed {
     use super::*;
     pub trait Write {
         fn byte_len(&self) -> Result<usize>;
-        /// Only an empty pinned destination can accept a direct scalar write.
-        fn scalar_block(&mut self) -> Option<&HostBlock> {
+        /// Only an empty pinned destination can receive a stream-ordered write.
+        fn pinned_block(&mut self) -> Option<&mut HostBlock> {
             None
         }
         /// # Safety
         /// The device has initialized the entire block returned by
-        /// `scalar_block` and its stream has synchronized successfully.
-        unsafe fn finish_mapped(&mut self) {
+        /// `pinned_block` and its stream has synchronized successfully.
+        unsafe fn finish_pinned(&mut self) {
             unreachable!()
         }
         /// # Safety

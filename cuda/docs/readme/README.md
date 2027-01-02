@@ -17,6 +17,8 @@ The [input identity](../../src/lib.rs) combines a generation token with a region
 
 Test unchanged input, a changed generation with the same shape, a different region of the same generation and a dropped owner. For a [download](../../src/context/download.rs), check the destination capacity, initialization and exclusive borrow through completion. Cover partially initialized state and errors during cleanup.
 
+For a cuBLAS matrix or vector product, the [pinned destination](../../src/context/download/pinned.rs) can accept a copy on the producing stream when the allocating context matches. Keep the device interval and exclusive host borrow live until the stream drains, including after a submission error. Publish the initialized length only after synchronization succeeds. Scalar results retain mapped or synchronous readback. The [driver checks](../../../tests/cuda_driver.rs) recycle a page across changing products and verify each generation.
+
 ## Check a patch
 
 From the repository root, run the focused checks first.

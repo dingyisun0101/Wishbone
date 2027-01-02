@@ -1,6 +1,6 @@
 //! Paired native matrix products. The family layer supplies the right
 //! member index, including for shared or reordered membership axes.
-use crate::{DType, Domain, Result, Runtime, Scalar, storage::buffer};
+use crate::{DType, Domain, Result, Runtime, Scalar, memory::Allocation};
 use rayon::prelude::*;
 use zerocopy::{FromBytes, IntoBytes};
 
@@ -56,12 +56,14 @@ where
     })
 }
 
+/// Reserve the family result once. Library kernels replace every entry,
+/// so they may reuse an idle allocation without clearing it first.
 pub(crate) fn product<D: Domain, T: DType>(
     left: &[Scalar<D, T>],
     right: &[Scalar<D, T>],
     [count, rows, k, cols]: [usize; 4],
     member: impl Fn(usize) -> usize + Sync,
-) -> Result<Option<Vec<Scalar<D, T>>>> {
+) -> Result<Option<Allocation<Scalar<D, T>>>> {
     if !T::NATIVE_FLOAT || count == 0 || rows == 0 || cols == 0 || k == 0 {
         return Ok(None);
     }
@@ -75,19 +77,23 @@ pub(crate) fn product<D: Domain, T: DType>(
             let a = bytemuck::cast_slice::<u8, $f>(left.as_bytes());
             let b = bytemuck::cast_slice::<u8, $f>(right.as_bytes());
             if cols == 1 && (k <= 12 || rt.bitwise_policy()) {
-                return dots(a, b, rows, k, &member);
+                return dots(a, b, rows, k, &member)?
+                    .map(Allocation::from_vec)
+                    .transpose();
             }
-            if rows == cols && cols == k {
-                match k {
-                    2 => return small::<D, T, $f, 2, 4>(a, b, &member),
-                    3 => return small::<D, T, $f, 3, 9>(a, b, &member),
-                    4 => return small::<D, T, $f, 4, 16>(a, b, &member),
-                    _ => {}
-                }
+            if rows == cols && cols == k && (2..=4).contains(&k) {
+                let result = match k {
+                    2 => small::<D, T, $f, 2, 4>(a, b, &member),
+                    3 => small::<D, T, $f, 3, 9>(a, b, &member),
+                    _ => small::<D, T, $f, 4, 16>(a, b, &member),
+                }?;
+                return result.map(Allocation::from_vec).transpose();
             }
-            let mut out = buffer(len)?;
-            out.resize(len, Scalar::zero());
+            let mut out = Allocation::<Scalar<D, T>>::reusable(len)?;
             if rt.bitwise_policy() {
+                // The ordered path accumulates from zero. A recycled
+                // allocation may contain any valid values, including NaN.
+                out.fill(Scalar::zero());
                 let grain = cols * (super::GRAIN / cols / k).max(1);
                 super::blocks(&mut out, grain, k, |start, chunk| {
                     let mut vectorized = false;
@@ -122,7 +128,7 @@ pub(crate) fn product<D: Domain, T: DType>(
                         par,
                     );
                 };
-                let dest = bytemuck::cast_slice_mut::<u8, $f>(out.as_mut_slice().as_mut_bytes());
+                let dest = bytemuck::cast_slice_mut::<u8, $f>(out.as_mut_bytes());
                 super::products::library(&rt, len.saturating_mul(k), |par| {
                     // Splitting a small matrix across workers would require
                     // a fresh team handoff for every member.

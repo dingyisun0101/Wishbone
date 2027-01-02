@@ -70,7 +70,7 @@ impl Engine {
 impl Drop for HostBlock {
     fn drop(&mut self) {
         if let Ok(_bound) = self.context.bind() {
-            // SAFETY: all borrows and synchronous transfers are complete.
+            // SAFETY: all borrows and queued transfers are complete.
             unsafe {
                 dr::cuMemFreeHost(self.data.as_ptr().cast());
             }
@@ -83,6 +83,34 @@ impl HostBlock {
     pub(in crate::context) fn address(&self, engine: &Engine) -> Option<dr::CUdeviceptr> {
         self.mapped
             .filter(|_| Arc::ptr_eq(&self.context, &engine.context))
+    }
+
+    /// Queue a readback behind the producing kernel on the same stream.
+    /// A block from another engine keeps the ordinary synchronous path.
+    ///
+    /// # Safety
+    /// The engine context must be bound. The stream must initialize at
+    /// least `self.bytes` at `src` before the copy. Keep both allocations
+    /// live and the host block exclusive until the stream has drained,
+    /// including on an error. Publish the length only on success.
+    pub(in crate::context) unsafe fn enqueue(
+        &mut self,
+        engine: &Engine,
+        src: dr::CUdeviceptr,
+    ) -> Result<bool> {
+        if !Arc::ptr_eq(&self.context, &engine.context) {
+            return Ok(false);
+        }
+        // SAFETY: the caller owns both validated intervals through completion.
+        unsafe {
+            check(dr::cuMemcpyDtoHAsync_v2(
+                self.data.as_ptr().cast(),
+                src,
+                self.bytes,
+                engine.stream,
+            ))?;
+        }
+        Ok(true)
     }
 
     pub fn bytes(&self) -> usize {
@@ -146,13 +174,13 @@ impl<T: FromBytes + Copy> Write for Target<'_, T> {
             _ => Err(Failure::Invalid),
         }
     }
-    fn scalar_block(&mut self) -> Option<&HostBlock> {
+    fn pinned_block(&mut self) -> Option<&mut HostBlock> {
         match self {
-            Self::Locked(v) if v.len == 0 => Some(&v.block),
+            Self::Locked(v) if v.len == 0 => Some(&mut v.block),
             _ => None,
         }
     }
-    unsafe fn finish_mapped(&mut self) {
+    unsafe fn finish_pinned(&mut self) {
         let Self::Locked(v) = self else {
             unreachable!()
         };

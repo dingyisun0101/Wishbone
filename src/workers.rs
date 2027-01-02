@@ -13,14 +13,17 @@ use std::{
     },
 };
 
-// Keep bounded streaming work on a handful of stable partitions. Both
-// widths use the same admission counter, even for concurrent callers.
-pub(crate) const STREAM_THREADS: usize = 7;
+// Each sweep has a barrier. Leave scheduling headroom on an eight-core
+// performance cluster for the caller and other runnable tasks. A wider
+// runtime can still use its full team for work with independent tiles.
+pub(crate) const STREAM_THREADS: usize = 5;
 
 #[derive(Debug)]
 pub(crate) struct Workers {
     pool: rayon::ThreadPool,
-    scoped: bool,
+    /// Reuse the weak task binding on both teams. The compact pool may
+    /// start long after the managed runtime granted the original team.
+    binding: Option<crate::runtime::scope::Binding>,
     compact: OnceLock<Option<rayon::ThreadPool>>,
     pub(crate) saturates_host: bool,
     free: AtomicUsize,
@@ -68,7 +71,7 @@ impl Workers {
         quota: Quota,
         binding: Option<crate::runtime::scope::Binding>,
     ) -> Result<Self> {
-        let scoped = binding.is_some();
+        let main_binding = binding.clone();
         let available = std::thread::available_parallelism()
             .map_err(|_| Error::capacity("threads"))?
             .get();
@@ -76,17 +79,12 @@ impl Workers {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(n)
             .thread_name(|i| format!("wishbone-{i}"))
-            .start_handler(move |_| {
-                PRIVATE_WORKER.set(true);
-                if let Some(b) = &binding {
-                    crate::runtime::scope::bind_worker(b.clone())
-                }
-            })
+            .start_handler(move |_| bind(&main_binding))
             .build()
             .map_err(|_| Error::capacity("threads"))?;
         Ok(Self {
             pool,
-            scoped,
+            binding,
             compact: OnceLock::new(),
             saturates_host: n == available,
             free: AtomicUsize::new(n),
@@ -149,13 +147,14 @@ impl Workers {
         };
         // Never run two teams at once. Both schedules hold every numerical
         // permit. A compact team can avoid waiting on many cores for hot data.
-        let pool = if compact && !self.scoped && self.count() > STREAM_THREADS {
+        let pool = if compact && self.count() > STREAM_THREADS {
             self.compact
                 .get_or_init(|| {
                     // The first streaming request can arrive on an individually
                     // pinned thread. Create the team from the runtime pool so
                     // it inherits the CPU set admitted at setup.
-                    self.pool.install(|| stream_builder().build().ok())
+                    self.pool
+                        .install(|| stream_builder(self.binding.clone()).build().ok())
                 })
                 .as_ref()?
         } else {
@@ -165,20 +164,28 @@ impl Workers {
     }
 }
 
-fn stream_builder() -> rayon::ThreadPoolBuilder {
+/// Register a pool thread with both CPU admission and the owning task.
+fn bind(binding: &Option<crate::runtime::scope::Binding>) {
+    PRIVATE_WORKER.set(true);
+    if let Some(b) = binding {
+        crate::runtime::scope::bind_worker(b.clone());
+    }
+}
+
+fn stream_builder(binding: Option<crate::runtime::scope::Binding>) -> rayon::ThreadPoolBuilder {
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(STREAM_THREADS)
         .thread_name(|i| format!("wishbone-stream-{i}"));
     #[cfg(target_os = "linux")]
     if let Some(mask) = fast_cpus() {
         return pool.start_handler(move |_| {
-            PRIVATE_WORKER.set(true);
+            bind(&binding);
             // A system may deny affinity requests. The inherited mask is
             // always a valid placement for this optional schedule.
             let _ = rustix::thread::sched_setaffinity(None, &mask);
         });
     }
-    pool.start_handler(|_| PRIVATE_WORKER.set(true))
+    pool.start_handler(move |_| bind(&binding))
 }
 
 #[cfg(target_os = "linux")]

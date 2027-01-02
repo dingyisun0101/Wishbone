@@ -1,5 +1,5 @@
 //! Component order, matrix reuse and matrix choice must be independent of the team size.
-use wishbone::{Result, prelude::*};
+use wishbone::{Result, prelude::*, runtime::CPU};
 
 #[test]
 fn shared_and_member_transforms() -> Result<()> {
@@ -117,6 +117,44 @@ fn shared_and_member_transforms() -> Result<()> {
                         }
                     }
                 }
+            }
+        }
+    }
+    check_recycled_products(rt)
+}
+
+/// Drop a nonzero product before the next equal-sized output. The CPU
+/// library must replace the old entries and ordered accumulation must
+/// start at zero. A still-live result must keep its own values.
+fn check_recycled_products(rt: &Runtime) -> Result<()> {
+    type Matrices = Family<Matrix<Real, F64>, 3>;
+    let matrices = |rows, cols, x| -> Result<Matrices> {
+        Family::new(
+            Axis::new(3, None),
+            [Axis::new(rows, None), Axis::new(cols, None)],
+            Values(vec![scalar!(Real, F64, x); 3 * rows * cols]),
+        )
+    };
+    let left = matrices(7, 9, 1.0_f64)?;
+    let multiply = |factor| -> Result<Matrices> {
+        let right = matrices(9, 5, factor)?;
+        Ok((&left)
+            .result_in(NEW_OBJ)
+            .execute_on(CPU)
+            .matrix_multiplication::<_, 3, 3>(&right, Pairing::ALIGNED)?
+            .finish())
+    };
+    let held = multiply(3.)?.into_tensor();
+    for bitwise in [false, true, false] {
+        rt.configure(Runtime::DEFAULT.bitwise(bitwise))?;
+        for factor in [2., -1., 0.] {
+            let next = multiply(factor)?.into_tensor();
+            for i in 1..=105 {
+                assert_eq!(
+                    next.read_component(Flat(i))?,
+                    scalar!(Real, F64, 9. * factor)
+                );
+                assert_eq!(held.read_component(Flat(i))?, scalar!(Real, F64, 27.));
             }
         }
     }

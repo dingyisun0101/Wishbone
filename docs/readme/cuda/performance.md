@@ -13,6 +13,12 @@ The 0.0.5 sum benchmark used the same 1,048,579 real F64 entries for 101 calls a
 
 The first upload costs time. If the input changes every step, include each new upload. For a large output, include the full download too. The [measured profiles](https://github.com/dingyisun0101/Wishbone/blob/main/docs/measurements/0d74ea6/report/profiles.csv) record the first step, runtime initialization, cold first use and recurring cost separately. See the `sum` rows for `large` with `summary` collection.
 
+## Reading a product on the host
+
+For a matrix or vector result in pinned host memory, Wishbone can queue the transfer immediately after the cuBLAS operation. The call waits for both to finish. A later read sees the complete result. This saves a separate host wait while the same number of bytes still has to cross the bus.
+
+A dot product returns one scalar. On supported devices, cuBLAS can write directly into mapped host memory. If no mapping is available, the runtime uses a synchronous readback. Measure this path separately from a full matrix transfer.
+
 ## Time the actual workload
 
 Suppose the same matrix acts on a long sequence of changing vectors. A loop that reuses both inputs measures a different transfer pattern. Change the operands that change in the study.

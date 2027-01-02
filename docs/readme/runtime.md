@@ -49,6 +49,10 @@ fn main() -> Result<()> {
 
 ## Set the budget at the boundary
 
+A CPU limit sets a ceiling. For a short sweep over a contiguous tensor, Wishbone can use a smaller team so the caller spends less time waiting for workers. In a managed application the smaller team uses the same grant. `cpu_threads()` reports the available width. The trace shows how many workers actually participated.
+
+Repeated matrix products can reuse result memory after the previous result and its last view are gone. Keeping two successive results for comparison is safe. Wishbone reserves separate storage for live results. Size the budget for all the outputs you keep.
+
 Use `limit(CPU, threads(4))` to cap workers and `limit(RAM, gib(2))` for numerical memory. Leave headroom for application allocations, external libraries and the rest of the process. A numerical budget alone cannot enforce a whole-process memory ceiling.
 
 For an NVIDIA device, set the device count, permitted streaming multiprocessors and numerical memory per device separately. The [placement example](cuda/setup.md#verify-placement) sets all three. Check [memory and transfers](cuda/memory.md) when a workload reuses inputs.

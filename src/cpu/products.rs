@@ -2,6 +2,7 @@
 //! strides when borrowing real or complex components for a library product.
 use crate::{
     DType, Domain, Result, Runtime, Scalar, View,
+    memory::Allocation,
     storage::{Buffer, buffer},
 };
 use faer_ext::IntoFaer;
@@ -66,7 +67,7 @@ fn small_apply<D: Domain, T: DType, const WIDTH: usize, const ROWS: usize>(
     vectors: &[Scalar<D, T>],
     matrices: &[Scalar<D, T>],
     shared: bool,
-) -> Result<Option<Vec<Scalar<D, T>>>> {
+) -> Result<Option<Allocation<Scalar<D, T>>>> {
     macro_rules! typed {
         ($f:ty) => {{
             let inputs = bytemuck::cast_slice::<u8, $f>(vectors.as_bytes());
@@ -98,11 +99,13 @@ fn small_apply<D: Domain, T: DType, const WIDTH: usize, const ROWS: usize>(
                 } else {
                     out.extend(inputs.iter().zip(rows).map(|(x, a)| transform(x, a)));
                 }
-                return Ok(Some(out.into_flattened()));
+                return Allocation::from_vec(out.into_flattened()).map(Some);
             }
             super::groups::<_, ROWS>(inputs.len() * ROWS, false, |i| {
                 transform(&inputs[i], &rows[if shared { 0 } else { i }])
-            })
+            })?
+            .map(Allocation::from_vec)
+            .transpose()
         }};
     }
     match (T::NAME, D::COUNT) {
@@ -119,7 +122,7 @@ pub(crate) fn apply<D: Domain, T: DType>(
     matrices: &[Scalar<D, T>],
     shared: bool,
     [batch, rows, cols]: [usize; 3],
-) -> Result<Option<Vec<Scalar<D, T>>>> {
+) -> Result<Option<Allocation<Scalar<D, T>>>> {
     if batch == 0 || rows == 0 || cols == 0 || !T::NATIVE_FLOAT {
         return Ok(None);
     }
@@ -145,7 +148,9 @@ pub(crate) fn apply<D: Domain, T: DType>(
         Matrix::rows(vectors, cols),
         Matrix::rows(matrices, cols).transpose(),
         [batch, cols, rows],
-    )
+    )?
+    .map(Allocation::from_vec)
+    .transpose()
 }
 
 /// Evaluate each right-handed product once from its six inputs.

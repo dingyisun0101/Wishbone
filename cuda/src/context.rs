@@ -941,7 +941,7 @@ impl Engine {
         // mapping directly to cuBLAS in device pointer mode. A request
         // retaining a device result must still populate its workspace.
         let mapped = if use_blas && dot && result.is_none() {
-            output.scalar_block().and_then(|block| block.address(self))
+            output.pinned_block().and_then(|block| block.address(self))
         } else {
             None
         };
@@ -1384,6 +1384,19 @@ impl Engine {
                     ))?;
                 }
             }
+            // A successful BLAS operation needs no separate arithmetic
+            // status check. Queue its pinned readback before the one host
+            // wait. Keep scalar readback on the mapped or synchronous
+            // path, since a separate copy submission costs more for a
+            // single value. Pending drains the stream on every early exit.
+            let mut pinned = mapped.is_some();
+            if use_blas
+                && !dot
+                && !single_norm
+                && let Some(block) = output.pinned_block()
+            {
+                pinned = block.enqueue(self, z)?;
+            }
             check(dr::cuStreamSynchronize(self.stream))?;
             pending.0 = None;
             if !use_blas && (checked || matches!(plan.op, Op::Normalize | Op::Min | Op::Max)) {
@@ -1409,8 +1422,8 @@ impl Engine {
             }
             // Both destinations have exactly output_bytes of space. Only
             // publish initialized data after the stream and status checks.
-            if mapped.is_some() {
-                output.finish_mapped();
+            if pinned {
+                output.finish_pinned();
             } else {
                 output.receive(z)?;
             }

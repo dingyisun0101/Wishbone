@@ -1019,7 +1019,7 @@ fn apply<D: Domain, T: DType, const N: usize, const K: usize>(
         return Ok(Tensor {
             lineage: None,
             axes,
-            storage: Storage::dense(id, data)?,
+            storage: Storage::allocated(id, data),
         });
     }
     let values = crate::cpu::generate(size, cols, |index| {

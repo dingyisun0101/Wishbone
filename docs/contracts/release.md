@@ -108,6 +108,8 @@ The [main manifest](../../Cargo.toml), [CUDA manifest](../../cuda/Cargo.toml) an
 
 All three manifests target crates.io. The checkout uses local dependencies. Wishbone Physics 0.0.5 requires exactly Wishbone 0.0.6, which selects exactly wishbone-cuda 0.0.6 with the CUDA feature. The main archive includes the public catalog, examples, tests and benchmark tools. Historical measurement files stay in the repository. The [crate guide](../readme/crates.md), [physics guide](../../physics/docs/readme/crates.md) and [CUDA backend developer guide](../../cuda/docs/readme/crates.md) are generated from the repository READMEs. Repository installation commands follow the Git checkout. The generator pins the corresponding manifest versions in the registry guides. Update the package versions before publishing a breaking change. Run `python3 tools/user_docs.py` after changing a guide or release version. Verify the public links and execute the examples before packaging.
 
+Keep search metadata in the individual manifests. The numerical crate uses tensor and linear algebra keywords, the physics crate uses simulation and dynamics terms, and the backend uses CUDA and GPU terms. All three share the `scientific` keyword and `science` category. Check the normalized manifests in the archives against the source metadata before publishing.
+
 Use the workspace packaging command with cached dependencies to check the archives before publication.
 
 ```sh

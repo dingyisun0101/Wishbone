@@ -64,6 +64,8 @@ For example, matrix multiplication may visit every entry in blocks. With fixed b
 
 Rebuilding an entire matrix in a different order before every multiplication violates the stable layout guarantee, even if the kernel splits the copy across several allocations and releases them on return. Charge all [packing and workspace costs](runtime.md#kernel-workspace) to the operation.
 
+For a dense family of matrix products, reserve the full output before execution. An idle allocation with the same element type and count may be reused. Library products overwrite every entry. Ordered accumulation must start from zero even if the allocation held a prior result. Keep each output private until every member succeeds. Retaining a result or a view keeps its allocation out of the idle pool.
+
 ## Example of a changing workload
 
 Consider one million masses initialized to the same value. One possible history follows.
