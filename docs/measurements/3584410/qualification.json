@@ -1,0 +1,49 @@
+{
+  "campaigns": {
+    "confirmation": {
+      "diagnostic": 172,
+      "replayed": true,
+      "sustained": {
+        "passed": 16,
+        "unverified": 5
+      },
+      "timed": 2940,
+      "unverified": [
+        "batchf64",
+        "batchmvf64",
+        "densef32",
+        "dot",
+        "field"
+      ]
+    },
+    "initial": {
+      "diagnostic": 172,
+      "replayed": true,
+      "sustained": {
+        "passed": 17,
+        "unverified": 4
+      },
+      "timed": 2940,
+      "unverified": [
+        "batchmvf64",
+        "dot",
+        "field",
+        "sparse"
+      ]
+    }
+  },
+  "ci": "https://github.com/dingyisun0101/Wishbone/actions/runs/53263054118",
+  "extracted_consumer": [
+    "default",
+    "realtime",
+    "cuda",
+    "cuda,realtime"
+  ],
+  "license": "MITNA-1.1.471",
+  "published": false,
+  "reason": "No complete campaign passed all 21 sustained comparisons.",
+  "revision": "35844102d1b7997d61ee729b7169e14465ab0e95",
+  "source_links_checked": 63,
+  "status": "withheld",
+  "workspace_dry_run": true
+}

@@ -1,0 +1,27 @@
+{
+  "wishbone-cuda": {
+    "revision": "35844102d1b7997d61ee729b7169e14465ab0e95",
+    "version": "0.0.6",
+    "sha256": "89979ccc9243bd3665a4c223be9b85bc8bd0b514a895f5c07135c395b8436c07",
+    "bytes": 76191,
+    "dependencies": {}
+  },
+  "wishbone": {
+    "revision": "35844102d1b7997d61ee729b7169e14465ab0e95",
+    "version": "0.0.6",
+    "sha256": "db8b81b31be14f66d95210535f3269f5ef5bc0de7a0c71f54550beb77a055dc0",
+    "bytes": 1057941,
+    "dependencies": {
+      "wishbone-cuda": "=0.0.6"
+    }
+  },
+  "wishbone-physics": {
+    "revision": "35844102d1b7997d61ee729b7169e14465ab0e95",
+    "version": "0.0.5",
+    "sha256": "a0eeba0ac6f49f601439622068b404d155e5a5ad6d44974a31f7e20ea611964b",
+    "bytes": 67595,
+    "dependencies": {
+      "wishbone": "=0.0.6"
+    }
+  }
+}

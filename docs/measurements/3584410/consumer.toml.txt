@@ -1,0 +1,20 @@
+[workspace]
+
+[package]
+name = "wishbone-registry-check"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+realtime = ["wishbone/realtime"]
+cuda = ["wishbone-physics/cuda"]
+
+[dependencies]
+wishbone-physics = "=0.0.5"
+wishbone = "=0.0.6"
+
+[patch.crates-io]
+wishbone-cuda = {path="../extracted/wishbone-cuda-0.0.6"}
+wishbone = {path="../extracted/wishbone-0.0.6"}
+wishbone-physics = {path="../extracted/wishbone-physics-0.0.5"}
