@@ -6,6 +6,8 @@ Start here before implementing a calculation. This catalog describes the public 
 
 Use Wishbone operations for all mathematical work. If a formula has no single method, compose the available primitives. If a necessary primitive is missing, identify the gap before implementing that part. The [contracts](../contracts/api/README.md) explain semantics and planned capabilities. A proposed method needs a matching catalog entry before you can rely on it.
 
+[Filter the CSV catalog](api.csv) by usage, projected frequency, path and receiver. See the [reading guide](../../README.md#reading-the-api-catalog).
+
 ## Find an operation by task
 
 | Mathematical task | Start with |

@@ -239,11 +239,19 @@ The second output is 1 because the filter retained the first output of 2. If `ex
 | Check the rules for an operation | [Public contracts](docs/contracts/api/README.md) |
 | Understand implementation scope and execution limits | [Specification](docs/contracts/README.md) and [immediate execution guide](docs/contracts/immediate.md) |
 
+## Reading the API catalog
+
+Open the [CSV catalog](docs/catalog/api.csv) as UTF-8 with a comma delimiter and a header row. Filter `usage` by **Common usage** for everyday calculations, **Expert usage** for specialized methods or **Developer usage** for implementation contracts and trait details. The `projected_frequency` column estimates how often an application may need an entry. It records an editorial estimate independent of runtime measurements.
+
+For a vector inner product, filter `path` for `::inner_product`. Check `receiver_bounds` for the vector overload, then read `inputs` for axis pairing and the conjugation convention. The `output` column shows the scalar calculation returned on success.
+
+Use `description` to choose the operation and `declaration` to confirm its full Rust signature. Overloads share a path. Keep the row matching your receiver, dtype and destination. A declaration marked `Not callable` describes a type or bound.
+
 ## Using Wishbone with an AI assistant
 
 Give a permitted assistant the following instruction with your project's dependency versions.
 
-> Before implementing anything, read the matching [Wishbone catalog](docs/catalog/README.md), search the [name index](docs/catalog/names.md) and check the relevant signatures. Compose every mathematical operation through Wishbone's public API. If a primitive is missing, report the gap before implementing that part.
+> Before implementing anything, read the [CSV catalog](docs/catalog/api.csv) for the exact dependency version. Search all usage groups, match the receiver and input and output types, then read the matching [Wishbone catalog](docs/catalog/README.md), search the [name index](docs/catalog/names.md) and check the relevant signatures. Compose every mathematical operation through Wishbone's public API. If a primitive is missing, report the gap before implementing that part.
 
 ## License and stability
 

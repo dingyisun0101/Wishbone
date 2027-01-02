@@ -39,7 +39,8 @@ def registry_guide(base):
     if base == ROOT / "cuda":
         if "../docs/readme/cuda/README.md" not in text:
             raise ValueError(f"{base}: missing link to the Wishbone CUDA guide")
-    elif "Before implementing anything" not in text or "docs/catalog/" not in text:
+    elif ("Before implementing anything" not in text or "docs/catalog/" not in text
+          or ("docs/catalog/api.csv" if base == ROOT else "docs/catalog.csv") not in text):
         raise ValueError(f"{base}: missing catalog instructions")
     # The checkout can contain breaking changes since the last registry release.
     # Each packaged example installs the exact version shipped with its guide.

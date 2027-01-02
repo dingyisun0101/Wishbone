@@ -120,11 +120,19 @@ These are the discrete values for one deliberately large step. For a convergence
 
 Use [custom laws](https://docs.rs/crate/wishbone-physics/0.0.5/source/docs/readme/custom.md) to express a new physical interaction and [the migration guide](https://docs.rs/crate/wishbone-physics/0.0.5/source/docs/readme/migration.md) to compare an existing Physics-in-Parallel study. The [model tests](https://docs.rs/crate/wishbone-physics/0.0.5/source/tests/models.rs) exercise the scenarios in the catalog. The independent open-chain solver carries an [MIT notice](https://docs.rs/crate/wishbone-physics/0.0.5/source/THIRD_PARTY.md).
 
+## Reading the API catalog
+
+Open the [CSV catalog](https://docs.rs/crate/wishbone-physics/0.0.5/source/docs/catalog.csv) as UTF-8 with a comma delimiter and a header row. Filter `usage` by **Common usage** for everyday calculations, **Expert usage** for specialized methods or **Developer usage** for implementation contracts and trait details. The `projected_frequency` column estimates how often an application may need an entry. It records an editorial estimate independent of runtime measurements.
+
+For a time step, search `path` for `::advance`. Choose `Motion` for particles or `ChainState` for a displacement field. Check `inputs` for the integrator and `output` for the proposed state. Use the [numerical CSV](https://docs.rs/crate/wishbone/0.0.6/source/docs/catalog/api.csv) for the underlying mathematical operations.
+
+Use `description` to choose the operation and `declaration` to confirm its full Rust signature. Overloads share a path. Keep the row matching your receiver, dtype and destination. A declaration marked `Not callable` describes a type or bound.
+
 ## Using Wishbone with an AI assistant
 
 Give a permitted assistant this instruction.
 
-> Before implementing anything, read the matching [physics catalog](https://docs.rs/crate/wishbone-physics/0.0.5/source/docs/catalog.md) and [Wishbone catalog](https://docs.rs/crate/wishbone/0.0.6/source/docs/catalog/README.md). Check the relevant signatures. Use the model API for physical laws and compose every mathematical operation through Wishbone's public API. Report any missing primitive before implementing that part.
+> Before implementing anything, read the [CSV catalog](https://docs.rs/crate/wishbone-physics/0.0.5/source/docs/catalog.csv) for the exact dependency version. Search all usage groups, match the receiver and input and output types, then read the matching [physics catalog](https://docs.rs/crate/wishbone-physics/0.0.5/source/docs/catalog.md) and [Wishbone catalog](https://docs.rs/crate/wishbone/0.0.6/source/docs/catalog/README.md). Check the relevant signatures. Use the model API for physical laws and compose every mathematical operation through Wishbone's public API. Report any missing primitive before implementing that part.
 
 ## License and stability
 

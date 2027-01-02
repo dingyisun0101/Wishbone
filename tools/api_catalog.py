@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 
+import catalog_csv
 from bs4 import BeautifulSoup, SoupStrainer
 
 
@@ -148,8 +149,10 @@ def format_calls(calls):
     return lines
 
 
-def generate(doc, inventory=None):
-    def register(kind, path, declaration, header=""):
+def generate(doc, inventory=None, rows=None):
+    def register(kind, path, declaration, header="", brief=""):
+        if rows is not None:
+            rows.append(catalog_csv.row(kind, path, declaration, header, brief))
         if inventory is not None:
             inventory.append(dict(kind=kind, path=path, declaration=declaration, impl=header))
 
@@ -177,7 +180,7 @@ def generate(doc, inventory=None):
                 label += "!"
             # GitHub folds heading case. Keep Cpu/CPU and Scalar/scalar! distinct.
             kind = path.name.split(".")[0]
-            register(kind, label, item[1].removeprefix("```text\n").removesuffix("\n```"))
+            register(kind, label, item[1].removeprefix("```text\n").removesuffix("\n```"), brief=item[0])
             heading = name
             if collisions[name.lower()] > 1 and kind in {"constant", "fn", "macro"}:
                 heading += " " + {"constant": "constant", "fn": "function", "macro": "macro"}[kind]
@@ -189,7 +192,9 @@ def generate(doc, inventory=None):
                 field = member["id"].split(".", 1)[1]
                 lookup[field].add(link(name, file, heading))
                 register(member["id"].split(".", 1)[0], label + "::" + field,
-                         text(member.select_one(".code-header") or member).lstrip("§"))
+                         text(member.select_one(".code-header") or member).lstrip("§"),
+                         brief=next((line.partition(" — ")[2] for line in item[2:]
+                                     if line.startswith(f"- `{field}` — ")), item[0]))
             calls = []
             for method, header, signature, summary in members(main):
                 methods += 1
@@ -197,7 +202,7 @@ def generate(doc, inventory=None):
                 if not category:
                     raise ValueError(f"Unexpected declaration {signature}")
                 kinds = {"fn": "method", "type": "associatedtype", "const": "associatedconstant"}
-                register(kinds[category[1]], label + "::" + method, signature, header)
+                register(kinds[category[1]], label + "::" + method, signature, header, summary)
                 call = (header, signature, summary)
                 if name == "Calculation" and scope == "wishbone::types":
                     match = re.search(r"\bCalculation<(\w+)", header)
@@ -259,7 +264,9 @@ def main():
     parser.add_argument("--inventory", type=Path, help="also export raw catalog entries as JSON")
     args = parser.parse_args()
     inventory = []
-    pages = generate(args.doc, inventory)
+    rows = []
+    pages = generate(args.doc, inventory, rows)
+    catalog_csv.emit(CATALOG / "api.csv", rows, args.check)
     stale = []
     for filename, contents in pages.items():
         target = CATALOG / filename
