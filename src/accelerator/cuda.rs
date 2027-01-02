@@ -1073,19 +1073,7 @@ fn request<D: Domain, T: DType>(op: Op, dimensions: [usize; 4]) -> Result<(&'sta
     if !component.supports(op) {
         return Err(unsupported("no arithmetic kernel for this encoding"));
     }
-    if component.short()
-        && !matches!(
-            op,
-            Op::Negate
-                | Op::Conjugate
-                | Op::Copy
-                | Op::Transpose
-                | Op::Adjoint
-                | Op::Diagonal
-                | Op::Min
-                | Op::Max
-        )
-    {
+    if component.emulates(op) {
         crate::runtime::used_emulation();
     }
     let rt = Runtime::active()?;

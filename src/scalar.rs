@@ -1,4 +1,5 @@
 //! Typed numerical entries. The same component kernels serve standalone and bulk operations.
+use crate::accelerator::Route;
 use crate::{
     Calculation, Category, DType, Error, Reason, Result, ResultIn,
     destination::{Independent, Output, Recovery, SameObject, Slot, Transfer},
@@ -388,7 +389,7 @@ impl<D: Domain, T: DType> ResultIn<SameObject> for Scalar<D, T> {
 type Next<D, T, S> = Calculation<Scalar<D, T>, <S as Slot<Scalar<D, T>>>::Next>;
 impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
     fn binary(self, rhs: &Scalar<D, T>, op: Op) -> Result<Next<D, T, S>> {
-        self.scalar_step(op.name(), T::NAME, |x| {
+        self.scalar_step(Route::Pointwise(op.name()), T::NAME, |x| {
             #[cfg(feature = "cuda")]
             if crate::accelerator::required() {
                 return Ok(crate::accelerator::dispatch::<D, T, D>(
@@ -404,7 +405,7 @@ impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
     }
     /// Negate all components without changing their dtype.
     pub fn additive_inverse(self) -> Result<Next<D, T, S>> {
-        self.scalar_step("additive_inverse", T::NAME, |x| {
+        self.scalar_step(Route::Pointwise("additive_inverse"), T::NAME, |x| {
             #[cfg(feature = "cuda")]
             if crate::accelerator::required() {
                 return Ok(crate::accelerator::unary(&[*x], crate::unary::Unary::Negate)?[0]);
@@ -414,7 +415,7 @@ impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
     }
     /// Reverse only the imaginary component's sign.
     pub fn complex_conjugate(self) -> Result<Next<D, T, S>> {
-        self.scalar_step("complex_conjugate", T::NAME, |x| {
+        self.scalar_step(Route::Pointwise("complex_conjugate"), T::NAME, |x| {
             #[cfg(feature = "cuda")]
             if crate::accelerator::required() {
                 return Ok(crate::accelerator::unary(&[*x], crate::unary::Unary::Conjugate)?[0]);
@@ -442,11 +443,11 @@ impl<D: Domain, T: DType, S: Slot<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
 impl<D: Domain, T: DType, S: Independent<Scalar<D, T>>> Calculation<Scalar<D, T>, S> {
     /// Convert to another encoding, rounding in-range values to nearest with ties to even.
     pub fn convert<U: DType>(self, _: U) -> Result<Output<Scalar<D, U>>> {
-        self.scalar_output("convert", T::NAME, |input| input.cast())
+        self.scalar_output(Route::Structural("convert"), T::NAME, |input| input.cast())
     }
     /// Create an independent value with identical component bits.
     pub fn copy(self) -> Result<Output<Scalar<D, T>>> {
-        self.scalar_output("copy", T::NAME, |input| {
+        self.scalar_output(Route::Structural("copy"), T::NAME, |input| {
             #[cfg(feature = "cuda")]
             if crate::accelerator::required() {
                 return input.cast();

@@ -1,5 +1,6 @@
 //! A single symbolic builder describes the entire fixed product of axes.
 //! Only the chosen leaf is evaluated. Leaves contain no per-entry callbacks.
+use crate::accelerator::Route;
 use crate::{
     Axis, Coordinate, DType, Domain, Expression, Index, Initial, ObjectId, Reason, Result, Scalar,
     Storage, cpu,
@@ -236,8 +237,10 @@ impl<D: Domain, T: DType, const N: usize> Contents<D, T, N> for IndexFormula<D, 
         finish: impl FnOnce(Storage<D, T>) -> Result<R>,
     ) -> Result<R> {
         self.value.validate(self.scope, axes)?;
-        let _scope =
-            crate::accelerator::enter(crate::policy::selection(), "initialize_by_formula")?;
+        let _scope = crate::accelerator::enter(
+            crate::policy::selection(),
+            Route::Host("initialize_by_formula"),
+        )?;
         let mut data = Allocation::output(n)?;
         cpu::blocks(&mut data, cpu::GRAIN, 1, |start, chunk| {
             for (k, out) in chunk.iter_mut().enumerate() {

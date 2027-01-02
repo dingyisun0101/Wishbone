@@ -13,6 +13,8 @@ use std::{
 pub(crate) struct Entries<V: Send + 'static> {
     data: Allocation<(usize, V)>,
     finite: OnceLock<bool>,
+    // Shape, direction and generation must match to amortize conversion.
+    uses: [std::sync::atomic::AtomicU64; 2],
     rows: [OnceLock<Arc<PlanSlot<Rows<V>>>>; 2],
 }
 
@@ -83,6 +85,7 @@ impl<V: Send + 'static> Entries<V> {
     pub(crate) fn allocated(data: Allocation<(usize, V)>) -> Self {
         Self {
             data,
+            uses: Default::default(),
             rows: Default::default(),
             finite: OnceLock::new(),
         }
@@ -94,11 +97,41 @@ impl<V: Send + 'static> Entries<V> {
     {
         let nnz = self.data.len();
         // Avoid dense row tables for very sparse, very tall matrices.
-        if nnz < 8192 || n > nnz.saturating_mul(4) || n.max(k).max(nnz) > i32::MAX as usize {
+        if nnz < 1024 || n > nnz.saturating_mul(4) || n.max(k).max(nnz) > i32::MAX as usize {
             return None;
         }
         let budget = &Runtime::active().ok()?.budget;
         let bytes = self.row_bytes(n)?;
+        if nnz < 8192 {
+            // Small operators begin in coordinate order. Estimate traffic for
+            // reading the original list, writing CSR and rereading it per use.
+            // A reshape changes the high word and starts a new series.
+            use std::sync::atomic::Ordering::Relaxed;
+            let key = (n as u64) << 32;
+            let counter = &self.uses[usize::from(transposed)];
+            let previous = counter
+                .try_update(Relaxed, Relaxed, |old| {
+                    Some(if old >> 32 == n as u64 {
+                        key | u64::from((old as u32).saturating_add(1))
+                    } else {
+                        key | 1
+                    })
+                })
+                .ok()?;
+            let uses = if previous >> 32 == n as u64 {
+                (previous as u32).saturating_add(1)
+            } else {
+                1
+            };
+            let original = size_of_val(&self.data[..]) as f64;
+            let cost = crate::runtime::planning::Cost {
+                setup: original + bytes as f64,
+                step: bytes as f64,
+            };
+            if !cost.preferred(original, f64::from(uses.min(256))) {
+                return None;
+            }
+        }
         let plan = self.rows[usize::from(transposed)]
             .get_or_init(PlanSlot::empty)
             .prepare(budget, bytes, n.checked_mul(size_of::<V>())?, || {
@@ -187,6 +220,7 @@ impl<V: Send + 'static> Deref for Entries<V> {
 impl<V: Send + 'static> DerefMut for Entries<V> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         self.rows = Default::default();
+        self.uses = Default::default();
         self.finite.take();
         &mut self.data
     }

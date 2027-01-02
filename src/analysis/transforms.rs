@@ -1,4 +1,5 @@
 use super::*;
+use crate::accelerator::Route;
 use fourier::{Complex as C, FourierPlan, RealFourierPlan};
 type Wave<T> = Vector<Complex, T>;
 
@@ -92,7 +93,7 @@ impl<T: Precision, S: Slot<Wave<T>>> Calculation<Vector<Complex, T>, S> {
         plan: &mut Fourier<T>,
         direction: Direction,
     ) -> Result<Next<Complex, T, S>> {
-        self.step("fourier_transform", |x| {
+        self.step(Route::Algebra("fourier_transform"), |x| {
             x.data.observed("fourier_transform", || {
                 check(axis(x) == &plan.samples, "complex sample axis mismatch")?;
                 let _scratch = space::<C<T::Word>>(axis(x).len, 2)?;
@@ -142,7 +143,7 @@ impl<T: Precision, S: Slot<Wave<T>>> Calculation<Vector<Complex, T>, S> {
 impl<T: Precision, S: Independent<V<T>>> Calculation<Vector<Real, T>, S> {
     /// Transform a real signal to the Hermitian half-spectrum.
     pub fn real_fourier_transform(self, plan: &mut Fourier<T>) -> Result<Output<Wave<T>>> {
-        let _place = self.enter("real_fourier_transform")?;
+        let _place = self.enter(Route::Host("real_fourier_transform"))?;
         let x = self.slot.get();
         x.data.observed("real_fourier_transform", || {
             check(axis(x) == &plan.samples, "sample axis mismatch")?;
@@ -156,7 +157,7 @@ impl<T: Precision, S: Independent<V<T>>> Calculation<Vector<Real, T>, S> {
 impl<T: Precision, S: Independent<Wave<T>>> Calculation<Vector<Complex, T>, S> {
     /// Reconstruct a real signal. DC and an even-length Nyquist bin must be real.
     pub fn inverse_real_fourier_transform(self, plan: &mut Fourier<T>) -> Result<Output<V<T>>> {
-        let _place = self.enter("inverse_real_fourier_transform")?;
+        let _place = self.enter(Route::Host("inverse_real_fourier_transform"))?;
         let z = self.slot.get();
         z.data.observed("inverse_real_fourier_transform", || {
             check(axis(z) == &plan.bins, "half-spectrum axis mismatch")?;

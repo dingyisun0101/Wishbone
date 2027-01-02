@@ -17,6 +17,8 @@ A declared matrix property is mathematical information. For example, changing on
 3. Repeat the same calculation, including any reads needed by the application.
 4. Compare per-step changes and elapsed times over the steady interval. Check whether a conversion repeats before changing the model.
 
+For example, a small sparse operator used repeatedly with a dense vector can acquire a compressed row index. Wishbone estimates how many reads will repay building the index. It keeps a separate history for the transpose. A coefficient edit invalidates both indexes and their histories. The coordinate data remain available when RAM is tight.
+
 The [layout policy](../contracts/runtime.md) describes the goal of choosing representations by operation history. The current implementation has specialized choices and reuse paths. A particular change in density does not guarantee an immediate transition to a particular representation. Snapshot compression is a separate decision made during serialization.
 
 [Storage contract](../contracts/storage.md) · [Runtime diagnostics](runtime.md) · [Snapshots](snapshots.md)

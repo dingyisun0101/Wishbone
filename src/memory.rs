@@ -217,8 +217,12 @@ impl<T: Send + Sync + 'static> PlanSlot<T> {
             return Some(plan.clone());
         }
         let mut s = budget.state.lock().unwrap();
-        if s.limit - s.live <= slot.resume_above
-            || bytes.checked_add(headroom)? > s.limit - s.live - s.workspace
+        let footprint = crate::runtime::planning::Footprint {
+            retained: bytes,
+            scratch: 0,
+            output: headroom,
+        };
+        if s.limit - s.live <= slot.resume_above || !footprint.fits(s.limit - s.live - s.workspace)
         {
             return None;
         }

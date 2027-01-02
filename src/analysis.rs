@@ -1,6 +1,7 @@
 //! Immediate analysis in the input precision. Full complex Fourier transforms
 //! also support explicit CUDA placement. Ordered observations require
 //! identical axes, including the order of any labels.
+use crate::accelerator::Route;
 mod exact;
 mod fourier;
 pub use exact::{Rational, RationalOperation};
@@ -61,7 +62,7 @@ pub(crate) fn cpu<T: DType, A>(
     f: impl FnOnce() -> Result<A>,
 ) -> Result<A> {
     crate::runtime::run(name, None, T::NAME, n, || {
-        let _placement = crate::accelerator::enter(None, name)?;
+        let _placement = crate::accelerator::enter(None, Route::Host(name))?;
         f().map_err(|e| e.during(name))
     })
 }
@@ -159,7 +160,7 @@ fn paired<T: Precision, A>(
 impl<T: Precision, S: Independent<V<T>>> Calculation<Vector<Real, T>, S> {
     /// Evaluate a single estimator, rejecting insufficient or nonfinite samples.
     pub fn estimate(self, statistic: Estimate<T>) -> Result<Output<R<T>>> {
-        let _place = self.enter("estimate")?;
+        let _place = self.enter(Route::Host("estimate"))?;
         let x = self.slot.get();
         x.data.observed("estimate", || {
             let _claim = space::<T::Word>(axis(x).len, 1)?;
@@ -182,7 +183,7 @@ impl<T: Precision, S: Independent<V<T>>> Calculation<Vector<Real, T>, S> {
     }
     /// Reduce ordinates using the given abscissas in their original order.
     pub fn trajectory_integral(self, abscissas: &V<T>, rule: Integral<T>) -> Result<Output<R<T>>> {
-        let _place = self.enter("trajectory_integral")?;
+        let _place = self.enter(Route::Host("trajectory_integral"))?;
         let y = self.slot.get();
         y.data.observed("trajectory_integral", || {
             paired(abscissas, y, |xy| {
@@ -199,7 +200,7 @@ impl<T: Precision, S: Independent<V<T>>> Calculation<Vector<Real, T>, S> {
     }
     /// Fit these responses to the supplied predictor without dropping any pairs.
     pub fn least_squares_fit(self, predictor: &V<T>, form: Regression) -> Result<Output<Fit<T>>> {
-        let _place = self.enter("least_squares_fit")?;
+        let _place = self.enter(Route::Host("least_squares_fit"))?;
         let y = self.slot.get();
         y.data.observed("least_squares_fit", || {
             paired(predictor, y, |xy| {
@@ -249,7 +250,7 @@ impl<T: Precision, S: Slot<V<T>>> Calculation<Vector<Real, T>, S> {
         step: R<T>,
         mut derivative: impl FnMut(R<T>, &V<T>) -> Result<V<T>>,
     ) -> Result<Next<Real, T, S>> {
-        self.step("runge_kutta_step", |v| {
+        self.step(Route::Host("runge_kutta_step"), |v| {
             v.data.observed("runge_kutta_step", || {
                 let a = axis(v);
                 let t = time.parts[0];

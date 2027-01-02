@@ -1,5 +1,6 @@
 //! Fallible setup. The host can discard the builder without changing the receiver.
 use super::Prepared;
+use crate::accelerator::Route;
 use crate::{
     Axis, AxisRef, Boundary, Calculation, DType, Domain, Error, Expression, Neighborhood, Result,
     Runtime, Scalar, Tensor, TensorSource,
@@ -39,7 +40,7 @@ impl<D: Domain, T: DType, const N: usize> PrepareRealtime
     type Builder = Preparation<D, T, N, Tensor<D, T, N>>;
 
     fn prepare_realtime(self) -> Result<Self::Builder> {
-        let _scope = self.enter(OP)?;
+        let _scope = self.enter(Route::Prepared(OP))?;
         Preparation::start(self.slot.storage.len, || self.slot.duplicate())
     }
 }
@@ -50,7 +51,7 @@ impl<'a, D: Domain, T: DType, const N: usize> PrepareRealtime
     type Builder = Preparation<D, T, N, &'a mut Tensor<D, T, N>>;
 
     fn prepare_realtime(self) -> Result<Self::Builder> {
-        let _scope = self.enter(OP)?;
+        let _scope = self.enter(Route::Prepared(OP))?;
         Preparation::start(self.slot.storage.len, || Ok(self.slot))
     }
 }

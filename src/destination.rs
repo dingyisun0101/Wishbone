@@ -1,4 +1,5 @@
 //! The destination is part of the chain's static type. Only completed steps can finish.
+use crate::accelerator::Route;
 use crate::{Failed, Result};
 use std::marker::PhantomData;
 
@@ -36,9 +37,9 @@ impl<T, S> Calculation<T, S> {
         self.placement = Some(target.into());
         self
     }
-    pub(crate) fn enter(&self, operation: &'static str) -> Result<crate::policy::Scope> {
+    pub(crate) fn enter(&self, operation: Route) -> Result<crate::policy::Scope> {
         crate::accelerator::enter(self.placement, operation)
-            .map_err(|error| error.during(operation))
+            .map_err(|error| error.during(operation.label()))
     }
     pub(crate) fn new(slot: S) -> Self {
         Self {
@@ -56,7 +57,7 @@ pub type Recovery<T, U> = std::result::Result<Calculation<U, Transfer<U>>, Faile
 impl<T> Calculation<T, Transfer<T>> {
     pub(crate) fn transfer<U>(
         self,
-        operation: &'static str,
+        operation: Route,
         work: impl FnOnce(&T) -> Result<U>,
     ) -> Recovery<T, U> {
         let _scope = match self.enter(operation) {
@@ -103,7 +104,7 @@ impl<T> Calculation<T, Transfer<T>> {
     /// Reuse an atomic in-place step and recover the last successful owner on error.
     pub(crate) fn update_owner(
         mut self,
-        operation: &'static str,
+        operation: Route,
         work: impl FnOnce(&mut T) -> Result<()>,
     ) -> Recovery<T, T> {
         match self
@@ -240,7 +241,7 @@ impl<T, S: Slot<T>> Calculation<T, S> {
     /// the next step. Commit only after a successful kernel return.
     pub(crate) fn scalar_step(
         self,
-        operation: &'static str,
+        operation: Route,
         dtype: &'static str,
         work: impl FnOnce(&T) -> Result<T>,
     ) -> Result<Calculation<T, S::Next>> {
@@ -253,7 +254,7 @@ impl<T, S: Slot<T>> Calculation<T, S> {
     /// Scalar calculation that can change the static type of its result.
     pub(crate) fn scalar_output<U>(
         self,
-        operation: &'static str,
+        operation: Route,
         dtype: &'static str,
         work: impl FnOnce(&T) -> Result<U>,
     ) -> Result<Output<U>>
@@ -267,7 +268,7 @@ impl<T, S: Slot<T>> Calculation<T, S> {
 
     pub(crate) fn dispatch<A>(
         self,
-        operation: &'static str,
+        operation: Route,
         arg: A,
         create: impl FnOnce(&T, A) -> Result<T>,
         update: impl FnOnce(&mut T, A) -> Result<()>,
@@ -279,7 +280,7 @@ impl<T, S: Slot<T>> Calculation<T, S> {
     }
     pub(crate) fn step(
         self,
-        operation: &'static str,
+        operation: Route,
         work: impl FnOnce(&T) -> Result<T>,
     ) -> Result<Calculation<T, S::Next>> {
         let _scope = self.enter(operation)?;
@@ -310,7 +311,7 @@ impl<T: State, S: Slot<T>> Calculation<T, S> {
         self,
         propose: impl FnOnce(&T) -> Result<T>,
     ) -> Result<Calculation<T, S::Next>> {
-        let _scope = self.enter("transition")?;
+        let _scope = self.enter(Route::Host("transition"))?;
         let current = self.slot.get();
         let next = crate::runtime::run("transition", None, std::any::type_name::<T>(), 1, || {
             let next = propose(current)?;

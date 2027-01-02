@@ -1,5 +1,6 @@
 //! Stateful reference profiles. A successful request commits all lanes at once.
 use super::*;
+use crate::accelerator::Route;
 use crate::{index::length, *};
 use rand::{Rng, SeedableRng, TryRng, rngs::SmallRng};
 use rand_chacha::{ChaCha8Rng, ChaCha12Rng, ChaCha20Rng};
@@ -235,7 +236,7 @@ impl<D: Domain, T: DType, L: NativeLaw<D, T>, const N: usize> Contents<D, T, N>
         n: usize,
         finish: impl FnOnce(Storage<D, T>) -> Result<R>,
     ) -> Result<R> {
-        let _scope = accelerator::enter(policy::selection(), "sample_from")?;
+        let _scope = accelerator::enter(policy::selection(), Route::Host("sample_from"))?;
         if policy::selection().is_some_and(|p| p.required()) {
             return Err(policy::unsupported("native profile is CPU only"));
         }

@@ -1,4 +1,5 @@
 //! Indexed graph records and reversible sparse occurrence tensors.
+use crate::accelerator::Route;
 mod endpoints;
 mod lookup;
 use crate::{
@@ -674,7 +675,7 @@ impl<D: Direction, A: Arity, S: Independent<Graph<D, A>>> Calculation<Graph<D, A
         form: F,
         policy: P,
     ) -> Result<Output<F::Value>> {
-        let _placement = self.enter("represent")?;
+        let _placement = self.enter(Route::Host("represent"))?;
         form.encode(self.slot.get(), policy)
     }
 }

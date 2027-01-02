@@ -2,24 +2,25 @@
 //! Kernel errors keep their identity in all modes, including direct controls.
 use super::{Collection, ObjectId, Runtime, tracking};
 use crate::Result;
+use crate::accelerator::Route;
 
 /// Only unplaced scalar work can run directly before process setup. Test the
 /// installation itself, so a missing task grant can never select this path.
 /// Explicit placements require a runtime even if they request the CPU.
 pub(crate) fn run_scalar<T>(
     placement: Option<crate::Execution>,
-    operation: &'static str,
+    route: Route,
     dtype: &'static str,
     work: impl FnOnce() -> Result<T>,
 ) -> Result<T> {
+    let operation = route.label();
     if placement.is_none() && super::management::PROCESS.get().is_none() {
         return work().map_err(|e| e.during(operation));
     }
     if placement.is_some() {
         Runtime::active().map_err(|e| e.during(operation))?;
     }
-    let _scope =
-        crate::accelerator::enter(placement, operation).map_err(|e| e.during(operation))?;
+    let _scope = crate::accelerator::enter(placement, route).map_err(|e| e.during(operation))?;
     run(operation, None, dtype, 1, work)
 }
 

@@ -1,4 +1,5 @@
 //! Categorical assignments and exact grouped frequencies.
+use crate::accelerator::Route;
 use crate::{
     family::Axes,
     index::{length, mismatch},
@@ -302,7 +303,7 @@ impl<const N: usize, S: Independent<Family<Index, N>>> Calculation<Family<Index,
         self,
         selection: impl Into<Selection<N>>,
     ) -> Result<Output<Family<Index, K>>> {
-        let _scope = self.enter("extract_slice")?;
+        let _scope = self.enter(Route::Host("extract_slice"))?;
         let f = self.slot.get();
         let plan =
             selection::Plan::root(&f.data.axes, None).select::<K>(selection.into(), false)?;
@@ -352,7 +353,7 @@ impl<C: DType, const N: usize>
         self,
         dtype: U,
     ) -> Recovery<CountedAssignment<C, N>, CountedAssignment<U, N>> {
-        self.transfer("convert", |x| x.converted(dtype))
+        self.transfer(Route::Host("convert"), |x| x.converted(dtype))
     }
 }
 impl<C: DType, const N: usize, S: Independent<CountedAssignment<C, N>>>
@@ -360,7 +361,7 @@ impl<C: DType, const N: usize, S: Independent<CountedAssignment<C, N>>>
 {
     /// Produce an independently counted copy with the requested dtype.
     pub fn convert<U: DType>(self, dtype: U) -> Result<Output<CountedAssignment<U, N>>> {
-        let _scope = self.enter("convert")?;
+        let _scope = self.enter(Route::Host("convert"))?;
         Ok(Output::ready(self.slot.get().converted(dtype)?))
     }
 }

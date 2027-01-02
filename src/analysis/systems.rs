@@ -1,4 +1,5 @@
 use super::*;
+use crate::accelerator::Route;
 use nalgebra::{ComplexField, RealField};
 use num_traits::Inv;
 
@@ -27,7 +28,7 @@ impl<T: Precision<Word: RealField>, S: Independent<Matrix<Real, T>>>
 {
     /// Diagonalize a finite symmetric matrix with identical axes. Return ascending eigenvalues.
     pub fn symmetric_eigenpairs(self) -> Result<Output<Vec<Eigenpair<T>>>> {
-        let _place = self.enter("symmetric_eigenpairs")?;
+        let _place = self.enter(Route::Host("symmetric_eigenpairs"))?;
         let a = self.slot.get();
         a.data.observed("symmetric_eigenpairs", || {
             let [rows, cols] = &a.data.axes;
@@ -60,7 +61,7 @@ impl<T: Precision, S: Independent<V<T>>> Calculation<Vector<Real, T>, S> {
         limit: usize,
         mut action: impl FnMut(&V<T>) -> Result<V<T>>,
     ) -> Result<Output<Convergence<T>>> {
-        let _place = self.enter("conjugate_gradient")?;
+        let _place = self.enter(Route::Host("conjugate_gradient"))?;
         let b = self.slot.get();
         b.data.observed("conjugate_gradient", || {
             let a = axis(b);
@@ -109,7 +110,7 @@ impl<T: Precision, S: Independent<V<T>>> Calculation<Vector<Real, T>, S> {
         matrix: &Matrix<Real, T>,
         threshold: R<T>,
     ) -> Result<Output<V<T>>> {
-        let _place = self.enter("linear_system_solution")?;
+        let _place = self.enter(Route::Host("linear_system_solution"))?;
         let b = self.slot.get();
         b.data.observed("linear_system_solution", || {
             let [rows, cols] = &matrix.data.axes;
@@ -267,7 +268,7 @@ impl<D: Coefficient<T>, T: Precision> Tridiagonal<D, T> {
 impl<D: Coefficient<T>, T: Precision, S: Slot<Vector<D, T>>> Calculation<Vector<D, T>, S> {
     /// Apply the factored solve or midpoint update specified at preparation.
     pub fn tridiagonal_solution(self, operator: &Tridiagonal<D, T>) -> Result<Next<D, T, S>> {
-        self.step("tridiagonal_solution", |v| {
+        self.step(Route::Host("tridiagonal_solution"), |v| {
             v.data.observed("tridiagonal_solution", || {
                 check(axis(v) == &operator.axis, "tridiagonal axis mismatch")?;
                 let n = axis(v).len;

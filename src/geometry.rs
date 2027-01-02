@@ -1,5 +1,6 @@
 //! Three-component products and diagonals use the receiver's mathematical order.
 //! A member kernel is shared by standalone objects and indexed families.
+use crate::accelerator::Route;
 mod pairs;
 use crate::{
     Calculation, DType, Domain, Family, Matrix, Pairing, Result, Scalar, Storage, Tensor,
@@ -72,7 +73,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
 {
     /// Return the paired diagonal in row order, matching columns by identity.
     pub fn diagonal(self, pairing: Pairing) -> Result<Output<Vector<D, T>>> {
-        let _placement = self.enter("diagonal")?;
+        let _placement = self.enter(Route::Structural("diagonal"))?;
         diagonal(self.slot.get().as_tensor(), pairing)
             .map(Vector::wrap)
             .map(Output::ready)
@@ -91,7 +92,7 @@ impl<
         self,
         pairing: Pairing,
     ) -> Result<Output<Family<Vector<D, T>, L>>> {
-        let _placement = self.enter("diagonal")?;
+        let _placement = self.enter(Route::Structural("diagonal"))?;
         diagonal(self.slot.get().as_tensor(), pairing)
             .map(Family::wrap)
             .map(Output::ready)
@@ -203,7 +204,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
         rhs: &Vector<D, T, impl TensorSource<D, T, 1>>,
         p: Pairing,
     ) -> Result<Output<Vector<D, T>>> {
-        let _placement = self.enter("cross_product")?;
+        let _placement = self.enter(Route::Algebra("cross_product"))?;
         new_cross(self.slot.get().as_tensor(), rhs.as_tensor(), p, S::SAME)
             .map(Vector::wrap)
             .map(Output::ready)
@@ -220,7 +221,7 @@ impl<D: Domain, T: DType, B: Writable<D, T, 1>> Calculation<Vector<D, T, B>, &mu
         rhs: &Vector<D, T, impl TensorSource<D, T, 1>>,
         p: Pairing,
     ) -> Result<Self> {
-        let _placement = self.enter("cross_product")?;
+        let _placement = self.enter(Route::Algebra("cross_product"))?;
         update_cross(self.slot.data.writable(), rhs.as_tensor(), p)?;
         Ok(self)
     }
@@ -239,7 +240,7 @@ impl<
         rhs: &Family<Vector<D, T>, K, impl TensorSource<D, T, K>>,
         p: Pairing,
     ) -> Result<Output<Family<Vector<D, T>, N>>> {
-        let _placement = self.enter("cross_product")?;
+        let _placement = self.enter(Route::Algebra("cross_product"))?;
         new_cross(self.slot.get().as_tensor(), rhs.as_tensor(), p, S::SAME)
             .map(Family::wrap)
             .map(Output::ready)
@@ -258,7 +259,7 @@ impl<D: Domain, T: DType, const N: usize, B: Writable<D, T, N>>
         rhs: &Family<Vector<D, T>, K, impl TensorSource<D, T, K>>,
         p: Pairing,
     ) -> Result<Self> {
-        let _placement = self.enter("cross_product")?;
+        let _placement = self.enter(Route::Algebra("cross_product"))?;
         update_cross(self.slot.data.writable(), rhs.as_tensor(), p)?;
         Ok(self)
     }

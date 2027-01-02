@@ -1,4 +1,5 @@
 //! Borrowed and independent structural results use the same checked logical mapping.
+use crate::accelerator::Route;
 use crate::{
     Address, Axis, Calculation, Category, DType, Domain, Error, Pairing, Reason, Result, Scalar,
     Selection, Storage, Tensor, TensorInfo,
@@ -712,7 +713,7 @@ impl<D: Domain, T: DType, const N: usize>
         name: &'static str,
         f: impl Fn(usize, Scalar<D, T>) -> Result<Scalar<D, T>> + Sync,
     ) -> Result<Self> {
-        let _placement = self.enter(name)?;
+        let _placement = self.enter(Route::Pointwise(name))?;
         let v = &mut *self.slot;
         run(
             name,
@@ -746,7 +747,7 @@ impl<D: Domain, T: DType, const N: usize>
         name: &'static str,
         build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<D, T, N>>,
     ) -> Result<Self> {
-        let _scope = self.enter(name)?;
+        let _scope = self.enter(Route::Pointwise(name))?;
         let v = &mut *self.slot;
         run(
             name,
@@ -762,7 +763,7 @@ impl<D: Domain, T: DType, const N: usize>
     }
     crate::unary::methods!(Scalar<D,T>,Result<Self>);
     pub(crate) fn unary(self, op: crate::unary::Unary<D, T>) -> Result<Self> {
-        let _scope = self.enter(op.name())?;
+        let _scope = self.enter(Route::Pointwise(op.name()))?;
         #[cfg(feature = "cuda")]
         if crate::accelerator::required() {
             let v = &mut *self.slot;
@@ -787,7 +788,7 @@ impl<D: Domain, T: DType, const N: usize>
         op: Op,
         name: &'static str,
     ) -> Result<Self> {
-        let _placement = self.enter(name)?;
+        let _placement = self.enter(Route::Pointwise(name))?;
         let axes = self.slot.plan.axes.clone();
         let b = rhs.as_view();
         let align = Alignment::new(&axes, &b.plan.axes, pairing).map_err(|e| e.during(name))?;
@@ -860,7 +861,7 @@ macro_rules! independent_structure {
             self,
             order: [impl Into<crate::AxisRef>; N],
         ) -> Result<Output<Tensor<D, T, N>>> {
-            let _placement = self.enter("permute")?;
+            let _placement = self.enter(Route::Structural("permute"))?;
             crate::destination::Slot::get(&self.slot)
                 .permute(order)?
                 .structural("permute")
@@ -870,7 +871,7 @@ macro_rules! independent_structure {
             self,
             selection: impl Into<Selection<N>>,
         ) -> Result<Output<R>> {
-            let _placement = self.enter("extract_slice")?;
+            let _placement = self.enter(Route::Structural("extract_slice"))?;
             R::own(
                 crate::destination::Slot::get(&self.slot).as_view(),
                 selection.into(),
@@ -879,14 +880,14 @@ macro_rules! independent_structure {
         }
         /// Reshape into an independent tensor.
         pub fn reshape<const M: usize>(self, axes: [Axis; M]) -> Result<Output<Tensor<D, T, M>>> {
-            let _placement = self.enter("reshape")?;
+            let _placement = self.enter(Route::Structural("reshape"))?;
             crate::destination::Slot::get(&self.slot)
                 .reshape(axes)?
                 .structural("reshape")
         }
         /// Own a flat copy in logical order.
         pub fn flatten(self) -> Result<Output<Tensor<D, T, 1>>> {
-            let _placement = self.enter("flatten")?;
+            let _placement = self.enter(Route::Structural("flatten"))?;
             crate::destination::Slot::get(&self.slot)
                 .flatten()?
                 .structural("flatten")
@@ -897,7 +898,7 @@ macro_rules! independent_structure {
             axes: [Axis; M],
             placement: [impl Into<crate::AxisRef>; N],
         ) -> Result<Output<Tensor<D, T, M>>> {
-            let _placement = self.enter("broadcast")?;
+            let _placement = self.enter(Route::Structural("broadcast"))?;
             crate::destination::Slot::get(&self.slot)
                 .broadcast(axes, placement)?
                 .structural("broadcast")
@@ -915,7 +916,7 @@ macro_rules! view_math {
                 op: Op,
                 name: &'static str,
             ) -> Result<Output<Tensor<D, T, N>>> {
-                let _placement=self.enter(name)?;
+                let _placement=self.enter(Route::Pointwise(name))?;
                 let a = self.slot.as_view();
                 let b = rhs.as_view();
                 let map = Alignment::new(&a.plan.axes, &b.plan.axes, pairing).map_err(|e| e.during(name))?;
@@ -954,7 +955,7 @@ macro_rules! view_math {
                 reduction: crate::Reduction,
                 axes: impl IntoIterator<Item = impl Into<crate::AxisRef>>,
             ) -> Result<Output<R>> {
-                let _placement=self.enter("reduce")?;
+                let _placement=self.enter(Route::Reduction("reduce"))?;
                 let v = self.slot.as_view();
                 let n = length(&v.plan.axes)?;
                 run("reduce", Some(v.storage.id.observe()), T::NAME, n, || {
@@ -974,12 +975,12 @@ macro_rules! view_math {
                 name: &'static str,
                 build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<D, T, N>>,
             ) -> Result<Output<Tensor<D, T, N>>> {
-                let _scope = self.enter(name)?;
+                let _scope = self.enter(Route::Pointwise(name))?;
                 crate::local::create(self.slot.as_view(), name, build).map(Output::ready)
             }
             crate::unary::methods!(Scalar<D,T>,Result<Output<Tensor<D, T, N>>>);
             pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Output<Tensor<D, T, N>>> {
-                let _placement=self.enter(op.name())?;
+                let _placement=self.enter(Route::Pointwise(op.name()))?;
                 #[cfg(feature="cuda")]
                 if crate::accelerator::required(){
                     let v=self.slot.as_view();
@@ -992,12 +993,12 @@ macro_rules! view_math {
             }
             /// Copy visible entries into an independent owner.
             pub fn copy(self) -> Result<Output<Tensor<D, T, N>>> {
-                let _placement=self.enter("copy")?;
+                let _placement=self.enter(Route::Structural("copy"))?;
                 self.slot.as_view().structural("copy")
             }
             /// Explicitly convert visible entries into an independent owner.
             pub fn convert<U: DType>(self, _: U) -> Result<Output<Tensor<D, U, N>>> {
-                let _placement=self.enter("convert")?;
+                let _placement=self.enter(Route::Structural("convert"))?;
                 #[cfg(feature="cuda")]
                 if crate::accelerator::required(){
                     let v=self.slot.as_view();

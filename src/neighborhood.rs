@@ -1,4 +1,5 @@
 //! Immutable field reads and ordered, checked endpoint recurrences.
+use crate::accelerator::Route;
 use crate::{
     destination::{Output, Slot},
     dtype::Op,
@@ -477,7 +478,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
         build: impl FnOnce(Formula<'a, M>, Symbols<M>) -> Formula<'a, M>,
     ) -> Result<Calculation<Family<M, N>, S::Next>> {
         const OP: &str = "ordered_neighborhood_reduction";
-        self.step(OP, |owner| {
+        self.step(Route::Host(OP), |owner| {
             let t = &owner.data;
             t.observed(OP, || {
                 if N != M::ROLES.len() + 1 {
@@ -556,7 +557,7 @@ impl<G: Direction> Calculation<Graph<G, Binary>, &Graph<G, Binary>> {
         build: impl FnOnce(Symbols<M>) -> Formula<'a, M>,
     ) -> Result<Output<Family<M, N>>> {
         const OP: &str = "map_edges";
-        let _scope = self.enter(OP)?;
+        let _scope = self.enter(Route::Host(OP))?;
         let r = self.slot.records();
         runtime::run(
             OP,

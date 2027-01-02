@@ -1,4 +1,5 @@
 use super::*;
+use crate::accelerator::Route;
 use num_rational::BigRational;
 use num_traits::ToPrimitive;
 /// Exact reduced ratio with signed 128-bit numerator and positive denominator.
@@ -56,7 +57,7 @@ impl<S: Slot<Rational>> Calculation<Rational, S> {
         op: RationalOperation,
         rhs: &Rational,
     ) -> Result<Calculation<Rational, S::Next>> {
-        self.scalar_step("rational_arithmetic", I128::NAME, |x| {
+        self.scalar_step(Route::Host("rational_arithmetic"), I128::NAME, |x| {
             let a = x.ratio();
             let b = rhs.ratio();
             Rational::reduce(match op {
@@ -74,7 +75,7 @@ impl<S: Slot<Rational>> Calculation<Rational, S> {
 impl<S: Independent<Rational>> Calculation<Rational, S> {
     /// Explicit binary approximation. Round the ratio directly in the target precision.
     pub fn rational_approximation<T: Precision>(self, _: T) -> Result<Output<R<T>>> {
-        self.scalar_output("rational_approximation", T::NAME, |value| {
+        self.scalar_output(Route::Host("rational_approximation"), T::NAME, |value| {
             let mut x = rug::Float::with_val(256, value.numerator.parts[0]);
             x /= value.denominator.parts[0];
 
@@ -92,7 +93,7 @@ impl<S: Independent<Rational>> Calculation<Rational, S> {
 impl<T: Precision, S: Slot<Scalar<Real, T>>> Calculation<Scalar<Real, T>, S> {
     /// exp(x) − 1 evaluated without cancellation near zero.
     pub fn exponential_minus_one(self) -> Result<Calculation<R<T>, S::Next>> {
-        self.scalar_step("exponential_minus_one", T::NAME, |v| {
+        self.scalar_step(Route::Host("exponential_minus_one"), T::NAME, |v| {
             let y = v.parts[0].exp_m1();
             check(y.is_finite() && v.is_finite(), "nonfinite exponential")?;
             Ok(r(y))

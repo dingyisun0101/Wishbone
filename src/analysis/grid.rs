@@ -1,3 +1,4 @@
+use crate::accelerator::Route;
 /// Placement of n samples in an interval.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Nodes {
@@ -66,7 +67,7 @@ impl<T: Precision> Grid<T> {
 impl<T: Precision, S: Independent<V<T>>> Calculation<Vector<Real, T>, S> {
     /// Quadrature on this grid with half weights at both closed endpoints.
     pub fn grid_integral(self, grid: &Grid<T>) -> Result<Output<R<T>>> {
-        let _place = self.enter("grid_integral")?;
+        let _place = self.enter(Route::Host("grid_integral"))?;
         let v = self.slot.get();
         v.data.observed("grid_integral", || {
             check(axis(v) == &grid.axis, "incompatible grid")?;
@@ -85,7 +86,7 @@ impl<T: Precision, S: Independent<V<T>>> Calculation<Vector<Real, T>, S> {
 impl<T: Precision, S: Slot<V<T>>> Calculation<Vector<Real, T>, S> {
     /// Centered second difference with periodic or zero Dirichlet boundary values.
     pub fn grid_laplacian(self, grid: &Grid<T>) -> Result<Next<Real, T, S>> {
-        self.step("grid_laplacian", |v| {
+        self.step(Route::Host("grid_laplacian"), |v| {
             v.data.observed("grid_laplacian", || {
                 check(
                     axis(v) == &grid.axis

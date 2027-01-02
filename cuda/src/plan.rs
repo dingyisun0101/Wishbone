@@ -18,7 +18,12 @@ impl Precision {
     }
     pub fn supports(self, op: Op) -> bool {
         use Op::*;
-        if matches!(op, FourierForward | FourierInverse) {
+        if let Self::Integer { bits, .. } = self
+            && !matches!(bits, 8 | 16 | 32 | 64 | 128)
+        {
+            return false;
+        }
+        if matches!(op, FourierForward | FourierInverse | Norm | Normalize) {
             return matches!(self, Self::F32 | Self::F64);
         }
         if op == Cartesian {
@@ -26,6 +31,16 @@ impl Precision {
         }
         !self.storage_only()
             || matches!(
+                op,
+                Copy | Negate | Conjugate | Transpose | Adjoint | Diagonal | Min | Max
+            )
+    }
+    /// Whether this supported operation performs arithmetic in a wider format.
+    pub fn emulates(self, op: Op) -> bool {
+        use Op::*;
+        self.short()
+            && self.supports(op)
+            && !matches!(
                 op,
                 Copy | Negate | Conjugate | Transpose | Adjoint | Diagonal | Min | Max
             )
@@ -245,14 +260,7 @@ pub(crate) struct Shape {
 impl Plan {
     pub(crate) fn check(self, x: usize, y: usize, out: usize) -> Result<Shape> {
         use Op::*;
-        if let Precision::Integer { bits, .. } = self.format.component
-            && (!matches!(bits, 8 | 16 | 32 | 64 | 128) || matches!(self.op, Norm | Normalize))
-        {
-            return Err(Failure::Invalid);
-        }
-        if !self.format.component.supports(self.op)
-            || (self.format.component.short() && matches!(self.op, Norm | Normalize))
-        {
+        if !self.format.component.supports(self.op) {
             return Err(Failure::Invalid);
         }
         let width = self.format.width();

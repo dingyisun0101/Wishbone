@@ -1,4 +1,5 @@
 //! Families share one tensor, including when the membership of an owned family changes.
+use crate::accelerator::Route;
 mod declarations;
 use crate::{
     Address, Axis, AxisSelection, Calculation, Conflict, DType, Domain, Error, Failed, Index,
@@ -625,7 +626,7 @@ macro_rules! view_ops {
                 op: Op,
                 name: &'static str,
             ) -> Result<Output<Family<M, N, Data<M,N>>>> {
-                let _placement = self.enter(name)?;
+                let _placement = self.enter(Route::Pointwise(name))?;
                 let a = &self.slot.data;
                 let (b, p) =
                     visible_operand(&a.plan.axes, rhs, pairing).map_err(|e| e.during(name))?;
@@ -638,7 +639,7 @@ macro_rules! view_ops {
                 name: &'static str,
                 build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<M::D, M::T, N>>,
             ) -> Result<Output<Family<M, N, Data<M,N>>>> {
-                let _scope = self.enter(name)?;
+                let _scope = self.enter(Route::Pointwise(name))?;
                 let x = self.slot;
                 let data = crate::local::create(x.data.as_view(), name, build)?;
                 Ok(Output::ready(self.slot.inherited(data)))
@@ -648,7 +649,7 @@ macro_rules! view_ops {
                 self,
                 op: crate::unary::Unary<M::D, M::T>,
             ) -> Result<Output<Family<M, N, Data<M,N>>>> {
-                let _placement = self.enter(op.name())?;
+                let _placement = self.enter(Route::Pointwise(op.name()))?;
                 let data = (&self.slot.data).result_in(NEW_OBJ).unary(op)?.finish();
                 Ok(Output::ready(self.slot.inherited(data)))
             }
@@ -672,7 +673,7 @@ impl<M: MemberType, const N: usize>
         op: Op,
         name: &'static str,
     ) -> Result<Self> {
-        let _placement = self.enter(name)?;
+        let _placement = self.enter(Route::Pointwise(name))?;
         let a = &mut self.slot.data;
         let (b, p) = visible_operand(&a.plan.axes, rhs, pairing).map_err(|e| e.during(name))?;
         a.result_in(SAME_OBJ).paired(&b, p, op, name)?.finish();
@@ -685,7 +686,7 @@ impl<M: MemberType, const N: usize>
         name: &'static str,
         build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<M::D, M::T, N>>,
     ) -> Result<Self> {
-        let _scope = self.enter(name)?;
+        let _scope = self.enter(Route::Pointwise(name))?;
         let x = &mut *self.slot;
         (&mut x.data)
             .result_in(SAME_OBJ)
@@ -697,7 +698,7 @@ impl<M: MemberType, const N: usize>
     }
     crate::unary::methods!(Value<M>, Result<Self>);
     pub(crate) fn unary(self, op: crate::unary::Unary<M::D, M::T>) -> Result<Self> {
-        let _placement = self.enter(op.name())?;
+        let _placement = self.enter(Route::Pointwise(op.name()))?;
         (&mut self.slot.data)
             .result_in(SAME_OBJ)
             .unary(op)?
@@ -719,7 +720,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N, Data<M, N>>>>
         build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<M::D, M::T, N>>,
     ) -> Result<Next<M, N, S>> {
         self.dispatch(
-            name,
+            Route::Pointwise(name),
             build,
             |x, b| {
                 let data = crate::local::create(x.data.as_view(), name, b)?;
@@ -736,7 +737,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N, Data<M, N>>>>
     crate::unary::methods!(Value<M>, Result<Next<M, N, S>>);
     pub(crate) fn unary(self, op: crate::unary::Unary<M::D, M::T>) -> Result<Next<M, N, S>> {
         self.dispatch(
-            op.name(),
+            Route::Pointwise(op.name()),
             op,
             |f, k| {
                 f.data.observed(op.name(), || {
@@ -757,7 +758,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N, Data<M, N>>>>
         op: Op,
         name: &'static str,
     ) -> Result<Next<M, N, S>> {
-        let _placement = self.enter(name)?;
+        let _placement = self.enter(Route::Pointwise(name))?;
         let axes = &self.slot.get().data.axes;
         let source = rhs.as_tensor();
         let member = N - M::ROLES.len();
@@ -771,7 +772,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N, Data<M, N>>>>
             && let Some(t) = rhs.data.owner()
         {
             return self.dispatch(
-                name,
+                Route::Pointwise(name),
                 pairing,
                 |f, p| {
                     f.data.observed(name, || {
@@ -786,7 +787,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N, Data<M, N>>>>
             );
         }
         let (b, pairing) = shared(axes, rhs, pairing, &placement).map_err(|e| e.during(name))?;
-        self.step(name, |f| {
+        self.step(Route::Pointwise(name), |f| {
             f.data.observed(name, || {
                 let align = Alignment::new(&f.data.axes, &b.plan.axes, pairing)?;
                 #[cfg(feature = "cuda")]
@@ -856,7 +857,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
 {
     /// Copy the visible members and preserve their mathematical interpretation.
     pub fn copy(self) -> Result<Output<Family<M, N, Data<M, N>>>> {
-        let _placement = self.enter("copy")?;
+        let _placement = self.enter(Route::Structural("copy"))?;
         let f = self.slot.get();
         let data = if let Some(t) = f.data.owner() {
             t.result_in(NEW_OBJ).copy()?.finish()
@@ -871,7 +872,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
         reduction: Reduction,
         axes: impl IntoIterator<Item = impl Into<crate::AxisRef>>,
     ) -> Result<Output<R>> {
-        let _placement = self.enter("reduce")?;
+        let _placement = self.enter(Route::Reduction("reduce"))?;
         let v = self.slot.get().as_tensor();
         let n = length(&v.plan.axes)?;
         crate::runtime::run(
@@ -1057,7 +1058,7 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Family<Vector<D, T>, N>>>
         m: &impl Matrices<D, T>,
         pairing: Pairing,
     ) -> Result<Next<Vector<D, T>, N, S>> {
-        self.step("matrix_vector_product", |f| {
+        self.step(Route::Algebra("matrix_vector_product"), |f| {
             f.data.observed("matrix_vector_product", || {
                 let mut result = m.apply(&f.as_tensor(), pairing, S::FIXED)?;
                 if S::SAME {
@@ -1082,7 +1083,7 @@ macro_rules! apply_vectors {
                 m: &impl Matrices<D, T>,
                 pairing: Pairing,
             ) -> Result<Output<Family<Vector<D, T>, N>>> {
-                let _placement = self.enter("matrix_vector_product")?;
+                let _placement = self.enter(Route::Algebra("matrix_vector_product"))?;
                 let v = self.slot.as_tensor();
                 crate::runtime::run(
                     "matrix_vector_product",
@@ -1109,7 +1110,7 @@ impl<D: Domain, T: DType, const N: usize>
 {
     /// Update every selected vector only after all products succeed.
     pub fn matrix_vector_product(self, m: &impl Matrices<D, T>, pairing: Pairing) -> Result<Self> {
-        let _placement = self.enter("matrix_vector_product")?;
+        let _placement = self.enter(Route::Algebra("matrix_vector_product"))?;
         crate::objects::update_product(&mut self.slot.data, "matrix_vector_product", |v| {
             m.apply(v, pairing, true)
         })?;

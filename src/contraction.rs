@@ -1,4 +1,5 @@
 //! Canonical CPU contractions. Pairing is resolved once, before any candidate output is written.
+use crate::accelerator::Route;
 use crate::{
     Axis, Calculation, DType, Domain, Pairing, Reason, Result, Scalar, Storage, Tensor,
     TensorSource, View, ViewMut,
@@ -103,7 +104,7 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
     b: &View<'_, D, T, R>,
     pair: &Pair,
 ) -> Result<Option<Storage<D, T>>> {
-    let wrap = |data| Storage::dense(crate::runtime::Owner::fresh(), data);
+    let wrap = |data| Storage::allocated(crate::runtime::Owner::fresh(), data);
     let Some(transposed) = a.plan.matrix_transposed() else {
         return Ok(None);
     };
@@ -148,9 +149,8 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
         if n > 0 && k > 0 && crate::accelerator::required() {
             return crate::accelerator::zero_output(n).map(Some);
         }
-        let mut out = buffer(n)?;
-        out.resize(n, Scalar::zero());
-        return wrap(out).map(Some);
+        let out = crate::memory::Allocation::filled(n, Scalar::zero())?;
+        return Ok(Some(wrap(out)));
     };
     #[cfg(feature = "cuda")]
     if n > 0 && k > 0 && crate::accelerator::required() {
@@ -167,10 +167,9 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
         return Ok(crate::cpu::sparse::multiply(plan, x)?
             .map(|output| Storage::allocated(crate::runtime::Owner::fresh(), output)));
     }
-    let mut values = buffer(n)?;
-    values.resize(n, Scalar::zero());
+    let mut values = crate::memory::Allocation::filled(n, Scalar::zero())?;
     if n == 0 || k == 0 {
-        return wrap(values).map(Some);
+        return Ok(Some(wrap(values)));
     }
     if T::NATIVE_FLOAT
         && pair.map.direct
@@ -221,7 +220,7 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
                 Ok(())
             })?;
         }
-        return wrap(values).map(Some);
+        return Ok(Some(wrap(values)));
     }
     // A transposed traversal interleaves rows. Keep the first error in logical
     // row order even when a later row encounters an overflow sooner.
@@ -247,7 +246,7 @@ fn sparse_vector<D: Domain, T: DType, const L: usize, const R: usize>(
             }
         }
     }
-    failure.map_or_else(|| wrap(values).map(Some), Err)
+    failure.map_or_else(|| Ok(Some(wrap(values))), Err)
 }
 
 /// Recover a canonical operand address for a packed row and term. The
@@ -639,7 +638,7 @@ macro_rules! independent {
                 rhs: &impl TensorSource<D, T, M>,
                 pairs: impl IntoIterator<Item = impl Into<ContractPair>>,
             ) -> Result<Output<O>> {
-                let _placement = self.enter("tensor_contraction")?;
+                let _placement = self.enter(Route::Algebra("tensor_contraction"))?;
                 let v = Slot::get(&self.slot).as_view();
                 run(
                     "tensor_contraction",
@@ -654,7 +653,7 @@ macro_rules! independent {
                 self,
                 rhs: &impl TensorSource<D, T, M>,
             ) -> Result<Output<O>> {
-                let _placement = self.enter("tensor_product")?;
+                let _placement = self.enter(Route::Algebra("tensor_product"))?;
                 let v = Slot::get(&self.slot).as_view();
                 run(
                     "tensor_product",
@@ -679,7 +678,7 @@ macro_rules! independent {
                 axes: (impl Into<crate::AxisRef>, impl Into<crate::AxisRef>),
                 pairing: Pairing,
             ) -> Result<Output<O>> {
-                let _placement = self.enter("trace")?;
+                let _placement = self.enter(Route::Reduction("trace"))?;
                 let v = Slot::get(&self.slot).as_view();
                 run(
                     "trace",
@@ -714,7 +713,7 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, &mut Tens
         rhs: &impl TensorSource<D, T, M>,
         pairs: impl IntoIterator<Item = impl Into<ContractPair>>,
     ) -> Result<Self> {
-        self.step("tensor_contraction", |t| {
+        self.step(Route::Algebra("tensor_contraction"), |t| {
             t.observed("tensor_contraction", || {
                 let mut next: Tensor<D, T, N> =
                     product(&t.as_view(), &rhs.as_view(), pairs, false, true)?;
@@ -733,7 +732,7 @@ impl<D: Domain, T: DType, const N: usize>
         rhs: &impl TensorSource<D, T, M>,
         pairs: impl IntoIterator<Item = impl Into<ContractPair>>,
     ) -> Result<Self> {
-        let _placement = self.enter("tensor_contraction")?;
+        let _placement = self.enter(Route::Algebra("tensor_contraction"))?;
         let v = &mut *self.slot;
         run(
             "tensor_contraction",

@@ -45,9 +45,41 @@ mod cuda;
 #[cfg(feature = "cuda")]
 pub(crate) use cuda::*;
 
+/// The caller chooses the implementation family at its typed dispatch site.
+/// The label is exclusively for reporting. Domain, dtype, shape and device
+/// checks belong to the selected kernel and precede execution.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Route {
+    Host(&'static str),
+    Pointwise(&'static str),
+    Structural(&'static str),
+    Algebra(&'static str),
+    Reduction(&'static str),
+    Sampling(&'static str),
+    #[cfg(feature = "realtime")]
+    Prepared(&'static str),
+}
+impl Route {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Host(s)
+            | Self::Pointwise(s)
+            | Self::Structural(s)
+            | Self::Algebra(s)
+            | Self::Reduction(s)
+            | Self::Sampling(s) => s,
+            #[cfg(feature = "realtime")]
+            Self::Prepared(s) => s,
+        }
+    }
+    fn device(self) -> bool {
+        cfg!(feature = "cuda") && !matches!(self, Self::Host(_))
+    }
+}
+
 pub(crate) fn enter(
     placement: Option<Execution>,
-    operation: &'static str,
+    operation: Route,
 ) -> Result<crate::policy::Scope> {
     #[cfg(wishbone_measure)]
     if crate::measurement::bypass() && matches!(placement, None | Some(Execution::Cpu)) {
@@ -61,75 +93,21 @@ pub(crate) fn enter(
     if let Some(target) = placement
         && target.required()
     {
-        #[cfg(all(feature = "cuda", feature = "realtime"))]
-        if operation == "prepare_realtime" {
+        if operation.device() {
+            #[cfg(feature = "cuda")]
             return Runtime::active()?.gpu_scope(target);
         }
-        #[cfg(feature = "cuda")]
-        if matches!(
-            operation,
-            "scalar_addition"
-                | "square_root"
-                | "magnitude"
-                | "squared_magnitude"
-                | "hypotenuse"
-                | "minimum"
-                | "maximum"
-                | "clamp"
-                | "floor"
-                | "ceiling"
-                | "round"
-                | "next_up"
-                | "next_down"
-                | "exponential"
-                | "natural_logarithm"
-                | "sine"
-                | "cosine"
-                | "power"
-                | "scalar_subtraction"
-                | "scalar_multiplication"
-                | "scalar_division"
-                | "componentwise_addition"
-                | "componentwise_subtraction"
-                | "componentwise_multiplication"
-                | "componentwise_division"
-                | "additive_inverse"
-                | "complex_conjugate"
-                | "convert"
-                | "copy"
-                | "extract_slice"
-                | "permute"
-                | "reshape"
-                | "flatten"
-                | "broadcast"
-                | "matrix_multiplication"
-                | "trace"
-                | "determinant"
-                | "matrix_vector_product"
-                | "transpose"
-                | "inner_product"
-                | "outer_product"
-                | "cross_product"
-                | "diagonal"
-                | "tensor_contraction"
-                | "tensor_product"
-                | "euclidean_norm"
-                | "euclidean_normalization"
-                | "frobenius_norm"
-                | "frobenius_normalization"
-                | "memberwise_l2_norm"
-                | "memberwise_l2_normalization"
-                | "pair_geometry"
-                | "fourier_transform"
-                | "sample_from"
-                | "map"
-                | "stencil"
-                | "convolution"
-                | "reduce"
-        ) {
-            return Runtime::active()?.gpu_scope(target);
-        }
-        return Err(unsupported("no eligible GPU kernel").during(operation));
+        return Err(unsupported("no eligible GPU kernel").during(operation.label()));
     }
     Ok(crate::policy::Scope::enter(placement))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn admission_depends_on_implementation_and_not_label() {
+        assert!(!Route::Host("copy").device());
+        assert_eq!(Route::Structural("other").device(), cfg!(feature = "cuda"));
+    }
 }

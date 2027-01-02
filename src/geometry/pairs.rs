@@ -1,4 +1,5 @@
 //! Exact comparison of squared Euclidean distances on a visible vector family.
+use crate::accelerator::Route;
 use crate::{
     Axis, Binary, Calculation, Coordinate, DType, Domain, EdgeIds, Endpoint, Error, Family,
     GraphRecords, Incidence, IndexSet, Interpretation, ObjectId, Real, Result, Runtime, Scalar,
@@ -344,7 +345,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Family<Vector
         upper: Bound<&Scalar<Real, T>>,
     ) -> Result<Output<UnorderedPairs>> {
         let op = "unordered_pairs_by_distance";
-        let _scope = self.enter(op)?;
+        let _scope = self.enter(Route::Host(op))?;
         let v = self.slot.get().as_tensor();
         run(
             op,

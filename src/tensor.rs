@@ -1,4 +1,5 @@
 //! Fixed-order tensors and destination-aware calculations.
+use crate::accelerator::Route;
 use crate::{
     Address, Axis, Calculation, Category, DType, Domain, Error, Indexer, Reason, Result, ResultIn,
     Scalar, Storage, StorageInfo,
@@ -597,7 +598,7 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
     ) -> Result<Next<D, T, N, S>> {
         let Some(other) = other.owner() else {
             let b = other.as_view();
-            return self.step(name, |a| {
+            return self.step(Route::Pointwise(name), |a| {
                 a.observed(name, || {
                     let aligned = Alignment::new(&a.axes, &b.plan.axes, pairing)?;
                     #[cfg(feature = "cuda")]
@@ -625,7 +626,7 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
             });
         };
         self.dispatch(
-            name,
+            Route::Pointwise(name),
             pairing,
             |a, p| a.observed(name, || a.binary(other, p, op, false)),
             |a, p| a.update_binary(other, p, op, name),
@@ -670,7 +671,7 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
         build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<D, T, N>>,
     ) -> Result<Next<D, T, N, S>> {
         self.dispatch(
-            name,
+            Route::Pointwise(name),
             build,
             |x, b| crate::local::create(crate::TensorSource::as_view(x), name, b),
             |x, b| x.update_local(name, b),
@@ -679,7 +680,7 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
     crate::unary::methods!(Scalar<D,T>,Result<Next<D, T, N, S>>);
     pub(crate) fn unary(self, op: crate::unary::Unary<D, T>) -> Result<Next<D, T, N, S>> {
         self.dispatch(
-            op.name(),
+            Route::Pointwise(op.name()),
             op,
             |a, f| a.observed(op.name(), || a.transformed(f, false)),
             Tensor::update_unary,
@@ -861,7 +862,7 @@ impl<D: Domain, T: DType, const N: usize, S: Independent<Tensor<D, T, N>>>
         reduction: Reduction,
         axes: impl IntoIterator<Item = impl Into<crate::AxisRef>>,
     ) -> Result<Output<R>> {
-        let _placement = self.enter("reduce")?;
+        let _placement = self.enter(Route::Reduction("reduce"))?;
         let t = self.slot.get();
         t.observed("reduce", || {
             t.reduced(reduction, &crate::mapping::positions(&t.axes, axes)?)
@@ -870,13 +871,13 @@ impl<D: Domain, T: DType, const N: usize, S: Independent<Tensor<D, T, N>>>
     }
     /// Produce an independent duplicate including all index identities.
     pub fn copy(self) -> Result<Output<Tensor<D, T, N>>> {
-        let _placement = self.enter("copy")?;
+        let _placement = self.enter(Route::Structural("copy"))?;
         let t = self.slot.get();
         t.observed("copy", || t.duplicate().map(Output::ready))
     }
     /// Convert each component in an independent result.
     pub fn convert<U: DType>(self, _: U) -> Result<Output<Tensor<D, U, N>>> {
-        let _placement = self.enter("convert")?;
+        let _placement = self.enter(Route::Structural("convert"))?;
         let t = self.slot.get();
         t.observed("convert", || {
             t.converted(t.identity(S::SAME)).map(Output::ready)
@@ -892,7 +893,7 @@ impl<D: Domain, T: DType, const N: usize> ResultIn<SameObject> for Tensor<D, T, 
 impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<Tensor<D, T, N>>> {
     /// Convert under the same identity. Recover the complete owner on failure.
     pub fn convert<U: DType>(self, _: U) -> Recovery<Tensor<D, T, N>, Tensor<D, U, N>> {
-        self.transfer("convert", |t| {
+        self.transfer(Route::Structural("convert"), |t| {
             t.observed("convert", || t.converted(t.storage.id.clone()))
         })
     }
@@ -902,14 +903,14 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         name: &'static str,
         build: impl FnOnce(&[crate::Axis; N]) -> Result<crate::local::Program<D, T, N>>,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.update_owner(name, |x| x.update_local(name, build))
+        self.update_owner(Route::Pointwise(name), |x| x.update_local(name, build))
     }
     crate::unary::methods!(Scalar<D,T>,Recovery<Tensor<D, T, N>, Tensor<D, T, N>>);
     pub(crate) fn unary(
         self,
         op: crate::unary::Unary<D, T>,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer(op.name(), |t| {
+        self.transfer(Route::Pointwise(op.name()), |t| {
             t.observed(op.name(), || t.transformed(op, true))
         })
     }
@@ -919,7 +920,7 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         rhs: &Tensor<D, T, N>,
         pairing: Pairing,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer("componentwise_addition", |t| {
+        self.transfer(Route::Pointwise("componentwise_addition"), |t| {
             t.observed("componentwise_addition", || {
                 t.binary(rhs, pairing, Op::Add, true)
             })
@@ -931,7 +932,7 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         rhs: &Tensor<D, T, N>,
         pairing: Pairing,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer("componentwise_subtraction", |t| {
+        self.transfer(Route::Pointwise("componentwise_subtraction"), |t| {
             t.observed("componentwise_subtraction", || {
                 t.binary(rhs, pairing, Op::Subtract, true)
             })
@@ -943,7 +944,7 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         rhs: &Tensor<D, T, N>,
         pairing: Pairing,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer("componentwise_multiplication", |t| {
+        self.transfer(Route::Pointwise("componentwise_multiplication"), |t| {
             t.observed("componentwise_multiplication", || {
                 t.binary(rhs, pairing, Op::Multiply, true)
             })
@@ -955,7 +956,7 @@ impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, Transfer<
         rhs: &Tensor<D, T, N>,
         pairing: Pairing,
     ) -> Recovery<Tensor<D, T, N>, Tensor<D, T, N>> {
-        self.transfer("componentwise_division", |t| {
+        self.transfer(Route::Pointwise("componentwise_division"), |t| {
             t.observed("componentwise_division", || {
                 t.binary(rhs, pairing, Op::Divide, true)
             })

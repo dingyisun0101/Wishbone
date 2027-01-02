@@ -1,5 +1,6 @@
 //! Finite supports. Keep visible order separate from canonical sample order.
 use super::{engine::Words, laws::Prepared, *};
+use crate::accelerator::Route;
 use crate::{
     destination::Slot,
     family::Axes,
@@ -258,7 +259,7 @@ impl<T: DType, S: Slot<IntegerWeights<T>>> Calculation<IntegerWeights<T>, S> {
         args: (Member, Option<Member>, Scalar<Real, T>),
     ) -> Result<NextWeights<T, S>> {
         self.dispatch(
-            op,
+            Route::Host(op),
             args,
             |src, args| {
                 let mut copy =

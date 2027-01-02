@@ -6,6 +6,7 @@ pub(crate) mod exploration;
 mod identity;
 mod logging;
 mod management;
+pub(crate) mod planning;
 mod record;
 mod report;
 pub(crate) mod scope;

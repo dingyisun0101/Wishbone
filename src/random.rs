@@ -1,5 +1,6 @@
 //! Reproducible indexed sampling on mathematical axes. Preparations and
 //! commits are separate so an invalid destination cannot consume a draw.
+use crate::accelerator::Route;
 mod conditional;
 mod pairs;
 pub use pairs::{LatticePair, Origin, PairSequence, Quantization, StepLaw};
@@ -301,7 +302,8 @@ impl RandomStream {
         n: usize,
         finish: impl FnOnce(Storage<D, T>) -> Result<R>,
     ) -> Result<R> {
-        let _scope = crate::accelerator::enter(crate::policy::selection(), "sample_from")?;
+        let _scope =
+            crate::accelerator::enter(crate::policy::selection(), Route::Sampling("sample_from"))?;
         let split = self.info.generator == generator::Generator::SplitMix64;
         let explicit = if let Some((domain, shape)) = draw.explicit {
             if !split
@@ -617,7 +619,9 @@ impl<D: Domain, T: DType, const N: usize, S: Slot<Tensor<D, T, N>>>
     where
         Random<A, B, L>: Contents<D, T, N>,
     {
-        self.step("sample_from", |x| sample(x, request, S::SAME))
+        self.step(Route::Sampling("sample_from"), |x| {
+            sample(x, request, S::SAME)
+        })
     }
 }
 impl<D: Domain, T: DType, S: Slot<Vector<D, T>>> Calculation<Vector<D, T>, S> {
@@ -629,7 +633,7 @@ impl<D: Domain, T: DType, S: Slot<Vector<D, T>>> Calculation<Vector<D, T>, S> {
     where
         Random<A, B, L>: Contents<D, T, 1>,
     {
-        self.step("sample_from", |x| {
+        self.step(Route::Sampling("sample_from"), |x| {
             Ok(Vector::wrap(sample(&x.data, request, S::SAME)?))
         })
     }
@@ -643,7 +647,7 @@ impl<D: Domain, T: DType, S: Slot<Matrix<D, T>>> Calculation<Matrix<D, T>, S> {
     where
         Random<A, B, L>: Contents<D, T, 2>,
     {
-        self.step("sample_from", |x| {
+        self.step(Route::Sampling("sample_from"), |x| {
             let mut result = Matrix::wrap(sample(&x.data, request, S::SAME)?, x.properties);
             result.refresh();
             Ok(result)
@@ -659,7 +663,7 @@ impl<M: MemberType, const N: usize, S: Slot<Family<M, N>>> Calculation<Family<M,
     where
         Random<A, B, L>: Contents<M::D, M::T, N>,
     {
-        self.step("sample_from", |x| {
+        self.step(Route::Sampling("sample_from"), |x| {
             Ok(x.inherited(sample(&x.data, request, S::SAME)?))
         })
     }
@@ -673,7 +677,7 @@ impl<D: Domain, T: DType, const N: usize>
     where
         Random<A, B, L>: Contents<D, T, N>,
     {
-        let _scope = self.enter("sample_from")?;
+        let _scope = self.enter(Route::Sampling("sample_from"))?;
         let view = &mut *self.slot;
         let axes = view.plan.axes.clone();
         request.initialize(&axes, crate::index::length(&axes)?, |data| {

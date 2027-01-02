@@ -1,5 +1,6 @@
 //! Euclidean geometry and deterministic selection on one-based point positions.
 //! A point is a fixed-length tuple of typed real coordinates.
+use crate::accelerator::Route;
 mod blossom;
 mod cells;
 mod distance;
@@ -209,7 +210,7 @@ impl<S: Independent<Matrix<Real, I32>>> Calculation<Matrix<Real, I32>, S> {
     /// Sum of sign products in the two positive lattice directions per lag,
     /// starting at lag zero, on a periodic square of side at least three.
     pub fn periodic_sign_products(self, lags: usize) -> Result<Output<Vector<Real, I32>>> {
-        let _placement = self.enter("periodic_sign_products")?;
+        let _placement = self.enter(Route::Host("periodic_sign_products"))?;
         let a = self.slot.get();
         a.data.observed("periodic_sign_products", || {
             let [rows, cols] = &a.data.axes;
@@ -253,7 +254,8 @@ impl<const N: usize> Cartesian<F64, N> {
         placement: Execution,
     ) -> Result<Vec<Contact<F64, N>>> {
         crate::runtime::run("pair_geometry", None, F64::NAME, pairs.len(), || {
-            let _place = crate::accelerator::enter(Some(placement), "pair_geometry")?;
+            let _place =
+                crate::accelerator::enter(Some(placement), Route::Algebra("pair_geometry"))?;
             let _space = space::<Contact<F64, N>>(pairs.len(), 1)?;
             for (i, pair) in pairs.iter().enumerate() {
                 if pair[0] == pair[1]

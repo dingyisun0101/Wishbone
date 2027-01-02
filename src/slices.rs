@@ -1,5 +1,6 @@
 //! Dimension-preserving slices share the tensor selection and assignment machinery.
 //! The wrapper supplies only its interpretation and any proven declarations.
+use crate::accelerator::Route;
 use crate::{
     AxisSelection, Calculation, Conflict, Coordinate, DType, Domain, Family, Matrix, Property,
     Result, Selection, TensorSource, Vector, View, ViewMut,
@@ -206,7 +207,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
 {
     /// Extract a matrix with independent values and all proven inherited declarations.
     pub fn extract_slice(self, selection: impl Into<Selection<2>>) -> Result<Output<Matrix<D, T>>> {
-        let _placement = self.enter("extract_slice")?;
+        let _placement = self.enter(Route::Structural("extract_slice"))?;
         let m = self.slot.get();
         let v = m.as_tensor();
         let plan = selected(&v.plan, selection, "extract_slice")?;
@@ -238,7 +239,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
 {
     /// Retain the selected components in an independent vector.
     pub fn extract_slice(self, selection: impl Into<Selection<1>>) -> Result<Output<Vector<D, T>>> {
-        let _placement = self.enter("extract_slice")?;
+        let _placement = self.enter(Route::Structural("extract_slice"))?;
         let mut v = self.slot.get().as_tensor();
         v.plan = selected(&v.plan, selection, "extract_slice")?;
         Ok(Output::ready(Vector::wrap(
@@ -276,7 +277,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
 {
     /// Extract an independent family. The selection addresses both membership and member axes.
     pub fn extract_slice(self, selection: impl Into<Selection<N>>) -> Result<Output<Family<M, N>>> {
-        let _placement = self.enter("extract_slice")?;
+        let _placement = self.enter(Route::Structural("extract_slice"))?;
         let mut v = self.slot.get().as_tensor();
         let s = selection.into();
         let d = self.slot.get().declarations.slice(&v.plan, s.clone())?;

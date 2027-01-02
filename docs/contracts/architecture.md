@@ -10,6 +10,12 @@ For every proposed operation, specify the input sets, axes, domains and dtypes, 
 
 When migrating a function, separate the mathematical operation from the model that used it. Applications supply units, parameter formulas, boundary choices, active sets and update schedules. Keep these decisions out of public names, arguments, hidden defaults and kernel behavior. Record the original use case in a verification example. Prefer composition of existing operations. Add a primitive only for a distinct mathematical operation or a guarantee the composition cannot provide. A backend can fuse the composition while preserving its observable semantics.
 
+## Dispatch and planning
+
+A call site supplies a typed implementation family to `accelerator::enter`. A host-only operation rejects required GPU placement even if its display name matches a CUDA operation. Display names only identify observations and errors. Admitting a family permits a device request. The CUDA adapter and the launch checks both use `Precision::supports` for the concrete operation. A device must still meet domain, shape, layout, policy and resource constraints.
+
+The [planning module](../../src/runtime/planning.rs) compares setup cost amortized over a reuse estimate plus the cost per step. Sparse row selection estimates bytes moved and accelerator placement estimates elapsed time. Each comparison uses one unit throughout. Device residency can remove an upload cost. Expected reuse never establishes residency. Capacity checks include live inputs, scratch and output sizes with checked addition. A projection cannot authorize an allocation. The owning budget or device must still admit it.
+
 ## Ownership
 
 | Module | Owns | Supplies to other modules |

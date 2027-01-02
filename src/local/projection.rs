@@ -1,6 +1,7 @@
 //! The expression's codomain determines the result. Changing the domain
 //! cannot write into a borrowed complex receiver.
 use super::*;
+use crate::accelerator::Route;
 use crate::{
     Calculation, Complex, Family, Matrix, Property, Real, Vector, ViewMut,
     destination::{Independent, Output},
@@ -95,7 +96,7 @@ impl<C: Project<T, N>, S: Independent<C>, T: DType, const N: usize, R>
         chain: Calculation<C, S>,
         _: impl FnOnce(Calculation<C, S>, Expression<Complex, T, 0>) -> R,
     ) -> Self::Mapped {
-        let _scope = chain.enter("map")?;
+        let _scope = chain.enter(Route::Pointwise("map"))?;
         let v = chain.slot.get().input();
         let n = length(&v.plan.axes)?;
         runtime::run("map", Some(v.storage.id.observe()), T::NAME, n, || {

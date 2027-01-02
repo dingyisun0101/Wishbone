@@ -1,4 +1,5 @@
 //! Vectors and matrices interpret existing tensor axes. Properties never select storage.
+use crate::accelerator::Route;
 use crate::{
     Address, Axis, Calculation, Category, Conflict, DType, Domain, Error, Failed, NEW_OBJ, Pairing,
     Reason, Result, ResultIn, SAME_OBJ, Scalar, Selection, Storage, Tensor, TensorInfo,
@@ -560,7 +561,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
         rhs: &R,
         pairing: Pairing,
     ) -> Result<Output<R::Product>> {
-        let _placement = self.enter("matrix_multiplication")?;
+        let _placement = self.enter(Route::Algebra("matrix_multiplication"))?;
         let m = self.slot.get().as_tensor();
         run(
             "matrix_multiplication",
@@ -572,7 +573,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
     }
     /// Sum corresponding diagonal entries.
     pub fn trace(self, pairing: Pairing) -> Result<Output<Scalar<D, T>>> {
-        let _placement = self.enter("trace")?;
+        let _placement = self.enter(Route::Reduction("trace"))?;
         let v = self.slot.get().as_tensor();
         run(
             "trace",
@@ -585,7 +586,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
     /// Evaluate a square matrix in its current row and column orders.
     /// Integer elimination checks every intermediate at the declared dtype.
     pub fn determinant(self) -> Result<Output<Scalar<D, T>>> {
-        let _placement = self.enter("determinant")?;
+        let _placement = self.enter(Route::Algebra("determinant"))?;
         let v = self.slot.get().as_tensor();
         run(
             "determinant",
@@ -597,7 +598,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 2>, S: Independent<Matrix<D, T, 
     }
     /// Copy with exchanged row and column roles and explicit conjugation.
     pub fn transpose(self, mode: Transpose) -> Result<Output<Matrix<D, T>>> {
-        let _placement = self.enter("transpose")?;
+        let _placement = self.enter(Route::Structural("transpose"))?;
         let matrix = self.slot.get();
         let v = matrix.as_tensor();
         let n = crate::index::length(&v.plan.axes)?;
@@ -673,7 +674,7 @@ impl<D: Domain, T: DType> Calculation<Matrix<D, T>, &mut Matrix<D, T>> {
         rhs: &Matrix<D, T, B>,
         pairing: Pairing,
     ) -> Result<Self> {
-        self.step("matrix_multiplication", |m| {
+        self.step(Route::Algebra("matrix_multiplication"), |m| {
             m.data.observed("matrix_multiplication", || {
                 let mut next: Tensor<D, T, 2> = product(
                     &m.as_tensor(),
@@ -728,7 +729,7 @@ impl<D: Domain, T: DType>
         rhs: &Matrix<D, T, B>,
         pairing: Pairing,
     ) -> Result<Self> {
-        let _placement = self.enter("matrix_multiplication")?;
+        let _placement = self.enter(Route::Algebra("matrix_multiplication"))?;
         update_product(&mut self.slot.data, "matrix_multiplication", |m| {
             product(m, &rhs.as_tensor(), [(2, 1, pairing)], false, true)
         })?;
@@ -746,7 +747,7 @@ impl<D: Domain, T: DType>
         m: &Matrix<D, T, B>,
         pairing: Pairing,
     ) -> Result<Self> {
-        let _placement = self.enter("matrix_vector_product")?;
+        let _placement = self.enter(Route::Algebra("matrix_vector_product"))?;
         update_product(&mut self.slot.data, "matrix_vector_product", |v| {
             product(&m.as_tensor(), v, [(2, 1, pairing)], false, false)
         })?;
@@ -765,7 +766,7 @@ macro_rules! apply_borrowed {
                 m: &Matrix<D, T, B>,
                 pairing: Pairing,
             ) -> Result<Output<Vector<D, T>>> {
-                let _placement = self.enter("matrix_vector_product")?;
+                let _placement = self.enter(Route::Algebra("matrix_vector_product"))?;
                 let v = self.slot;
                 run(
                     "matrix_vector_product",
@@ -789,7 +790,7 @@ impl<D: Domain, T: DType, S: Slot<Vector<D, T>>> Calculation<Vector<D, T>, S> {
         m: &Matrix<D, T, B>,
         pairing: Pairing,
     ) -> Result<VectorStep<D, T, S>> {
-        self.step("matrix_vector_product", |v| {
+        self.step(Route::Algebra("matrix_vector_product"), |v| {
             v.data.observed("matrix_vector_product", || {
                 let mut out = v.multiply_left(&m.as_tensor(), pairing)?;
                 if S::SAME {
@@ -813,7 +814,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
         pairing: Pairing,
         convention: InnerProduct,
     ) -> Result<Output<Scalar<D, T>>> {
-        let _placement = self.enter("inner_product")?;
+        let _placement = self.enter(Route::Reduction("inner_product"))?;
         let a = self.slot.get().as_tensor();
         let b = rhs.as_tensor();
         let n = a.plan.axes[0].len;
@@ -873,7 +874,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
         rhs: &Vector<D, T, C>,
         conjugation: Conjugation,
     ) -> Result<Output<Matrix<D, T>>> {
-        let _placement = self.enter("outer_product")?;
+        let _placement = self.enter(Route::Algebra("outer_product"))?;
         let a = self.slot.get().as_tensor();
         let b = rhs.as_tensor();
         let axes = [a.plan.axes[0].clone(), b.plan.axes[0].clone()];
@@ -987,7 +988,7 @@ macro_rules! borrowed_read {
                 op: Op,
                 name: &'static str,
             ) -> Result<Output<$object<D, T>>> {
-                let _placement=self.enter(name)?;
+                let _placement=self.enter(Route::Pointwise(name))?;
                 let data = (&self.slot.data)
                     .result_in(NEW_OBJ)
                     .paired(&rhs.data, pairing, op, name)?
@@ -1000,20 +1001,20 @@ macro_rules! borrowed_read {
                 name: &'static str,
                 build: impl FnOnce(&[crate::Axis; $n]) -> Result<crate::local::Program<D, T, $n>>,
             ) -> Result<Output<$object<D, T>>> {
-                let _scope = self.enter(name)?;
+                let _scope = self.enter(Route::Pointwise(name))?;
                 let x = self.slot;
                 let data = crate::local::create(x.data.as_view(), name, build)?;
                 Ok(Output::ready(x.replacing(data)))
             }
             crate::unary::methods!(Scalar<D,T>,Result<Output<$object<D, T>>>);
             pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Output<$object<D, T>>> {
-                let _placement=self.enter(op.name())?;
+                let _placement=self.enter(Route::Pointwise(op.name()))?;
                 let data = (&self.slot.data).result_in(NEW_OBJ).unary(op)?.finish();
                 Ok(Output::ready(self.slot.replacing(data)))
             }
             /// Copy only the visible entries and retain their mathematical interpretation.
             pub fn copy(self) -> Result<Output<$object<D, T>>> {
-                let _placement=self.enter("copy")?;
+                let _placement=self.enter(Route::Structural("copy"))?;
                 let data = (&self.slot.data).result_in(NEW_OBJ).copy()?.finish();
                 Ok(Output::ready(self.slot.replacing(data)))
             }
@@ -1032,7 +1033,7 @@ macro_rules! componentwise {
                 name: &'static str,
             ) -> Result<Calculation<$object<D, T>, S::Next>> {
                 self.dispatch(
-                    name,
+                    Route::Pointwise(name),
                     pairing,
                     |x, p| {
                         let data = (&x.data)
@@ -1058,7 +1059,7 @@ macro_rules! componentwise {
                 build: impl FnOnce(&[crate::Axis; $n]) -> Result<crate::local::Program<D, T, $n>>,
             ) -> Result<Calculation<$object<D, T>, S::Next>> {
                 self.dispatch(
-                    name,
+                    Route::Pointwise(name),
                     build,
                     |x, b| {
                         let data = crate::local::create(x.data.as_view(), name, b)?;
@@ -1074,7 +1075,7 @@ macro_rules! componentwise {
             crate::unary::methods!(Scalar<D,T>,Result<Calculation<$object<D, T>, S::Next>>);
             pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Calculation<$object<D, T>, S::Next>> {
                 self.dispatch(
-                    op.name(),
+                    Route::Pointwise(op.name()),
                     op,
                     |x, f| {
                         x.data
@@ -1091,7 +1092,7 @@ macro_rules! componentwise {
         impl<D: Domain, T: DType, S: Independent<$object<D, T>>> Calculation<$object<D, T>, S> {
             /// Duplicate the values and their mathematical interpretation independently.
             pub fn copy(self) -> Result<Output<$object<D, T>>> {
-                let _placement=self.enter("copy")?;
+                let _placement=self.enter(Route::Structural("copy"))?;
                 let x = self.slot.get();
                 x.data.observed("copy", || {
                     Ok(Output::ready(x.replacing(x.data.duplicate()?)))
@@ -1114,7 +1115,7 @@ macro_rules! componentwise {
                 op: Op,
                 name: &'static str,
             ) -> Result<Self> {
-                let _placement=self.enter(name)?;
+                let _placement=self.enter(Route::Pointwise(name))?;
                 (&mut self.slot.data)
                     .result_in(SAME_OBJ)
                     .paired(&rhs.data, pairing, op, name)?
@@ -1128,7 +1129,7 @@ macro_rules! componentwise {
                 name: &'static str,
                 build: impl FnOnce(&[crate::Axis; $n]) -> Result<crate::local::Program<D, T, $n>>,
             ) -> Result<Self> {
-                let _scope = self.enter(name)?;
+                let _scope = self.enter(Route::Pointwise(name))?;
                 let x = &mut *self.slot;
                 (&mut x.data)
                     .result_in(SAME_OBJ)
@@ -1139,7 +1140,7 @@ macro_rules! componentwise {
             }
             crate::unary::methods!(Scalar<D,T>,Result<Self>);
             pub(crate) fn unary(self,op:crate::unary::Unary<D,T>) -> Result<Self> {
-                let _placement=self.enter(op.name())?;
+                let _placement=self.enter(Route::Pointwise(op.name()))?;
                 (&mut self.slot.data)
                     .result_in(SAME_OBJ)
                     .unary(op)?

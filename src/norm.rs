@@ -1,5 +1,6 @@
 //! Stable Euclidean and Frobenius norms. A family reduces each member separately.
 //! Long native norms use fixed groups of components in their original dtype.
+use crate::accelerator::Route;
 use crate::{
     Calculation, Category, DType, Domain, Error, Family, Matrix, Real, Reason, Result, Scalar,
     Storage, Tensor, TensorSource, Vector, View, ViewMut, cpu,
@@ -210,12 +211,12 @@ macro_rules! tensor_norm {
         impl<$($l,)? D: Domain, T: DType, const N: usize, S: Independent<$source>> Calculation<$source, S> {
             /// Frobenius norm of all visible entries, in the same real component dtype.
             pub fn frobenius_norm(self) -> Result<Output<Scalar<Real, T>>> {
-                let _placement=self.enter("frobenius_norm")?;
+                let _placement=self.enter(Route::Reduction("frobenius_norm"))?;
                 single("frobenius_norm", self.slot.get().as_view())
             }
             /// Divide each entry by the Frobenius norm of the visible tensor.
             pub fn frobenius_normalization(self) -> Result<Output<Tensor<D, T, N>>> {
-                let _placement=self.enter("frobenius_normalization")?;
+                let _placement=self.enter(Route::Reduction("frobenius_normalization"))?;
                 independent("frobenius_normalization", self.slot.get().as_view(), 0, S::SAME).map(Output::ready)
             }
         }
@@ -227,7 +228,7 @@ tensor_norm!(ViewMut<'a, D, T, N>, 'a);
 impl<D: Domain, T: DType, const N: usize> Calculation<Tensor<D, T, N>, &mut Tensor<D, T, N>> {
     /// Divide this tensor by its Frobenius norm atomically.
     pub fn frobenius_normalization(self) -> Result<Self> {
-        let _placement = self.enter("frobenius_normalization")?;
+        let _placement = self.enter(Route::Reduction("frobenius_normalization"))?;
         update("frobenius_normalization", self.slot.writable(), 0)?;
         Ok(self)
     }
@@ -237,7 +238,7 @@ impl<D: Domain, T: DType, const N: usize>
 {
     /// Divide the selected entries by their Frobenius norm.
     pub fn frobenius_normalization(self) -> Result<Self> {
-        let _placement = self.enter("frobenius_normalization")?;
+        let _placement = self.enter(Route::Reduction("frobenius_normalization"))?;
         update("frobenius_normalization", self.slot.writable(), 0)?;
         Ok(self)
     }
@@ -250,12 +251,12 @@ macro_rules! object_norm {
         {
             /// Euclidean vector norm or Frobenius matrix norm.
             pub fn $norm(self) -> Result<Output<Scalar<Real, T>>> {
-                let _placement = self.enter(stringify!($norm))?;
+                let _placement = self.enter(Route::Reduction(stringify!($norm)))?;
                 single(stringify!($norm), self.slot.get().as_tensor())
             }
             /// Produce a unit-norm object with the original axes and dtype.
             pub fn $normalize(self) -> Result<Output<$obj<D, T>>> {
-                let _placement = self.enter(stringify!($normalize))?;
+                let _placement = self.enter(Route::Reduction(stringify!($normalize)))?;
                 let x = self.slot.get();
                 Ok(Output::ready(x.replacing(independent(
                     stringify!($normalize),
@@ -274,7 +275,7 @@ macro_rules! object_norm {
         {
             /// Normalize the receiver atomically and recheck active declarations.
             pub fn $normalize(self) -> Result<Self> {
-                let _placement = self.enter(stringify!($normalize))?;
+                let _placement = self.enter(Route::Reduction(stringify!($normalize)))?;
                 update(stringify!($normalize), self.slot.data.writable(), 0)?;
                 self.slot.refresh();
                 Ok(self)
@@ -291,7 +292,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
     /// Compute the Euclidean norm of each member’s entries, retaining the membership axes.
     /// For matrix members this is the Frobenius norm.
     pub fn memberwise_l2_norm<const L: usize>(self) -> Result<MemberNorms<M::T, L>> {
-        let _placement = self.enter("memberwise_l2_norm")?;
+        let _placement = self.enter(Route::Reduction("memberwise_l2_norm"))?;
         let v = self.slot.get().as_tensor();
         let members = N - M::ROLES.len();
         if L != members {
@@ -315,7 +316,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
     }
     /// Divide each member by the L2 norm of its own entries.
     pub fn memberwise_l2_normalization(self) -> Result<Output<Family<M, N>>> {
-        let _placement = self.enter("memberwise_l2_normalization")?;
+        let _placement = self.enter(Route::Reduction("memberwise_l2_normalization"))?;
         independent(
             "memberwise_l2_normalization",
             self.slot.get().as_tensor(),
@@ -335,7 +336,7 @@ impl<M: MemberType, const N: usize, B: Writable<M::D, M::T, N>>
 {
     /// Validate all member norms before committing the first update.
     pub fn memberwise_l2_normalization(self) -> Result<Self> {
-        let _placement = self.enter("memberwise_l2_normalization")?;
+        let _placement = self.enter(Route::Reduction("memberwise_l2_normalization"))?;
         update(
             "memberwise_l2_normalization",
             self.slot.data.writable(),

@@ -75,5 +75,41 @@ fn sparse_index_obeys_budget_and_owner_lifetime() -> Result<()> {
     drop(matrix);
     drop(v);
     assert_eq!(rt.memory_usage().0, 0);
+
+    // Smaller operators only acquire a row plan after repeated use.
+    let n = 512;
+    let axis = Axis::new(n, None);
+    let terms = (0..n)
+        .flat_map(|i| (1..=8).map(move |j| (i * n + j, one)))
+        .collect();
+    let mut small = Matrix::new(
+        axis.clone(),
+        axis.clone(),
+        Exceptions(zero, terms),
+        Property::GENERAL,
+    )?;
+    let rhs = Vector::new(axis, Values(vec![one; n]))?;
+    let initial = rt.memory_usage().0;
+    for i in 0..24 {
+        let y = (&small)
+            .result_in(NEW_OBJ)
+            .matrix_multiplication(&rhs, Pairing::ALIGNED)?
+            .finish();
+        assert_eq!(y.read_component(Flat(n))?, scalar!(Real, F64, 8.));
+        drop(y);
+        if i == 0 {
+            assert_eq!(rt.memory_usage().0, initial);
+        }
+    }
+    assert!(rt.memory_usage().0 > initial);
+    small.write_component(Flat(1), two)?;
+    assert_eq!(rt.memory_usage().0, initial);
+    let y = (&small)
+        .result_in(NEW_OBJ)
+        .matrix_multiplication(&rhs, Pairing::ALIGNED)?
+        .finish();
+    assert_eq!(y.read_component(Flat(1))?, scalar!(Real, F64, 9.));
+    drop(y);
+    assert_eq!(rt.memory_usage().0, initial);
     Ok(())
 }

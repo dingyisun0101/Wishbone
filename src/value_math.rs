@@ -1,6 +1,7 @@
 //! Exact dyadic coordinates for periodicity, reflection and integer roots.
 //! A common exponent avoids overflow and preserves parity across the full
 //! range of component formats. Rounding occurs only at the result boundary.
+use crate::accelerator::Route;
 use crate::{
     Calculation, Category, Complex, DType, Domain, Error, Format, Real, Reason, Result, Scalar,
     destination::{Independent, Output, Recovery, Slot, Transfer},
@@ -611,7 +612,7 @@ impl<T: DType> Scalar<Real, T> {
     pub fn has_odd_reflection_count(&self, a: &Self, b: &Self) -> Result<bool> {
         crate::runtime::run_scalar(
             crate::policy::selection(),
-            "has_odd_reflection_count",
+            Route::Host("has_odd_reflection_count"),
             T::NAME,
             || {
                 cpu::<T>()?;
@@ -629,7 +630,7 @@ macro_rules! functions {
             $($(#[$doc])*
             pub fn $name(self,$($arg:&Scalar<$domain,T>),*)->Result<Next<$domain,T,S>>{
                 let name=stringify!($name);
-                self.scalar_step(name,T::NAME,|x|{
+                self.scalar_step(Route::Pointwise(name),T::NAME,|x|{
                     let values=[*x,$(*$arg),*];
                     #[cfg(feature="cuda")]
                     if crate::accelerator::required(){
@@ -715,7 +716,7 @@ pub(crate) fn modulus<T: DType>(x: Scalar<Complex, T>, squared: bool) -> Result<
 }
 impl<T: DType, S: Independent<Scalar<Complex, T>>> Calculation<Scalar<Complex, T>, S> {
     fn length(self, name: &'static str, squared: bool) -> Result<Output<Scalar<Real, T>>> {
-        self.scalar_output(name, T::NAME, |x| {
+        self.scalar_output(Route::Host(name), T::NAME, |x| {
             cpu::<T>()?;
             modulus(*x, squared)
         })

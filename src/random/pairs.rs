@@ -1,6 +1,7 @@
 //! Addressed pair laws. An item is a pure function of its address.
 //! A fresh child address for every radial attempt keeps retries local.
 use super::{conditional::Kernel, engine::Words, finite::Source, *};
+use crate::accelerator::Route;
 use crate::{F64, I128, U64, discrete::Boundary};
 type Distance = Scalar<Real, F64>;
 type Integer = Scalar<Real, I128>;
@@ -53,7 +54,7 @@ impl<F: Fn(usize) -> Result<T> + Sync, T: Send> PairSequence<F, T> {
     /// One sample at a one-based global position.
     pub fn pair_at(&self, position: usize) -> Result<T> {
         crate::runtime::run("pair_at", None, "index", 1, || {
-            let _placement = crate::accelerator::enter(None, "pair_at")?;
+            let _placement = crate::accelerator::enter(None, Route::Host("pair_at"))?;
             if position == 0 {
                 return Err(invalid("positions start at one"));
             }
@@ -62,7 +63,7 @@ impl<F: Fn(usize) -> Result<T> + Sync, T: Send> PairSequence<F, T> {
     }
     fn batch(&self, first: usize, len: usize) -> Result<Vec<T>> {
         crate::runtime::run("sample_pairs", None, "index", len, || {
-            let _placement = crate::accelerator::enter(None, "sample_pairs")?;
+            let _placement = crate::accelerator::enter(None, Route::Host("sample_pairs"))?;
             if first == 0 || first.checked_add(len.saturating_sub(1)).is_none() {
                 return Err(invalid("pair range"));
             }

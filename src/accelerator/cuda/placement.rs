@@ -2,6 +2,7 @@
 //! transfer bandwidth avoids running synthetic work in an application.
 //! Repeated inputs can amortize one upload over successive operations.
 use super::*;
+use crate::runtime::planning::{Cost, Footprint};
 use wishbone_cuda::InputId;
 
 #[derive(PartialEq)]
@@ -195,10 +196,11 @@ fn estimate(
     // One input can survive a write to its partner or be shared
     // across a series of otherwise unrelated contractions.
     let missing = (if resident[0] { 0 } else { m }) + (if resident[1] { 0 } else { n });
-    let upload = missing as f64 * k as f64 * plane / (11. * horizon);
-    let device = 14000. + compute + output / 13. + upload;
-    // Avoid changing plans on small projected differences.
-    device * 1.08 < cpu
+    Cost {
+        setup: missing as f64 * k as f64 * plane / 11.,
+        step: 14000. + compute + output / 13.,
+    }
+    .preferred(cpu, horizon)
 }
 
 /// Automatic dispatch is restricted to native products with a suitable
@@ -265,17 +267,21 @@ pub(crate) fn prefer<D: Domain, T: DType, const L: usize, const R: usize>(
     let Ok(component) = precision::<T>() else {
         return false;
     };
+    if !component.supports(op) {
+        return false;
+    }
     let format = Format {
         component,
         complex: D::COUNT == 2,
     };
     let ordered = ordered_product(format, [m, k, n, batches], card.info.fp32_to_fp64);
     let scratch = if ordered { 8 } else { 4 << 20 };
-    let needed = left
-        .saturating_add(right)
-        .saturating_add(out)
-        .saturating_add(scratch + 3 * 256);
-    if needed > engine.capacity() {
+    let needed = Footprint {
+        retained: left.saturating_add(right),
+        scratch: scratch + 3 * 256,
+        output: out,
+    };
+    if !needed.fits(engine.capacity()) {
         return false;
     }
     let resident = [
@@ -357,7 +363,11 @@ fn scalar_estimate(
     if gpu * 1.25 >= cpu && (cpu - gpu) * f64::from(repetitions) < upload {
         return false;
     }
-    (gpu + upload / horizon) * 1.08 < cpu
+    Cost {
+        setup: upload,
+        step: gpu,
+    }
+    .preferred(cpu, horizon)
 }
 
 /// Partial reductions return a full host array. Short sequences expose
@@ -393,7 +403,11 @@ fn partial_estimate(
     let lanes = (units as f64 / 50.).clamp(0.05, 3.);
     let upload = if hit { 0. } else { bytes / 11. };
     let gpu = 9000. + bytes / (rate * lanes) + returned / 14.;
-    (gpu + upload / horizon) * 1.08 < cpu
+    Cost {
+        setup: upload,
+        step: gpu,
+    }
+    .preferred(cpu, horizon)
 }
 
 /// Only native, contiguous inputs qualify. The device may already hold
@@ -432,13 +446,21 @@ pub(crate) fn prefer_reduction<D: Domain, T: DType, const N: usize>(
     } else {
         bytes / 8 + returned.saturating_mul(2)
     };
-    if bytes.saturating_add(1 << 16).saturating_add(extra) > engine.capacity() {
+    let needed = Footprint {
+        retained: bytes,
+        scratch: 1 << 16,
+        output: extra,
+    };
+    if !needed.fits(engine.capacity()) {
         return false;
     }
     let hit = engine.has_inputs([&id], [bytes]);
     let Ok(component) = precision::<T>() else {
         return false;
     };
+    if !component.supports(op) {
+        return false;
+    }
     let format = Format {
         component,
         complex: D::COUNT == 2,

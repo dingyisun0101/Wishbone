@@ -1,5 +1,6 @@
 //! Type-changing transitions for mathematical wrappers. The tensor owns
 //! numerical conversion. The wrapper retains its role and validates declarations.
+use crate::accelerator::Route;
 use crate::{
     Calculation, DType, Domain, Family, Matrix, NEW_OBJ, Pairing, Result, ResultIn, SAME_OBJ,
     Scalar, Tensor, TensorSource, Vector,
@@ -40,23 +41,23 @@ macro_rules! after_conversion {
     ($owner:ty,$d:ty,$t:ty)=>{
         crate::unary::methods!(Scalar<$d,$t>,Recovery<$owner,$owner>);
         fn unary(self,op:Unary<$d,$t>)->Recovery<$owner,$owner>{
-            self.update_owner(op.name(), |x|x.result_in(SAME_OBJ).unary(op).map(|c|c.finish()))
+            self.update_owner(Route::Pointwise(op.name()), |x|x.result_in(SAME_OBJ).unary(op).map(|c|c.finish()))
         }
         /// Add an aligned operand after conversion.
         pub fn componentwise_addition(self,rhs:&$owner,pairing:Pairing)->Recovery<$owner,$owner>{
-            self.update_owner("componentwise_addition", |x|x.result_in(SAME_OBJ).componentwise_addition(rhs,pairing).map(|c|c.finish()))
+            self.update_owner(Route::Pointwise("componentwise_addition"), |x|x.result_in(SAME_OBJ).componentwise_addition(rhs,pairing).map(|c|c.finish()))
         }
         /// Subtract an aligned operand after conversion.
         pub fn componentwise_subtraction(self,rhs:&$owner,pairing:Pairing)->Recovery<$owner,$owner>{
-            self.update_owner("componentwise_subtraction", |x|x.result_in(SAME_OBJ).componentwise_subtraction(rhs,pairing).map(|c|c.finish()))
+            self.update_owner(Route::Pointwise("componentwise_subtraction"), |x|x.result_in(SAME_OBJ).componentwise_subtraction(rhs,pairing).map(|c|c.finish()))
         }
         /// Multiply corresponding entries after conversion.
         pub fn componentwise_multiplication(self,rhs:&$owner,pairing:Pairing)->Recovery<$owner,$owner>{
-            self.update_owner("componentwise_multiplication", |x|x.result_in(SAME_OBJ).componentwise_multiplication(rhs,pairing).map(|c|c.finish()))
+            self.update_owner(Route::Pointwise("componentwise_multiplication"), |x|x.result_in(SAME_OBJ).componentwise_multiplication(rhs,pairing).map(|c|c.finish()))
         }
         /// Divide corresponding entries after conversion.
         pub fn componentwise_division(self,rhs:&$owner,pairing:Pairing)->Recovery<$owner,$owner>{
-            self.update_owner("componentwise_division", |x|x.result_in(SAME_OBJ).componentwise_division(rhs,pairing).map(|c|c.finish()))
+            self.update_owner(Route::Pointwise("componentwise_division"), |x|x.result_in(SAME_OBJ).componentwise_division(rhs,pairing).map(|c|c.finish()))
         }
     }
 }
@@ -66,7 +67,7 @@ macro_rules! object {
         Calculation<$object<D,T,B>,S>{
             /// Convert visible entries into an independent object of the requested dtype.
             pub fn convert<U:DType>(self,u:U)->Result<Output<$object<D,U>>>{
-                let _placement=self.enter("convert")?;
+                let _placement=self.enter(Route::Structural("convert"))?;
                 self.slot.get().converted(u,S::SAME).map(Output::ready)
             }
         }
@@ -77,7 +78,7 @@ macro_rules! object {
         impl<D:Domain,T:DType> Calculation<$object<D,T>,Transfer<$object<D,T>>>{
             /// Rebind this owner with a different component dtype, retaining its identity.
             pub fn convert<U:DType>(self,u:U)->Recovery<$object<D,T>,$object<D,U>>{
-                self.transfer("convert",|x|x.converted(u,true))
+                self.transfer(Route::Structural("convert"),|x|x.converted(u,true))
             }
             after_conversion!($object<D,T>,D,T);
         }
@@ -92,7 +93,7 @@ impl<M: MemberType, const N: usize, B: TensorSource<M::D, M::T, N>, S: Independe
 {
     /// Convert every visible member while preserving all family and member axes.
     pub fn convert<U: DType>(self, u: U) -> Result<Output<Converted<M, U, N>>> {
-        let _placement = self.enter("convert")?;
+        let _placement = self.enter(Route::Structural("convert"))?;
         convert(&self.slot.get().data, u, S::SAME)
             .map(|data| {
                 let out: Converted<M, U, N> =
@@ -112,7 +113,7 @@ impl<M: MemberType, const N: usize> ResultIn<SameObject> for Family<M, N> {
 impl<M: MemberType, const N: usize> Calculation<Family<M, N>, Transfer<Family<M, N>>> {
     /// Convert all members together. Recover the unchanged input on failure.
     pub fn convert<U: DType>(self, u: U) -> Recovery<Family<M, N>, Converted<M, U, N>> {
-        self.transfer("convert", |x| {
+        self.transfer(Route::Structural("convert"), |x| {
             convert(&x.data, u, true).map(|data| {
                 let out: Converted<M, U, N> =
                     Family::with_declarations(data, x.declarations.independent());
