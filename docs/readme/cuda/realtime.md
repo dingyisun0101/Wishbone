@@ -4,7 +4,7 @@
 
 A field may have millions of components while the host needs only a few values at each step. Keep the field on one GPU, replace the boundary input and read the positions that represent your probes. The host decides when to submit the next step.
 
-Use the [Git checkout](../../../README.md#real-time-mode) for prepared CUDA execution. The 0.0.5 registry release predates this feature. Enable `cuda` and `realtime` on `wishbone` and [verify the device setup](setup.md). This example averages the two neighbors of each interior point. An input of 2 at the left boundary gives a reading of 1 at the first interior point.
+For [prepared CUDA execution](../../../README.md#real-time-mode), enable `cuda` and `realtime` on `wishbone` 0.0.6 and [verify the device setup](setup.md). This example averages the two neighbors of each interior point. An input of 2 at the left boundary gives a reading of 1 at the first interior point.
 
 ```rust
 use wishbone::{discrete::Boundary, prelude::*, realtime::*, runtime::*};

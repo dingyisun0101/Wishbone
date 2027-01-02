@@ -7,7 +7,7 @@ license-file = "LICENSE"
 
 [package]
 name = "wishbone"
-version = "0.0.5"
+version = "0.0.6"
 edition = "2024"
 license-file.workspace = true
 description = "Data-facing scientific computing with mathematical objects and an adaptive runtime"
@@ -32,7 +32,7 @@ rand = "=0.10.4"
 rand_distr = "=0.6.0"
 rand_pcg = { version = "=0.10.3", features = ["serde"] }
 rand_chacha = { version = "=0.10.0", features = ["serde"] }
-wishbone-cuda = { version = "=0.0.5", path = "cuda", optional = true }
+wishbone-cuda = { version = "=0.0.6", path = "cuda", optional = true }
 rayon = "1.12.0"
 num-bigint = "0.4.8"
 num-rational = "0.4.2"

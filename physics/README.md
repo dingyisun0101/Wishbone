@@ -44,6 +44,8 @@ For a spring chain, site order also determines which masses are neighbors. Put b
 
 ## From one step to a study
 
+**Upgrading to 0.0.5.** The [thermal bath](docs/readme/stochastic.md) computes noise variance from the damping coefficient at the selected precision. If positive friction gives a coefficient that rounds to one, the step returns an error. Wishbone 0.0.6 also changes the [indexed random stream mapping](../docs/readme/randomness.md#preserve-the-address-scheme). Keep the original build to resume a revision 1 stream.
+
 Record the model, integration settings and units alongside the [checkpoint](docs/readme/restart.md). Compare the next accepted state after restoration with an uninterrupted run.
 
 For GPU work, check [which parts of a physics step can run on the device](../docs/readme/cuda/operations.md#physics-workloads). Include the host stages when timing a complete step.

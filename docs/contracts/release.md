@@ -1,10 +1,12 @@
 # Release criteria
 
-## Development checkout
+## Wishbone and wishbone-cuda 0.0.6 · Wishbone Physics 0.0.5
 
-The checkout includes CPU and CUDA prepared execution, indexed stream mapping 2 and a thermal bath that rejects unresolved positive damping. These changes postdate the 0.0.5 numerical and CUDA packages and 0.0.4 physics package. The manifest numbers still describe the last published versions. Record the exact Git revision for experiments. Never restore a revision 1 indexed stream as revision 2. Keep the producing environment to continue old experiments. The snapshot schema label remains `v0.1`.
+- The optional [real-time mode](api/realtime.md) prepares CPU and CUDA calculations before the update loop. Measure latency on the target machine. Preparation provides no deadline guarantee.
+- **Reproducibility change.** Indexed random streams use mapping 2. Reusing a seed and index from mapping 1 can change the sample. Restoration rejects mapping 1. Keep the original environment to continue an existing experiment. The snapshot schema label remains `v0.1`.
+- **Physics change.** The thermal bath rejects positive damping that rounds away at the selected precision. Its noise variance uses the damping coefficient represented at that precision. Recheck simulations that used very small damping steps.
 
-Before publishing, advance package versions and exact cross-crate pins together, regenerate the guides and catalogs, verify the packaged dependencies from a fresh application, then requalify that revision. The performance records below refer to their stated versions.
+Record the exact revision and locked dependencies for experiments. Advance package versions and exact cross-crate pins together, regenerate the guides and catalogs, verify packaged dependencies from a fresh application and qualify the same revision. The performance records below refer to their stated versions.
 
 [Wishbone 0.0.5 and Wishbone Physics 0.0.4](../measurements/0d74ea6/README.md) passed the package checks and all 21 sustained comparisons. The [report](../measurements/0d74ea6/report/README.md) separates these results from the optimization targets across three sizes.
 
@@ -104,7 +106,7 @@ The [0.0.5 release record](../measurements/0d74ea6/README.md) documents archive 
 
 The [main manifest](../../Cargo.toml), [CUDA manifest](../../cuda/Cargo.toml) and [physics manifest](../../physics/Cargo.toml) inherit the [MIT + NO ANTHROPIC License (MITNA-1.1.471)](../../LICENSE) from the workspace. Check that all three packages include the complete license text and third-party notices.
 
-All three manifests target crates.io. The checkout uses local dependencies. Wishbone Physics 0.0.4 requires exactly Wishbone 0.0.5, which selects exactly wishbone-cuda 0.0.5 with the CUDA feature. The main archive includes the public catalog, examples, tests and benchmark tools. Historical measurement files stay in the repository. The [crate guide](../readme/crates.md), [physics guide](../../physics/docs/readme/crates.md) and [CUDA backend developer guide](../../cuda/docs/readme/crates.md) are generated from the repository READMEs. Repository installation commands follow the Git checkout. The generator pins the corresponding manifest versions in the registry guides. Update the package versions before publishing a breaking change. Run `python3 tools/user_docs.py` after changing a guide or release version. Verify the public links and execute the examples before packaging.
+All three manifests target crates.io. The checkout uses local dependencies. Wishbone Physics 0.0.5 requires exactly Wishbone 0.0.6, which selects exactly wishbone-cuda 0.0.6 with the CUDA feature. The main archive includes the public catalog, examples, tests and benchmark tools. Historical measurement files stay in the repository. The [crate guide](../readme/crates.md), [physics guide](../../physics/docs/readme/crates.md) and [CUDA backend developer guide](../../cuda/docs/readme/crates.md) are generated from the repository READMEs. Repository installation commands follow the Git checkout. The generator pins the corresponding manifest versions in the registry guides. Update the package versions before publishing a breaking change. Run `python3 tools/user_docs.py` after changing a guide or release version. Verify the public links and execute the examples before packaging.
 
 Use the workspace packaging command with cached dependencies to check the archives before publication.
 
@@ -113,7 +115,7 @@ set -eu
 python3 tools/user_docs.py --check
 python3 tools/test_memos.py --offline --hardware
 cargo package --workspace --locked --offline --no-verify --target-dir target/license-check
-for package in wishbone-0.0.5 wishbone-cuda-0.0.5 wishbone-physics-0.0.4; do
+for package in wishbone-0.0.6 wishbone-cuda-0.0.6 wishbone-physics-0.0.5; do
     tar -xOf "target/license-check/package/$package.crate" "$package/LICENSE" | cmp LICENSE -
 done
 ```

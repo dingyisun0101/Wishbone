@@ -71,11 +71,7 @@ Start with [automatic placement](docs/readme/execution.md) and a resource budget
 
 ## Real-time mode
 
-<!-- repository-only -->
-**Checkout feature.** The CPU and CUDA prepared APIs below are available from this repository. The published `wishbone` and `wishbone-cuda` 0.0.5 packages predate `realtime`. Use the [Git installation](#smooth-a-live-signal) and preserve the resolved revision in `Cargo.lock`. When combining Wishbone and Wishbone Physics, use the same revision for both.
-<!-- end-repository-only -->
-
-When a sensor or simulation sets the pace, you can move memory allocation and planning outside the update loop. Enable the optional `realtime` feature to prepare a `map`, `stencil` or `convolution` on a fixed-shape tensor. It supports real and complex values in `F32` and `F64`.
+When a sensor or simulation sets the pace, you can move memory allocation and planning outside the update loop. In Wishbone 0.0.6, enable the optional `realtime` feature to prepare a `map`, `stencil` or `convolution` on a fixed-shape tensor. It supports real and complex values in `F32` and `F64`.
 
 1. **Prepare once.** Choose `SAME_OBJ` or `NEW_OBJ` as usual. Call `prepare_realtime()?` before the operation. Wishbone captures the formula and reserves its working memory.
 2. **Advance one step.** With `CPU` or `AUTOMATIC`, `execute()` runs on the calling thread without heap allocation or replanning. If CPU capacity is unavailable, it returns `StepError::Busy` immediately. A failed step preserves its input.
@@ -86,6 +82,8 @@ When a sensor or simulation sets the pace, you can move memory allocation and pl
 Try [smoothing a live signal](#smooth-a-live-signal) or see the [runtime guide](docs/readme/runtime.md#when-the-application-supplies-the-clock) for memory requirements and error handling.
 
 ## Scientific reliability
+
+**Upgrading to 0.0.6.** [Indexed random streams](docs/readme/randomness.md#preserve-the-address-scheme) now use mapping revision 2. Revision 1 could reuse draws in nested Cartesian and mixture distributions. Review experiments that relied on independent samples. Use the original build to resume a revision 1 stream. Wishbone 0.0.6 rejects those streams on restore.
 
 For a stochastic ensemble, give each random variable a named stream and each event a stable address. Checkpoint the fields and stream together. Preserve the units, model parameters and build information alongside them. Test the next step after restoring.
 
@@ -194,12 +192,10 @@ A arrives at **(2, 2, 2)** and B at **(4, 4, 8)**. The assertions check their th
 
 To enable [real-time mode](#real-time-mode), add `"realtime"` to the `features` list for your `wishbone` dependency in `Cargo.toml`.
 
-<!-- repository-only -->
 ```sh
 cargo add --git https://github.com/dingyisun0101/Wishbone wishbone --features realtime
 ```
 
-<!-- end-repository-only -->
 This filter averages each new reading with the previous output, starting from zero. A two-component tensor holds the reading at position 1 and the output at position 2. The stencil preserves the first component and updates the second using its left neighbor and its own previous value.
 
 ```rust
