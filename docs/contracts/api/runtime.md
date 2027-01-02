@@ -134,6 +134,8 @@ In ordinary mode, `AUTOMATIC` compares the projected cost of eligible real and c
 
 Explicit conversion, independent copies, selections, permutations, reshapes, flattening and broadcasts support every encoding, including short binary formats and binary128. For `F8E4M3FN` and `F128`, CUDA also supports negation, conjugation, transpose, adjoint, diagonal extraction and real minima and maxima directly on the encoded components. These dtypes have no general arithmetic kernel. These operations require NVRTC 128-bit integer support. Direct affine views transfer a stride description and irregular selections use logical positions. For narrow views and compressed inputs the host can pack selected values to bound transfers. A whole-owner copy or conversion of uniform and sparse storage processes only stored entries and any background in use. Borrowed views, storage, graph queries and serialization remain host services.
 
+A shared `&Fourier<T>` can serve concurrent transforms. Each CPU call has exclusive scratch during the transform. If the plan's reusable buffer is busy, Wishbone charges a temporary buffer to the active grant and releases it after the call. Independent transforms can share a plan in `parallel::map`.
+
 Explicit GPU execution supports full complex Fourier transforms in F32 and F64 through cuFFT with bitwise mode off. The plan charges workspace against the device allocation. Inverse normalization runs on the host. Real half-spectrum transforms use the CPU. F64 nearest-image pair geometry also supports explicit GPU execution. See the [backend guides](../../../cuda/docs/readme/README.md) for library requirements and device diagnostics.
 
 ### Mixing processors in one calculation

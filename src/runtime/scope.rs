@@ -64,7 +64,12 @@ impl Reservation {
         let mut occupied = self.host.occupied.lock().unwrap();
         let others = occupied.threads - self.threads.load(Relaxed);
         if target > self.host.capacity - others {
-            return Err(Error::capacity("resize"));
+            return Err(Error::new(
+                "resize",
+                crate::Category::Resources,
+                crate::Reason::Capacity,
+                "other grants retain the requested workers",
+            ));
         }
         occupied.threads = others + target;
         self.threads.store(target, Relaxed);

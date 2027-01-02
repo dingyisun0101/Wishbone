@@ -211,7 +211,7 @@ impl PendingResize {
     pub(crate) fn reject(mut self, previous: usize, error: Error) -> Error {
         self.previous = previous;
         self.record(Some(error.reason));
-        error
+        error.during("resize")
     }
     pub(crate) fn complete(self) {
         if self.requested < self.previous

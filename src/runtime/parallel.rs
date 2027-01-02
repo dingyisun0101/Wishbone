@@ -82,7 +82,9 @@ where
     let results: Vec<_> = dispatch(move |parallel| {
         let apply = |v| {
             let _placement = policy::Scope::enter(target);
-            calculate(v)
+            // Successful tasks need room for their own output, not a complete
+            // diagnostic record for every input in a large ensemble.
+            calculate(v).map_err(Box::new)
         };
         if parallel {
             values.into_par_iter().map(apply).collect()
@@ -95,7 +97,7 @@ where
     for (i, result) in results.into_iter().enumerate() {
         match result {
             Ok(v) => output.push(v),
-            Err(e) => failures.push((i + 1, e)),
+            Err(e) => failures.push((i + 1, *e)),
         }
     }
     if failures.is_empty() {

@@ -142,13 +142,41 @@ impl Workers {
         let mut pending = self.change.lock().unwrap();
         let old = self.limit();
         let new = request.requested();
-        if new == 0 || new > self.capacity() || pending.is_some() {
-            return Err(request.reject(old, Error::capacity("resize")));
+        if new == 0 {
+            return Err(request.reject(
+                old,
+                crate::policy::invalid("CPU allocation requires at least one worker"),
+            ));
+        }
+        if new > self.capacity() {
+            return Err(request.reject(
+                old,
+                Error::new(
+                    "resize",
+                    crate::Category::Resources,
+                    crate::Reason::Capacity,
+                    "requested worker count exceeds the CPU ceiling",
+                ),
+            ));
+        }
+        if pending.is_some() {
+            return Err(request.reject(
+                old,
+                crate::policy::invalid("a previous CPU reduction is still draining"),
+            ));
         }
         // Real-time admission holds the gate for the entire step. Never
         // make a real-time permit publish a resize or acquire a history lock.
         let Ok(gate) = self.gate.try_lock() else {
-            return Err(request.reject(old, Error::capacity("resize")));
+            return Err(request.reject(
+                old,
+                Error::new(
+                    "resize",
+                    crate::Category::Resources,
+                    crate::Reason::Capacity,
+                    "CPU admission is busy",
+                ),
+            ));
         };
         if let Err(err) = request.begin(old) {
             return Err(request.reject(old, err));

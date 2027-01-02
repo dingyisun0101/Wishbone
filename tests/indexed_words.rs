@@ -4,7 +4,7 @@ use wishbone::{Result, prelude::*, random::*};
 #[test]
 fn indexed_blocks_and_irregular_draws_share_one_root() -> Result<()> {
     let host = Runtime::DEFAULT.start_managed()?;
-    let scope = host.grant(Runtime::DEFAULT, ())?;
+    let scope = host.grant(Runtime::DEFAULT.log_from(wishbone::runtime::NORMAL), ())?;
     let make =
         || RandomStream::new(generator::Generator::INDEXED_SPLITMIX64.seeded(Seed::fixed(17)));
     let root = scope.run(make)?;
@@ -19,6 +19,23 @@ fn indexed_blocks_and_irregular_draws_share_one_root() -> Result<()> {
         assert!(root.branch("child")?.indexed(2, 3).is_err());
         let named = root.indexed(2, "hello")?;
         assert!(root.indexed(2, 0xa430d84680aabd0b).is_err());
+        let initial = scope.statistics();
+        let words = named.with_words(|reader| {
+            Ok((0..64)
+                .map(|i| reader.word(Component(i, 0, 0)))
+                .collect::<Vec<_>>())
+        })?;
+        let interval = scope.statistics().since(&initial)?;
+        assert_eq!(
+            interval
+                .operations()
+                .map(|(_, _, _, r)| r.calls)
+                .sum::<u64>(),
+            1
+        );
+        let mut block = [0; 64];
+        named.fill(Items(0, 1), &mut block)?;
+        assert_eq!(words, block);
         let typed = |address| {
             Scalar::<Real, U64>::new(Random(
                 &root,

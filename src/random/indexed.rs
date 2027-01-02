@@ -80,24 +80,25 @@ impl IndexedWords<'_> {
     /// Return one raw word at a zero-based item, component and local word index.
     #[inline]
     pub fn word(&self, address: Component) -> Result<u64> {
-        let _scope = enter()?;
-        Ok(self.prefix.word(address))
+        self.with_words(|words| Ok(words.word(address)))
     }
 
     /// Fill a caller's buffer in item-major order from local word zero.
     /// No tensor is allocated. A partial final item is permitted.
     pub fn fill(&self, items: Items, output: &mut [u64]) -> Result<()> {
         let _scope = enter()?;
-        items.validate(output.len())?;
-        let Items(first, count) = items;
-        crate::cpu::blocks(output, crate::cpu::GRAIN, 32, |start, block| {
-            for (offset, word) in block.iter_mut().enumerate() {
-                let index = (start + offset) as u64;
-                *word = self
-                    .prefix
-                    .word(Component(first + index / count, index % count, 0));
-            }
-            Ok(())
+        crate::runtime::run("indexed_words", None, "u64", output.len(), || {
+            items.validate(output.len())?;
+            let Items(first, count) = items;
+            crate::cpu::blocks(output, crate::cpu::GRAIN, 32, |start, block| {
+                for (offset, word) in block.iter_mut().enumerate() {
+                    let index = (start + offset) as u64;
+                    *word = self
+                        .prefix
+                        .word(Component(first + index / count, index % count, 0));
+                }
+                Ok(())
+            })
         })
     }
 }

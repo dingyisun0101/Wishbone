@@ -77,6 +77,13 @@ require an active CPU-capable scope, and leave tensor axis bindings and the
 sequential cursor unchanged. These operations expose raw native words only.
 Use a typed distribution for transformed samples.
 
+Each `word` or `fill` call enters the current worker budget. For irregular retries,
+`indexed.with_words(|words| ...)` admits the entire callback once. Inside it,
+`words.word(Component(item, component, retry))` reads a single word directly.
+The reader is local to that callback and thread. Jobs can share `indexed` and
+open their own readers. The [replay example](../../readme/randomness.md)
+uses the same addresses for both paths.
+
 | Operation | Native Rust reference | Wishbone |
 | --- | --- | --- |
 | First draw for item 4, component 1 | `block[1]` from a saved two-component block beginning at item 4 | `indexed.word(Component(4, 1, 0))?` |

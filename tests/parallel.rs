@@ -10,6 +10,7 @@ fn independent_work_and_resizing() -> Result<()> {
         .collect(TRACE);
     let owner = cfg.start()?;
     let start = owner.statistics();
+    assert!(parallel::map(std::iter::empty::<usize>(), Ok)?.is_empty());
     let gate = Arc::new(Barrier::new(2));
     let inside = gate.clone();
     let worker = std::thread::spawn(move || {
@@ -31,6 +32,33 @@ fn independent_work_and_resizing() -> Result<()> {
     change.wait()?;
     assert_eq!(worker.join().unwrap()?, (10, 20));
     assert!(change.is_complete());
+    // One formula builder, one logical request, automatic numerical dispatch.
+    let measured = cfg.log_from(NORMAL).bitwise(true);
+    owner.configure(measured)?;
+    let n = 131_072;
+    let one = scalar!(Real, F64, 1.0);
+    let x = Tensor::new([Axis::new(n, None)], Values(vec![one; n]))?;
+    let calculate = |width| -> Result<_> {
+        let before = owner.statistics();
+        let mut builds = 0;
+        let out = (&x)
+            .result_in(NEW_OBJ)
+            .map(|v| {
+                builds += 1;
+                v.scalar_division(&one)
+            })?
+            .finish();
+        assert_eq!(builds, 1);
+        let stats = owner.statistics().since(&before)?;
+        let event = stats
+            .events()
+            .find(|e| e.operation == "map")
+            .expect("map event");
+        assert_eq!(event.parallel, width > 1);
+        assert!((1..=width).contains(&event.workers));
+        Ok(out)
+    };
+    let serial = calculate(1)?;
     let mut states = [0; 5];
     let errors = parallel::map(&mut states, |state| {
         *state += 1;
@@ -46,7 +74,17 @@ fn independent_work_and_resizing() -> Result<()> {
         [1, 2, 3, 4, 5]
     );
     owner.resources().resize(CPU, threads(2))?.wait()?;
-    assert!(owner.resources().resize(CPU, threads(3)).is_err());
+    let distributed = calculate(2)?;
+    owner.configure(cfg)?;
+    for i in 1..=n {
+        assert_eq!(
+            serial.read_component(Flat(i))?.native().to_bits(),
+            distributed.read_component(Flat(i))?.native().to_bits()
+        );
+    }
+    let rejected = owner.resources().resize(CPU, threads(3)).unwrap_err();
+    assert_eq!(rejected.operation, "resize");
+    assert_eq!(rejected.reason, wishbone::Reason::Capacity);
     let delta = owner.statistics().since(&start)?;
     assert_eq!(delta.allocations().changes, 2);
     assert_eq!(delta.allocations().failures, 2);
@@ -102,6 +140,17 @@ fn independent_work_and_resizing() -> Result<()> {
     owner.resources().resize(CPU, threads(1))?.wait()?;
     let delta = owner.statistics().since(&before)?;
     assert_eq!(delta.allocations().changes, 0);
+    owner.configure(cfg.log_from(IMPORTANT).trace_capacity(1))?;
+    let before = owner.statistics();
+    owner.resources().resize(CPU, threads(2))?.wait()?;
+    let invalid = owner.resources().resize(CPU, threads(0)).unwrap_err();
+    assert_eq!(invalid.operation, "resize");
+    let interval = owner.statistics().since(&before)?;
+    assert_eq!(interval.allocations().dropped, 1);
+    assert_eq!(
+        interval.allocation_events().next().unwrap().failure,
+        Some(wishbone::Reason::InvalidPolicy)
+    );
     owner.configure(cfg.collect(DISABLED))?;
     let before = owner.statistics();
     assert!(owner.resources().resize(CPU, threads(0)).is_err());
