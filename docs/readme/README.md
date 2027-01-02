@@ -18,6 +18,10 @@ Start with the [two-particle example](../../README.md#quick-start). These memos 
 7. [CPU, GPU and mixed execution](execution.md) — Where will each operation run?
 8. [The shared runtime](runtime.md) — Who owns resource limits and diagnostics?
 
+### Real-time mode
+
+Start with the [live signal filter](../../README.md#smooth-a-live-signal). The [runtime guide](runtime.md#when-the-application-supplies-the-clock) explains what to prepare before the first reading, how to handle a busy CPU and when an update takes effect.
+
 ### NVIDIA acceleration
 
 Use the [CUDA guide](cuda/README.md) for both Wishbone and Wishbone Physics. Start with [setup and a verified GPU operation](cuda/setup.md). Check [operations and precision](cuda/operations.md), [memory and transfers](cuda/memory.md), [timings](cuda/performance.md) or [diagnostics](cuda/diagnostics.md) as needed.

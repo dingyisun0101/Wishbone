@@ -8,9 +8,20 @@ Start the runtime before allocating tensor storage, sampling, serializing or usi
 
 ## When the application supplies the clock
 
-For a repeated `map`, `stencil` or `convolution` on a fixed tensor, enable `realtime` and import `wishbone::realtime::PrepareRealtime`. Pick the destination as usual. Call `prepare_realtime()?` before the formula, then call `execute()` once per update. The formula captures its constants during preparation. Use `write_component` for a changing input and `read_component` for an output.
+Use [real-time mode](../../README.md#real-time-mode) when the same calculation runs on each incoming sample. Enable the `realtime` Cargo feature and import `wishbone::realtime::PrepareRealtime`. The [live signal filter](../../README.md#smooth-a-live-signal) prepares a stencil once and carries its output from one reading to the next.
 
-A successful call advances the tensor by one step. On `StepError::Busy` the state is unchanged, so the host can keep the last output or skip this update. A late success has already advanced the state. Measure elapsed time in the host. The calculation keeps its own counters and skips normal tracing. See the [execution contract and working example](../contracts/api/realtime.md) before choosing a time budget.
+**Before the first sample**, start the shared runtime and prepare the calculation. Budget for two dense tensor payloads plus the formula and its evaluation stack. An exclusively owned dense tensor can supply one payload with `SAME_OBJ`. With `NEW_OBJ`, the source stays available and the independent copy evolves on each step. Preparation captures constants and convolution weights. Prepare again if they change.
+
+**For each sample**, use `write_component` to supply the input at a one-based `Canonical` position. Call `execute()` and check the result before reading the output. In a managed application, use the same execution scope for preparation, component access and execution.
+
+| Outcome | What the application can do |
+| --- | --- |
+| `Ok(())` | Read the updated state. If the result arrived late, the application can withhold it from consumers. The state has already advanced. |
+| `StepError::Busy` | Retry or skip the update. Any input written before the call is still present. |
+| `StepError::Arithmetic` | Inspect the reason and output coordinate. Correct the input before retrying. No partial output was committed. |
+| `StepError::Position` or `StepError::WrongScope` | Check the component coordinates or return to the grant that prepared the calculation. |
+
+**Outside the loop**, use `statistics()` for the completed, busy and failed step counts. Prepared steps skip ordinary runtime tracing. Measure elapsed time in the application, including input and output handling. Call `finish()` outside the time-sensitive interval to release the working memory. See the [execution contract](../contracts/api/realtime.md) for admission rules and the [API catalog](../catalog/realtime.md) for exact signatures.
 
 ## Observe one interval
 

@@ -52,7 +52,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
-wishbone = {{ path = {json.dumps(str(ROOT))} }}
+# The README includes a prepared CPU filter alongside the ordinary examples.
+wishbone = {{ path = {json.dumps(str(ROOT))}, features = ["realtime"] }}
 wishbone-physics = {{ path = {json.dumps(str(ROOT / 'physics'))} }}
 
 [features]

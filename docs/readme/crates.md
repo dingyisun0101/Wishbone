@@ -11,9 +11,11 @@ Wishbone is a [data-facing scientific computing library](https://docs.rs/crate/w
 
 **Let the runtime optimize execution.** Once you specify the mathematics and resource limits, Wishbone can choose a storage layout, parallelize work across CPU cores and weigh the cost of GPU computation against data transfers. You can inspect those decisions or require a particular processor.
 
+**Run on your application’s clock.** In [real-time mode](#real-time-mode), prepare a tensor formula once and call it as each measurement arrives. Wishbone reserves the working memory up front. Your application decides when to take a step and when to use the result.
+
 **Measured under load.** In the [0.0.2 study](#performance-measurements), Wishbone recorded a lower median time per step than the fastest independent reference tested on **18 of 21 large workloads**. On the other three, its median was within **2.5%**. These runs used automatic placement and default logging.
 
-[Scientific indexing](#scientific-indexing) · [Quick start](#quick-start) · [User memos](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/README.md) · [API catalog](https://docs.rs/crate/wishbone/0.0.5/source/docs/catalog/README.md) · [Wishbone Physics](https://crates.io/crates/wishbone-physics/0.0.4) · [GPU execution](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/README.md)
+[Scientific indexing](#scientific-indexing) · [Quick start](#quick-start) · [Real-time mode](#real-time-mode) · [User memos](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/README.md) · [API catalog](https://docs.rs/crate/wishbone/0.0.5/source/docs/catalog/README.md) · [Wishbone Physics](https://crates.io/crates/wishbone-physics/0.0.4) · [GPU execution](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/README.md)
 
 ## Why the API reads this way
 
@@ -68,7 +70,15 @@ Wishbone manages uniform, sparse and dense storage. A write can trigger a change
 
 Start with [automatic placement](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/execution.md) and a resource budget. Use [runtime diagnostics](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/runtime.md) to see transfers, allocations and layout changes. The [mixed example](https://docs.rs/crate/wishbone/0.0.5/source/examples/mixed.rs) shows how to require different processors for successive operations. The [CUDA guide](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/README.md) explains how to check which steps ran on the GPU and what moved between processors. The [storage guide](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/layout.md) distinguishes the current layout choices from longer-term plans for optimization based on access history.
 
-If your application supplies the clock, enable the [`realtime` feature](https://docs.rs/crate/wishbone/0.0.5/source/docs/contracts/api/realtime.md) to prepare a fixed tensor formula once. Each call runs one CPU step on the caller’s thread using reserved memory. The host decides what to do if the CPU is busy or a result arrives late.
+## Real-time mode
+
+When a sensor or simulation sets the pace, you can move memory allocation and planning outside the update loop. Enable the optional `realtime` feature to prepare a `map`, `stencil` or `convolution` on a fixed-shape tensor. It supports real and complex values in `F32` and `F64`.
+
+1. **Prepare once.** Choose `SAME_OBJ` or `NEW_OBJ` as usual. Call `prepare_realtime()?` before the operation. Wishbone captures the formula and reserves its working memory.
+2. **Advance one step.** Each `execute()` runs on the calling CPU thread without heap allocation or replanning. If CPU capacity is unavailable, it returns `StepError::Busy` immediately. A failed step preserves the state it received.
+3. **Decide when to use the result.** A successful step has already updated the state, even if it finished late. The application owns scheduling and deadlines. Wishbone makes no hard real-time guarantee.
+
+Try [smoothing a live signal](#smooth-a-live-signal) or see the [runtime guide](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/runtime.md) for memory requirements and error handling.
 
 ## Scientific reliability
 
@@ -81,7 +91,7 @@ For a stochastic ensemble, give each random variable a named stream and each eve
 
 ## Performance measurements
 
-The 0.0.2 study measured repeated work separately from startup and first use. The test machine had an Intel Core i9-13900KF and an NVIDIA RTX 4090. The runtime could use up to 12 CPU workers and 70% of the GPU's streaming multiprocessors.
+The 0.0.2 study measured repeated work separately from startup and first use. It predates real-time mode. The test machine had an Intel Core i9-13900KF and an NVIDIA RTX 4090. The runtime could use up to 12 CPU workers and 70% of the GPU's streaming multiprocessors.
 
 All 21 large workloads passed the [sustained performance criterion](https://docs.rs/crate/wishbone/0.0.5/source/docs/contracts/release.md). Each workload had to stay within 1.10 times its fastest eligible independent reference even at the upper end of the measured interval.
 
@@ -171,12 +181,48 @@ A arrives at **(2, 2, 2)** and B at **(4, 4, 8)**. The assertions check their th
 
 `NEW_OBJ` gives the displacement an independent identity. `SAME_OBJ` updates the tracked positions. The component dtype stays `F64` throughout. Changing precision requires an explicit conversion.
 
+### Smooth a live signal
+
+To enable [real-time mode](#real-time-mode), add `"realtime"` to the `features` list for your `wishbone` dependency in `Cargo.toml`.
+
+This filter averages each new reading with the previous output, starting from zero. A two-component tensor holds the reading at position 1 and the output at position 2. The stencil preserves the first component and updates the second using its left neighbor and its own previous value.
+
+```rust
+use wishbone::{discrete::Boundary, prelude::*, realtime::*};
+
+fn main() -> wishbone::Result<()> {
+    Runtime::DEFAULT.start()?;
+    let zero = scalar!(Real, F64, 0.0);
+    let half = scalar!(Real, F64, 0.5);
+    let mut state = Tensor::new([Axis::new(2, None)], Fill(zero))?;
+    let mut filter = (&mut state).result_in(SAME_OBJ).prepare_realtime()?
+        .stencil([Boundary::PRESERVE], |x| {
+            x.offset([-1]).scalar_addition(x.offset([0])).scalar_multiplication(&half)
+        })?;
+
+    // The application calls this once per reading.
+    let mut update = |reading| -> Result<_, StepError<1>> {
+        filter.write_component(Canonical([1]), reading)?;
+        filter.execute()?;
+        filter.read_component(Canonical([2]))
+    };
+
+    assert_eq!(update(scalar!(Real, F64, 4.0)), Ok(scalar!(Real, F64, 2.0)));
+    assert_eq!(update(zero), Ok(scalar!(Real, F64, 1.0)));
+    filter.finish();
+    Ok(())
+}
+```
+
+The second output is 1 because the filter retained the first output of 2. If `execute()` returns `Busy`, the new reading is still in position 1 and position 2 still holds the previous output. The application can retry that reading or replace it with the next one.
+
 ## Documentation
 
 | I want to… | Start here |
 | --- | --- |
 | Understand how to design a calculation | [User memos](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/README.md) |
 | Find an operation and its exact Rust signature | [API catalog](https://docs.rs/crate/wishbone/0.0.5/source/docs/catalog/README.md) and [name index](https://docs.rs/crate/wishbone/0.0.5/source/docs/catalog/names.md) |
+| Run a calculation on each incoming sample | [Real-time mode](#real-time-mode), [prepared operations](https://docs.rs/crate/wishbone/0.0.5/source/docs/catalog/realtime.md) and [execution contract](https://docs.rs/crate/wishbone/0.0.5/source/docs/contracts/api/realtime.md) |
 | Check GPU support, memory limits or transfer costs | [Supported operations](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/operations.md), [device memory](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/memory.md) and [timing](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/performance.md) |
 | Diagnose a GPU request | [CUDA diagnostics](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/diagnostics.md) |
 | Check the rules for an operation | [Public contracts](https://docs.rs/crate/wishbone/0.0.5/source/docs/contracts/api/README.md) |
