@@ -44,17 +44,17 @@ fn exclusive_device_grant() -> Result<()> {
         macro_rules! compare_spectrum {
             ($dtype:ident, $n:literal, $tol:literal, $normalization:expr) => {{
                 let axis = Axis::new($n, None);
-                let mut plan = Fourier::<$dtype>::new(&axis, $normalization)?;
+                let plan = Fourier::<$dtype>::new(&axis, $normalization)?;
                 let unit = scalar!(Complex, $dtype, 1.0, 0.5);
                 let mut data = vec![scalar!(Complex, $dtype, 0.0, 0.0); $n];
                 data[1] = unit;
                 let z = Vector::new(axis, Values(data))?;
                 for direction in [true, false] {
-                    let mut execute = |where_| {
+                    let execute = |where_| {
                         (&z).result_in(NEW_OBJ)
                             .execute_on(where_)
                             .fourier_transform(
-                                &mut plan,
+                                &plan,
                                 if direction {
                                     Direction::Forward
                                 } else {

@@ -308,6 +308,7 @@ pub struct IndexedWords<'a> { /* private fields */ }
 impl IndexedWords<'_>
 ```
 
+- `pub fn with_words<A>(&self, read: impl FnOnce(&PreparedWords<'_>) -> Result<A>) -> Result<A>` — Admit a sequence of irregular word reads once under the current CPU grant.
 - `pub fn word(&self, address: Component) -> Result<u64>` — Return one raw word at a zero-based item, component and local word index.
 - `pub fn fill(&self, items: Items, output: &mut [u64]) -> Result<()>` — Fill a caller’s buffer in item-major order from local word zero. No tensor is allocated. A partial final item is permitted.
 
@@ -638,6 +639,20 @@ Truncated power law, including the log-uniform exponent zero.
 ```text
 pub struct PowerLaw<S>(pub Bound<S>, pub Bound<S>, pub Exponent<S>);
 ```
+
+## PreparedWords
+
+Borrowed CPU word access within one admitted calculation. The reference cannot escape its callback or be moved onto an unadmitted thread.
+
+```text
+pub struct PreparedWords<'a> { /* private fields */ }
+```
+
+```text
+impl PreparedWords<'_>
+```
+
+- `pub fn word(&self, address: Component) -> u64` — Read the addressed word without repeating runtime admission.
 
 ## Quantization
 

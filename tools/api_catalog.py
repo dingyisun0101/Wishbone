@@ -96,8 +96,9 @@ def modules(doc, module=()):
         label = "::".join(("wishbone", *path))
         if "#variant." in a["href"]:
             label += "::" + name
-        aliases[name] = link(label, file_for(path[:-1]), path[-1])
-    if not entries and not children:
+        aliases[name] = (f"[`{label}`]({file_for(path)})" if "mod" in a.get("class", [])
+                         else link(label, file_for(path[:-1]), path[-1]))
+    if not entries and not children and not aliases:
         raise ValueError(f"No items found in {module}")
     yield module, entries, aliases, children
     for child in children:
@@ -108,7 +109,9 @@ def members(main):
     """Pair each inherent method or trait declaration with its actual impl bounds."""
     for section in main.select("section[id]:not(.trait-impl)"):
         kind, _, name = section["id"].partition(".")
-        if kind not in MEMBERS:
+        # Deref targets already appear under their defining receiver. In particular,
+        # RuntimeOwner::resources shadows Runtime::resources.
+        if kind not in MEMBERS or section.find_parent(id=re.compile("^deref-methods-")):
             continue
         declaration = rust_signature(section.select_one("h4.code-header"))
         group = section.find_parent("details", class_="implementors-toggle")
@@ -124,6 +127,7 @@ def public_item(path):
     if not decl:
         raise ValueError(f"Missing declaration for {path}")
     declaration = decl.get_text().replace("\u200b", "").strip()
+    declaration = re.sub(r"(?<=[>\w)])where\b", " where", declaration)
     docs = description(main.select_one("details.top-doc > .docblock"))
     lines = [docs, fence(declaration)]
     for field in main.select(".structfield[id], section.variant[id]"):

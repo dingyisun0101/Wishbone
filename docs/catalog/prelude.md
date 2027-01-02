@@ -8,6 +8,8 @@
 - `wishbone::prelude::Position` re-exports [`wishbone::indexing::Coordinate::Position`](indexing.md#coordinate).
 - `wishbone::prelude::Runtime` re-exports [`wishbone::runtime::Runtime`](runtime.md#runtime).
 - `wishbone::prelude::Values` re-exports [`wishbone::storage::Values`](storage.md#values).
+- `wishbone::prelude::parallel` re-exports [`wishbone::runtime::parallel`](runtime-parallel.md).
+- `wishbone::prelude::random` re-exports [`wishbone::random`](random.md).
 
 ## Axis
 

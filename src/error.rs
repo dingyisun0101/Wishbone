@@ -93,6 +93,8 @@ pub struct Error {
     pub coordinate: Vec<usize>,
     /// Position in an underlying owner for a view failure.
     pub owner_coordinate: Vec<usize>,
+    /// All failed parallel branches, in one-based input order. Empty for a single operation.
+    pub branches: Box<[(usize, Error)]>,
 }
 impl Error {
     pub(crate) fn new(
@@ -108,6 +110,7 @@ impl Error {
             detail: detail.into(),
             coordinate: Vec::new(),
             owner_coordinate: Vec::new(),
+            branches: Box::default(),
         }
     }
     pub(crate) fn capacity(op: &'static str) -> Self {
@@ -134,6 +137,9 @@ impl fmt::Display for Error {
             "{} failed ({:?}, {:?}) {}",
             self.operation, self.category, self.reason, self.detail
         )?;
+        for (i, cause) in &self.branches {
+            write!(f, " [branch {i}] {cause}")?;
+        }
         if !self.coordinate.is_empty() {
             write!(f, " at {:?}", self.coordinate)?;
         }

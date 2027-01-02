@@ -6,11 +6,19 @@ Wishbone Physics is a Rust library for simulating particles, fields, evolving ne
 
 **Explicit over implicit.** The API names quantities by their physical meaning. You can read which particles interact, which boundary conditions apply and how the state evolves. Distinct types let Rust catch a mix-up between physical quantities even when they use the same numerical precision.
 
+**Automatic, safe parallelism under explicit resource limits.** Run independent replicas with [one shared worker budget](../README.md#parallel-calculations). Wishbone schedules the numerical work inside each replica automatically. Rust keeps mutable states separate, and results stay in input order even when simulations finish out of order.
+
 **Resume from an accepted step.** [Wishbone](../README.md) supplies typed arithmetic, indexed randomness and a shared CPU and GPU runtime. Save the state, clock and random stream together so you can replay the next stochastic event under the same model settings.
 
 **Measured end to end.** In the 0.0.1 CPU study, median run times across [six small model scenarios](#performance-measurements) ranged from **26 to 529 µs**, including construction and validation. The stochastic scenario took **171 µs** to initialize the system, evolve it and verify that a restart reproduced the next step.
 
 [Model guides](docs/readme/README.md) · [Physics API](docs/catalog.md) · [Numerical API](../docs/catalog/README.md) · [First experiment](#one-step-of-a-harmonic-oscillator)
+
+## Choose a model and its imports
+
+`wishbone_physics::prelude::*` brings in the Wishbone prelude and the common types `Quantity`, `Mass`, `TimeStep`, `Motion`, `Particle`, `Population`, `Status` and `Integrator`. Add the module for your model. For example, import `wishbone_physics::{fields, mechanics}` and use `fields::SpringChain` with `mechanics::Stiffness`. Pair laws live in `interactions`, baths in `thermal`, bonds in `network` and discrete states in `discrete`. Import numerical subjects through `wishbone_physics::wishbone`.
+
+Use `parallel::map` across independent trajectories. Inside a trajectory, ordinary operations such as a tensor's `.map(...)` choose their own execution strategy. Keep dependent time steps and proposals within a categorical sweep in order. If one trajectory fails, `error.branches` identifies all failed inputs. Successful updates to separate trajectories remain in effect.
 
 ## Why the API distinguishes physical quantities
 
@@ -86,7 +94,7 @@ A unit mass starts at rest one unit from equilibrium. A spring with unit stiffne
 Paste this experiment into `src/main.rs` and run `cargo run`. The scalar values can be prepared before startup. `Mass::new(one)?` still validates that the mass is finite and positive.
 
 ```rust
-use wishbone_physics::{prelude::*, wishbone::Result};
+use wishbone_physics::{prelude::*, fields::SpringChain, mechanics::Stiffness, wishbone::Result};
 
 fn main() -> Result<()> {
     let zero = scalar!(Real, F64, 0.0);
@@ -127,7 +135,7 @@ Use [custom laws](docs/readme/custom.md) to express a new physical interaction a
 
 Open the [CSV catalog](docs/catalog.csv) as UTF-8 with a comma delimiter and a header row. Filter `usage` by **Common usage** for everyday calculations, **Expert usage** for specialized methods or **Developer usage** for implementation contracts and trait details. The `projected_frequency` column estimates how often an application may need an entry. It records an editorial estimate independent of runtime measurements.
 
-For a time step, search `path` for `::advance`. Choose `Motion` for particles or `ChainState` for a displacement field. Check `inputs` for the integrator and `output` for the proposed state. Use the [numerical CSV](../docs/catalog/api.csv) for the underlying mathematical operations.
+For a time step, search `path` for `::advance`. Choose `Motion` for particles or `ChainState` for a displacement field. Check `inputs` for the integrator and `output` for the proposed state. For ordered updates search `::sweep` and read the [categorical sweep guide](docs/readme/discrete.md#sequential-sweeps). Use the [numerical CSV](../docs/catalog/api.csv) for the underlying mathematical operations.
 
 Use `description` to choose the operation and `declaration` to confirm its full Rust signature. Overloads share a path. Keep the row matching your receiver, dtype and destination. A declaration marked `Not callable` describes a type or bound.
 

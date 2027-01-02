@@ -3,221 +3,44 @@
 
 [CSV catalog](catalog.csv) · [Reading guide](../README.md#reading-the-api-catalog)
 
-31 model declarations and 60 methods. Import common types from `wishbone_physics::prelude`. The `wishbone_physics::wishbone` re-export provides the complete numerical library.
+32 model declarations and 59 methods. Import common types from `wishbone_physics::prelude`. The `wishbone_physics::wishbone` re-export provides the complete numerical library.
+
+Use [`transition` and `sweep`](../../docs/catalog/types.md#calculation) after `result_in`. See the [ordered categorical sweep](readme/discrete.md#sequential-sweeps). The CSV includes shared prelude imports and these two numerical methods.
 
 Each named scenario runs in the [test suite](../tests/models.rs) and [benchmark](../benches/models.rs). Timings cover the complete scenario.
 
-- [Bath](#bath)
-- [BathStep](#bathstep)
-- [Bond](#bond)
-- [Boundary](#boundary)
-- [ChainState](#chainstate)
-- [Changes](#changes)
-- [Formation](#formation)
-- [FrictionRate](#frictionrate)
-- [ImageRule](#imagerule)
-- [Impulse](#impulse)
 - [Integrator](#integrator)
-- [Kinetic](#kinetic)
 - [Mass](#mass)
 - [Motion](#motion)
-- [Network](#network)
-- [PairValue](#pairvalue)
 - [Particle](#particle)
 - [Population](#population)
 - [Quantity](#quantity)
-- [RadialLaw](#radiallaw)
-- [Separation](#separation)
-- [SpringChain](#springchain)
 - [Status](#status)
-- [Stiffness](#stiffness)
-- [ThermalEnergy](#thermalenergy)
 - [TimeStep](#timestep)
-- [VelocityLaw](#velocitylaw)
-- [Window](#window)
 - [Categorical](#categorical)
+- [Change](#change)
 - [Reduction](#reduction)
 - [Threshold](#threshold)
-
-## Bath
-
-`wishbone_physics::Bath`
-
-A velocity relaxation bath specified by friction rate and thermal energy.
-```text
-pub struct Bath<T: Precision> {
-    pub rate: FrictionRate<T>,
-    pub energy: ThermalEnergy<T>,
-}
-```
-- `rate` — Inverse relaxation time.
-- `energy` — Target thermal energy.
-
-```text
-impl<T: Precision> Bath<T>
-```
-
-- `pub fn velocity_step(self, mass: Mass<T>, dt: TimeStep<T>) -> Result<BathStep<T>>` — Resolve a given mass and interval. Reject positive damping that rounds to zero loss. Checked in `stochastic`.
-
-## BathStep
-
-`wishbone_physics::BathStep`
-
-Prepared coefficients for one exact Ornstein–Uhlenbeck velocity update.
-```text
-pub struct BathStep<T: Precision> {
-    pub decay: Quantity<T>,
-    pub deviation: Quantity<T>,
-}
-```
-- `decay` — Deterministic velocity multiplier.
-- `deviation` — Standard deviation of the added velocity.
-
-```text
-impl<T: Precision> BathStep<T>
-```
-
-- `pub fn velocity(self, old: Quantity<T>, normal: Quantity<T>) -> Result<Quantity<T>>` — Evaluate using one externally supplied standard normal variate. Checked in `stochastic`.
-
-## Bond
-
-`wishbone_physics::Bond`
-
-A persistent interaction. Identity belongs to the lifetime, independent of its endpoints.
-```text
-pub struct Bond<const N: usize> {
-    pub id: u64,
-    pub pairing_key: Option<u64>,
-    pub endpoints: [usize; 2],
-    pub mode: PairMode,
-    pub image: ImageRule<N>,
-    pub law: RadialLaw<F64>,
-    pub window: Option<Window<F64>>,
-}
-```
-- `id` — Unique lifetime identifier.
-- `pairing_key` — Corresponding event identity in a paired experiment.
-- `endpoints` — Ordered, one-based particle positions.
-- `mode` — Orientation for degree constraints. Central forces are always balanced.
-- `image` — Periodic image policy.
-- `law` — Interaction model.
-- `window` — Optional inclusive distance bounds.
-
-## Boundary
-
-`wishbone_physics::Boundary`
-
-A boundary condition along one Cartesian axis.
-```text
-pub enum Boundary<T: Precision> {
-    Open,
-    Periodic(Quantity<T>, Quantity<T>),
-    Reflecting(Quantity<T>, Quantity<T>),
-}
-```
-- `Open` — Leave the coordinate unchanged.
-- `Periodic` — Identify the endpoints and return the lower representative.
-- `Reflecting` — Specular reflection, including repeated crossings.
-
-## ChainState
-
-`wishbone_physics::ChainState`
-
-A homogeneous chain in a common Cartesian component. The logical axis orders sites, with a single mass and independent displacement and velocity fields.
-```text
-pub struct ChainState<T: Precision> { /* private fields */ }
-```
-
-```text
-impl<T: Precision> ChainState<T>
-```
-
-- `pub fn new(position: Tensor<Real, T, 1>, velocity: Tensor<Real, T, 1>, mass: Mass<T>, time: Quantity<T>, step: u64) -> Result<Self>` — Bind fields on identical nonempty site axes. Checked in `fields`.
-- `pub fn fields(&self) -> (&Tensor<Real, T, 1>, &Tensor<Real, T, 1>)` — Borrow displacement and velocity in site order. Checked in `fields`.
-- `pub fn clock(&self) -> (Quantity<T>, u64)` — Physical time and next indexed draw. Checked in `fields`.
-- `pub fn advance(&self, chain: SpringChain<T>, dt: TimeStep<T>, rule: Integrator<'_, T>, placement: Execution) -> Result<Self>` — Advance the complete chain. Open ends use the local displacement as their missing neighbor. All forces read one complete stage. Checked in `fields`.
-- `pub fn energy(&self, chain: SpringChain<T>) -> Result<Quantity<T>>` — Instantaneous energy. Count each bond once, then sum in the fixed groups of 256 used for ensemble observations. This observation runs on CPU. Checked in `fields`.
-- `pub fn impulses(&self, momenta: &Tensor<Real, T, 1>, placement: Execution) -> Result<Self>` — Apply a site-wise momentum impulse without advancing either clock. Checked in `fields`.
-- `pub fn checkpoint(&self, stream: &RandomStream) -> Result<Snapshot>` — Save both fields, mass, clock and stream in one verified snapshot. Store the force law and integrator in the accompanying experiment record. Checked in `fields`.
-- `pub fn restore(snapshot: &Snapshot) -> Result<(Self, RandomStream)>` — Restore the complete chain and random stream. The next event uses the recorded step independently of the execution device. Checked in `fields`.
-
-## Changes
-
-`wishbone_physics::Changes`
-
-Accepted events in deterministic order.
-```text
-pub struct Changes<const N: usize> {
-    pub broken: Vec<Bond<N>>,
-    pub formed: Vec<Bond<N>>,
-}
-```
-- `broken` — Retired lifetimes in increasing identity order, with their pre-event images.
-- `formed` — Accepted candidates in priority order.
-
-```text
-impl<const N: usize> Changes<N>
-```
-
-- `pub fn impulses(&self, motion: &Motion<F64, N>, impulse: impl FnMut(&Bond<N>, bool) -> Result<[Point<F64, N>; 2]>) -> Result<Motion<F64, N>>` — Apply both endpoint impulses for each accepted event. The callback observes the original motion throughout, first for retirements and then for births. Checked in `network`.
-
-## Formation
-
-`wishbone_physics::Formation`
-
-Proposed new interaction and rank.
-```text
-pub struct Formation<const N: usize> {
-    pub bond: Bond<N>,
-    pub priority: i64,
-}
-```
-- `bond` — Requested lifetime.
-- `priority` — Larger priorities are considered first. Equal ranks use the event key.
-
-## FrictionRate
-
-`wishbone_physics::FrictionRate`
-
-Finite, nonnegative velocity relaxation rate.
-```text
-pub struct FrictionRate<T: Precision>(/* private fields */);
-```
-
-```text
-impl<T: Precision> FrictionRate<T>
-```
-
-- `pub fn new(value: Quantity<T>) -> Result<Self>` — Validate and bind the physical role. Checked in `stochastic`.
-- `pub fn value(self) -> Quantity<T>` — The corresponding typed scalar. Checked in `stochastic`.
-
-## ImageRule
-
-`wishbone_physics::ImageRule`
-
-How an interaction follows a periodic image.
-```text
-pub enum ImageRule<const N: usize> {
-    Nearest,
-    Continuous(Image<N>),
-}
-```
-- `Nearest` — Recompute shortest displacement at each force evaluation.
-- `Continuous` — Keep a particular relative winding.
-
-## Impulse
-
-`wishbone_physics::Impulse`
-
-Signed momentum increment on one particle.
-```text
-pub struct Impulse<T: Precision, const N: usize> {
-    pub particle: usize,
-    pub momentum: Point<T, N>,
-}
-```
-- `particle` — One-based particle position.
-- `momentum` — Momentum increment in the model basis.
+- [ChainState](#chainstate)
+- [SpringChain](#springchain)
+- [PairValue](#pairvalue)
+- [RadialLaw](#radiallaw)
+- [Window](#window)
+- [Boundary](#boundary)
+- [Impulse](#impulse)
+- [Kinetic](#kinetic)
+- [Stiffness](#stiffness)
+- [Bond](#bond)
+- [Changes](#changes)
+- [Formation](#formation)
+- [ImageRule](#imagerule)
+- [Network](#network)
+- [Separation](#separation)
+- [Bath](#bath)
+- [BathStep](#bathstep)
+- [FrictionRate](#frictionrate)
+- [ThermalEnergy](#thermalenergy)
+- [VelocityLaw](#velocitylaw)
 
 ## Integrator
 
@@ -238,24 +61,6 @@ pub enum Integrator<'a, T: Precision> {
 - `VelocityVerlet` — Symmetric kick, drift and kick for position-dependent forces.
 - `RungeKutta4` — Classical fourth-order Runge–Kutta on the coupled first-order system.
 - `Baoab` — Symmetric kick, drift, Ornstein–Uhlenbeck, drift and kick.
-
-## Kinetic
-
-`wishbone_physics::Kinetic`
-
-Mechanical observations in consistent energy units.
-```text
-pub struct Kinetic<T: Precision, const N: usize> {
-    pub energy: Quantity<T>,
-    pub thermal_energy: Quantity<T>,
-    pub momentum: Point<T, N>,
-    pub particles: usize,
-}
-```
-- `energy` — Sum of m v²/2.
-- `thermal_energy` — Twice the kinetic energy per selected Cartesian degree of freedom. Zero for an empty selection.
-- `momentum` — Total momentum.
-- `particles` — Number of particles included.
 
 ## Mass
 
@@ -302,48 +107,6 @@ impl<T: Precision, const N: usize> Motion<T, N>
 - `pub fn thermalized(&self, bath: Bath<T>, dt: TimeStep<T>, stream: &RandomStream) -> Result<Self>` — Prepare velocities after one bath interval, using the state’s event index. Does not increment the clock. A complete BAOAB step increments it once. Checked in `stochastic`.
 - `pub fn initialized(&self, selection: Population, positions: Option<[(Quantity<T>, Quantity<T>); N]>, velocity: Option<VelocityLaw<T, N>>, stream: &RandomStream, event: u64) -> Result<Self>` — Sample an axis-aligned position box and/or velocities at explicit event addresses. Selection does not renumber draws. A repeated request replays the same values. Checked in `stochastic`.
 
-## Network
-
-`wishbone_physics::Network`
-
-Persistent spring and power-law network with explicit binary64 winding tracking.
-```text
-pub struct Network<const N: usize> { /* private fields */ }
-```
-
-```text
-impl<const N: usize> Network<N>
-```
-
-- `pub fn checkpoint(&self) -> Result<Snapshot>` — Preserve ordered bonds, retired lifetimes, image offsets, laws and windows. Save the associated motion and experiment separately at the same boundary. Checked in `network`.
-- `pub fn restore(snapshot: &Snapshot) -> Result<Self>` — Verify a checkpoint, revalidate the network and restore its lifetime history. Checked in `network`.
-- `pub fn new(size: usize, bonds: Vec<Bond<N>>) -> Result<Self>` — Validate endpoints, parameters and unique lifetime and event keys. Checked in `mechanical`.
-- `pub fn bonds(&self) -> &[Bond<N>]` — Active lifetimes in deterministic accumulation order. Checked in `network`.
-- `pub fn trial(stream: &RandomStream, step: u64, bond: &Bond<N>, forming: bool, probability: Quantity<F64>) -> Result<bool>` — Draw one Bernoulli trial at a stable event key. Birth and retirement use distinct branches. Checked in `network`.
-- `pub fn resolve(&self, retire: &[u64], formations: &[Formation<N>], limits: &[DegreeLimits], rule: MatchingRule) -> Result<(Self, Changes<N>)>` — Retire lifetimes before applying simultaneous degree limits. Failed attempts are omitted by the caller. All candidates are validated before selection. Checked in `network`.
-- `pub fn after_crossings(&self, space: &Cartesian<F64, N>, crossings: &[Image<N>]) -> Result<Self>` — Update all continuous images after wrapping the particle coordinates. Checked in `network`.
-- `pub fn totals(&self, motion: &Motion<F64, N>, space: &Cartesian<F64, N>, rule: Separation, placement: Execution) -> Result<(Vec<Point<F64, N>>, Quantity<F64>)>` — Return accelerations and potential in lifetime order. The placement controls the batch of nearest-image distances and displacements. Continuous windings, force laws and ordered accumulation execute on CPU. Checked in `mechanical`.
-
-## PairValue
-
-`wishbone_physics::PairValue`
-
-Energy and negative radial derivative at a given distance.
-```text
-pub struct PairValue<T: Precision> {
-    pub potential: Quantity<T>,
-    pub outward: Quantity<T>,
-}
-```
-- `potential` — Potential energy.
-- `outward` — Signed force, positive for repulsion.
-
-```text
-impl<T: Precision> PairValue<T>
-```
-
-- `pub fn force_shifted(self, r: Quantity<T>, cutoff: Quantity<T>, edge: Self) -> Result<Self>` — Subtract the tangent of the potential at the cutoff. Checked in `mechanical`.
-
 ## Particle
 
 `wishbone_physics::Particle`
@@ -387,62 +150,6 @@ A real quantity with the explicit component encoding T.
 pub type Quantity<T> = Scalar<Real, T>;
 ```
 
-## RadialLaw
-
-`wishbone_physics::RadialLaw`
-
-Central interaction law. The force acts along the line between the particles.
-```text
-pub enum RadialLaw<T: Precision> {
-    Spring(Stiffness<T>, Quantity<T>),
-    Power(Quantity<T>, Quantity<T>),
-}
-```
-- `Spring` — Hooke’s law with a nonnegative rest length.
-- `Power` — Signed outward force k r^α, with a logarithmic potential for α = −1.
-
-```text
-impl<T: Precision> RadialLaw<T>
-```
-
-- `pub fn evaluate(self, r: Quantity<T>) -> Result<PairValue<T>>` — Evaluate both potential and outward force at a strictly positive distance. Checked in `mechanical`.
-
-## Separation
-
-`wishbone_physics::Separation`
-
-Distance convention at a physical interaction threshold.
-```text
-pub enum Separation {
-    Cartesian,
-    SquaredExclusion(Quantity<F64>),
-}
-```
-- `Cartesian` — Ordered Cartesian norm, without forming the unscaled sum of squares.
-- `SquaredExclusion` — Sum squared components in coordinate order, omit a nonfinite sum or a sum at most this value, then take its square root.
-
-## SpringChain
-
-`wishbone_physics::SpringChain`
-
-Linear chain of displacements with individual inertial masses, onsite tethers and nearest-neighbor springs. Open ends have no outside neighbor.
-```text
-pub struct SpringChain<T: Precision> {
-    pub tether: Stiffness<T>,
-    pub coupling: Stiffness<T>,
-    pub periodic: bool,
-}
-```
-- `tether` — Onsite stiffness.
-- `coupling` — Stiffness between adjacent sites.
-- `periodic` — Include the closing bond. A periodic chain requires at least three sites.
-
-```text
-impl<T: Precision> SpringChain<T>
-```
-
-- `pub fn totals(&self, state: &Motion<T, 1>) -> Result<(Vec<Point<T, 1>>, Quantity<T>)>` — Return acceleration and potential energy. An inactive site cuts both adjacent bonds. Checked in `integrators`.
-
 ## Status
 
 `wishbone_physics::Status`
@@ -458,38 +165,6 @@ pub enum Status {
 - `Mobile` — Receives forces and moves.
 - `Rigid` — Participates in interactions but stays fixed.
 - `Inactive` — Neither interacts nor moves.
-
-## Stiffness
-
-`wishbone_physics::Stiffness`
-
-Finite, nonnegative Hooke coefficient.
-```text
-pub struct Stiffness<T: Precision>(/* private fields */);
-```
-
-```text
-impl<T: Precision> Stiffness<T>
-```
-
-- `pub fn new(value: Quantity<T>) -> Result<Self>` — Validate and bind the physical role. Checked in `mechanical`.
-- `pub fn value(self) -> Quantity<T>` — The corresponding typed scalar. Checked in `integrators`.
-
-## ThermalEnergy
-
-`wishbone_physics::ThermalEnergy`
-
-Finite, nonnegative thermal energy k_B T.
-```text
-pub struct ThermalEnergy<T: Precision>(/* private fields */);
-```
-
-```text
-impl<T: Precision> ThermalEnergy<T>
-```
-
-- `pub fn new(value: Quantity<T>) -> Result<Self>` — Validate and bind the physical role. Checked in `stochastic`.
-- `pub fn value(self) -> Quantity<T>` — The corresponding typed scalar. Checked in `stochastic`.
 
 ## TimeStep
 
@@ -507,38 +182,6 @@ impl<T: Precision> TimeStep<T>
 - `pub fn new(value: Quantity<T>) -> Result<Self>` — Validate and bind the physical role. Checked in `integrators`.
 - `pub fn value(self) -> Quantity<T>` — The corresponding typed scalar. Checked in `integrators`.
 
-## VelocityLaw
-
-`wishbone_physics::VelocityLaw`
-
-Distribution of initial velocity components.
-```text
-pub enum VelocityLaw<T: Precision, const N: usize> {
-    Uniform(Quantity<T>, Quantity<T>),
-    Gaussian(Point<T, N>, Point<T, N>),
-    MaxwellBoltzmann(ThermalEnergy<T>),
-}
-```
-- `Uniform` — Independent uniforms on a half-open interval.
-- `Gaussian` — Gaussian means and nonnegative deviations by Cartesian component.
-- `MaxwellBoltzmann` — Isotropic Maxwell–Boltzmann velocity with the particle’s own mass.
-
-## Window
-
-`wishbone_physics::Window`
-
-Inclusive distance interval.
-```text
-pub struct Window<T: Precision> { /* private fields */ }
-```
-
-```text
-impl<T: Precision> Window<T>
-```
-
-- `pub fn new(lower: Quantity<T>, upper: Quantity<T>) -> Result<Self>` — Finite, nonnegative bounds in ascending order. Checked in `mechanical`.
-- `pub fn contains(self, r: Quantity<T>) -> Result<bool>` — Test a finite, nonnegative separation. Checked in `mechanical`.
-
 ## Categorical
 
 `wishbone_physics::discrete::Categorical`
@@ -555,9 +198,28 @@ impl Categorical
 - `pub fn new(labels: Family<Index, 1>, step: u64) -> Result<Self>` — Bind a fully populated assignment and its initial sweep number. Checked in `discrete`.
 - `pub fn population(&self) -> &CountedAssignment<U64, 1>` — Current assignment with its maintained histogram. Checked in `discrete`.
 - `pub fn clock(&self) -> (u64, usize)` — Current sweep number and number of effective replacements in the last sweep. Checked in `discrete`.
-- `pub fn sweep(&self, propose: impl FnMut(&CountedAssignment<U64, 1>, u64) -> Result<Option<(usize, Index)>>) -> Result<Self>` — Prepare a sequential sweep. Every proposal sees the previously accepted replacements of the same sweep. Return None to terminate. Checked in `discrete`.
 - `pub fn checkpoint(&self) -> Result<Snapshot>` — Serialize the assignments and both counters. Rebuild the histogram on restore. Checked in `discrete`.
 - `pub fn restore(snapshot: &Snapshot) -> Result<Self>` — Restore the assignment and recompute exact per-label counts. Checked in `discrete`.
+
+## Change
+
+`wishbone_physics::discrete::Change`
+
+A categorical update at one-based flat site positions.
+```text
+pub enum Change {
+    Assign {
+        site: usize,
+        label: Index,
+    },
+    Copy {
+        source: usize,
+        destination: usize,
+    },
+}
+```
+- `Assign` — Replace the category at a site by an explicit identity.
+- `Copy` — Read the current category from another site in the same population.
 
 ## Reduction
 
@@ -591,3 +253,363 @@ impl<T: Precision> Threshold<T>
 - `pub fn advance(&self) -> Result<Self>` — Compare each old influence strictly against its own threshold, then recompute all influences. Checked in `discrete`.
 - `pub fn checkpoint(&self) -> Result<Snapshot>` — Serialize the activity, thresholds and ordered weighted graph. Checked in `discrete`.
 - `pub fn restore(snapshot: &Snapshot) -> Result<Self>` — Restore the graph and recompute the influence on every site. Checked in `discrete`.
+
+## ChainState
+
+`wishbone_physics::fields::ChainState`
+
+A homogeneous chain in a common Cartesian component. The logical axis orders sites, with a single mass and independent displacement and velocity fields.
+```text
+pub struct ChainState<T: Precision> { /* private fields */ }
+```
+
+```text
+impl<T: Precision> ChainState<T>
+```
+
+- `pub fn new(position: Tensor<Real, T, 1>, velocity: Tensor<Real, T, 1>, mass: Mass<T>, time: Quantity<T>, step: u64) -> Result<Self>` — Bind fields on identical nonempty site axes. Checked in `fields`.
+- `pub fn fields(&self) -> (&Tensor<Real, T, 1>, &Tensor<Real, T, 1>)` — Borrow displacement and velocity in site order. Checked in `fields`.
+- `pub fn clock(&self) -> (Quantity<T>, u64)` — Physical time and next indexed draw. Checked in `fields`.
+- `pub fn advance(&self, chain: SpringChain<T>, dt: TimeStep<T>, rule: Integrator<'_, T>, placement: Execution) -> Result<Self>` — Advance the complete chain. Open ends use the local displacement as their missing neighbor. All forces read one complete stage. Checked in `fields`.
+- `pub fn energy(&self, chain: SpringChain<T>) -> Result<Quantity<T>>` — Instantaneous energy. Count each bond once, then sum in the fixed groups of 256 used for ensemble observations. This observation runs on CPU. Checked in `fields`.
+- `pub fn impulses(&self, momenta: &Tensor<Real, T, 1>, placement: Execution) -> Result<Self>` — Apply a site-wise momentum impulse without advancing either clock. Checked in `fields`.
+- `pub fn checkpoint(&self, stream: &RandomStream) -> Result<Snapshot>` — Save both fields, mass, clock and stream in one verified snapshot. Store the force law and integrator in the accompanying experiment record. Checked in `fields`.
+- `pub fn restore(snapshot: &Snapshot) -> Result<(Self, RandomStream)>` — Restore the complete chain and random stream. The next event uses the recorded step independently of the execution device. Checked in `fields`.
+
+## SpringChain
+
+`wishbone_physics::fields::SpringChain`
+
+Linear chain of displacements with individual inertial masses, onsite tethers and nearest-neighbor springs. Open ends have no outside neighbor.
+```text
+pub struct SpringChain<T: Precision> {
+    pub tether: Stiffness<T>,
+    pub coupling: Stiffness<T>,
+    pub periodic: bool,
+}
+```
+- `tether` — Onsite stiffness.
+- `coupling` — Stiffness between adjacent sites.
+- `periodic` — Include the closing bond. A periodic chain requires at least three sites.
+
+```text
+impl<T: Precision> SpringChain<T>
+```
+
+- `pub fn totals(&self, state: &Motion<T, 1>) -> Result<(Vec<Point<T, 1>>, Quantity<T>)>` — Return acceleration and potential energy. An inactive site cuts both adjacent bonds. Checked in `integrators`.
+
+## PairValue
+
+`wishbone_physics::interactions::PairValue`
+
+Energy and negative radial derivative at a given distance.
+```text
+pub struct PairValue<T: Precision> {
+    pub potential: Quantity<T>,
+    pub outward: Quantity<T>,
+}
+```
+- `potential` — Potential energy.
+- `outward` — Signed force, positive for repulsion.
+
+```text
+impl<T: Precision> PairValue<T>
+```
+
+- `pub fn force_shifted(self, r: Quantity<T>, cutoff: Quantity<T>, edge: Self) -> Result<Self>` — Subtract the tangent of the potential at the cutoff. Checked in `mechanical`.
+
+## RadialLaw
+
+`wishbone_physics::interactions::RadialLaw`
+
+Central interaction law. The force acts along the line between the particles.
+```text
+pub enum RadialLaw<T: Precision> {
+    Spring(Stiffness<T>, Quantity<T>),
+    Power(Quantity<T>, Quantity<T>),
+}
+```
+- `Spring` — Hooke’s law with a nonnegative rest length.
+- `Power` — Signed outward force k r^α, with a logarithmic potential for α = −1.
+
+```text
+impl<T: Precision> RadialLaw<T>
+```
+
+- `pub fn evaluate(self, r: Quantity<T>) -> Result<PairValue<T>>` — Evaluate both potential and outward force at a strictly positive distance. Checked in `mechanical`.
+
+## Window
+
+`wishbone_physics::interactions::Window`
+
+Inclusive distance interval.
+```text
+pub struct Window<T: Precision> { /* private fields */ }
+```
+
+```text
+impl<T: Precision> Window<T>
+```
+
+- `pub fn new(lower: Quantity<T>, upper: Quantity<T>) -> Result<Self>` — Finite, nonnegative bounds in ascending order. Checked in `mechanical`.
+- `pub fn contains(self, r: Quantity<T>) -> Result<bool>` — Test a finite, nonnegative separation. Checked in `mechanical`.
+
+## Boundary
+
+`wishbone_physics::mechanics::Boundary`
+
+A boundary condition along one Cartesian axis.
+```text
+pub enum Boundary<T: Precision> {
+    Open,
+    Periodic(Quantity<T>, Quantity<T>),
+    Reflecting(Quantity<T>, Quantity<T>),
+}
+```
+- `Open` — Leave the coordinate unchanged.
+- `Periodic` — Identify the endpoints and return the lower representative.
+- `Reflecting` — Specular reflection, including repeated crossings.
+
+## Impulse
+
+`wishbone_physics::mechanics::Impulse`
+
+Signed momentum increment on one particle.
+```text
+pub struct Impulse<T: Precision, const N: usize> {
+    pub particle: usize,
+    pub momentum: Point<T, N>,
+}
+```
+- `particle` — One-based particle position.
+- `momentum` — Momentum increment in the model basis.
+
+## Kinetic
+
+`wishbone_physics::mechanics::Kinetic`
+
+Mechanical observations in consistent energy units.
+```text
+pub struct Kinetic<T: Precision, const N: usize> {
+    pub energy: Quantity<T>,
+    pub thermal_energy: Quantity<T>,
+    pub momentum: Point<T, N>,
+    pub particles: usize,
+}
+```
+- `energy` — Sum of m v²/2.
+- `thermal_energy` — Twice the kinetic energy per selected Cartesian degree of freedom. Zero for an empty selection.
+- `momentum` — Total momentum.
+- `particles` — Number of particles included.
+
+## Stiffness
+
+`wishbone_physics::mechanics::Stiffness`
+
+Finite, nonnegative Hooke coefficient.
+```text
+pub struct Stiffness<T: Precision>(/* private fields */);
+```
+
+```text
+impl<T: Precision> Stiffness<T>
+```
+
+- `pub fn new(value: Quantity<T>) -> Result<Self>` — Validate and bind the physical role. Checked in `mechanical`.
+- `pub fn value(self) -> Quantity<T>` — The corresponding typed scalar. Checked in `integrators`.
+
+## Bond
+
+`wishbone_physics::network::Bond`
+
+A persistent interaction. Identity belongs to the lifetime, independent of its endpoints.
+```text
+pub struct Bond<const N: usize> {
+    pub id: u64,
+    pub pairing_key: Option<u64>,
+    pub endpoints: [usize; 2],
+    pub mode: PairMode,
+    pub image: ImageRule<N>,
+    pub law: RadialLaw<F64>,
+    pub window: Option<Window<F64>>,
+}
+```
+- `id` — Unique lifetime identifier.
+- `pairing_key` — Corresponding event identity in a paired experiment.
+- `endpoints` — Ordered, one-based particle positions.
+- `mode` — Orientation for degree constraints. Central forces are always balanced.
+- `image` — Periodic image policy.
+- `law` — Interaction model.
+- `window` — Optional inclusive distance bounds.
+
+## Changes
+
+`wishbone_physics::network::Changes`
+
+Accepted events in deterministic order.
+```text
+pub struct Changes<const N: usize> {
+    pub broken: Vec<Bond<N>>,
+    pub formed: Vec<Bond<N>>,
+}
+```
+- `broken` — Retired lifetimes in increasing identity order, with their pre-event images.
+- `formed` — Accepted candidates in priority order.
+
+```text
+impl<const N: usize> Changes<N>
+```
+
+- `pub fn impulses(&self, motion: &Motion<F64, N>, impulse: impl FnMut(&Bond<N>, bool) -> Result<[Point<F64, N>; 2]>) -> Result<Motion<F64, N>>` — Apply both endpoint impulses for each accepted event. The callback observes the original motion throughout, first for retirements and then for births. Checked in `network`.
+
+## Formation
+
+`wishbone_physics::network::Formation`
+
+Proposed new interaction and rank.
+```text
+pub struct Formation<const N: usize> {
+    pub bond: Bond<N>,
+    pub priority: i64,
+}
+```
+- `bond` — Requested lifetime.
+- `priority` — Larger priorities are considered first. Equal ranks use the event key.
+
+## ImageRule
+
+`wishbone_physics::network::ImageRule`
+
+How an interaction follows a periodic image.
+```text
+pub enum ImageRule<const N: usize> {
+    Nearest,
+    Continuous(Image<N>),
+}
+```
+- `Nearest` — Recompute shortest displacement at each force evaluation.
+- `Continuous` — Keep a particular relative winding.
+
+## Network
+
+`wishbone_physics::network::Network`
+
+Persistent spring and power-law network with explicit binary64 winding tracking.
+```text
+pub struct Network<const N: usize> { /* private fields */ }
+```
+
+```text
+impl<const N: usize> Network<N>
+```
+
+- `pub fn checkpoint(&self) -> Result<Snapshot>` — Preserve ordered bonds, retired lifetimes, image offsets, laws and windows. Save the associated motion and experiment separately at the same boundary. Checked in `network`.
+- `pub fn restore(snapshot: &Snapshot) -> Result<Self>` — Verify a checkpoint, revalidate the network and restore its lifetime history. Checked in `network`.
+- `pub fn new(size: usize, bonds: Vec<Bond<N>>) -> Result<Self>` — Validate endpoints, parameters and unique lifetime and event keys. Checked in `mechanical`.
+- `pub fn bonds(&self) -> &[Bond<N>]` — Active lifetimes in deterministic accumulation order. Checked in `network`.
+- `pub fn trial(stream: &RandomStream, step: u64, bond: &Bond<N>, forming: bool, probability: Quantity<F64>) -> Result<bool>` — Draw one Bernoulli trial at a stable event key. Birth and retirement use distinct branches. Checked in `network`.
+- `pub fn resolve(&self, retire: &[u64], formations: &[Formation<N>], limits: &[DegreeLimits], rule: MatchingRule) -> Result<(Self, Changes<N>)>` — Retire lifetimes before applying simultaneous degree limits. Failed attempts are omitted by the caller. All candidates are validated before selection. Checked in `network`.
+- `pub fn after_crossings(&self, space: &Cartesian<F64, N>, crossings: &[Image<N>]) -> Result<Self>` — Update all continuous images after wrapping the particle coordinates. Checked in `network`.
+- `pub fn totals(&self, motion: &Motion<F64, N>, space: &Cartesian<F64, N>, rule: Separation, placement: Execution) -> Result<(Vec<Point<F64, N>>, Quantity<F64>)>` — Return accelerations and potential in lifetime order. The placement controls the batch of nearest-image distances and displacements. Continuous windings, force laws and ordered accumulation execute on CPU. Checked in `mechanical`.
+
+## Separation
+
+`wishbone_physics::network::Separation`
+
+Distance convention at a physical interaction threshold.
+```text
+pub enum Separation {
+    Cartesian,
+    SquaredExclusion(Quantity<F64>),
+}
+```
+- `Cartesian` — Ordered Cartesian norm, without forming the unscaled sum of squares.
+- `SquaredExclusion` — Sum squared components in coordinate order, omit a nonfinite sum or a sum at most this value, then take its square root.
+
+## Bath
+
+`wishbone_physics::thermal::Bath`
+
+A velocity relaxation bath specified by friction rate and thermal energy.
+```text
+pub struct Bath<T: Precision> {
+    pub rate: FrictionRate<T>,
+    pub energy: ThermalEnergy<T>,
+}
+```
+- `rate` — Inverse relaxation time.
+- `energy` — Target thermal energy.
+
+```text
+impl<T: Precision> Bath<T>
+```
+
+- `pub fn velocity_step(self, mass: Mass<T>, dt: TimeStep<T>) -> Result<BathStep<T>>` — Resolve a given mass and interval. Reject positive damping that rounds to zero loss. Checked in `stochastic`.
+
+## BathStep
+
+`wishbone_physics::thermal::BathStep`
+
+Prepared coefficients for one exact Ornstein–Uhlenbeck velocity update.
+```text
+pub struct BathStep<T: Precision> {
+    pub decay: Quantity<T>,
+    pub deviation: Quantity<T>,
+}
+```
+- `decay` — Deterministic velocity multiplier.
+- `deviation` — Standard deviation of the added velocity.
+
+```text
+impl<T: Precision> BathStep<T>
+```
+
+- `pub fn velocity(self, old: Quantity<T>, normal: Quantity<T>) -> Result<Quantity<T>>` — Evaluate using one externally supplied standard normal variate. Checked in `stochastic`.
+
+## FrictionRate
+
+`wishbone_physics::thermal::FrictionRate`
+
+Finite, nonnegative velocity relaxation rate.
+```text
+pub struct FrictionRate<T: Precision>(/* private fields */);
+```
+
+```text
+impl<T: Precision> FrictionRate<T>
+```
+
+- `pub fn new(value: Quantity<T>) -> Result<Self>` — Validate and bind the physical role. Checked in `stochastic`.
+- `pub fn value(self) -> Quantity<T>` — The corresponding typed scalar. Checked in `stochastic`.
+
+## ThermalEnergy
+
+`wishbone_physics::thermal::ThermalEnergy`
+
+Finite, nonnegative thermal energy k_B T.
+```text
+pub struct ThermalEnergy<T: Precision>(/* private fields */);
+```
+
+```text
+impl<T: Precision> ThermalEnergy<T>
+```
+
+- `pub fn new(value: Quantity<T>) -> Result<Self>` — Validate and bind the physical role. Checked in `stochastic`.
+- `pub fn value(self) -> Quantity<T>` — The corresponding typed scalar. Checked in `stochastic`.
+
+## VelocityLaw
+
+`wishbone_physics::thermal::VelocityLaw`
+
+Distribution of initial velocity components.
+```text
+pub enum VelocityLaw<T: Precision, const N: usize> {
+    Uniform(Quantity<T>, Quantity<T>),
+    Gaussian(Point<T, N>, Point<T, N>),
+    MaxwellBoltzmann(ThermalEnergy<T>),
+}
+```
+- `Uniform` — Independent uniforms on a half-open interval.
+- `Gaussian` — Gaussian means and nonnegative deviations by Cartesian component.
+- `MaxwellBoltzmann` — Isotropic Maxwell–Boltzmann velocity with the particle’s own mass.

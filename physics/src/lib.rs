@@ -8,15 +8,16 @@
 mod archive;
 pub mod discrete;
 mod dynamics;
-mod fields;
-pub use fields::ChainState;
-mod network;
+pub mod fields;
+/// Bonds and changes in particle connectivity.
+pub mod network;
 mod radial;
 mod stochastic;
-pub use dynamics::{Boundary, Impulse, Integrator, Kinetic, Motion, Particle, Population, Status};
-pub use network::{Bond, Changes, Formation, ImageRule, Network, Separation};
-pub use radial::{PairValue, RadialLaw, SpringChain, Window};
-pub use stochastic::{Bath, BathStep, VelocityLaw};
+pub use dynamics::{Integrator, Motion, Particle, Population, Status};
+/// Pair potentials and their distance windows.
+pub mod interactions {
+    pub use super::radial::{PairValue, RadialLaw, Window};
+}
 /// The underlying numerical library, including its process-wide runtime.
 pub use wishbone;
 use wishbone::{
@@ -26,13 +27,11 @@ use wishbone::{
     spatial::{Cartesian, Point},
     types::{DType, State},
 };
+use {interactions::*, mechanics::*, network::*, thermal::*};
 
 /// Essential model types and the corresponding Wishbone prelude.
 pub mod prelude {
-    pub use crate::{
-        Bath, Boundary, Integrator, Mass, Motion, Network, Particle, Population, RadialLaw,
-        SpringChain, Status, Stiffness, TimeStep,
-    };
+    pub use crate::{Integrator, Mass, Motion, Particle, Population, Quantity, Status, TimeStep};
     pub use wishbone::prelude::*;
 }
 /// A real quantity with the explicit component encoding T.
@@ -46,6 +45,7 @@ fn invalid(detail: &'static str) -> Error {
         detail: detail.into(),
         coordinate: vec![],
         owner_coordinate: vec![],
+        branches: Box::default(),
     }
 }
 fn require(ok: bool, why: &'static str) -> Result<()> {
@@ -109,7 +109,7 @@ macro_rules! parameter {
     ($name:ident,$description:literal,$test:ident) => {
         #[doc=$description]
         #[derive(Debug, Clone, Copy, PartialEq)]
-        pub struct $name<T: Precision>(Quantity<T>);
+        pub struct $name<T: Precision>(pub(crate) Quantity<T>);
         impl<T: Precision> $name<T> {
             /// Validate and bind the physical role.
             pub fn new(value: Quantity<T>) -> Result<Self> {
@@ -129,21 +129,31 @@ parameter!(
     "Finite, strictly positive time interval.",
     positive
 );
-parameter!(
-    Stiffness,
-    "Finite, nonnegative Hooke coefficient.",
-    nonnegative
-);
-parameter!(
-    FrictionRate,
-    "Finite, nonnegative velocity relaxation rate.",
-    nonnegative
-);
-parameter!(
-    ThermalEnergy,
-    "Finite, nonnegative thermal energy k_B T.",
-    nonnegative
-);
+/// Mechanical parameters, constraints and observables.
+pub mod mechanics {
+    pub use super::dynamics::{Boundary, Impulse, Kinetic};
+    use super::*;
+    parameter!(
+        Stiffness,
+        "Finite, nonnegative Hooke coefficient.",
+        nonnegative
+    );
+}
+/// Thermal bath parameters and velocity sampling.
+pub mod thermal {
+    pub use super::stochastic::{Bath, BathStep, VelocityLaw};
+    use super::*;
+    parameter!(
+        FrictionRate,
+        "Finite, nonnegative velocity relaxation rate.",
+        nonnegative
+    );
+    parameter!(
+        ThermalEnergy,
+        "Finite, nonnegative thermal energy k_B T.",
+        nonnegative
+    );
+}
 fn position(i: usize, n: usize) -> Result<usize> {
     require(i > 0 && i <= n, "particle position outside the population")?;
     Ok(i - 1)

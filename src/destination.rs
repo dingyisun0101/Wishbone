@@ -321,3 +321,44 @@ impl<T: State, S: Slot<T>> Calculation<T, S> {
         Ok(Calculation::new(self.slot.commit(next)))
     }
 }
+
+/// Model contract for an ordered sequence of proposals. Implementations must
+/// preserve the complete original state on failure, including derived counts.
+pub trait Sweep: State {
+    /// Read-only model data as of the last accepted proposal.
+    type Population;
+    /// One requested change, interpreted by this model.
+    type Change;
+    /// Copy the state once when a new identity is requested.
+    fn independent(&self) -> Result<Self>;
+    /// Apply one complete sweep or roll back all changes. The callback receives
+    /// the previous sweep number and returns None at the end of this sweep.
+    fn apply_sweep(
+        &mut self,
+        propose: impl FnMut(&Self::Population, u64) -> Result<Option<Self::Change>>,
+    ) -> Result<()>;
+}
+
+impl<T: Sweep, S: Slot<T>> Calculation<T, S> {
+    /// Apply proposals in order. Each sees earlier changes. The entire sweep
+    /// commits together. External side effects of the callback are independent.
+    pub fn sweep(
+        self,
+        propose: impl FnMut(&T::Population, u64) -> Result<Option<T::Change>>,
+    ) -> Result<Calculation<T, S::Next>> {
+        let _scope = self.enter(Route::Host("sweep"))?;
+        let slot = crate::runtime::run("sweep", None, std::any::type_name::<T>(), 1, || {
+            self.slot.dispatch(
+                propose,
+                |original, f| {
+                    let mut next = original.independent()?;
+                    next.apply_sweep(f)?;
+                    original.validate_successor(&next)?;
+                    Ok(next)
+                },
+                T::apply_sweep,
+            )
+        })?;
+        Ok(Calculation::new(slot))
+    }
+}

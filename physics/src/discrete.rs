@@ -136,30 +136,89 @@ impl Categorical {
     pub fn clock(&self) -> (u64, usize) {
         (self.step, self.changes)
     }
-    /// Prepare a sequential sweep. Every proposal sees the previously accepted
-    /// replacements of the same sweep. Return None to terminate.
-    pub fn sweep(
-        &self,
-        mut propose: impl FnMut(&CountedAssignment<U64, 1>, u64) -> Result<Option<(usize, Index)>>,
-    ) -> Result<Self> {
+}
+
+/// A categorical update at one-based flat site positions.
+pub enum Change {
+    /// Replace the category at a site by an explicit identity.
+    Assign {
+        /// Site to change.
+        site: usize,
+        /// Category from the existing support.
+        label: Index,
+    },
+    /// Read the current category from another site in the same population.
+    Copy {
+        /// Site supplying the category.
+        source: usize,
+        /// Site to change.
+        destination: usize,
+    },
+}
+
+struct Journal<'a> {
+    labels: &'a mut CountedAssignment<U64, 1>,
+    undo: Vec<(usize, Index)>,
+}
+impl Drop for Journal<'_> {
+    fn drop(&mut self) {
+        for (site, label) in self.undo.drain(..).rev() {
+            self.labels
+                .replace_member(Flat(site), &label)
+                .expect("validated site and unchanged support");
+        }
+    }
+}
+
+impl wishbone::types::Sweep for Categorical {
+    type Population = CountedAssignment<U64, 1>;
+    type Change = Change;
+    fn independent(&self) -> Result<Self> {
+        Ok(Self {
+            labels: (&self.labels).result_in(NEW_OBJ).convert(U64)?.finish(),
+            step: self.step,
+            changes: self.changes,
+        })
+    }
+    fn apply_sweep(
+        &mut self,
+        mut propose: impl FnMut(&Self::Population, u64) -> Result<Option<Change>>,
+    ) -> Result<()> {
         let step = self
             .step
             .checked_add(1)
             .ok_or_else(|| invalid("sweep clock overflow"))?;
-        let mut labels = (&self.labels).result_in(NEW_OBJ).convert(U64)?.finish();
-        let mut changes = 0usize;
-        while let Some((site, label)) = propose(&labels, self.step)? {
-            if labels.replace_member(Flat(site), &label)?.is_some() {
-                changes = changes
-                    .checked_add(1)
-                    .ok_or_else(|| invalid("change count overflow"))?;
+        let mut journal = Journal {
+            labels: &mut self.labels,
+            undo: Vec::new(),
+        };
+        while let Some(change) = propose(journal.labels, self.step)? {
+            journal
+                .undo
+                .try_reserve(1)
+                .map_err(|_| invalid("insufficient sweep journal capacity"))?;
+            let (site, replacement) = match change {
+                Change::Assign { site, label } => {
+                    (site, journal.labels.replace_member(Flat(site), &label)?)
+                }
+                Change::Copy {
+                    source,
+                    destination,
+                } => (
+                    destination,
+                    journal
+                        .labels
+                        .copy_member(Flat(source), Flat(destination))?,
+                ),
+            };
+            if let Some(r) = replacement {
+                journal.undo.push((site, r.previous));
             }
         }
-        Ok(Self {
-            labels,
-            step,
-            changes,
-        })
+        self.changes = journal.undo.len();
+        self.step = step;
+        journal.undo.clear();
+        Ok(())
     }
 }
 

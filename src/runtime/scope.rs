@@ -43,7 +43,7 @@ impl Host {
 /// The host guard must outlive workers, payloads and pinned buffer loans.
 pub(crate) struct Reservation {
     host: &'static Host,
-    threads: usize,
+    pub(super) threads: std::sync::atomic::AtomicUsize,
     bytes: usize,
     pub(crate) device: Option<Device>,
     _guard: Box<dyn Send + Sync>,
@@ -57,10 +57,24 @@ impl std::fmt::Debug for Reservation {
             .finish_non_exhaustive()
     }
 }
+impl Reservation {
+    // The host lock also serializes allocations by competing task owners.
+    pub(super) fn reassign(&self, target: usize) -> Result<()> {
+        use std::sync::atomic::Ordering::Relaxed;
+        let mut occupied = self.host.occupied.lock().unwrap();
+        let others = occupied.threads - self.threads.load(Relaxed);
+        if target > self.host.capacity - others {
+            return Err(Error::capacity("resize"));
+        }
+        occupied.threads = others + target;
+        self.threads.store(target, Relaxed);
+        Ok(())
+    }
+}
 impl Drop for Reservation {
     fn drop(&mut self) {
         let mut s = self.host.occupied.lock().unwrap();
-        s.threads -= self.threads;
+        s.threads -= *self.threads.get_mut();
         s.bytes -= self.bytes;
         if let Some(d) = self.device {
             s.devices.retain(|v| *v != d);
@@ -70,7 +84,7 @@ impl Drop for Reservation {
 
 /// A task's shared execution context. Cloning the context never duplicates capacity.
 #[derive(Clone, Debug)]
-pub struct ExecutionScope(Arc<Runtime>);
+pub struct ExecutionScope(pub(super) Arc<Runtime>);
 pub(crate) type Binding = Arc<OnceLock<Weak<Runtime>>>;
 thread_local! {
  static TASK:RefCell<Option<Arc<Runtime>>>=const{RefCell::new(None)};
@@ -83,6 +97,7 @@ pub(crate) fn task() -> Option<Arc<Runtime>> {
     TASK.with(|t| t.borrow().clone())
         .or_else(|| WORKER.with(|w| w.borrow().as_ref()?.get()?.upgrade()))
 }
+#[derive(Debug)]
 pub(crate) enum Active {
     Process(&'static Runtime),
     Task(Arc<Runtime>),
@@ -98,14 +113,14 @@ impl Deref for Active {
 }
 impl RuntimeConfig {
     /// Start a process whose numerical work always runs under explicit task grants.
-    pub fn start_managed(self) -> Result<&'static Runtime> {
+    pub fn start_managed(self) -> Result<&'static super::RuntimeOwner> {
         Runtime::install(self, true)
     }
 }
 impl Runtime {
     #[inline]
     pub(crate) fn active() -> Result<Active> {
-        let rt = Self::current()?;
+        let rt = Self::process()?;
         if rt.host.is_none() {
             return Ok(Active::Process(rt));
         }
@@ -113,6 +128,8 @@ impl Runtime {
             .map(Active::Task)
             .ok_or_else(|| invalid("managed numerical work requires an execution scope"))
     }
+}
+impl super::RuntimeOwner {
     /// Reserve a task's share of CPU, RAM and optionally one exclusive GPU partition.
     /// Pass the scheduler's ownership token, or `()` when no external owner exists.
     /// Set `limit(GPU, devices(1))` for an automatic GPU or select a device explicitly.
@@ -181,7 +198,7 @@ impl Runtime {
         drop(s);
         let guard = Arc::new(Reservation {
             host,
-            threads,
+            threads: threads.into(),
             bytes: config.memory_budget,
             device,
             _guard: Box::new(guard),
@@ -191,7 +208,7 @@ impl Runtime {
             crate::workers::Workers::with_binding(Quota::Count(threads), Some(binding.clone()))?;
         let mut budget = crate::memory::Budget::new(config.memory_budget);
         budget.reservation = Some(guard.clone());
-        let rt = Arc::new(Self {
+        let rt = Arc::new(Runtime {
             workers: Some(workers),
             #[cfg(feature = "cuda")]
             gpus: OnceLock::new(),
@@ -202,7 +219,7 @@ impl Runtime {
             host: None,
             grant: Some(guard),
             revision: AtomicU64::new(1),
-            observations: Observer::new(config),
+            observations: Arc::new(Observer::new(config)),
         });
         binding.set(Arc::downgrade(&rt)).unwrap();
         Ok(ExecutionScope(rt))

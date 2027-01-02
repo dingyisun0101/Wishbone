@@ -28,4 +28,6 @@ fn main() -> Result<()> {
 
 Use `Categorical` for a population of named categories with exact counts. A proposal reads the changes already accepted in the current sweep. Return `None` to end it. Save the proposal order or the random addresses that reproduce it. Changing the order can change the resulting population even with the same initial counts.
 
+Choose `(&mut state).result_in(SAME_OBJ).sweep(propose)?.finish()` for an in-place sweep. Return `Some(discrete::Change::Assign { site, label })` or `Some(discrete::Change::Copy { source, destination })` inside `Ok`. Sites use one-based flat positions. Copy reads the current source category. Each effective replacement updates two counts. If a proposal fails, Wishbone reverses prior replacements and leaves the sweep clock unchanged. External effects such as consuming a random stream remain the caller's responsibility. With `(&state).result_in(NEW_OBJ)` the original population stays available.
+
 [Threshold](../catalog.md#threshold) · [Categorical](../catalog.md#categorical) · [Reference scenarios](../../tests/scenarios/mod.rs)

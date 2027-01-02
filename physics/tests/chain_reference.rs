@@ -1,7 +1,8 @@
 //! Compare every observed step against a separate whole-array spring solver.
 mod reference;
 use wishbone_physics::{
-    ChainState,
+    fields::*,
+    mechanics::*,
     prelude::*,
     wishbone::{Result, runtime::Execution},
 };

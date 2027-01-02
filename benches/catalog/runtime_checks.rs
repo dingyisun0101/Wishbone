@@ -1,4 +1,5 @@
 use super::*;
+use wishbone::runtime::statistics::*;
 use wishbone::{
     Reason,
     serialization::{region::ImmutableRegion, *},
@@ -23,7 +24,7 @@ fn limited(cfg: RuntimeConfig) -> RuntimeConfig {
         .limit(VRAM, per_device(gib(8)))
 }
 
-fn policy() {
+fn policy(rt: &RuntimeOwner) {
     case!("RuntimeConfig.log_from NORMAL IMPORTANT CRITICAL", {
         assert_eq!(Runtime::DEFAULT.minimum_severity, Severity::Critical);
         assert_eq!(CRITICAL, Severity::Critical);
@@ -34,13 +35,13 @@ fn policy() {
     });
     case!(
         concat!(
-            "Runtime.DEFAULT Runtime.current Runtime.configure Runtime.cpu_threads ",
+            "Runtime.DEFAULT Runtime.current RuntimeOwner.configure Runtime.cpu_threads ",
             "RuntimeConfig.execute_on RuntimeConfig.limit RuntimeConfig.collect RuntimeConfig.bitwise ",
             "RuntimeConfig.trace_capacity CPU RAM GPU VRAM ctor.Cpu ctor.Gpu ctor.Ram ctor.Vram ",
             "SUMMARY DISABLED AUTOMATIC bytes devices threads percent units gib mib per_device",
         ),
         {
-            let rt = Runtime::current()?;
+            assert_eq!(Runtime::current()?.cpu_threads(), rt.cpu_threads());
             let cfg = config().collect(SUMMARY).bitwise(true).trace_capacity(16);
             assert_eq!(
                 cfg,
@@ -102,7 +103,7 @@ fn policy() {
     });
 }
 
-fn statistics() {
+fn statistics(rt: &RuntimeOwner) {
     case!(
         concat!(
             "Runtime.statistics Runtime.memory_usage TRACE Statistics.config Statistics.incomplete ",
@@ -111,7 +112,7 @@ fn statistics() {
             "ReportFilter.DType ReportRows.Summary",
         ),
         {
-            let rt = Runtime::current()?;
+            assert_eq!(Runtime::current()?.cpu_threads(), rt.cpu_threads());
             rt.configure(config().collect(TRACE).trace_capacity(32))?;
             let mut v = V::new(axis(), Values([real!(1.), real!(2.), real!(3.)]))?;
             let info = v.describe().storage;
@@ -176,8 +177,26 @@ fn snapshot() {
     );
 }
 
-pub fn check() {
-    policy();
-    statistics();
+pub fn check(rt: &RuntimeOwner) {
+    case!(
+        "RuntimeOwner.resources Runtime.resources ResourceControl.resize Adjustment.is_complete Adjustment.wait Statistics.allocations Statistics.allocation_events join map",
+        {
+            let before = rt.statistics();
+            let same = rt.resources().resize(CPU, threads(1))?;
+            assert!(same.is_complete());
+            same.wait()?;
+            assert_eq!(Runtime::current()?.resources().limit, 1);
+            assert!(rt.resources().resize(CPU, threads(0)).is_err());
+            let delta = rt.statistics().since(&before)?;
+            assert_eq!(delta.allocations().failures, 1);
+            assert_eq!(delta.allocation_events().count(), 0);
+            assert_eq!(
+                parallel::join(|| Ok(1), || parallel::map(2..4, Ok))?,
+                (1, vec![2, 3])
+            );
+        }
+    );
+    policy(rt);
+    statistics(rt);
     snapshot();
 }

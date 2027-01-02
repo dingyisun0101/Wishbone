@@ -652,7 +652,7 @@ fn cuda_conformance() -> Result<()> {
     Ok(())
 }
 
-fn check_overlapping_views(rt: &Runtime) -> Result<()> {
+fn check_overlapping_views(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let one = scalar!(Real, I16, 1);
     let two = scalar!(Real, I16, 2);
     let four = scalar!(Real, I16, 4);
@@ -703,7 +703,7 @@ fn check_overlapping_views(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_window_assignment(rt: &Runtime) -> Result<()> {
+fn check_window_assignment(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     const N: usize = 8195;
     let zero = scalar!(Real, F64, 0.0);
     let one = scalar!(Real, F64, 1.0);
@@ -814,7 +814,7 @@ fn check_determinants() -> Result<()> {
     Ok(())
 }
 
-fn check_short(rt: &Runtime) -> Result<()> {
+fn check_short(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     use zerocopy::IntoBytes;
     let one = scalar!(Real,F16,bits 0x3c00);
     let half_ulp = scalar!(Real,F16,bits 0x1000);
@@ -904,7 +904,7 @@ fn check_short(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_zero_operator(rt: &Runtime) -> Result<()> {
+fn check_zero_operator(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let n = 100_000;
     let axis = Axis::new(n, None);
     let zero = scalar!(Real, F64, 0.0);
@@ -935,7 +935,7 @@ fn check_zero_operator(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_pinned_outputs(rt: &Runtime) -> Result<()> {
+fn check_pinned_outputs(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let config = rt.statistics().config();
     rt.configure(config.limit(RAM, mib(64)))?;
     let n = 8193;
@@ -1025,7 +1025,7 @@ fn check_pinned_outputs(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_mixed_sparse(rt: &Runtime) -> Result<()> {
+fn check_mixed_sparse(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let n = 8193;
     let z = scalar!(Real, F64, 0.0);
     let one = scalar!(Real, F64, 1.0);
@@ -1082,7 +1082,7 @@ fn check_mixed_sparse(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_sparse(rt: &Runtime) -> Result<()> {
+fn check_sparse(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let r = Axis::new(2, None);
     let c = Axis::new(3, None);
     let z = scalar!(Complex, F64, 0.0, 0.0);
@@ -1181,7 +1181,7 @@ fn check_sparse(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_reduction_locations(rt: &Runtime) -> Result<()> {
+fn check_reduction_locations(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let n = 65_539;
     let mut long = vec![scalar!(Real, F32, 1.0); 2 * n];
     long[16] = scalar!(Real, F32, 2.0);
@@ -1318,7 +1318,7 @@ fn check_reduction_locations(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_narrow_products(rt: &Runtime) -> Result<()> {
+fn check_narrow_products(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let rows = 4099;
     let a = Axis::new(rows, None);
     let b = Axis::new(3, None);
@@ -1541,7 +1541,7 @@ fn check_storage_encodings() -> Result<()> {
     Ok(())
 }
 
-fn check_shared_matrix(rt: &Runtime) -> Result<()> {
+fn check_shared_matrix(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let pair = Axis::new(2, None);
     let rows = Axis::new(3, None);
     let one = scalar!(Complex, F64, 1.0, 0.0);
@@ -1601,7 +1601,7 @@ fn check_shared_matrix(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_reduction_chain(rt: &Runtime) -> Result<()> {
+fn check_reduction_chain(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let n = 8193;
     let a = Axis::new(3, None);
     let b = Axis::new(n, None);
@@ -1623,7 +1623,7 @@ fn check_reduction_chain(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_conversion_cache(rt: &Runtime) -> Result<()> {
+fn check_conversion_cache(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     use zerocopy::IntoBytes;
     let inputs = [
         scalar!(Real, F64, -0.0),
@@ -1676,7 +1676,7 @@ fn check_conversion_cache(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_member_readback(rt: &Runtime) -> Result<()> {
+fn check_member_readback(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let n = 8193;
     let members = Axis::new(n, None);
     let xyz = Axis::new(3, None);
@@ -1715,7 +1715,7 @@ fn check_member_readback(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_member_products(rt: &Runtime) -> Result<()> {
+fn check_member_products(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let set = IndexSet::new(["a", "b"])?;
     let members = Axis::new(&set, None);
     let xyz = Axis::new(3, None);
@@ -1805,7 +1805,7 @@ fn check_member_products(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_long_norms(rt: &Runtime) -> Result<()> {
+fn check_long_norms(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let n = 8193;
     let z = scalar!(Real, F64, 0.0);
     let a = scalar!(Real, F64, 3.0);
@@ -1858,7 +1858,7 @@ fn check_long_norms(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_complex_reduction_placement(rt: &Runtime) -> Result<()> {
+fn check_complex_reduction_placement(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let n = 1 << 20;
     let i = scalar!(Complex, F32, 0.0, 1.0);
     let one = scalar!(Complex, F32, 1.0, 0.0);
@@ -1923,7 +1923,7 @@ fn check_complex_reduction_placement(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_partial_placement(rt: &Runtime) -> Result<()> {
+fn check_partial_placement(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let one = scalar!(Real, F64, 1.0);
     let mut x = Tensor::new(
         [
@@ -1974,7 +1974,7 @@ fn check_partial_placement(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_complex_dot_placement(rt: &Runtime) -> Result<()> {
+fn check_complex_dot_placement(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let n = 262_147;
     let axis = Axis::new(n, None);
     let a = scalar!(Complex, F64, 1.0, 2.0);
@@ -2035,7 +2035,7 @@ fn check_complex_dot_placement(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_vector_reuse(rt: &Runtime) -> Result<()> {
+fn check_vector_reuse(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let count = 65;
     let side = 128;
     let members = Axis::new(count, None);
@@ -2090,7 +2090,7 @@ fn check_vector_reuse(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_matrix_vectors(rt: &Runtime) -> Result<()> {
+fn check_matrix_vectors(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let a = scalar!(Complex, F32, 1.0, 2.0);
     let b = scalar!(Complex, F32, 2.0, 1.0);
     let zero = scalar!(Complex, F32, 0.0, 0.0);
@@ -2136,7 +2136,7 @@ fn check_matrix_vectors(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_batched_placement(rt: &Runtime) -> Result<()> {
+fn check_batched_placement(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let [count, m, k, n] = [17, 96, 97, 99];
     let members = Axis::new(count, None);
     let inner = Axis::new(k, None);
@@ -2194,7 +2194,7 @@ fn check_batched_placement(rt: &Runtime) -> Result<()> {
     Ok(())
 }
 
-fn check_complex_matrix(rt: &Runtime) -> Result<()> {
+fn check_complex_matrix(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let side = Axis::new(128, None);
     let inner = Axis::new(129, None);
     let a = scalar!(Complex, F32, 2.0, -1.0);

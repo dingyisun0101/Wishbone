@@ -137,7 +137,7 @@ pub fn solvers() -> Result<()> {
 }
 pub fn fourier() -> Result<()> {
     for n in [3, 4, 5, 16] {
-        let mut plan = Fourier::<F64>::new(&a(n), Normalization::Inverse)?;
+        let plan = Fourier::<F64>::new(&a(n), Normalization::Inverse)?;
         let k = plan.wave_numbers(q(1.))?;
         close(
             k.read_component(Flat(n))?,
@@ -148,11 +148,11 @@ pub fn fourier() -> Result<()> {
         let real = Vector::new(a(n), Values(x))?;
         let half = (&real)
             .result_in(NEW_OBJ)
-            .real_fourier_transform(&mut plan)?
+            .real_fourier_transform(&plan)?
             .finish();
         let recovered = (&half)
             .result_in(NEW_OBJ)
-            .inverse_real_fourier_transform(&mut plan)?
+            .inverse_real_fourier_transform(&plan)?
             .finish();
         for i in 1..=n {
             close(
@@ -164,8 +164,8 @@ pub fn fourier() -> Result<()> {
         let id = z.describe().storage.id;
         (&mut z)
             .result_in(SAME_OBJ)
-            .fourier_transform(&mut plan, Direction::Forward)?
-            .fourier_transform(&mut plan, Direction::Inverse)?
+            .fourier_transform(&plan, Direction::Forward)?
+            .fourier_transform(&plan, Direction::Inverse)?
             .finish();
         assert_eq!(id, z.describe().storage.id);
         let [re, im] = z.read_component(Flat(1))?.components();
@@ -283,7 +283,7 @@ pub fn declarations() -> Result<()> {
     use std::time::Duration;
     use wishbone::{
         random::{Experiment, Replicate, Seed},
-        runtime::{Alternative, Calibration, Cost},
+        runtime::calibration::{Alternative, Calibration, Cost},
     };
     let two = scalar!(Real, I128, 2);
     let one = scalar!(Real, I128, 1);
@@ -371,12 +371,39 @@ pub fn transition() -> Result<()> {
                     detail: "expected simultaneous exchange".into(),
                     coordinate: vec![],
                     owner_coordinate: vec![],
+                    branches: Box::default(),
                 });
             }
             Ok(())
         }
     }
+    impl wishbone::types::Sweep for Aggregate {
+        type Population = Self;
+        type Change = ();
+        fn independent(&self) -> Result<Self> {
+            Ok(Self(self.0, self.1))
+        }
+        fn apply_sweep(
+            &mut self,
+            mut propose: impl FnMut(&Self, u64) -> Result<Option<()>>,
+        ) -> Result<()> {
+            let mut next = Self(self.0, self.1);
+            while propose(&next, 0)?.is_some() {
+                std::mem::swap(&mut next.0, &mut next.1);
+            }
+            self.validate_successor(&next)?;
+            *self = next;
+            Ok(())
+        }
+    }
+    use wishbone::types::State;
     let mut state = Aggregate(q(1.), q(2.));
+    let mut one = Some(());
+    let swapped = (&state)
+        .result_in(NEW_OBJ)
+        .sweep(|_, _| Ok(one.take()))?
+        .finish();
+    assert_eq!(swapped.0, q(2.));
     (&mut state)
         .result_in(SAME_OBJ)
         .transition(|s| Ok(Aggregate(s.1, s.0)))?

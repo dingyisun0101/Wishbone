@@ -70,6 +70,7 @@ pub struct Error {
     pub detail: String,
     pub coordinate: Vec<usize>,
     pub owner_coordinate: Vec<usize>,
+    pub branches: Box<[(usize, Error)]>,
 }
 ```
 
@@ -79,6 +80,7 @@ pub struct Error {
 - `detail` — Relevant shape, dtype or input description.
 - `coordinate` — Logical position of the failing entry when known.
 - `owner_coordinate` — Position in an underlying owner for a view failure.
+- `branches` — All failed parallel branches, in one-based input order. Empty for a single operation.
 
 Direct trait implementations
 

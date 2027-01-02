@@ -216,7 +216,7 @@ fn complex_products() -> Result<()> {
 
 // Check the four-output parallel groups and every possible scalar tail.
 // The exact-budget run must work without rounding up the destination.
-fn grouped_outputs(rt: &Runtime) -> Result<()> {
+fn grouped_outputs(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     let config = rt.statistics().config();
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(4)

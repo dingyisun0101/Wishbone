@@ -41,6 +41,7 @@ fn ordered_kernels_across_pools() -> Result<()> {
     let right = Matrix::new(inner, col, Values(vec![b; 35 * 17]), Property::GENERAL)?;
     let mut reference = None;
     for threads in [1, 2, 4] {
+        let threads = threads.min(Runtime::current()?.resources().ceiling);
         let pool = ThreadPoolBuilder::new()
             .num_threads(threads)
             .build()

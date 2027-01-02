@@ -106,9 +106,9 @@ fn compact<T: Send, B: Sync>(
         && let Some(workers) = &Runtime::active()?.workers
         && workers.count() >= 2
     {
-        if let Some(active) = workers.team(true, |pool| {
+        if let Some(active) = workers.team(true, |pool, budget| {
             let width = pool.current_num_threads();
-            let total = width + usize::from(workers.count() > width);
+            let total = width + usize::from(budget > width);
             let chunk = len.div_ceil(total).next_multiple_of(alignment);
             #[cfg(wishbone_measure)]
             crate::measurement::kernel(|| {

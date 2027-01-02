@@ -47,19 +47,22 @@ fn main() -> Result<()> {
     assert_eq!(block[1], indexed.word(Component(4, 1, 0))?);
     assert_eq!(block[1] >> 62, 3);
 
-    let mut candidate = block[1] >> 62;
-    let mut retry = 0;
-    while candidate == 3 {
-        retry += 1;
-        candidate = indexed.word(Component(4, 1, retry))? >> 62;
-    }
+    let (retry, candidate) = indexed.with_words(|words| {
+        let mut candidate = block[1] >> 62;
+        let mut retry = 0;
+        while candidate == 3 {
+            retry += 1;
+            candidate = words.word(Component(4, 1, retry)) >> 62;
+        }
+        Ok((retry, candidate))
+    })?;
     assert_eq!((retry, candidate), (1, 1));
     assert_eq!(block[2], indexed.word(Component(5, 0, 0))?);
     Ok(())
 }
 ```
 
-The handle borrows the stream and resolves the step and namespace once. A retry leaves the other events, the stream cursor and any bound tensor axes unchanged. To replay the original proposal, use its original address. These [explicit word operations](../contracts/api/randomness.md) require a CPU-capable runtime or task grant.
+Use `with_words` to admit an irregular loop once. The borrowed word reader stays on the admitted thread and expires when the closure returns. Independent jobs can each open a reader from the same indexed stream. The handle borrows the stream and resolves the step and namespace once. A retry leaves the other events, the stream cursor and any bound tensor axes unchanged. To replay the original proposal, use its original address. These [explicit word operations](../contracts/api/randomness.md) require a CPU-capable runtime or task grant.
 
 ## Preserve the address scheme
 

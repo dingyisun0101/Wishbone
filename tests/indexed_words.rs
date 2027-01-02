@@ -11,6 +11,7 @@ fn indexed_blocks_and_irregular_draws_share_one_root() -> Result<()> {
     assert!(root.indexed(2, 3).is_err());
     let indexed = scope.run(|| root.indexed(2, 3))?;
     assert!(indexed.word(Component(0, 0, 0)).is_err());
+    assert!(indexed.with_words(|_| Ok(())).is_err());
     let mut untouched = [7; 3];
     assert!(indexed.fill(Items(4, 2), &mut untouched).is_err());
     scope.run(|| {
@@ -27,6 +28,10 @@ fn indexed_blocks_and_irregular_draws_share_one_root() -> Result<()> {
         };
         for address in [Component(u64::MAX, u64::MAX, u64::MAX), Component(0, 0, 0)] {
             assert_eq!(named.word(address)?, typed(address)?.native());
+            assert_eq!(
+                named.with_words(|lane| Ok(lane.word(address)))?,
+                named.word(address)?
+            );
         }
         assert!(indexed.fill(Items(4, 0), &mut untouched).is_err());
         assert!(indexed.fill(Items(u64::MAX, 2), &mut untouched).is_err());

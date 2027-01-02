@@ -27,7 +27,7 @@ Use Wishbone operations for all mathematical work. If a formula has no single me
 | Sample, resample or count outcomes | [`RandomStream`](random.md#randomstream), [`Draw`](random.md#draw), [distribution inputs](random.md), [`sample_from`](calculate-tensor.md#sample_from), [`CountedAssignment`](statistics.md#countedassignment) |
 | Find nearby pairs or aggregate neighbor contributions | [Distance search](calculate-family.md#unordered_pairs_by_distance), [ordered reduction](calculate-family.md#ordered_neighborhood_reduction), [edge mapping](calculate-graph.md#map_edges), [`Visit`](types.md#visit) |
 | Create a graph or turn it into a matrix | [`Graph`](graph.md#graph), [endpoint lookup](graph.md#endpointmap), [`represent`](calculate-graph.md#represent), [projection policies](graph-projection.md) |
-| Choose execution or inspect runtime costs | [`Runtime`](runtime.md#runtime), [`RuntimeConfig`](runtime.md#runtimeconfig), [`execute_on`](types.md#calculation), [`Statistics`](runtime.md#statistics) |
+| Choose execution or inspect runtime costs | [`Runtime`](runtime.md#runtime), [`RuntimeConfig`](runtime-configuration.md#runtimeconfig), [`execute_on`](types.md#calculation), [`Statistics`](runtime-statistics.md#statistics) |
 | Capture, verify or restore data in memory | [`Dataset`](serialization.md#dataset), [`Snapshot`](serialization.md#snapshot), [`Restored`](serialization.md#restored), [immutable regions](serialization-region.md) |
 
 ## Choose the receiver and destination
@@ -77,7 +77,9 @@ Use the [import guide](../contracts/api/imports.md) to choose the narrowest usef
 | Scope | Public modules |
 | --- | --- |
 | Ordinary calculations | [`wishbone::prelude`](prelude.md) |
-| Optional subjects | [`discrete`](discrete.md) · [`geometry`](geometry.md) · [`graph`](graph.md) · [`random`](random.md) · [`runtime`](runtime.md) · [`serialization`](serialization.md) · [`statistics`](statistics.md) |
+| Through the prelude | [`parallel`](runtime-parallel.md) · [`random`](random.md) |
+| Runtime subjects | [Configuration](runtime-configuration.md) · [Grants and worker limits](runtime-resources.md) · [Reports](runtime-statistics.md) · [Calibration](runtime-calibration.md) |
+| Optional subjects | [`analysis`](analysis.md) · [`spatial`](spatial.md) · [`discrete`](discrete.md) · [`geometry`](geometry.md) · [`graph`](graph.md) · [`runtime`](runtime.md) · [`serialization`](serialization.md) · [`statistics`](statistics.md) |
 | Optional features | [`realtime`](realtime.md) for CPU steps. Add `cuda` for `submit`, `try_complete`, `Completion`, `observe_components` and `Observed`. |
 | Explicit imports | [`types`](types.md) · [`storage`](storage.md) · [`indexing`](indexing.md) · [`indexing::mapping`](indexing-mapping.md) · [`graph::projection`](graph-projection.md) · [`random::generator`](random-generator.md) · [`runtime::diagnostics`](runtime-diagnostics.md) · [`serialization::integrity`](serialization-integrity.md) · [`serialization::region`](serialization-region.md) |
 

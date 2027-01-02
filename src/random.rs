@@ -8,7 +8,7 @@ mod distributions;
 pub use conditional::{ConditionalRows, Increments, Joint};
 mod engine;
 mod indexed;
-pub use indexed::IndexedWords;
+pub use indexed::{IndexedWords, PreparedWords};
 mod experiment;
 pub use experiment::{Experiment, Replicate};
 mod finite;

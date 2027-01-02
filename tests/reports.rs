@@ -1,3 +1,4 @@
+use wishbone::runtime::statistics::*;
 use wishbone::{Category, Result, prelude::*, runtime::*};
 #[test]
 fn observations_keep_their_coverage() -> Result<()> {

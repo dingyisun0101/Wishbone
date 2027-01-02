@@ -1,31 +1,38 @@
 //! Process configuration, resource limits and aggregate measurements.
-mod calibration;
-pub use calibration::{Alternative, Calibration, Cost, SweepChoice};
+pub mod calibration;
 mod execution;
 pub(crate) mod exploration;
 mod identity;
 mod logging;
 mod management;
+pub mod parallel;
 pub(crate) mod planning;
 mod record;
 mod report;
+pub mod resources;
 pub(crate) mod scope;
-mod statistics;
-pub use scope::ExecutionScope;
+pub mod statistics;
 mod tracking;
-pub use crate::policy::{
-    AUTOMATIC, Bytes, CPU, Cpu, DISABLED, Device, Devices, Execution, GPU, Gpu, Limit, Limits,
-    PerDevice, Percent, RAM, Ram, SUMMARY, TRACE, Threads, Units, VRAM, Vram, bytes, devices, gib,
-    mib, per_device, percent, threads, units,
+/// Process setup, placement and observation policy.
+pub mod configuration {
+    pub use super::logging::{CRITICAL, IMPORTANT, NORMAL, Severity};
+    pub use super::management::{Collection, RuntimeConfig};
+    pub use crate::policy::{AUTOMATIC, DISABLED, Execution, SUMMARY, TRACE};
+}
+pub use configuration::{
+    AUTOMATIC, CRITICAL, Collection, DISABLED, Execution, IMPORTANT, NORMAL, RuntimeConfig,
+    SUMMARY, Severity, TRACE,
 };
 pub(crate) use execution::{run, run_scalar};
 pub use identity::ObjectId;
 pub(crate) use identity::Owner;
-pub use logging::{CRITICAL, IMPORTANT, NORMAL, Severity};
-pub use management::{Collection, Runtime, RuntimeConfig};
-pub use record::Record;
-pub use report::{Report, ReportFilter, ReportOrder, ReportRows, SummaryRow};
-pub use statistics::Statistics;
+pub use management::{Runtime, RuntimeOwner, RuntimeView};
+pub use resources::{
+    Bytes, CPU, Cpu, Device, Devices, ExecutionScope, GPU, Gpu, Limit, Limits, PerDevice, Percent,
+    RAM, Ram, Threads, Units, VRAM, Vram, bytes, devices, gib, mib, per_device, percent, threads,
+    units,
+};
+use statistics::{Record, Statistics};
 use tracking::trial;
 #[cfg(feature = "cuda")]
 pub(crate) use tracking::used_gpu;

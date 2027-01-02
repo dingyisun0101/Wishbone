@@ -8,6 +8,8 @@ Wishbone is a [data-facing scientific computing library](docs/readme/data-facing
 
 **Index by what you study.** Give particles, modes, sensors or lattice sites [identities that travel with the data](#scientific-indexing). Fields can arrive in different orders and still agree on which observations belong together. Keep the labels from your equations, including zero and negative indices, throughout the calculation.
 
+**Automatic, safe parallelism under explicit resource limits.** Set a CPU budget once or let Wishbone size it automatically. Independent tasks and the numerical operations inside them [share the same workers](#parallel-calculations). You can adjust the budget during a run and see when released workers are available again.
+
 **Let the runtime optimize execution.** Once you specify the mathematics and resource limits, Wishbone can choose a storage layout, parallelize work across CPU cores and weigh the cost of GPU computation against data transfers. You can inspect those decisions or require a particular processor.
 
 **Run on your application’s clock.** In [real-time mode](#real-time-mode), prepare a tensor formula once and call it as each measurement arrives. Wishbone reserves the working memory up front. Your application decides when to take a step and when to use the result.
@@ -68,6 +70,30 @@ See [choosing an object](docs/readme/objects.md) and [index identity](docs/readm
 Wishbone manages uniform, sparse and dense storage. A write can trigger a change in representation. The CPU backend uses Rayon, SIMD and specialized matrix kernels. On a GPU, reusing unchanged inputs can save an upload on every subsequent call.
 
 Start with [automatic placement](docs/readme/execution.md) and a resource budget. Use [runtime diagnostics](docs/readme/runtime.md) to see transfers, allocations and layout changes. The [mixed example](examples/mixed.rs) shows how to require different processors for successive operations. The [CUDA guide](docs/readme/cuda/README.md) explains how to check which steps ran on the GPU and what moved between processors. The [storage guide](docs/readme/layout.md) distinguishes the current layout choices from longer-term plans for optimization based on access history.
+
+## Parallel calculations
+
+The runtime chooses how many CPU workers an operation can use. For example, a tensor's `.map(...)` builds a scalar expression once and evaluates it across the entries. You never have to split the tensor into jobs.
+
+Use `parallel::join` for two independent calculations or `parallel::map` for a batch of independent jobs, such as one calculation per initial condition. Both come through the prelude. The example gives the application four workers, then releases two before the next batch.
+
+```rust
+use wishbone::{prelude::*, runtime::{CPU, threads}};
+
+fn main() -> wishbone::Result<()> {
+    let owner = Runtime::DEFAULT.limit(CPU, threads(4)).start()?;
+    let inputs = [1.0_f64, 2.0, 3.0];
+    let squares = parallel::map(inputs, |x| {
+        let value = scalar!(Real, F64, x);
+        Ok((&value).result_in(NEW_OBJ).scalar_multiplication(&value)?.finish())
+    })?;
+    assert_eq!(squares[1], scalar!(Real, F64, 4.0));
+    owner.resources().resize(CPU, threads(2))?.wait()?;
+    Ok(())
+}
+```
+
+With one worker the jobs run in sequence. Nested jobs reuse the admitted workers. Rust checks shared and exclusive borrows. If a job returns an error, the other jobs still finish. Inspect `error.branches` for every failure in one-based input order. Each successful change to a separate object stands, so use independent results if you need to commit the batch together.
 
 ## Real-time mode
 

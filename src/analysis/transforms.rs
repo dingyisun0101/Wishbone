@@ -90,7 +90,7 @@ impl<T: Precision, S: Slot<Wave<T>>> Calculation<Vector<Complex, T>, S> {
     /// Normalized inverse output is scaled on the host in the original precision.
     pub fn fourier_transform(
         self,
-        plan: &mut Fourier<T>,
+        plan: &Fourier<T>,
         direction: Direction,
     ) -> Result<Next<Complex, T, S>> {
         self.step(Route::Algebra("fourier_transform"), |x| {
@@ -133,8 +133,7 @@ impl<T: Precision, S: Slot<Wave<T>>> Calculation<Vector<Complex, T>, S> {
                 match direction {
                     Direction::Forward => plan.full.forward(&mut z),
                     Direction::Inverse => plan.full.inverse(&mut z),
-                }
-                .map_err(invalid)?;
+                }?;
                 retain::<_, _, S>(x, wave(&plan.samples, z)?)
             })
         })
@@ -142,30 +141,28 @@ impl<T: Precision, S: Slot<Wave<T>>> Calculation<Vector<Complex, T>, S> {
 }
 impl<T: Precision, S: Independent<V<T>>> Calculation<Vector<Real, T>, S> {
     /// Transform a real signal to the Hermitian half-spectrum.
-    pub fn real_fourier_transform(self, plan: &mut Fourier<T>) -> Result<Output<Wave<T>>> {
+    pub fn real_fourier_transform(self, plan: &Fourier<T>) -> Result<Output<Wave<T>>> {
         let _place = self.enter(Route::Host("real_fourier_transform"))?;
         let x = self.slot.get();
         x.data.observed("real_fourier_transform", || {
             check(axis(x) == &plan.samples, "sample axis mismatch")?;
             let _scratch = space::<C<T::Word>>(axis(x).len, 2)?;
             let mut z = plan.half.spectrum();
-            plan.half.forward(&mut real(x), &mut z).map_err(invalid)?;
+            plan.half.forward(&mut real(x), &mut z)?;
             Ok(Output::ready(wave(&plan.bins, z)?))
         })
     }
 }
 impl<T: Precision, S: Independent<Wave<T>>> Calculation<Vector<Complex, T>, S> {
     /// Reconstruct a real signal. DC and an even-length Nyquist bin must be real.
-    pub fn inverse_real_fourier_transform(self, plan: &mut Fourier<T>) -> Result<Output<V<T>>> {
+    pub fn inverse_real_fourier_transform(self, plan: &Fourier<T>) -> Result<Output<V<T>>> {
         let _place = self.enter(Route::Host("inverse_real_fourier_transform"))?;
         let z = self.slot.get();
         z.data.observed("inverse_real_fourier_transform", || {
             check(axis(z) == &plan.bins, "half-spectrum axis mismatch")?;
             let _scratch = space::<C<T::Word>>(plan.samples.len, 2)?;
             let mut x = vec![T::Word::zero(); plan.samples.len];
-            plan.half
-                .inverse(&mut components(z), &mut x)
-                .map_err(invalid)?;
+            plan.half.inverse(&mut components(z), &mut x)?;
             Ok(Output::ready(vector(&plan.samples, x)?))
         })
     }

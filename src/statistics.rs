@@ -227,6 +227,22 @@ impl<C: DType, const N: usize> CountedAssignment<C, N> {
         let d = &self.labels.data;
         let i = address::offset(at, &d.axes, || None)?;
         let p = d.categories.position(category)?;
+        self.replace_at(i, p)
+    }
+    /// Assign the category of another member without looking up its key.
+    /// Both addresses are validated before either count is changed.
+    pub fn copy_member(
+        &mut self,
+        source: impl Address<N>,
+        destination: impl Address<N>,
+    ) -> Result<Option<Replacement>> {
+        let d = &self.labels.data;
+        let src = address::offset(source, &d.axes, || None)?;
+        let dst = address::offset(destination, &d.axes, || None)?;
+        self.replace_at(dst, d.ordinals[src])
+    }
+    fn replace_at(&mut self, i: usize, p: usize) -> Result<Option<Replacement>> {
+        let d = &self.labels.data;
         let old = d.ordinals[i];
         if old == p {
             return Ok(None);

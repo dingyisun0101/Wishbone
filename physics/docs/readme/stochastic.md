@@ -9,7 +9,7 @@ For a free particle, a bath with relaxation rate Î³ damps the velocity by exp(âˆ
 This one-dimensional experiment checks the first step *after* a checkpoint. The acceleration callback returns zero. The bath supplies the random change.
 
 ```rust
-use wishbone_physics::{prelude::*, FrictionRate, ThermalEnergy};
+use wishbone_physics::{prelude::*, thermal::{Bath,FrictionRate,ThermalEnergy}};
 use wishbone_physics::wishbone::{random::{RandomStream, Seed}, Result};
 
 fn main() -> Result<()> {

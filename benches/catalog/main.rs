@@ -110,7 +110,7 @@ fn main() {
     assert_eq!(runtime.cpu_threads(), 1);
     if managed {
         run(
-            "Runtime.grant ExecutionScope.device ExecutionScope.memory_usage ExecutionScope.run ExecutionScope.statistics",
+            "RuntimeOwner.grant RuntimeOwner.allocation ExecutionScope.device ExecutionScope.memory_usage ExecutionScope.run ExecutionScope.statistics",
             || {
                 let scope = runtime.grant(
                     Runtime::DEFAULT
@@ -120,6 +120,7 @@ fn main() {
                     (),
                 )?;
                 assert!(scope.device().is_none());
+                runtime.allocation(&scope).resize(CPU, threads(1))?.wait()?;
                 let value = scope.run(|| Ok(vector()))?;
                 assert!(scope.memory_usage().0 <= 32 << 20);
                 let _ = black_box(scope.statistics());
@@ -156,7 +157,7 @@ fn main() {
         analysis::declarations,
     );
     run(
-        "Calculation.transition State.validate_successor",
+        "Calculation.transition State.validate_successor Calculation.sweep Sweep.independent Sweep.apply_sweep",
         analysis::transition,
     );
     scalars::check();
@@ -164,6 +165,6 @@ fn main() {
     sampling::check();
     graphs::check();
     assignments::check();
-    runtime_checks::check();
+    runtime_checks::check(runtime);
     objects::check();
 }

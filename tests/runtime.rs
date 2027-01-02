@@ -47,17 +47,17 @@ fn setup_once_and_measure_only_actual_calls() -> Result<()> {
         for attempt in attempts {
             match attempt.join().unwrap() {
                 (config, Ok(rt)) => {
-                    assert!(std::ptr::eq(rt, Runtime::current().unwrap()));
+                    assert!(std::ptr::eq(&**rt, &*Runtime::current().unwrap()));
                     assert_eq!(rt.cpu_threads(), 1);
                     assert_eq!(rt.statistics().config(), config);
-                    assert!(winner.replace(config).is_none());
+                    assert!(winner.replace((config, rt)).is_none());
                 }
                 (_, Err(e)) => assert_eq!(e.reason, Reason::AlreadyInitialized),
             }
         }
         winner.unwrap()
     });
-    let rt = Runtime::current()?;
+    let (winner, rt) = winner;
     assert!(rt.configure(bad).is_err());
     assert_eq!(rt.statistics().config(), winner);
     rt.configure(RuntimeConfig {

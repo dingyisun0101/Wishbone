@@ -55,7 +55,10 @@ impl Owner {
 impl Drop for Lifetime {
     fn drop(&mut self) {
         if *self.observed.get_mut()
-            && let Some(rt) = self.task.as_deref().or_else(|| PROCESS.get())
+            && let Some(rt) = self
+                .task
+                .as_deref()
+                .or_else(|| PROCESS.get().map(|owner| &**owner))
         {
             rt.observations.retire(self.id);
         }

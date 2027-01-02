@@ -126,7 +126,7 @@ fn shared_and_member_transforms() -> Result<()> {
 /// Drop a nonzero product before the next equal-sized output. The CPU
 /// library must replace the old entries and ordered accumulation must
 /// start at zero. A still-live result must keep its own values.
-fn check_recycled_products(rt: &Runtime) -> Result<()> {
+fn check_recycled_products(rt: &wishbone::runtime::RuntimeOwner) -> Result<()> {
     type Matrices = Family<Matrix<Real, F64>, 3>;
     let matrices = |rows, cols, x| -> Result<Matrices> {
         Family::new(

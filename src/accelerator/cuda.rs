@@ -178,7 +178,7 @@ impl Fleet {
 }
 impl Runtime {
     pub(crate) fn fleet(&self) -> Result<&'static Fleet> {
-        let process = Self::current()?;
+        let process = Self::process()?;
         if self.grant.as_ref().is_some_and(|g| g.device.is_none())
             || (self.host.is_some()
                 && !self.ceilings.gpu_requested()

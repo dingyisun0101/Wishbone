@@ -591,7 +591,7 @@ impl Trial {
     }
 }
 
-fn total_trials(stats: &wishbone::runtime::Statistics) -> (u64, u128) {
+fn total_trials(stats: &wishbone::runtime::statistics::Statistics) -> (u64, u128) {
     stats.operations().fold((0, 0), |(n, t), (_, _, _, r)| {
         (n + r.trials, t + r.trial_cost.as_nanos())
     })

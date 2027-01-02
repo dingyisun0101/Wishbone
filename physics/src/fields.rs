@@ -1,5 +1,6 @@
 //! Homogeneous chains as whole fields. Stencils and array arithmetic obey
 //! the requested placement, while the clock and coefficients live on the host.
+pub use super::radial::SpringChain;
 use super::*;
 use wishbone::{
     discrete::Boundary as Edge,

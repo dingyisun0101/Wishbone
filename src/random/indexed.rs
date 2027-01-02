@@ -51,7 +51,32 @@ fn enter() -> Result<policy::Scope> {
     accelerator::enter(policy::selection(), Route::Host("indexed_words"))
 }
 
+/// Borrowed CPU word access within one admitted calculation. The reference
+/// cannot escape its callback or be moved onto an unadmitted thread.
+pub struct PreparedWords<'a> {
+    prefix: &'a SplitPrefix,
+    local: std::marker::PhantomData<std::rc::Rc<()>>,
+}
+impl PreparedWords<'_> {
+    /// Read the addressed word without repeating runtime admission.
+    #[inline]
+    pub fn word(&self, address: Component) -> u64 {
+        self.prefix.word(address)
+    }
+}
+
 impl IndexedWords<'_> {
+    /// Admit a sequence of irregular word reads once under the current CPU grant.
+    pub fn with_words<A>(&self, read: impl FnOnce(&PreparedWords<'_>) -> Result<A>) -> Result<A> {
+        let _scope = enter()?;
+        crate::runtime::run("indexed_words", None, "u64", 1, || {
+            read(&PreparedWords {
+                prefix: &self.prefix,
+                local: std::marker::PhantomData,
+            })
+        })
+    }
+
     /// Return one raw word at a zero-based item, component and local word index.
     #[inline]
     pub fn word(&self, address: Component) -> Result<u64> {

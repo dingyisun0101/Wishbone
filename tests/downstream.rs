@@ -128,7 +128,10 @@ fn continuation() -> Result<()> {
     })?;
     for count in [6, 12] {
         pool(count).install(|| -> Result<()> {
-            assert_eq!(Runtime::current()?.cpu_threads(), count);
+            assert_eq!(
+                Runtime::current()?.cpu_threads(),
+                count.min(Runtime::current()?.resources().ceiling)
+            );
             let mut resumed: RandomStream = Snapshot::from_parts(parts.clone())?
                 .deserialize(Roots::ALL, Restore::WORKING)?
                 .take("stream")?;

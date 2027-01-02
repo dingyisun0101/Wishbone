@@ -33,6 +33,7 @@ impl<C: DType, const N: usize> CountedAssignment<C, N>
 - `pub fn assignments(&self) -> &Family<Index, N>` — Inspect the underlying family without exposing unchecked writes.
 - `pub fn borrow_histogram(&self) -> Histogram<'_, C>` — Borrow all maintained frequencies without copying or recounting.
 - `pub fn replace_member(&mut self, at: impl Address<N>, category: &Index) -> Result<Option<Replacement>>` — Validate both addresses before changing the label and exactly two bins.
+- `pub fn copy_member(&mut self, source: impl Address<N>, destination: impl Address<N>) -> Result<Option<Replacement>>` — Assign the category of another member without looking up its key. Both addresses are validated before either count is changed.
 
 Direct trait implementations
 

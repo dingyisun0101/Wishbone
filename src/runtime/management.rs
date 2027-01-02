@@ -72,12 +72,33 @@ pub struct Runtime {
     pub(crate) host: Option<super::scope::Host>,
     pub(crate) grant: Option<Arc<super::scope::Reservation>>,
     pub(super) revision: AtomicU64,
-    pub(super) observations: Observer,
+    pub(super) observations: Arc<Observer>,
 }
-pub(super) static PROCESS: OnceLock<Runtime> = OnceLock::new();
+pub(super) static PROCESS: OnceLock<RuntimeOwner> = OnceLock::new();
+
+/// Administrative authority returned only to the successful installer.
+/// Pass a shared Runtime or ExecutionScope to libraries that only execute work.
+#[derive(Debug)]
+pub struct RuntimeOwner(Runtime);
+impl std::ops::Deref for RuntimeOwner {
+    type Target = Runtime;
+    fn deref(&self) -> &Runtime {
+        &self.0
+    }
+}
+
+/// Read access to the current process or managed task, without configuration authority.
+#[derive(Debug)]
+pub struct RuntimeView(super::scope::Active);
+impl std::ops::Deref for RuntimeView {
+    type Target = Runtime;
+    fn deref(&self) -> &Runtime {
+        &self.0
+    }
+}
 
 impl Runtime {
-    pub(crate) fn install(config: RuntimeConfig, managed: bool) -> Result<&'static Self> {
+    pub(crate) fn install(config: RuntimeConfig, managed: bool) -> Result<&'static RuntimeOwner> {
         let duplicate = || {
             Error::new(
                 "setup",
@@ -112,14 +133,13 @@ impl Runtime {
         let workers = if managed {
             None
         } else {
-            config
-                .limits
-                .cpu
-                .map(crate::workers::Workers::new)
-                .transpose()?
+            Some(match config.limits.cpu {
+                Some(quota) => crate::workers::Workers::new(quota)?,
+                None => crate::workers::Workers::automatic()?,
+            })
         };
         PROCESS
-            .set(Self {
+            .set(RuntimeOwner(Self {
                 workers,
                 #[cfg(feature = "cuda")]
                 gpus,
@@ -130,14 +150,22 @@ impl Runtime {
                 host,
                 grant: None,
                 revision: AtomicU64::new(1),
-                observations: Observer::new(config),
-            })
+                observations: Arc::new(Observer::new(config)),
+            }))
             .map_err(|_| duplicate())?;
-        Self::current()
+        Ok(PROCESS.get().expect("installed runtime"))
     }
-    /// Borrow the runtime without implicit initialization.
-    pub fn current() -> Result<&'static Self> {
-        PROCESS.get().ok_or_else(|| {
+
+    /// Inspect the active allocation. A managed process requires an entered scope.
+    /// ```compile_fail
+    /// use wishbone::prelude::*;
+    /// Runtime::current().unwrap().configure(Runtime::DEFAULT).unwrap();
+    /// ```
+    pub fn current() -> Result<RuntimeView> {
+        Self::active().map(RuntimeView)
+    }
+    pub(crate) fn process() -> Result<&'static Self> {
+        PROCESS.get().map(|owner| &owner.0).ok_or_else(|| {
             Error::new(
                 "current",
                 Category::Configuration,
@@ -173,6 +201,8 @@ impl Runtime {
     pub(crate) fn execution(&self) -> crate::Execution {
         self.policy().execution
     }
+}
+impl RuntimeOwner {
     /// Replace policy as one operation without discarding accumulated totals.
     pub fn configure(&self, config: RuntimeConfig) -> Result<()> {
         if self.host.is_some() || self.grant.is_some() {
@@ -199,6 +229,8 @@ impl Runtime {
         self.revision.fetch_add(1, Ordering::Release);
         Ok(())
     }
+}
+impl Runtime {
     /// Currently reserved and peak numerical payload bytes, counting shared allocations once.
     pub fn memory_usage(&self) -> (usize, usize) {
         self.budget.usage()

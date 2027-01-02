@@ -325,7 +325,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
 impl<T: Precision, S: Slot<Vector<Complex, T>>> Calculation<Vector<Complex, T>, S>
 ```
 
-- `pub fn fourier_transform(self, plan: &mut Fourier<T>, direction: Direction) -> Result<Calculation<Vector<Complex, T>, <S as Slot<Vector<Complex, T>>>::Next>>` — Execute a full complex Fourier transform, committing only finite results. Explicit GPU placement uses cuFFT and requires ordinary arithmetic mode. Normalized inverse output is scaled on the host in the original precision.
+- `pub fn fourier_transform(self, plan: &Fourier<T>, direction: Direction) -> Result<Calculation<Vector<Complex, T>, <S as Slot<Vector<Complex, T>>>::Next>>` — Execute a full complex Fourier transform, committing only finite results. Explicit GPU placement uses cuFFT and requires ordinary arithmetic mode. Normalized inverse output is scaled on the host in the original precision.
 
 ## grid_integral
 
@@ -357,7 +357,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
 impl<T: Precision, S: Independent<Vector<Complex, T>>> Calculation<Vector<Complex, T>, S>
 ```
 
-- `pub fn inverse_real_fourier_transform(self, plan: &mut Fourier<T>) -> Result<Calculation<Vector<Real, T>, Owned<Vector<Real, T>>>>` — Reconstruct a real signal. DC and an even-length Nyquist bin must be real.
+- `pub fn inverse_real_fourier_transform(self, plan: &Fourier<T>) -> Result<Calculation<Vector<Real, T>, Owned<Vector<Real, T>>>>` — Reconstruct a real signal. DC and an even-length Nyquist bin must be real.
 
 ## least_squares_fit
 
@@ -441,7 +441,7 @@ impl<D: Domain, T: DType, B: TensorSource<D, T, 1>, S: Independent<Vector<D, T, 
 impl<T: Precision, S: Independent<Vector<Real, T>>> Calculation<Vector<Real, T>, S>
 ```
 
-- `pub fn real_fourier_transform(self, plan: &mut Fourier<T>) -> Result<Calculation<Vector<Complex, T>, Owned<Vector<Complex, T>>>>` — Transform a real signal to the Hermitian half-spectrum.
+- `pub fn real_fourier_transform(self, plan: &Fourier<T>) -> Result<Calculation<Vector<Complex, T>, Owned<Vector<Complex, T>>>>` — Transform a real signal to the Hermitian half-spectrum.
 
 ## runge_kutta_step
 

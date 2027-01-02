@@ -80,7 +80,8 @@ pub mod prelude {
     pub use crate::objects::{
         Conjugation, InnerProduct, Matrix, Property, Role, Transpose, Vector,
     };
-    pub use crate::runtime::Runtime;
+    pub use crate::random;
+    pub use crate::runtime::{Runtime, parallel};
     pub use crate::scalar;
     pub use crate::scalar::{Complex, Real, Scalar};
     pub use crate::selection::{AxisSelection, Member, Selection};
@@ -92,7 +93,7 @@ pub mod prelude {
 
 /// Generic bounds, descriptions and expression types for typed library interfaces.
 pub mod types {
-    pub use crate::destination::{Calculation, State};
+    pub use crate::destination::{Calculation, State, Sweep};
     pub use crate::dtype::DType;
     pub use crate::encoding::Format;
     pub use crate::family::{Change, FamilyBacking, FamilyContents};

@@ -24,13 +24,13 @@ No operation starts a runtime implicitly. Values keep their type and identity ac
 
 | Operation | Arguments | Result and effect |
 | --- | --- | --- |
-| `config.start()` | — | Install this policy once and return the shared runtime. |
-| `config.start_managed()` | — | Install the policy once and require a resource grant for managed work. |
-| `Runtime::current()` | — | Return a handle to the existing runtime or report `NotInitialized`. |
-| `configure` | Complete `RuntimeConfig` | Apply the requested process-wide settings together or report an error and preserve the previous policy. |
+| `config.start()` | — | Install this policy once and return its `RuntimeOwner`. |
+| `config.start_managed()` | — | Install the policy once and return its `RuntimeOwner`. Managed work requires a grant. |
+| `Runtime::current()` | — | Borrow access through a read-only `RuntimeView`. A managed caller must enter a task grant first. |
+| `owner.configure` | Complete `RuntimeConfig` | Apply the requested process-wide settings together or report an error and preserve the previous policy. |
 | `statistics` | — | Return a read-only snapshot of cumulative measurements, effective policy and observation point. |
 
-To use the defaults, call `let runtime = Runtime::DEFAULT.start()?;`. `Runtime::DEFAULT` is an uninstalled policy value. A library that needs a handle uses `Runtime::current()?`. The application may discard its handle after setup.
+To use the defaults, call `let runtime = Runtime::DEFAULT.start()?;`. `Runtime::DEFAULT` is an uninstalled policy value. A library that needs a handle uses `Runtime::current()?`. Keep the owner handle if the application needs to change policy, resize a worker allocation or grant resources. Libraries using a view can inspect active limits, device usage and statistics. They cannot recover owner authority.
 
 Missing setup and duplicate setup are `Configuration` errors with distinct reasons, `NotInitialized` and `AlreadyInitialized`. Invalid initial settings leave the application free to retry. Once setup succeeds, repeating it cannot change policy, clear measurements or disturb ongoing operations.
 
@@ -40,7 +40,7 @@ Wishbone manages planning, reuse and shutdown. In `Collection::SUMMARY` and `Col
 
 The host installs `start_managed()` once. The scheduler owns admission, retries, storage and publication. Wishbone reserves numerical resources through `host.grant(config, guard)?` and applies the task policy inside `scope.run(...)`. Use a fresh grant for each independent task. A clone of the scope shares its reservation and observation history. Nested execution can reuse the same grant. Entering another grant inside a running task returns an error.
 
-The host sets the GPU unit and device memory ceilings. A task can request one exclusive device from that allocation. `scope.device()` identifies the reservation. Verify actual [mixed execution](../../readme/performance.md#verify-mixed-execution) using successful calls to the requested operations. A task that only acquires a device has no recorded GPU work.
+A grant without a CPU request reserves one worker. Set its initial width explicitly to reserve capacity for parallel work. The host sets the GPU unit and device memory ceilings. A task can request one exclusive device from that allocation. `scope.device()` identifies the reservation. Verify actual [mixed execution](../../readme/performance.md#verify-mixed-execution) using successful calls to the requested operations. A task that only acquires a device has no recorded GPU work.
 
 Returning an error or unwinding restores the previous execution context. The reservation and its guard live until the last owner releases them, including any retained numerical storage. A statistics snapshot can outlive the scope without retaining its resources.
 
@@ -50,7 +50,7 @@ The defaults are automatic selection, `Collection::SUMMARY` and a minimum severi
 
 Bitwise reproducibility is opt-in. By default Wishbone optimizes for sustained performance within the requested numerical contract. With [thread-independent bitwise reproducibility](../backends.md#thread-independent-bitwise-reproducibility) enabled, identical logical inputs and operations under the same numerical settings, hardware and software build must produce identical result bits even when the worker count or schedule changes. If the operation cannot meet that policy, it returns `Unsupported` before modifying the destination.
 
-The application supplies its initial policy in `RuntimeConfig`. For a later change, start from `runtime.statistics().config()` and pass the updated configuration to `runtime.configure(...)`. The [current implementation](../../../src/runtime/management.rs) fixes the CPU and GPU allocations and the per-device VRAM ceiling at startup. Changing those limits fails. The numerical RAM budget can change subject to outstanding reservations. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
+The application supplies its initial policy in `RuntimeConfig`. For a later change, start from `runtime.statistics().config()` and pass the updated configuration to `owner.configure(...)`. The [current implementation](../../../src/runtime/management.rs) fixes the CPU ceiling, GPU allocation and per-device VRAM ceiling at startup. Use `resize` to change the active CPU limit within that ceiling. The numerical RAM budget can change subject to outstanding reservations. A successful change applies to subsequent operations and leaves work already in progress under its original settings. Check any reused execution choice against the current policy. Reading statistics never changes policy.
 
 ### Logging threshold
 
@@ -59,7 +59,7 @@ The application supplies its initial policy in `RuntimeConfig`. For a later chan
 | Minimum | Requests recorded | Typical use |
 | --- | --- | --- |
 | `CRITICAL` (default) | Requests that return an error | Ordinary workloads |
-| `IMPORTANT` | Critical requests plus successful layout changes, memory waits, kernel trials and emulated arithmetic | Investigate conversions, resource pressure and backend behavior |
+| `IMPORTANT` | Critical requests plus successful worker allocation changes, layout changes, memory waits, kernel trials and emulated arithmetic | Investigate conversions, resource pressure and backend behavior |
 | `NORMAL` | All observed requests | Count operations or profile elapsed time |
 
 The setting is available as `RuntimeConfig::minimum_severity`. For each summary, `Record::important` counts important requests and `Record::failures` counts critical ones. Subtract both from `Record::calls` to obtain the normal count. Each retained trace event has a `severity` of type `Severity`. A failed request has one critical outcome even if it also waited for memory. The caller still receives its error when collection is disabled. Selecting `TRACE` keeps the current threshold. Selecting `DISABLED` suppresses every observation.
@@ -92,7 +92,7 @@ let runtime = Runtime::DEFAULT
     .start()?;
 ```
 
-Set a CPU limit using `threads(n)` or `percent(n)` of the available logical processors. Rounding a percentage down to zero is an error. The shared worker allocation admits serial numerical requests and reserves additional permits before a parallel dispatch. Without an explicit limit the current Rayon pool determines the available workers. Use `bytes`, `mib`, `gib` or `percent` of physical system memory for the RAM budget. The budget covers [tracked numerical allocations](../runtime.md#temporary-memory-pressure). Enforce a whole-process resident memory limit separately when needed.
+Set a CPU limit using `threads(n)` or `percent(n)` of the available logical processors. Rounding a percentage down to zero is an error. The shared worker allocation admits serial numerical requests and reserves additional permits before a parallel dispatch. Automatic sizing uses the smaller of the visible CPU count and the Rayon width at setup. Use `bytes`, `mib`, `gib` or `percent` of physical system memory for the RAM budget. The budget covers [tracked numerical allocations](../runtime.md#temporary-memory-pressure). Enforce a whole-process resident memory limit separately when needed.
 
 Use `GPU` for required accelerator execution and `Execution::device(handle)` for a particular device from `Runtime::devices()?`. The selection `(&x).result_in(NEW_OBJ).execute_on(CPU)` is local to the subsequent steps of that chain. It leaves the global policy, object identity and resource ceilings unchanged. A required unavailable backend returns an error. Use `AUTOMATIC` to permit eligible alternatives.
 
@@ -152,11 +152,21 @@ let rotated = (&vectors)
 
 An event with a device identifies where the GPU operation ran. Check `upload_bytes` and `download_bytes` on repeated calls. A zero upload can indicate that an unchanged input was already resident. The result still has to reach the host. An individual operation runs on a single processor backend. The runtime can service independent requests concurrently.
 
+### Worker limits and parallel composition
+
+Call `owner.resources().resize(CPU, threads(n))?` in a standalone application or `host.allocation(&task).resize(CPU, threads(n))?` for one grant. The original ceiling stays fixed. A managed increase also needs free host capacity. An invalid or overlapping request returns an error and preserves the previous limit.
+
+A reduction immediately limits admission. The returned `Adjustment` completes after existing jobs release enough workers. Use `is_complete()` to poll or `wait()?` before assigning the released capacity elsewhere. Dropping the handle leaves the change in force. Waiting on an incomplete adjustment from admitted work returns an error to prevent a job from blocking its own release. Read `Runtime::current()?.resources()` for the active limit and ceiling. See [allocation events](../runtime.md#allocation-events) for logging and thresholds.
+
+- A mathematical `.map(...)` builds an expression once. Its receiver, size, placement and available workers determine the execution strategy.
+- `parallel::join(left, right)` returns a pair in argument order. `parallel::map(inputs, calculate)` takes independent jobs and returns their results in input order. Each job can run a different sequence of operations. Both inherit the active placement and grant. Nested work shares admitted workers. Excess jobs can run in sequence.
+- Ordinary errors allow all jobs to complete. The returned `Error::branches` contains one-based positions and original errors in input order. The group preserves successful edits to separate objects. A caller that needs an all-or-nothing update should prepare independent successors and publish them together. A panic unwinds under Rust's usual rules.
+
 ### CPU execution
 
-Without a CPU limit, parallel operations use the current Rayon pool, or the global pool when called outside a pool. With `threads(n)` or `percent(n)`, Wishbone creates a private Rayon pool at setup. All callers share one budget for active numerical workers, even when they call from different Rayon pools. A serial numerical request counts as one worker. A request that cannot reserve a parallel team may continue on the admitted caller.
+Wishbone creates its own pool for the process or task grant. Under automatic sizing, a narrower calling Rayon pool also limits the width of that call. All callers share one budget for active numerical workers, even when they call from different Rayon pools. A serial numerical request counts as one worker. A request that cannot reserve a parallel team may continue on the admitted caller.
 
-For short, uniform sweeps over contiguous data, using every worker can cost more than processing the entries. Wide configurations can create a smaller private Rayon pool on first use. Both pools require the same exclusive team reservation. In a managed runtime, both inherit the binding of the granting execution scope. The compact team must fit the available stripe slots even when the grant is wider. The caller can process one partition when a permit is available. The bound applies to active numerical work, so the process can have additional sleeping threads. Linux workers in the smaller pool can prefer a faster group of CPUs within their inherited affinity mask. The calling thread keeps its own affinity. If the operating system provides no usable topology information, the workers keep their inherited mask.
+For short, uniform sweeps over contiguous data, using every worker can cost more than processing the entries. Wide configurations can create a smaller private Rayon pool on first use. All teams reserve their participation from the same budget. In a managed runtime, both inherit the binding of the granting execution scope. The compact team must fit the available stripe slots even when the grant is wider. The caller can process one partition when a permit is available. The bound applies to active numerical work, so the process can have additional sleeping threads. Linux workers in the smaller pool can prefer a faster group of CPUs within their inherited affinity mask. The calling thread keeps its own affinity. If the operating system provides no usable topology information, the workers keep their inherited mask.
 
 `Runtime::cpu_threads()` reports the available pool width. The trace reports participation in an individual request. The CPU limit covers Wishbone numerical work. Other threads in the process can still run.
 
@@ -189,7 +199,7 @@ The examples below assume `.log_from(NORMAL)` before the first snapshot. Choose 
 Use `operations()` for cumulative totals and `events()` for the bounded trace. Select an interval with `since` before requesting a report. Check `dropped()`, `folded()` and `incomplete()` before attributing totals to individual owners.
 
 ```rust
-use wishbone::runtime::{Report, ReportFilter, ReportOrder, ReportRows};
+use wishbone::runtime::statistics::{Report, ReportFilter, ReportOrder, ReportRows};
 
 let interval = runtime.statistics().since(&start)?;
 let divisions = interval.report(

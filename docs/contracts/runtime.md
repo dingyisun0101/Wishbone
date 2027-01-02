@@ -70,13 +70,13 @@ Count a bulk operation once. Adding two tensors of one million elements each cou
 
 Keep one set of process totals. Callers can filter by object and operation and compare snapshots without resetting another caller's counters. Collect a bounded trace or export it incrementally. Report any dropped events so a reader can tell when a trace is incomplete.
 
-## Planned CPU scheduling and allocation logging
+## CPU scheduling and allocation logging
 
-This section defines the next scheduler. Wishbone 0.0.6 [fixes CPU capacity at startup](api/runtime.md#configuration).
+The [runtime owner](api/runtime.md#worker-limits-and-parallel-composition) sets a ceiling at startup and controls the active CPU limit.
 
 Thread counts remain optional. The runtime chooses how many workers each operation can use profitably within the current budget. Explicit `parallel::join` and `parallel::map` groups share that budget with nested operations. Excess tasks wait or run in sequence. A waiting parent must allow its children to make progress. An impossible reservation returns a capacity error. Preserve input order for mapped results and the requested reproducibility policy.
 
-Only the resource owner can raise the authorized ceiling. Within that ceiling, the active limit can grow or shrink during execution. On a reduction, restrict new admissions immediately and let existing work finish safely. The owner can reclaim the released capacity once the reduction takes effect.
+Within the startup ceiling, the active limit can grow or shrink during execution. On a reduction, restrict new admissions immediately and let existing work finish safely. The owner can reclaim the released capacity once the reduction takes effect.
 
 ### Allocation events
 

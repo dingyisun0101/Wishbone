@@ -3,373 +3,45 @@
 
 [API catalog](README.md) · [Name index](names.md) · [Imports](../contracts/api/imports.md)
 
-[`diagnostics`](runtime-diagnostics.md)
-
-## Alternative
-
-One eligible implementation. Provide comparable costs per case when known.
-
-```text
-pub struct Alternative<'a, K> {
-    pub key: K,
-    pub priority: u32,
-    pub projection: Option<&'a [Cost]>,
-}
-```
-
-- `key` — Stable user-defined identifier, including dtype and execution placement.
-- `priority` — Greater priority wins before comparing time.
-- `projection` — One cost per case. None requests a common trial for all surviving alternatives.
-
-## AUTOMATIC
-
-Let Wishbone choose an eligible execution path.
-
-```text
-pub const AUTOMATIC: Execution;
-```
-
-## Bytes
-
-Memory limit in bytes.
-
-```text
-pub struct Bytes(/* private fields */);
-```
-
-Direct trait implementations
-
-```text
-impl Clone for Bytes
-impl Copy for Bytes
-impl Debug for Bytes
-impl Limit<Ram> for Bytes
-```
-
-## bytes function
-
-Memory limit in bytes.
-
-```text
-pub const fn bytes(n: usize) -> Bytes
-```
-
-## Calibration
-
-Upper limits for setup measurements. An executing callback cannot be interrupted.
-
-```text
-pub struct Calibration {
-    pub repeats: usize,
-    pub steps: usize,
-    pub deadline: Duration,
-}
-```
-
-- `repeats` — Number of measured batches per case and alternative.
-- `steps` — Steps in each measured batch.
-- `deadline` — Wall time across all alternatives and cases.
-
-```text
-impl Calibration
-```
-
-- `pub fn select_alternative<K: Copy + Eq, F: FnMut() -> Result<()>>(&self, choices: &[Alternative<'_, K>], lengths: &[u64], fixture: impl FnMut(K, usize) -> Result<F>) -> Result<SweepChoice<K>>` — Select once for all declared cases. Input alternatives must meet every hard requirement. Case positions start at one. Fresh fixtures own their state and seeds. A missing estimate causes every leading alternative to be measured.
-
-## Collection
-
-Amount of execution detail to retain.
-
-```text
-pub enum Collection {
-    DISABLED,
-    SUMMARY,
-    TRACE,
-}
-```
-
-- `DISABLED` — No observations.
-- `SUMMARY` — Aggregate counts and elapsed time.
-- `TRACE` — Include a bounded history of individual operations.
-
-Direct trait implementations
-
-```text
-impl Clone for Collection
-impl Copy for Collection
-impl Debug for Collection
-impl Default for Collection
-impl Eq for Collection
-impl PartialEq for Collection
-impl StructuralPartialEq for Collection
-```
-
-## Cost
-
-Costs per instance of the same workload.
-
-```text
-pub struct Cost {
-    pub setup: Duration,
-    pub step: Duration,
-}
-```
-
-- `setup` — Paid once for each case.
-- `step` — Paid for each complete step, including the requested observation cadence.
-
-Direct trait implementations
-
-```text
-impl Clone for Cost
-impl Copy for Cost
-impl Debug for Cost
-```
-
-## Cpu
-
-Host numerical workers.
-
-```text
-pub struct Cpu;
-```
-
-Direct trait implementations
-
-```text
-impl Clone for Cpu
-impl Copy for Cpu
-impl Debug for Cpu
-impl From<Cpu> for Execution
-impl Limit<Cpu> for Percent
-impl Limit<Cpu> for Threads
-```
-
-## CPU constant
-
-Host numerical workers.
-
-```text
-pub const CPU: Cpu;
-```
-
-## CRITICAL
-
-Include failures only. This is the default.
-
-```text
-pub const CRITICAL: Severity;
-```
-
-## Device
-
-A visible accelerator. Handles are valid only in the current process.
-
-```text
-pub struct Device { /* private fields */ }
-```
-
-```text
-impl Device
-```
-
-- `pub fn ordinal(self) -> usize` — Driver enumeration order, starting at zero.
-- `pub fn memory(self) -> usize` — Total physical bytes exposed by the device.
-- `pub fn units(self) -> usize` — Streaming multiprocessors reported by the driver.
-
-Direct trait implementations
-
-```text
-impl Clone for Device
-impl Copy for Device
-impl Debug for Device
-impl Eq for Device
-impl PartialEq for Device
-impl StructuralPartialEq for Device
-```
-
-## Devices
-
-Maximum number of GPUs admitted to the process.
-
-```text
-pub struct Devices(/* private fields */);
-```
-
-Direct trait implementations
-
-```text
-impl Clone for Devices
-impl Copy for Devices
-impl Debug for Devices
-impl Limit<Gpu> for Devices
-```
-
-## devices function
-
-Maximum number of GPUs admitted to the process.
-
-```text
-pub const fn devices(n: usize) -> Devices
-```
-
-## DISABLED
-
-No statistics.
-
-```text
-pub const DISABLED: Collection;
-```
-
-## Execution
-
-Required placement of numerical kernels. Metadata stays on the host.
-
-```text
-pub enum Execution {
-    Automatic,
-    Cpu,
-    Gpu,
-    Device(Device),
-}
-```
-
-- `Automatic` — Permit any eligible implementation.
-- `Cpu` — Use CPU workers only.
-- `Gpu` — Require an eligible accelerator.
-- `Device` — Require this process-visible accelerator.
-
-```text
-impl Execution
-```
-
-- `pub const fn device(device: Device) -> Self` — Select a specific accelerator discovered by the runtime.
-
-Direct trait implementations
-
-```text
-impl Clone for Execution
-impl Copy for Execution
-impl Debug for Execution
-impl Default for Execution
-impl Eq for Execution
-impl From<Cpu> for Execution
-impl From<Gpu> for Execution
-impl PartialEq for Execution
-impl StructuralPartialEq for Execution
-```
-
-## ExecutionScope
-
-A task’s shared execution context. Cloning the context never duplicates capacity.
-
-```text
-pub struct ExecutionScope(/* private fields */);
-```
-
-```text
-impl ExecutionScope
-```
-
-- `pub fn run<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T>` — Execute immediately. Concurrent callers share permits. A nested call may only reuse the same grant.
-- `pub fn statistics(&self) -> Statistics` — Statistics for this grant only, including the effective configuration.
-- `pub fn memory_usage(&self) -> (usize, usize)` — Currently retained and peak host payload bytes for this grant.
-- `pub fn device(&self) -> Option<Device>` — Device exclusively leased to this grant, if any.
-
-Direct trait implementations
-
-```text
-impl Clone for ExecutionScope
-impl Debug for ExecutionScope
-```
-
-## gib
-
-Memory limit in binary gibibytes.
-
-```text
-pub const fn gib(n: usize) -> Bytes
-```
-
-## Gpu
-
-GPU execution resources.
-
-```text
-pub struct Gpu;
-```
-
-Direct trait implementations
-
-```text
-impl Clone for Gpu
-impl Copy for Gpu
-impl Debug for Gpu
-impl From<Gpu> for Execution
-impl Limit<Gpu> for Devices
-impl Limit<Gpu> for Percent
-impl Limit<Gpu> for Units
-```
-
-## GPU constant
-
-GPU execution resources.
-
-```text
-pub const GPU: Gpu;
-```
-
-## IMPORTANT
-
-Include significant runtime activity and failures.
-
-```text
-pub const IMPORTANT: Severity;
-```
-
-## Limit
-
-A typed resource limit. Resource and quantity must match.
-
-```text
-pub trait Limit<R> { }
-```
-
-## Limits
-
-Startup resource ceilings, independent of the current placement.
-
-```text
-pub struct Limits { /* private fields */ }
-```
-
-Direct trait implementations
-
-```text
-impl Clone for Limits
-impl Copy for Limits
-impl Debug for Limits
-impl Default for Limits
-impl Eq for Limits
-impl PartialEq for Limits
-impl StructuralPartialEq for Limits
-```
-
-## mib
-
-Memory limit in binary mebibytes.
-
-```text
-pub const fn mib(n: usize) -> Bytes
-```
-
-## NORMAL
-
-Include all operation diagnostics.
-
-```text
-pub const NORMAL: Severity;
-```
+[`calibration`](runtime-calibration.md) · [`configuration`](runtime-configuration.md) · [`diagnostics`](runtime-diagnostics.md) · [`parallel`](runtime-parallel.md) · [`resources`](runtime-resources.md) · [`statistics`](runtime-statistics.md)
+
+- `wishbone::runtime::AUTOMATIC` re-exports [`wishbone::runtime::configuration::AUTOMATIC`](runtime-configuration.md#automatic).
+- `wishbone::runtime::Bytes` re-exports [`wishbone::runtime::resources::Bytes`](runtime-resources.md#bytes).
+- `wishbone::runtime::CPU` re-exports [`wishbone::runtime::resources::CPU`](runtime-resources.md#cpu).
+- `wishbone::runtime::CRITICAL` re-exports [`wishbone::runtime::configuration::CRITICAL`](runtime-configuration.md#critical).
+- `wishbone::runtime::Collection` re-exports [`wishbone::runtime::configuration::Collection`](runtime-configuration.md#collection).
+- `wishbone::runtime::Cpu` re-exports [`wishbone::runtime::resources::Cpu`](runtime-resources.md#cpu).
+- `wishbone::runtime::DISABLED` re-exports [`wishbone::runtime::configuration::DISABLED`](runtime-configuration.md#disabled).
+- `wishbone::runtime::Device` re-exports [`wishbone::runtime::resources::Device`](runtime-resources.md#device).
+- `wishbone::runtime::Devices` re-exports [`wishbone::runtime::resources::Devices`](runtime-resources.md#devices).
+- `wishbone::runtime::Execution` re-exports [`wishbone::runtime::configuration::Execution`](runtime-configuration.md#execution).
+- `wishbone::runtime::ExecutionScope` re-exports [`wishbone::runtime::resources::ExecutionScope`](runtime-resources.md#executionscope).
+- `wishbone::runtime::GPU` re-exports [`wishbone::runtime::resources::GPU`](runtime-resources.md#gpu).
+- `wishbone::runtime::Gpu` re-exports [`wishbone::runtime::resources::Gpu`](runtime-resources.md#gpu).
+- `wishbone::runtime::IMPORTANT` re-exports [`wishbone::runtime::configuration::IMPORTANT`](runtime-configuration.md#important).
+- `wishbone::runtime::Limit` re-exports [`wishbone::runtime::resources::Limit`](runtime-resources.md#limit).
+- `wishbone::runtime::Limits` re-exports [`wishbone::runtime::resources::Limits`](runtime-resources.md#limits).
+- `wishbone::runtime::NORMAL` re-exports [`wishbone::runtime::configuration::NORMAL`](runtime-configuration.md#normal).
+- `wishbone::runtime::PerDevice` re-exports [`wishbone::runtime::resources::PerDevice`](runtime-resources.md#perdevice).
+- `wishbone::runtime::Percent` re-exports [`wishbone::runtime::resources::Percent`](runtime-resources.md#percent).
+- `wishbone::runtime::RAM` re-exports [`wishbone::runtime::resources::RAM`](runtime-resources.md#ram).
+- `wishbone::runtime::Ram` re-exports [`wishbone::runtime::resources::Ram`](runtime-resources.md#ram).
+- `wishbone::runtime::RuntimeConfig` re-exports [`wishbone::runtime::configuration::RuntimeConfig`](runtime-configuration.md#runtimeconfig).
+- `wishbone::runtime::SUMMARY` re-exports [`wishbone::runtime::configuration::SUMMARY`](runtime-configuration.md#summary).
+- `wishbone::runtime::Severity` re-exports [`wishbone::runtime::configuration::Severity`](runtime-configuration.md#severity).
+- `wishbone::runtime::TRACE` re-exports [`wishbone::runtime::configuration::TRACE`](runtime-configuration.md#trace).
+- `wishbone::runtime::Threads` re-exports [`wishbone::runtime::resources::Threads`](runtime-resources.md#threads).
+- `wishbone::runtime::Units` re-exports [`wishbone::runtime::resources::Units`](runtime-resources.md#units).
+- `wishbone::runtime::VRAM` re-exports [`wishbone::runtime::resources::VRAM`](runtime-resources.md#vram).
+- `wishbone::runtime::Vram` re-exports [`wishbone::runtime::resources::Vram`](runtime-resources.md#vram).
+- `wishbone::runtime::bytes` re-exports [`wishbone::runtime::resources::bytes`](runtime-resources.md#bytes).
+- `wishbone::runtime::devices` re-exports [`wishbone::runtime::resources::devices`](runtime-resources.md#devices).
+- `wishbone::runtime::gib` re-exports [`wishbone::runtime::resources::gib`](runtime-resources.md#gib).
+- `wishbone::runtime::mib` re-exports [`wishbone::runtime::resources::mib`](runtime-resources.md#mib).
+- `wishbone::runtime::per_device` re-exports [`wishbone::runtime::resources::per_device`](runtime-resources.md#per_device).
+- `wishbone::runtime::percent` re-exports [`wishbone::runtime::resources::percent`](runtime-resources.md#percent).
+- `wishbone::runtime::threads` re-exports [`wishbone::runtime::resources::threads`](runtime-resources.md#threads).
+- `wishbone::runtime::units` re-exports [`wishbone::runtime::resources::units`](runtime-resources.md#units).
 
 ## ObjectId
 
@@ -393,263 +65,6 @@ impl PartialOrd for ObjectId
 impl StructuralPartialEq for ObjectId
 ```
 
-## per_device
-
-Apply a memory limit separately to each admitted GPU.
-
-```text
-pub const fn per_device<T>(v: T) -> PerDevice<T>
-```
-
-## Percent
-
-Integer percentage of available capacity, rounded down.
-
-```text
-pub struct Percent(/* private fields */);
-```
-
-Direct trait implementations
-
-```text
-impl Clone for Percent
-impl Copy for Percent
-impl Debug for Percent
-impl Limit<Cpu> for Percent
-impl Limit<Gpu> for Percent
-impl Limit<Ram> for Percent
-impl Limit<Vram> for Percent
-```
-
-## percent function
-
-Integer percentage of available capacity, rounded down.
-
-```text
-pub const fn percent(n: usize) -> Percent
-```
-
-## PerDevice
-
-Explicit per-device scope for a memory limit.
-
-```text
-pub struct PerDevice<T>(/* private fields */);
-```
-
-Direct trait implementations
-
-```text
-impl Limit<Vram> for PerDevice<Bytes>
-```
-
-## Ram
-
-Shared host numerical memory.
-
-```text
-pub struct Ram;
-```
-
-Direct trait implementations
-
-```text
-impl Clone for Ram
-impl Copy for Ram
-impl Debug for Ram
-impl Limit<Ram> for Bytes
-impl Limit<Ram> for Percent
-```
-
-## RAM constant
-
-Shared host numerical memory.
-
-```text
-pub const RAM: Ram;
-```
-
-## Record
-
-Cumulative totals for one operation, object and dtype.
-
-```text
-pub struct Record {
-    pub trials: u64,
-    pub trial_cost: Duration,
-    pub calls: u64,
-    pub emulated: u64,
-    pub parallel: u64,
-    pub simd: u64,
-    pub gpu: u64,
-    pub faer: u64,
-    pub blas: u64,
-    pub upload_bytes: u128,
-    pub download_bytes: u128,
-    pub important: u64,
-    pub failures: u64,
-    pub entries: u128,
-    pub elapsed: Duration,
-    pub memory_wait: Duration,
-    pub reserved_bytes: u128,
-    pub layout_changes: u64,
-    pub fused_changes: u64,
-    pub layout_output_bytes: u128,
-    pub layout_elapsed: Duration,
-}
-```
-
-- `trials` — Requests assigned to an alternative schedule for measurement.
-- `trial_cost` — Measured excess over the baseline, included in elapsed time.
-- `calls` — Number of requests, including failures.
-- `emulated` — Requests using a software arithmetic kernel for the requested encoding.
-- `parallel` — Requests that dispatched independent blocks to Rayon.
-- `simd` — Requests that executed at least one complete SIMD vector.
-- `gpu` — Requests with a recorded accelerator, including any that failed.
-- `faer` — Requests using faer for CPU matrix products.
-- `blas` — Requests using cuBLAS or cuSPARSE under the current numerical policy.
-- `upload_bytes` — Bytes of numerical data and index tables sent from the host.
-- `download_bytes` — Numerical payload returned to the host.
-- `important` — Successful requests classified as important, counted once per request.
-- `failures` — Critical requests. Normal requests equal calls minus important and failures.
-- `entries` — Logical elements presented to the operation.
-- `elapsed` — Total time spent inside the operation.
-- `memory_wait` — Time inside capacity waits for independent workspace.
-- `reserved_bytes` — Total numerical payload bytes reserved by these calls.
-- `layout_changes` — Committed changes of physical representation.
-- `fused_changes` — Changes fused with arithmetic, included in the change count.
-- `layout_output_bytes` — Sum of destination payload sizes for representation changes.
-- `layout_elapsed` — Time spent on separate layout changes, already included in elapsed.
-
-Direct trait implementations
-
-```text
-impl Clone for Record
-impl Debug for Record
-impl Default for Record
-impl Eq for Record
-impl PartialEq for Record
-impl StructuralPartialEq for Record
-```
-
-## Report
-
-Measurements to select from a statistics snapshot.
-
-```text
-pub enum Report {
-    OPERATIONS,
-    LAYOUTS,
-    WORKSPACE,
-    SERIALIZATION,
-    EVENTS,
-}
-```
-
-- `OPERATIONS` — All observed calculations.
-- `LAYOUTS` — Operations with committed representation changes.
-- `WORKSPACE` — Operations with numerical reservations or memory waits.
-- `SERIALIZATION` — Capture, verification and reconstruction.
-- `EVENTS` — Individual retained trace events in completion order.
-
-Direct trait implementations
-
-```text
-impl Clone for Report
-impl Copy for Report
-impl Debug for Report
-impl Eq for Report
-impl PartialEq for Report
-impl StructuralPartialEq for Report
-```
-
-## ReportFilter
-
-Each filter must match. An empty slice includes every observed request.
-
-```text
-pub enum ReportFilter<'a> {
-    Object(ObjectId),
-    Operation(&'a str),
-    DType(&'a str),
-    Succeeded,
-    Failed,
-}
-```
-
-- `Object` — Logical owner, even after layout changes.
-- `Operation` — Exact operation name.
-- `DType` — Exact dtype name.
-- `Succeeded` — Restrict to successful calls. Requires individual outcomes.
-- `Failed` — Restrict to failed calls. Requires individual outcomes.
-
-Direct trait implementations
-
-```text
-impl<'a> Clone for ReportFilter<'a>
-impl<'a> Copy for ReportFilter<'a>
-impl<'a> Debug for ReportFilter<'a>
-```
-
-## ReportOrder
-
-Sort aggregate rows in descending order. Equal keys keep logical order.
-
-```text
-pub enum ReportOrder {
-    LOGICAL,
-    COMPLETION,
-    COUNT,
-    TOTAL,
-    MEAN,
-    MAXIMUM,
-    BYTES,
-}
-```
-
-- `LOGICAL` — Owner, operation and dtype.
-- `COMPLETION` — Individual events only.
-- `COUNT` — Call count.
-- `TOTAL` — Total wall time.
-- `MEAN` — Mean wall time.
-- `MAXIMUM` — Longest call, requiring the complete trace.
-- `BYTES` — Bytes reserved, or output bytes for layout changes.
-
-Direct trait implementations
-
-```text
-impl Clone for ReportOrder
-impl Copy for ReportOrder
-impl Debug for ReportOrder
-impl Eq for ReportOrder
-impl PartialEq for ReportOrder
-impl StructuralPartialEq for ReportOrder
-```
-
-## ReportRows
-
-Aggregate results or references into an immutable trace.
-
-```text
-pub enum ReportRows<'a> {
-    Summary(Vec<SummaryRow>),
-    Events {
-        events: Vec<&'a Event>,
-        dropped: u64,
-        incomplete: bool,
-    },
-}
-```
-
-- `Summary` — One entry per owner, operation and dtype.
-- `Events` — Dropped events are counted before filtering.
-
-Direct trait implementations
-
-```text
-impl<'a> Debug for ReportRows<'a>
-```
-
 ## Runtime
 
 Process singleton. Handles borrow the same state for the life of the process.
@@ -666,11 +81,10 @@ impl Runtime
 - `pub const DEFAULT: RuntimeConfig` — Uninstalled policy with automatic placement and critical-only summaries.
 - `pub fn devices() -> Result<Vec<Device>>` — Discover visible accelerators without installing a process runtime.
 - `pub fn cpu_threads(&self) -> usize` — Maximum worker count for the active pool.
-- `pub fn current() -> Result<&'static Self>` — Borrow the runtime without implicit initialization.
-- `pub fn configure(&self, config: RuntimeConfig) -> Result<()>` — Replace policy as one operation without discarding accumulated totals.
+- `pub fn current() -> Result<RuntimeView>` — Inspect the active allocation. A managed process requires an entered scope.
 - `pub fn memory_usage(&self) -> (usize, usize)` — Currently reserved and peak numerical payload bytes, counting shared allocations once.
 - `pub fn statistics(&self) -> Statistics` — Take a consistent snapshot without observing this query.
-- `pub fn grant(&'static self, config: RuntimeConfig, guard: impl Send + Sync + 'static) -> Result<ExecutionScope>` — Reserve a task’s share of CPU, RAM and optionally one exclusive GPU partition. Pass the scheduler’s ownership token, or `()` when no external owner exists. Set `limit(GPU, devices(1))` for an automatic GPU or select a device explicitly.
+- `pub fn resources(&self) -> Resources` — Read the active limit and the original authorization, independent of logging.
 
 Direct trait implementations
 
@@ -678,249 +92,41 @@ Direct trait implementations
 impl Debug for Runtime
 ```
 
-## RuntimeConfig
+## RuntimeOwner
 
-Process-wide settings. Changes apply to subsequent requests.
-
-```text
-pub struct RuntimeConfig {
-    pub execution: Execution,
-    pub limits: Limits,
-    pub collection: Collection,
-    pub minimum_severity: Severity,
-    pub trace_capacity: usize,
-    pub memory_budget: usize,
-    pub bitwise: bool,
-}
-```
-
-- `execution` — Default numerical placement.
-- `limits` — Hard resource ceilings set at process initialization.
-- `collection` — Level of observation.
-- `minimum_severity` — Minimum severity included in aggregate and individual observations.
-- `trace_capacity` — Maximum number of retained trace events.
-- `memory_budget` — Budget for numerical buffers in bytes.
-- `bitwise` — Require thread-independent result bits on this build and hardware.
+Administrative authority returned only to the successful installer. Pass a shared Runtime or ExecutionScope to libraries that only execute work.
 
 ```text
-impl RuntimeConfig
+pub struct RuntimeOwner(/* private fields */);
 ```
 
-- `pub fn execute_on(self, target: impl Into<Execution>) -> Self` — Override placement for all subsequent calculations without a local selection.
-- `pub const fn collect(self, level: Collection) -> Self` — Choose operation statistics.
-- `pub const fn bitwise(self, value: bool) -> Self` — Require thread-independent component bits.
-- `pub const fn trace_capacity(self, n: usize) -> Self` — Set the maximum retained trace length.
-- `pub fn limit<R>(self, _: R, value: impl Limit<R>) -> Self` — Set a hard resource ceiling. A later setting for the same quantity replaces it.
-- `pub fn start(self) -> Result<&'static Runtime>` — Validate and install this policy exactly once. On failure setup is retryable.
-- `pub const fn log_from(self, minimum: Severity) -> Self` — Record only requests at or above this severity. This applies to both summaries and traces. Disabled collection still records nothing.
-- `pub fn start_managed(self) -> Result<&'static Runtime>` — Start a process whose numerical work always runs under explicit task grants.
+```text
+impl RuntimeOwner
+```
+
+- `pub fn configure(&self, config: RuntimeConfig) -> Result<()>` — Replace policy as one operation without discarding accumulated totals.
+- `pub fn resources(&self) -> ResourceControl<'_>` — Adjust the process worker allocation. A managed host adjusts individual grants.
+- `pub fn allocation<'a>(&self, scope: &'a ExecutionScope) -> ResourceControl<'a>` — Control this managed task’s workers within its original authorization.
+- `pub fn grant(&'static self, config: RuntimeConfig, guard: impl Send + Sync + 'static) -> Result<ExecutionScope>` — Reserve a task’s share of CPU, RAM and optionally one exclusive GPU partition. Pass the scheduler’s ownership token, or `()` when no external owner exists. Set `limit(GPU, devices(1))` for an automatic GPU or select a device explicitly.
 
 Direct trait implementations
 
 ```text
-impl Clone for RuntimeConfig
-impl Copy for RuntimeConfig
-impl Debug for RuntimeConfig
-impl Default for RuntimeConfig
-impl Eq for RuntimeConfig
-impl PartialEq for RuntimeConfig
-impl StructuralPartialEq for RuntimeConfig
+impl Debug for RuntimeOwner
+impl Deref for RuntimeOwner
 ```
 
-## Severity
+## RuntimeView
 
-Increasing severity of a runtime observation.
-
-```text
-pub enum Severity {
-    Normal,
-    Important,
-    Critical,
-}
-```
-
-- `Normal` — A successful request with no exceptional runtime activity.
-- `Important` — A successful layout change, memory wait, kernel trial or emulated operation.
-- `Critical` — A request returned an error.
-
-Direct trait implementations
+Read access to the current process or managed task, without configuration authority.
 
 ```text
-impl Clone for Severity
-impl Copy for Severity
-impl Debug for Severity
-impl Default for Severity
-impl Eq for Severity
-impl Ord for Severity
-impl PartialEq for Severity
-impl PartialOrd for Severity
-impl StructuralPartialEq for Severity
-```
-
-## Statistics
-
-A read-only observation independent of later work.
-
-```text
-pub struct Statistics { /* private fields */ }
-```
-
-```text
-impl Statistics
-```
-
-- `pub fn report(&self, subject: Report, filters: &[ReportFilter<'_>], order: ReportOrder) -> Result<ReportRows<'_>>` — Apply filters after selecting an interval with Statistics::since. Outcome filters and maxima need individual observations. Partial traces remain available as events with explicit coverage information.
-- `pub fn config(&self) -> RuntimeConfig` — Settings at the observation point.
-- `pub fn incomplete(&self) -> bool` — True when some operations might have gone unobserved.
-- `pub fn dropped(&self) -> u64` — Number of trace records evicted from this interval.
-- `pub fn events(&self) -> impl Iterator<Item = &Event>` — Retained events in completion order.
-- `pub fn folded(&self) -> u64` — Number of completed owner profiles folded into process totals.
-- `pub fn operations(&self) -> impl Iterator<Item = (Option<ObjectId>, &'static str, &'static str, &Record)>` — Per-owner aggregates. A missing owner denotes scalar and process operations or earlier completed owners whose detail was folded into process totals.
-- `pub fn since(&self, earlier: &Self) -> Result<Self>` — Subtract a cumulative snapshot of the same runtime or task grant.
-
-Direct trait implementations
-
-```text
-impl Clone for Statistics
-impl Debug for Statistics
-```
-
-## SUMMARY
-
-Aggregate operation statistics.
-
-```text
-pub const SUMMARY: Collection;
-```
-
-## SummaryRow
-
-One aggregate with the same accounting as Statistics::operations.
-
-```text
-pub struct SummaryRow {
-    pub object: Option<ObjectId>,
-    pub operation: &'static str,
-    pub dtype: &'static str,
-    pub record: Record,
-    pub maximum: Option<Duration>,
-}
-```
-
-- `object` — Owner when retained.
-- `operation` — Mathematical operation or runtime action.
-- `dtype` — Requested numerical representation.
-- `record` — Totals over the selected calls.
-- `maximum` — Available when aggregating individual calls.
-
-Direct trait implementations
-
-```text
-impl Debug for SummaryRow
-```
-
-## SweepChoice
-
-Evidence used to select an alternative, in declaration order.
-
-```text
-pub struct SweepChoice<K> {
-    pub chosen: K,
-    pub costs: Vec<(K, Duration)>,
-    pub measured: bool,
-}
-```
-
-- `chosen` — Selected concrete implementation, frozen for the full sweep.
-- `costs` — Aggregate projected time for each contender. Empty for a sole feasible choice.
-- `measured` — Whether a common measurement replaced supplied projections.
-
-Direct trait implementations
-
-```text
-impl<K: Debug> Debug for SweepChoice<K>
-```
-
-## Threads
-
-Maximum simultaneous CPU workers, including serial numerical requests.
-
-```text
-pub struct Threads(/* private fields */);
+pub struct RuntimeView(/* private fields */);
 ```
 
 Direct trait implementations
 
 ```text
-impl Clone for Threads
-impl Copy for Threads
-impl Debug for Threads
-impl Limit<Cpu> for Threads
-```
-
-## threads function
-
-Maximum simultaneous CPU workers, including serial numerical requests.
-
-```text
-pub const fn threads(n: usize) -> Threads
-```
-
-## TRACE
-
-Aggregate statistics and bounded events.
-
-```text
-pub const TRACE: Collection;
-```
-
-## Units
-
-Maximum number of active streaming multiprocessors per GPU.
-
-```text
-pub struct Units(/* private fields */);
-```
-
-Direct trait implementations
-
-```text
-impl Clone for Units
-impl Copy for Units
-impl Debug for Units
-impl Limit<Gpu> for Units
-```
-
-## units function
-
-Maximum number of active streaming multiprocessors per GPU.
-
-```text
-pub const fn units(n: usize) -> Units
-```
-
-## Vram
-
-Numerical memory per GPU.
-
-```text
-pub struct Vram;
-```
-
-Direct trait implementations
-
-```text
-impl Clone for Vram
-impl Copy for Vram
-impl Debug for Vram
-impl Limit<Vram> for PerDevice<Bytes>
-impl Limit<Vram> for Percent
-```
-
-## VRAM constant
-
-Numerical memory per GPU.
-
-```text
-pub const VRAM: Vram;
+impl Debug for RuntimeView
+impl Deref for RuntimeView
 ```

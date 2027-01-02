@@ -24,14 +24,14 @@ def audience(path, kind, bounds):
                                               "T", "View", "ViewMut"} else "expert"
     if (kind in {"impl", "associatedtype"} or subject in {"types", "storage", "indexing"}
             or set(parts) & {"diagnostics", "calibration", "integrity", "region",
-                             "ExecutionScope", "ManagedHost", "RuntimeOwner"}):
+                             "ExecutionScope", "ManagedHost", "ResourceControl", "RuntimeOwner", "Sweep"}):
         return GROUPS[2], "Rare"
     physics = parts[0] == "wishbone_physics"
     common = (parts[1] in {"Result", "Error", "scalar!"}
               or subject == "prelude" or "parallel" in parts or (name in DAILY and not physics)
-              or set(parts) & {"Runtime", "RuntimeConfig", "RandomStream", "Seed", "Motion",
+              or set(parts) & {"Runtime", "RuntimeConfig", "Quantity", "Status", "Population", "RandomStream", "Seed", "Motion",
                                "Mass", "TimeStep", "Integrator", "Particle"})
-    if (subject in {"realtime", "spatial", "serialization", "graph", "statistics", "analysis"}
+    if ("runtime" in parts and "statistics" in parts) or (subject in {"realtime", "spatial", "serialization", "graph", "statistics", "analysis"}
             or (physics and subject in {"network", "discrete", "thermal", "interactions", "fields"})):
         common = False
     if not common:

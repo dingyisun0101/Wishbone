@@ -36,10 +36,12 @@ pub fn check() {
     case!(
         concat!(
             "CountedAssignment.new CountedAssignment.assignments CountedAssignment.borrow_histogram ",
-            "CountedAssignment.replace_member Histogram.axes Histogram.read_component",
+            "CountedAssignment.replace_member CountedAssignment.copy_member Histogram.axes Histogram.read_component",
         ),
         {
             let mut h = CountedAssignment::new(make()?, U8, [1])?;
+            assert!(h.copy_member(Flat(1), Flat(2))?.is_some());
+            h.replace_member(Flat(2), &b)?;
             h.replace_member(Flat(1), &b)?;
             assert_eq!(h.assignments().borrow_member(Flat(1))?, &b);
             assert_eq!(h.borrow_histogram().axes().1, &classes);

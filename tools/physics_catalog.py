@@ -1,5 +1,6 @@
 """Render the physics API and check the method-to-scenario assignments."""
 import argparse
+import csv
 import catalog_csv
 from pathlib import Path
 from api_catalog import ROOT, read_page, text, members, public_item, format_calls, rust_signature
@@ -28,11 +29,37 @@ COVERAGE = {
     },
     "fields": {"ChainState": "new advance fields clock energy impulses checkpoint restore"},
     "discrete": {"Threshold": "new advance fields checkpoint restore",
-                 "Categorical": "new sweep population clock checkpoint restore"},
+                 "Categorical": "new population clock checkpoint restore"},
 }
 
 
+def shared_api(doc, rows):
+    """Resolve the re-exported numerical vocabulary and state operations."""
+    with (ROOT / "docs/catalog/api.csv").open(encoding="utf-8", newline="") as stream:
+        numerical = list(csv.DictReader(stream))
+    rows.append(catalog_csv.row("reexport", "wishbone_physics::wishbone", "wishbone",
+                                brief="Access the numerical library and the shared runtime."))
+    prelude = read_page(doc / "prelude/index.html")
+    for dt in prelude.select("dl.reexports > dt"):
+        name = text(dt.find("a"))
+        rows.append(catalog_csv.row("reexport", "wishbone_physics::prelude::" + name,
+                                    "wishbone_physics::" + name))
+    # Rustdoc inlines the wildcard prelude, omitting some re-exported variants.
+    for entry in numerical:
+        path = entry["path"]
+        if (entry["kind"] != "impl" and path.startswith("wishbone::prelude::")
+                and path.count("::") == 2):
+            rows.append(catalog_csv.row("reexport", path.replace("wishbone::", "wishbone_physics::", 1),
+                                        path, brief=entry["description"]))
+        elif path in {"wishbone::types::Calculation::sweep", "wishbone::types::Calculation::transition"}:
+            model = "Categorical" if path.endswith("::sweep") else "a physical state"
+            rows.append(catalog_csv.row("method", "wishbone_physics::" + path, entry["declaration"],
+                                        entry["receiver_bounds"],
+                                        f"Use after result_in on {model}. " + entry["description"]))
+
+
 def generate(doc, rows):
+    shared_api(doc, rows)
     checks = {(ty, m): case for case, group in COVERAGE.items()
               for ty, methods in group.items() for m in methods.split()}
     count = len(checks)
@@ -82,6 +109,9 @@ def generate(doc, rows):
              f"{len(items)} model declarations and {count} methods. "
              "Import common types from `wishbone_physics::prelude`. "
              "The `wishbone_physics::wishbone` re-export provides the complete numerical library.",
+             "", "Use [`transition` and `sweep`](../../docs/catalog/types.md#calculation) "
+             "after `result_in`. See the [ordered categorical sweep](readme/discrete.md#sequential-sweeps). "
+             "The CSV includes shared prelude imports and these two numerical methods.",
              "", "Each named scenario runs in the [test suite](../tests/models.rs) and "
              "[benchmark](../benches/models.rs). Timings cover the complete scenario.", ""]
     for name in sorted(items):
@@ -90,8 +120,7 @@ def generate(doc, rows):
     lines.append("")
     for name in sorted(items):
         lines.extend(items[name])
-    print("[CSV catalog](catalog.csv) · [Reading guide](../README.md#reading-the-api-catalog)", "",
-             f"{len(items)} model declarations, {count} methods, {len(COVERAGE)} scenarios")
+    print(f"{len(items)} model declarations, {count} methods, {len(COVERAGE)} scenarios")
     return "\n".join(lines).rstrip() + "\n"
 
 

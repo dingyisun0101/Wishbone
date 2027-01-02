@@ -13,7 +13,7 @@ fn data(x: &dyn Capture) -> Result<Vec<u8>> {
 }
 
 fn check<T: DType>(
-    rt: &Runtime,
+    rt: &wishbone::runtime::RuntimeOwner,
     n: usize,
     entries: [Scalar<Real, T>; 7],
     k: Scalar<Real, T>,

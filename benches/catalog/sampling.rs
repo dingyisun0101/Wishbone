@@ -6,10 +6,14 @@ use wishbone::{
 
 fn streams() {
     case!(
-        "RandomStream.indexed IndexedWords.word IndexedWords.fill",
+        "RandomStream.indexed IndexedWords.word IndexedWords.fill IndexedWords.with_words PreparedWords.word",
         {
             let root = RandomStream::new(G::INDEXED_SPLITMIX64.seeded(Seed::fixed(17)))?;
             let event = root.indexed(2, 3)?;
+            assert_eq!(
+                event.with_words(|words| Ok(words.word(Component(4, 1, 1))))?,
+                0x7c0c_4acd_2135_f99e
+            );
             let mut block = [0u64; 5];
             event.fill(Items(4, 2), &mut block)?;
             assert_eq!(event.word(Component(4, 1, 1))?, 0x7c0c_4acd_2135_f99e);

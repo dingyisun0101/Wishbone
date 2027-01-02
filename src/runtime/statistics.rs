@@ -1,8 +1,11 @@
 //! Aggregate publication, bounded owner history and consistent snapshots.
 //! Only completed requests enter this lock. No numerical callback runs under it.
+pub use super::record::Record;
+pub use super::report::{Report, ReportFilter, ReportOrder, ReportRows, SummaryRow};
 use super::{
-    Collection, ObjectId, Record, RuntimeConfig,
+    Collection, ObjectId, RuntimeConfig,
     record::Event,
+    resources::{AllocationEvent, AllocationSummary},
     tracking::{Path, Sample},
 };
 use crate::{Category, Error, Reason, Result};
@@ -28,9 +31,19 @@ pub struct Statistics {
     totals: BTreeMap<Key, Record>,
     folded: u64,
     trace: VecDeque<Event>,
+    allocations: AllocationSummary,
+    adjustments: VecDeque<AllocationEvent>,
     dropped: u64,
 }
 impl Statistics {
+    /// Changes to CPU capacity are counted separately from mathematical operations.
+    pub fn allocations(&self) -> AllocationSummary {
+        self.allocations
+    }
+    /// Retained CPU changes in completion order within this observation window.
+    pub fn allocation_events(&self) -> impl Iterator<Item = &AllocationEvent> {
+        self.adjustments.iter()
+    }
     /// Settings at the observation point.
     pub fn config(&self) -> RuntimeConfig {
         self.config
@@ -87,6 +100,11 @@ impl Statistics {
         result.trace.retain(|e| e.sequence > earlier.sequence);
         result.dropped =
             (self.dropped - earlier.dropped).saturating_sub(earlier.trace.len() as u64);
+        result.allocations.changes -= earlier.allocations.changes;
+        result.allocations.failures -= earlier.allocations.failures;
+        result.allocations.dropped = (self.allocations.dropped - earlier.allocations.dropped)
+            .saturating_sub(earlier.adjustments.len() as u64);
+        result.adjustments.retain(|e| e.sequence > earlier.sequence);
         result.folded -= earlier.folded;
         // An owner can retire between samples. Its old contribution then belongs
         // to the process bucket in the later sample. Identities are never reused.
@@ -106,6 +124,10 @@ impl Statistics {
         Ok(result)
     }
     fn trim(&mut self) {
+        while self.adjustments.len() > self.config.trace_capacity {
+            self.adjustments.pop_front();
+            self.allocations.dropped += 1;
+        }
         while self.trace.len() > self.config.trace_capacity {
             self.trace.pop_front();
             self.dropped += 1;
@@ -190,11 +212,34 @@ impl Observer {
                     gaps: u64::from(config.restricted()),
                     config,
                     trace: VecDeque::new(),
+                    allocations: AllocationSummary::default(),
+                    adjustments: VecDeque::new(),
                     totals: BTreeMap::new(),
                     folded: 0,
                     dropped: 0,
                 },
             }),
+        }
+    }
+    pub(super) fn allocation(
+        &self,
+        mode: Collection,
+        started: Instant,
+        mut event: AllocationEvent,
+    ) {
+        let s = &mut self.history.lock().unwrap().live;
+        s.sequence += 1;
+        if event.failure.is_some() {
+            s.allocations.failures += 1;
+        } else {
+            s.allocations.changes += 1;
+        }
+        if mode == Collection::TRACE {
+            event.sequence = s.sequence;
+            event.requested_at = started.duration_since(self.origin);
+            event.completed_at = self.origin.elapsed();
+            s.adjustments.push_back(event);
+            s.trim();
         }
     }
     pub(super) fn configure(&self, config: RuntimeConfig) {

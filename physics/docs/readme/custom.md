@@ -12,6 +12,6 @@ Use an integrator that evaluates the coupled position and velocity law, such as 
 - For a coupled update, use one transition and keep external observations outside the stage callback.
 - For a new numerical primitive, first check the [Wishbone catalog](../../../docs/catalog/README.md). Keep physical parameters and experimental policy in the model layer.
 
-Import specialist types from `wishbone_physics` and numerical modules from `wishbone_physics::wishbone`. Reuse the host runtime.
+Import specialist types through `wishbone_physics::{mechanics, interactions, fields, thermal, network, discrete}` and numerical modules from `wishbone_physics::wishbone`. Reuse the host runtime.
 
 [PairValue](../catalog.md#pairvalue) · [Integrator choices](integrators.md) · [Motion](../catalog.md#motion)

@@ -1,13 +1,12 @@
 //! Aggregate CPU admission. A serial caller counts as one numerical worker.
-//! Both private Rayon schedules use the same permits and reserve the whole
-//! team at once. Callers never wait on each other holding partial teams.
+//! Reserve a team in one step. Nested calls share the admitted Rayon pool.
 use crate::{Error, Result, policy::Quota};
 use std::{
     cell::Cell,
     sync::{
         Condvar, Mutex, OnceLock,
         atomic::{
-            AtomicUsize,
+            AtomicIsize, AtomicUsize,
             Ordering::{Acquire, Relaxed, SeqCst},
         },
     },
@@ -26,7 +25,12 @@ pub(crate) struct Workers {
     binding: Option<crate::runtime::scope::Binding>,
     compact: OnceLock<Option<rayon::ThreadPool>>,
     pub(crate) saturates_host: bool,
-    free: AtomicUsize,
+    // Negative free capacity represents jobs draining after a reduction.
+    free: AtomicIsize,
+    width: AtomicUsize,
+    automatic: bool,
+    resized: Mutex<Option<std::sync::Arc<rayon::ThreadPool>>>,
+    change: Mutex<Option<crate::runtime::resources::PendingResize>>,
     waiting: AtomicUsize,
     gate: Mutex<()>,
     available: Condvar,
@@ -37,6 +41,12 @@ thread_local! {
     // Only threads of these two private pools are already admitted.
     // A caller in an unrelated Rayon pool still needs a permit.
     static PRIVATE_WORKER: Cell<bool> = const {Cell::new(false)};
+}
+pub(crate) fn on_worker() -> bool {
+    PRIVATE_WORKER.get()
+}
+pub(crate) fn admitted() -> bool {
+    ACTIVE.get() || PRIVATE_WORKER.get()
 }
 pub(crate) struct Permit<'a> {
     owner: &'a Workers,
@@ -51,11 +61,12 @@ impl Drop for Permit<'_> {
         // A waiter publishes its presence before checking free again. The
         // total order prevents both sides from missing each other. Pair
         // notification with the gate to close the check-to-sleep window.
-        self.owner.free.fetch_add(self.amount, SeqCst);
-        if self.owner.waiting.load(SeqCst) != 0 {
-            let _guard = self.owner.gate.lock().unwrap();
-            self.owner.available.notify_all();
+        let amount = self.amount as isize;
+        let before = self.owner.free.fetch_add(amount, SeqCst);
+        if before < 0 && before + amount >= 0 {
+            self.owner.finish_resize();
         }
+        self.owner.wake();
     }
 }
 #[cfg(feature = "realtime")]
@@ -64,6 +75,14 @@ impl Drop for Permit<'_> {
 mod realtime;
 
 impl Workers {
+    pub(crate) fn automatic() -> Result<Self> {
+        let visible = std::thread::available_parallelism()
+            .map_err(|_| Error::capacity("threads"))?
+            .get();
+        let mut workers = Self::new(Quota::Count(visible.min(rayon::current_num_threads())))?;
+        workers.automatic = true;
+        Ok(workers)
+    }
     pub(crate) fn new(quota: Quota) -> Result<Self> {
         Self::with_binding(quota, None)
     }
@@ -87,21 +106,81 @@ impl Workers {
             binding,
             compact: OnceLock::new(),
             saturates_host: n == available,
-            free: AtomicUsize::new(n),
+            free: AtomicIsize::new(n as isize),
+            width: AtomicUsize::new(n),
+            automatic: false,
+            resized: Mutex::default(),
+            change: Mutex::default(),
             waiting: AtomicUsize::new(0),
             gate: Mutex::new(()),
             available: Condvar::new(),
         })
     }
-    pub(crate) fn count(&self) -> usize {
+    pub(crate) fn capacity(&self) -> usize {
         self.pool.current_num_threads()
+    }
+    pub(crate) fn limit(&self) -> usize {
+        self.width.load(Acquire)
+    }
+    pub(crate) fn count(&self) -> usize {
+        if self.automatic && rayon::current_thread_index().is_some() {
+            self.limit().min(rayon::current_num_threads())
+        } else {
+            self.limit()
+        }
+    }
+    fn wake(&self) {
+        if self.waiting.load(SeqCst) != 0 {
+            let _guard = self.gate.lock().unwrap();
+            self.available.notify_all();
+        }
+    }
+    pub(crate) fn adjust(
+        &self,
+        mut request: crate::runtime::resources::PendingResize,
+    ) -> Result<()> {
+        let mut pending = self.change.lock().unwrap();
+        let old = self.limit();
+        let new = request.requested();
+        if new == 0 || new > self.capacity() || pending.is_some() {
+            return Err(request.reject(old, Error::capacity("resize")));
+        }
+        // Real-time admission holds the gate for the entire step. Never
+        // make a real-time permit publish a resize or acquire a history lock.
+        let Ok(gate) = self.gate.try_lock() else {
+            return Err(request.reject(old, Error::capacity("resize")));
+        };
+        if let Err(err) = request.begin(old) {
+            return Err(request.reject(old, err));
+        }
+        self.width.store(new, SeqCst);
+        let delta = new as isize - old as isize;
+        let free = self.free.fetch_add(delta, SeqCst) + delta;
+        if free < 0 {
+            *pending = Some(request);
+        } else {
+            request.complete();
+        }
+        drop(gate);
+        if delta > 0 {
+            self.wake();
+        }
+        Ok(())
+    }
+    fn finish_resize(&self) {
+        let mut pending = self.change.lock().unwrap();
+        if self.free.load(SeqCst) >= 0
+            && let Some(request) = pending.take()
+        {
+            request.complete();
+        }
     }
     fn take(&self, amount: usize, order: std::sync::atomic::Ordering) -> bool {
         self.free
             .try_update(
                 if order == SeqCst { SeqCst } else { Acquire },
                 order,
-                |free| free.checked_sub(amount),
+                |free| (free >= amount as isize).then_some(free - amount as isize),
             )
             .is_ok()
     }
@@ -129,14 +208,27 @@ impl Workers {
         })
     }
     pub(crate) fn parallel(&self, work: impl FnOnce() -> Result<()> + Send) -> Option<Result<()>> {
-        self.team(false, |pool| pool.install(work))
+        if PRIVATE_WORKER.get() {
+            return Some(work());
+        }
+        self.team(false, |pool, _| pool.install(work))
     }
     pub(crate) fn team<R>(
         &self,
         compact: bool,
-        work: impl FnOnce(&rayon::ThreadPool) -> R,
+        work: impl FnOnce(&rayon::ThreadPool, usize) -> R,
     ) -> Option<R> {
-        let amount = self.count() - usize::from(ACTIVE.get());
+        if PRIVATE_WORKER.get() {
+            return None;
+        }
+        let admitted = usize::from(ACTIVE.get());
+        let width = self
+            .count()
+            .min(self.free.load(Relaxed).max(0) as usize + admitted);
+        if width == 0 || (width == 1 && admitted == 1) {
+            return None;
+        }
+        let amount = width - admitted;
         if !self.take(amount, Relaxed) {
             return None;
         }
@@ -145,9 +237,10 @@ impl Workers {
             amount,
             outer: false,
         };
-        // Never run two teams at once. Both schedules hold every numerical
-        // permit. A compact team can avoid waiting on many cores for hot data.
-        let pool = if compact && self.count() > STREAM_THREADS {
+        // Keep at most one alternate width cached. A new pool inherits
+        // the grant binding and the original team's CPU affinity.
+        let resized;
+        let pool = if compact && width > STREAM_THREADS {
             self.compact
                 .get_or_init(|| {
                     // The first streaming request can arrive on an individually
@@ -157,10 +250,28 @@ impl Workers {
                         .install(|| stream_builder(self.binding.clone()).build().ok())
                 })
                 .as_ref()?
-        } else {
+        } else if width == self.capacity() {
             &self.pool
+        } else {
+            let mut cache = self.resized.lock().unwrap();
+            if cache
+                .as_ref()
+                .is_none_or(|p| p.current_num_threads() != width)
+            {
+                let binding = self.binding.clone();
+                let builder = || {
+                    rayon::ThreadPoolBuilder::new()
+                        .num_threads(width)
+                        .start_handler(move |_| bind(&binding))
+                };
+                *cache = Some(std::sync::Arc::new(
+                    self.pool.install(|| builder().build().ok())?,
+                ));
+            }
+            resized = cache.as_ref()?.clone();
+            &resized
         };
-        Some(work(pool))
+        Some(work(pool, width))
     }
 }
 
@@ -237,7 +348,7 @@ mod tests {
             sched_setaffinity(None, &mask).unwrap();
             let _caller = workers.enter().unwrap();
             workers
-                .team(true, |pool| {
+                .team(true, |pool, _| {
                     pool.broadcast(|_| {
                         let worker = sched_getaffinity(None).unwrap();
                         assert!((0..CpuSet::MAX_CPU).any(|i| i != core && worker.is_set(i)));
@@ -262,9 +373,9 @@ mod tests {
         for compact in [true, false, true] {
             let caller = workers.enter().unwrap();
             workers
-                .team(compact, |pool| {
+                .team(compact, |pool, _| {
                     assert_eq!(workers.free.load(Relaxed), 0);
-                    assert!(workers.team(!compact, |_| ()).is_none());
+                    assert!(workers.team(!compact, |_, _| ()).is_none());
                     let participants = pool.broadcast(|_| workers.enter().is_none());
                     assert!(participants.iter().all(|p| *p));
                     assert_eq!(
@@ -274,7 +385,7 @@ mod tests {
                 })
                 .unwrap();
             drop(caller);
-            assert_eq!(workers.free.load(Relaxed), n);
+            assert_eq!(workers.free.load(Relaxed), n as isize);
         }
     }
 

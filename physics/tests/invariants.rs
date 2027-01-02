@@ -3,7 +3,7 @@ use wishbone::{
     Result,
     random::{RandomStream, Seed},
 };
-use wishbone_physics::{prelude::*, *};
+use wishbone_physics::{fields::*, mechanics::*, prelude::*, thermal::*};
 
 fn q(x: f64) -> Quantity<F64> {
     scalar!(Real, F64, x)

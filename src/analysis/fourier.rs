@@ -1,5 +1,5 @@
 //! Reusable one-dimensional transforms for complex wave amplitudes and real data.
-//! Plans own scratch. Clone once per parallel lane to share only the FFT kernels.
+//! Shared FFT kernels borrow scratch independently for each concurrent call.
 use realfft::num_traits::Float;
 use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
 use rustfft::{Fft, FftPlanner};
@@ -24,12 +24,35 @@ impl core::fmt::Display for FourierError {
 }
 impl std::error::Error for FourierError {}
 
+/// A single preallocated buffer covers serial work. Concurrent callers use
+/// independent temporary storage charged to their own active grant.
+struct Scratch<F: FftNum> {
+    len: usize,
+    primary: std::sync::Mutex<Vec<Complex<F>>>,
+}
+impl<F: FftNum> Scratch<F> {
+    fn new(buffer: Vec<Complex<F>>) -> Self {
+        Self {
+            len: buffer.len(),
+            primary: buffer.into(),
+        }
+    }
+    fn with<A>(&self, f: impl FnOnce(&mut [Complex<F>]) -> A) -> crate::Result<A> {
+        if let Ok(mut buf) = self.primary.try_lock() {
+            return Ok(f(&mut buf));
+        }
+        let _memory = super::space::<Complex<F>>(self.len, 1)?;
+        let mut buffer = crate::storage::buffer(self.len)?;
+        buffer.resize(self.len, Complex::new(F::zero(), F::zero()));
+        Ok(f(&mut buffer))
+    }
+}
+
 /// An in-place complex plan with a fixed length and scaling convention.
-#[derive(Clone)]
 pub struct FourierPlan<F: FftNum> {
     forward: Arc<dyn Fft<F>>,
     inverse: Arc<dyn Fft<F>>,
-    scratch: Vec<Complex<F>>,
+    scratch: Scratch<F>,
     pub(super) scale: Option<F>,
 }
 fn scale<F: FftNum>(n: usize, normalization: Normalization) -> Result<Option<F>, FourierError> {
@@ -59,39 +82,40 @@ impl<F: FftNum + Float> FourierPlan<F> {
         Ok(Self {
             forward,
             inverse,
-            scratch,
+            scratch: Scratch::new(scratch),
             scale,
         })
     }
     /// Replace one signal by its complex spectrum.
-    pub fn forward(&mut self, values: &mut [Complex<F>]) -> Result<(), FourierError> {
+    pub fn forward(&self, values: &mut [Complex<F>]) -> crate::Result<()> {
         if values.len() != self.forward.len() {
-            return Err(FourierError("complex length mismatch"));
+            return Err(super::invalid("complex length mismatch"));
         }
-        self.forward.process_with_scratch(values, &mut self.scratch);
-        check_spectrum(values)
+        self.scratch
+            .with(|scratch| self.forward.process_with_scratch(values, scratch))?;
+        check_spectrum(values).map_err(super::invalid)
     }
     /// Replace one spectrum by the corresponding time-domain values.
-    pub fn inverse(&mut self, values: &mut [Complex<F>]) -> Result<(), FourierError> {
+    pub fn inverse(&self, values: &mut [Complex<F>]) -> crate::Result<()> {
         if values.len() != self.inverse.len() {
-            return Err(FourierError("complex length mismatch"));
+            return Err(super::invalid("complex length mismatch"));
         }
-        self.inverse.process_with_scratch(values, &mut self.scratch);
+        self.scratch
+            .with(|scratch| self.inverse.process_with_scratch(values, scratch))?;
         if let Some(f) = self.scale {
             for z in values.iter_mut() {
                 *z = *z * f;
             }
         }
-        check_spectrum(values)
+        check_spectrum(values).map_err(super::invalid)
     }
 }
 
 /// Real-to-Hermitian transforms. Both directions may use the input as scratch.
-#[derive(Clone)]
 pub struct RealFourierPlan<F: FftNum> {
     forward: Arc<dyn RealToComplex<F>>,
     inverse: Arc<dyn ComplexToReal<F>>,
-    scratch: Vec<Complex<F>>,
+    scratch: Scratch<F>,
     pub(super) scale: Option<F>,
 }
 impl<F: FftNum + Float> RealFourierPlan<F> {
@@ -108,7 +132,7 @@ impl<F: FftNum + Float> RealFourierPlan<F> {
         Ok(Self {
             forward,
             inverse,
-            scratch,
+            scratch: Scratch::new(scratch),
             scale,
         })
     }
@@ -117,18 +141,18 @@ impl<F: FftNum + Float> RealFourierPlan<F> {
         self.forward.make_output_vec()
     }
     /// Transform a real signal, overwriting the input workspace.
-    pub fn forward(&mut self, input: &mut [F], out: &mut [Complex<F>]) -> Result<(), FourierError> {
-        self.forward
-            .process_with_scratch(input, out, &mut self.scratch)
-            .map_err(|_| FourierError("real forward length mismatch"))?;
-        check_spectrum(out)
+    pub fn forward(&self, input: &mut [F], out: &mut [Complex<F>]) -> crate::Result<()> {
+        self.scratch
+            .with(|scratch| self.forward.process_with_scratch(input, out, scratch))?
+            .map_err(|_| super::invalid("real forward length mismatch"))?;
+        check_spectrum(out).map_err(super::invalid)
     }
     /// Transform a half-spectrum with real DC and, for even N, real Nyquist.
     /// Discard both buffers if the spectrum or lengths are invalid.
-    pub fn inverse(&mut self, input: &mut [Complex<F>], out: &mut [F]) -> Result<(), FourierError> {
-        self.inverse
-            .process_with_scratch(input, out, &mut self.scratch)
-            .map_err(|_| FourierError("invalid real inverse input or length"))?;
+    pub fn inverse(&self, input: &mut [Complex<F>], out: &mut [F]) -> crate::Result<()> {
+        self.scratch
+            .with(|scratch| self.inverse.process_with_scratch(input, out, scratch))?
+            .map_err(|_| super::invalid("invalid real inverse input or length"))?;
         if let Some(f) = self.scale {
             for x in out.iter_mut() {
                 *x = *x * f;
@@ -137,7 +161,7 @@ impl<F: FftNum + Float> RealFourierPlan<F> {
         if out.iter().all(|v| v.is_finite()) {
             Ok(())
         } else {
-            Err(FourierError("nonfinite inverse result"))
+            Err(super::invalid("nonfinite inverse result"))
         }
     }
 }

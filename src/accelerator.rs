@@ -19,6 +19,17 @@ impl Runtime {
     pub fn gpu_usage(&self) -> Result<Vec<GpuUsage>> {
         #[cfg(feature = "cuda")]
         {
+            if let Some(grant) = &self.grant {
+                let Some(device) = grant.device else {
+                    return Ok(Vec::new());
+                };
+                return Ok(self
+                    .fleet()?
+                    .usage()?
+                    .into_iter()
+                    .filter(|g| g.device == device)
+                    .collect());
+            }
             self.fleet()?.usage()
         }
         #[cfg(not(feature = "cuda"))]

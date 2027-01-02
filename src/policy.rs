@@ -90,7 +90,7 @@ macro_rules! quantity {
     ($kind:ident,$ctor:ident,$doc:literal) => {
         #[doc=$doc]
         #[derive(Clone, Copy, Debug)]
-        pub struct $kind(usize);
+        pub struct $kind(pub(crate) usize);
         #[doc=$doc]
         pub const fn $ctor(n: usize) -> $kind {
             $kind(n)
@@ -242,7 +242,7 @@ impl RuntimeConfig {
         self
     }
     /// Validate and install this policy exactly once. On failure setup is retryable.
-    pub fn start(self) -> Result<&'static Runtime> {
+    pub fn start(self) -> Result<&'static crate::runtime::RuntimeOwner> {
         Runtime::install(self, false)
     }
     pub(crate) fn resolved(mut self) -> Result<Self> {

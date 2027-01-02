@@ -4,7 +4,15 @@ use wishbone::{
     spatial::{Cartesian, DegreeLimits, MatchingRule, PairMode, Search},
     statistics::Assignments,
 };
-use wishbone_physics::{discrete::*, prelude::*, *};
+use wishbone_physics::{
+    discrete::{self, *},
+    fields::*,
+    interactions::*,
+    mechanics::*,
+    network::*,
+    prelude::*,
+    thermal::*,
+};
 
 macro_rules! q {
     ($v:literal) => {
@@ -330,13 +338,61 @@ pub fn discrete() -> Result<()> {
         [],
         Assignments(&classes, Values([labels.index("x")?, labels.index("y")?])),
     )?;
-    let c = Categorical::new(f, 0)?;
-    let mut events = [(1, labels.index("y")?), (2, labels.index("y")?)].into_iter();
+    let mut c = Categorical::new(f, 0)?;
+    let mut events = [
+        Change::Copy {
+            source: 2,
+            destination: 1,
+        },
+        Change::Assign {
+            site: 2,
+            label: labels.index("y")?,
+        },
+    ]
+    .into_iter();
     let next = (&c)
         .result_in(NEW_OBJ)
-        .transition(|s| s.sweep(|_, _| Ok(events.next())))?
+        .sweep(|_, _| Ok(events.next()))?
         .finish();
     assert_eq!(next.clock(), (1, 1));
+    assert_eq!(c.clock(), (0, 0));
+    let mut edits = [
+        Change::Copy {
+            source: 2,
+            destination: 1,
+        },
+        Change::Copy {
+            source: 3,
+            destination: 1,
+        },
+    ]
+    .into_iter();
+    assert!(
+        (&mut c)
+            .result_in(SAME_OBJ)
+            .sweep(|_, _| Ok(edits.next()))
+            .is_err()
+    );
+    assert_eq!(c.clock(), (0, 0));
+    assert_eq!(
+        c.population().assignments().borrow_member(Flat(1))?,
+        &labels.index("x")?
+    );
+    assert_eq!(
+        c.population()
+            .borrow_histogram()
+            .read_component(Canonical([1]))?,
+        scalar!(Real, U64, 1)
+    );
+    let mut edit = Some(Change::Copy {
+        source: 2,
+        destination: 1,
+    });
+    (&mut c)
+        .result_in(SAME_OBJ)
+        .sweep(|_, _| Ok(edit.take()))?
+        .finish();
+    assert_eq!(c.clock(), next.clock());
     let next = Categorical::restore(&next.checkpoint()?)?;
     assert_eq!(next.clock(), (1, 1));
     assert_eq!(

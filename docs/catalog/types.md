@@ -68,6 +68,12 @@ impl<T: State, S: Slot<T>> Calculation<T, S>
 
 - `pub fn transition(self, propose: impl FnOnce(&T) -> Result<T>) -> Result<Calculation<T, S::Next>>` — Compute and validate a complete successor now. A failed proposal or validation leaves the receiver untouched. Side effects of the callback outside the aggregate are the caller’s responsibility.
 
+```text
+impl<T: Sweep, S: Slot<T>> Calculation<T, S>
+```
+
+- `pub fn sweep(self, propose: impl FnMut(&T::Population, u64) -> Result<Option<T::Change>>) -> Result<Calculation<T, S::Next>>` — Apply proposals in order. Each sees earlier changes. The entire sweep commits together. External side effects of the callback are independent.
+
 Direct trait implementations
 
 ```text
@@ -407,6 +413,29 @@ pub trait State: Sized {
 ```
 
 - `fn validate_successor(&self, successor: &Self) -> Result<()>` — Validate invariant relationships between successive complete states.
+
+## Sweep
+
+Model contract for an ordered sequence of proposals. Implementations must preserve the complete original state on failure, including derived counts.
+
+```text
+pub trait Sweep: State {
+    type Population;
+    type Change;
+
+    // Required methods
+    fn independent(&self) -> Result<Self>;
+    fn apply_sweep(
+        &mut self,
+        propose: impl FnMut(&Self::Population, u64) -> Result<Option<Self::Change>>,
+    ) -> Result<()>;
+}
+```
+
+- `type Population` — Read-only model data as of the last accepted proposal.
+- `type Change` — One requested change, interpreted by this model.
+- `fn independent(&self) -> Result<Self>` — Copy the state once when a new identity is requested.
+- `fn apply_sweep(&mut self, propose: impl FnMut(&Self::Population, u64) -> Result<Option<Self::Change>>) -> Result<()>` — Apply one complete sweep or roll back all changes. The callback receives the previous sweep number and returns None at the end of this sweep.
 
 ## Symbol
 

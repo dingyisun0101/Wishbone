@@ -16,9 +16,10 @@ impl Workers {
             return None;
         }
         let n = self.free.load(Relaxed);
-        self.free
-            .compare_exchange(n, n.checked_sub(1)?, SeqCst, Relaxed)
-            .ok()?;
+        if n <= 0 {
+            return None;
+        }
+        self.free.compare_exchange(n, n - 1, SeqCst, Relaxed).ok()?;
         Some(RealtimePermit {
             owner: self,
             _gate: gate,

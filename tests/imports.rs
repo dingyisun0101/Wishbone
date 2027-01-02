@@ -10,6 +10,14 @@ type Result<T> = std::result::Result<T, Error>;
 
 #[test]
 fn subjects_coexist() -> wishbone::Result<()> {
+    use wishbone::{analysis, graph, spatial};
+    let _ = analysis::Direction::Inverse;
+    fn directed<D: graph::Direction>() {}
+    directed::<graph::Directed>();
+    let _ = analysis::Variance::Sample;
+    let _ = random::Variance(scalar!(Real, F64, 1.0));
+    let _: Option<spatial::Cartesian<F64, 3>> = None;
+    let _ = random::Cartesian(random::Word, random::Word);
     let _: Result<()> = Ok(());
     let _: Option<(Projection, Parts)> = None;
     let _: Option<Graph<Directed, Binary>> = None;

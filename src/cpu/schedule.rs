@@ -71,7 +71,13 @@ pub(crate) fn blocks<T: Send>(
     let rt = crate::Runtime::active()?;
     let inline = [const { AtomicU8::new(0) }; 32];
     let mut large = Vec::new();
-    let n = if observed { rt.cpu_threads() } else { 0 };
+    let n = if observed {
+        rt.workers
+            .as_ref()
+            .map_or_else(|| rt.cpu_threads(), |w| w.capacity())
+    } else {
+        0
+    };
     let workers = markers(&inline, &mut large, n);
     let mut submit = || {
         let failure = data
@@ -168,7 +174,13 @@ pub(crate) fn groups_with_cost<V: Send, const W: usize>(
         let observed = track_workers();
         let inline = [const { AtomicU8::new(0) }; 32];
         let mut large = Vec::new();
-        let n = if observed { rt.cpu_threads() } else { 0 };
+        let n = if observed {
+            rt.workers
+                .as_ref()
+                .map_or_else(|| rt.cpu_threads(), |w| w.capacity())
+        } else {
+            0
+        };
         let workers = markers(&inline, &mut large, n);
         let mut submit = || {
             (0..count)

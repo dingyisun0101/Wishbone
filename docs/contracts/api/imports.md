@@ -30,12 +30,13 @@ Keep the vocabulary needed to construct, address and calculate with the basic ob
 
 | Responsibility | Prelude contents |
 | --- | --- |
+| Shared modules | `parallel` for independent jobs and `random` for sampling. Call `parallel::map` or `random::Seed` with the module name. |
 | Startup | `Runtime` for default startup and access to the shared runtime |
 | Scalar values | `scalar!`, `Scalar`, `Real`, `Complex` and every [component dtype](../scalar.md) |
 | Mathematical objects | `Tensor`, `Vector`, `Matrix`, `Family` |
 | Construction | `Fill`, `Values` and [`Formula`](initialization.md) |
 | Indices and addressing | `Index`, `IndexSet`, `Axis`, `Canonical`, `Flat`, `ByIndex` |
-| Selection and borrowing | `Selection`, `AxisSelection`, `Access`, `View`, `ViewMut` |
+| Selection and borrowing | `Selection`, `AxisSelection`, `Member`, `View`, `ViewMut` |
 | Calculation | `NEW_OBJ`, `SAME_OBJ`, `Pairing`, `Reduction`, `Conjugation`, `Transpose`, `Property` |
 | Method availability | Traits needed by ordinary calls, including `ResultIn` for destinations and the appropriate borrowing traits for each receiver |
 
@@ -43,15 +44,13 @@ Use `wishbone::Result<T>` and `wishbone::Error` explicitly. Leave the applicatio
 
 ## Optional subjects
 
-A subject supplies a curated set of names for a recurring class of work. Combine any subjects with the prelude, in any order. Each import brings the traits its ordinary calls need. For example, a stochastic graph calculation can start with
-
-```rust
-use wishbone::{prelude::*, graph::*, random::*};
-```
+Import a subject by name when working across disciplines. Use `use wishbone::{prelude::*, analysis, graph, spatial};` and qualify `analysis::Direction` and `graph::Direction`, `analysis::Variance` and `random::Variance`, or `spatial::Cartesian` and `random::Cartesian`. Import a trait explicitly when a receiver requires it. Inside a single subject you can also import its contents with `::*`.
 
 | Import | Scope |
 | --- | --- |
-| `wishbone::random::*` | [Streams, seeds, draws, distributions and sampling](randomness.md) |
+| `wishbone::analysis` | Fourier plans, statistical estimators, solvers and grids |
+| `wishbone::spatial` | Cartesian geometry, neighbor searches and matchings |
+| `wishbone::random` | [Streams, seeds, draws, distributions and sampling](randomness.md) |
 | `wishbone::graph::*` | [Graphs](graphs.md), direction, arity, edges, vertices, traversal and attributes |
 | `wishbone::geometry::*` | [Distance and neighborhood selection](distance-pairs.md), spatial intervals and their boundary conventions |
 | `wishbone::discrete::*` | [Discrete boundaries](boundaries.md#discrete-boundaries), stencil and convolution conventions |
@@ -60,7 +59,7 @@ use wishbone::{prelude::*, graph::*, random::*};
 | `wishbone::realtime::*` | [Prepared steps](realtime.md) with `realtime`. Add `cuda` for device execution and nonblocking completion |
 | `wishbone::runtime::*` | [Execution policy](runtime.md), resources, reproducibility and monitoring |
 
-The runtime subject configures and measures execution. Mathematical statistics describe the data. Observing runtime costs requires no import from `statistics`. Application startup happens once, even when different modules use different subjects.
+`runtime::*` covers setup. Use `runtime::configuration` for policy, `runtime::resources` for worker controls and grants, `runtime::statistics` for reports, `runtime::diagnostics` for event details and `runtime::calibration` to compare alternatives. `runtime::parallel` is available as `parallel` through the prelude. Mathematical statistics describe the data. Observing runtime costs requires no import from `statistics`. Application startup happens once, even when different modules use different subjects.
 
 ## Explicit specialist imports
 
