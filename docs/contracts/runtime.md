@@ -70,6 +70,28 @@ Count a bulk operation once. Adding two tensors of one million elements each cou
 
 Keep one set of process totals. Callers can filter by object and operation and compare snapshots without resetting another caller's counters. Collect a bounded trace or export it incrementally. Report any dropped events so a reader can tell when a trace is incomplete.
 
+## Planned CPU scheduling and allocation logging
+
+This section defines the next scheduler. Wishbone 0.0.6 [fixes CPU capacity at startup](api/runtime.md#configuration).
+
+Thread counts remain optional. The runtime chooses how many workers each operation can use profitably within the current budget. Explicit `parallel::join` and `parallel::map` groups share that budget with nested operations. Excess tasks wait or run in sequence. A waiting parent must allow its children to make progress. An impossible reservation returns a capacity error. Preserve input order for mapped results and the requested reproducibility policy.
+
+Only the resource owner can raise the authorized ceiling. Within that ceiling, the active limit can grow or shrink during execution. On a reduction, restrict new admissions immediately and let existing work finish safely. The owner can reclaim the released capacity once the reduction takes effect.
+
+### Allocation events
+
+Apply the existing [logging threshold](api/runtime.md#logging-threshold) and [collection mode](#collection-modes) to each allocation decision. Keep the current limit available to callers even with logging disabled.
+
+| Severity | What to record |
+| --- | --- |
+| `IMPORTANT` | A successful increase or decrease in allocated capacity, whether automatic or requested by the owner. |
+| `CRITICAL` | A rejected change, including the reason. Return the error directly and leave the allocation unchanged. |
+| `NORMAL` | Ordinary operation timing and worker participation. Choosing fewer workers for a small calculation leaves the allocation unchanged. |
+
+Count each allocation outcome once in a separate summary so resizing cannot inflate mathematical operation counts. In a bounded trace, include the affected runtime or grant, resource and unit, initiator, reason, previous limit, requested limit, resulting limit, request time and completion time. For a deferred reduction, completion is when capacity becomes available for reassignment. A rejected request has no effective change.
+
+For example, reducing a grant from eight workers to four while six are busy records one change when the excess workers finish. The timestamps show how long the owner waited. A subsequent operation using two workers under that four-worker limit produces no allocation change.
+
 ## Planner module contract
 
 The planner chooses a layout and a compatible [kernel](backends.md#kernels-module-contract) for each operation using verified input properties, access requirements, numerical policy, resource limits and the runtime's observations. It returns a reusable plan with the conditions for reuse. Storage performs any required conversion. The runtime schedules the operation and accounts for its costs.
