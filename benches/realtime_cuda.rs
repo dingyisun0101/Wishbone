@@ -49,14 +49,35 @@ fn summarize(
     );
 }
 
+// Independent host recurrence on just the causal cone of component two.
+// At step j only the first SAMPLES + 2 - j entries can affect the probe.
+// Build before timing. The near probe changes on every accepted step.
+fn reference() -> Vec<(ScalarValue, ScalarValue)> {
+    let mut old = vec![1.0_f64; SAMPLES + 2];
+    let mut next = old.clone();
+    let mut cases = Vec::with_capacity(SAMPLES);
+    for j in 0..SAMPLES {
+        let input = if j % 2 == 0 { 2. } else { 1. };
+        old[0] = input;
+        for i in 1..=SAMPLES - j {
+            next[i] = 0.5 * (old[i - 1] + old[i + 1]);
+        }
+        assert_ne!(next[1], old[1]);
+        cases.push((scalar!(Real, F64, input), scalar!(Real, F64, next[1])));
+        std::mem::swap(&mut old, &mut next);
+    }
+    cases
+}
+
 fn measure(
     name: &str,
     deadline: u64,
     setup: u64,
     bytes: usize,
-    mut step: impl FnMut(ScalarValue) -> Trial,
+    mut step: impl FnMut(ScalarValue, ScalarValue) -> Trial,
     compete: bool,
-) {
+) -> (usize, ScalarValue) {
+    let cases = reference();
     let mut calls = Vec::with_capacity(SAMPLES);
     let mut total = Vec::with_capacity(SAMPLES);
     let stop = AtomicBool::new(false);
@@ -92,13 +113,10 @@ fn measure(
             }
         }
         let end = End(&stop);
-        for j in 0..SAMPLES {
-            let value = if j % 2 == 0 {
-                scalar!(Real, F64, 2.)
-            } else {
-                scalar!(Real, F64, 1.)
-            };
-            match heap::no_heap(|| step(value)) {
+        for _ in 0..SAMPLES {
+            // A busy submission leaves the reference at the last committed step.
+            let (value, expected) = cases[calls.len()];
+            match heap::no_heap(|| step(value, expected)) {
                 Ok((call, latency)) => {
                     calls.push(call);
                     total.push(latency);
@@ -111,14 +129,16 @@ fn measure(
         background.map_or(0, |t| t.join().unwrap())
     });
     assert!(!calls.is_empty());
+    let count = calls.len();
     summarize(name, "submit", calls, deadline, setup, bytes, other);
     summarize(name, "step", total, deadline, setup, bytes, other);
+    (count, cases[count - 1].1)
 }
 
 fn run(rt: &Runtime, name: &str, deadline: u64, selected: bool, compete: bool) {
     let mut x = field(N);
     let half = scalar!(Real, F64, 0.5);
-    let probe = Canonical([N - 1]);
+    let probe = Canonical([2]);
     let before = rt.gpu_usage().unwrap()[0].allocated;
     let start = Instant::now();
     let plan = (&mut x)
@@ -137,12 +157,12 @@ fn run(rt: &Runtime, name: &str, deadline: u64, selected: bool, compete: bool) {
             let mut p = $plan;
             let setup = elapsed(start);
             let bytes = rt.gpu_usage().unwrap()[0].allocated - before;
-            measure(
+            let (count, expected) = measure(
                 name,
                 deadline,
                 setup,
                 bytes,
-                |input| {
+                |input, expected| {
                     let start = Instant::now();
                     p.write_component(Canonical([1]), input)?;
                     let submitted = Instant::now();
@@ -154,33 +174,29 @@ fn run(rt: &Runtime, name: &str, deadline: u64, selected: bool, compete: bool) {
                     }
                     let output = p.read_component(probe)?;
                     let latency = elapsed(start);
-                    // The boundary disturbance cannot reach this probe within SAMPLES steps.
-                    assert_eq!(output, scalar!(Real, F64, 1.));
+                    assert_eq!(output, expected);
                     Ok((call, latency))
                 },
                 compete,
             );
-            p
+            assert_eq!(p.statistics().completed, count as u64);
+            (p, expected)
         }};
     }
-    let completed = if selected {
-        let observed = exercise!(plan.observe_components([probe]).unwrap());
-        let completed = observed.statistics().completed;
+    let expected = if selected {
+        let (observed, expected) = exercise!(plan.observe_components([probe]).unwrap());
         observed.finish().unwrap();
-        completed
+        expected
     } else {
-        let plan = exercise!(plan);
-        let completed = plan.statistics().completed;
+        let (plan, expected) = exercise!(plan);
         plan.finish();
-        completed
+        expected
     };
-    if completed == SAMPLES as u64 {
-        // At even steps the disturbance on odd steps can reach component
-        // three, but not component two. Check the committed state too.
-        let one = scalar!(Real, F64, 1.);
-        assert_eq!(x.read_component(Canonical([2])).unwrap(), one);
-        assert_ne!(x.read_component(Canonical([3])).unwrap(), one);
-    }
+    assert_eq!(x.read_component(probe).unwrap(), expected);
+    assert_eq!(
+        x.read_component(Canonical([N - 1])).unwrap(),
+        scalar!(Real, F64, 1.)
+    );
 }
 
 fn main() {

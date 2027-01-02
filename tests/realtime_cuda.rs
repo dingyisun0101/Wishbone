@@ -27,6 +27,7 @@ fn prepared_device_steps() -> Result<(), Box<dyn std::error::Error>> {
     let b = scalar!(Real, F64, 2.);
     let z = scalar!(Real, F64, 0.);
     let target = Execution::device(card.device);
+    compare_stencils(target)?;
     let mut field = Tensor::new([axis(2), axis(2)], Values([a, b, b, z]))?;
     let id = field.describe().storage.id;
     let mut step = (&mut field)
@@ -259,5 +260,41 @@ fn prepared_device_steps() -> Result<(), Box<dyn std::error::Error>> {
     );
     assert_eq!(huge.describe().storage.layout, before.storage.layout);
     assert_eq!(current(), card.allocated);
+    Ok(())
+}
+
+fn compare_stencils(target: Execution) -> Result<(), Box<dyn std::error::Error>> {
+    use wishbone::serialization::{Dataset, Metadata, Purpose};
+    let input = Tensor::new([axis(257)], Fill(scalar!(Real, F64, 0.)))?;
+    let half = scalar!(Real, F64, 0.5);
+    let prepare = |place| {
+        (&input)
+            .result_in(NEW_OBJ)
+            .execute_on(place)
+            .prepare_realtime()?
+            .stencil([Boundary::PRESERVE], |x| {
+                x.offset([-1])
+                    .scalar_addition(x.offset([1]))
+                    .scalar_multiplication(&half)
+            })
+    };
+    let mut cpu = prepare(Execution::Cpu)?;
+    let probes = [Canonical([2]), Canonical([5]), Canonical([33])];
+    let mut device = prepare(target)?.observe_components(probes)?;
+    for i in 0..96 {
+        let forcing = scalar!(Real, F64, f64::from((13 * i) % 17));
+        cpu.write_component(Canonical([1]), forcing)?;
+        device.write_component(Canonical([1]), forcing)?;
+        cpu.execute()?;
+        device.execute()?;
+        for probe in probes {
+            assert_eq!(cpu.read_component(probe)?, device.read_component(probe)?);
+        }
+    }
+    let (host, gpu) = (cpu.finish(), device.finish()?);
+    let parts = Dataset::new([("cpu", &host), ("gpu", &gpu)], Metadata::new())?
+        .serialize(Purpose::CHECKPOINT)?
+        .parts();
+    assert_eq!(parts.regions["cpu"].bytes(), parts.regions["gpu"].bytes());
     Ok(())
 }

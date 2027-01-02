@@ -95,7 +95,8 @@ def contract(entries):
 
 
 # Review changed signatures and fixture coverage before updating this digest.
-REVIEWED = "f66f1ea1a296efa6dba18f982adbf73ed1f834b99961cf4fb67410da438da92d"
+REVIEWED = "f972c766a8083539ecfc54b23fd94e545a01ddeed8e2936760f5c1ddb1e35171"
+CUDA_REALTIME = "f66f1ea1a296efa6dba18f982adbf73ed1f834b99961cf4fb67410da438da92d"
 CPU_REALTIME = "a283d19cb1976faab9e5bb1ca166655fae74ff81577b38c6b85b905bbaf9a848"
 BEFORE_REALTIME = "1e587c85bf2ba561d95be881a13a18931a1dea0f31f83eb081ce08e137f803f3"
 SCALAR_LITERALS = "929c3807d4fe6b0b9625c7678691658ed4d6d56ff1ae9ffd1eef906566e14c16"
@@ -109,7 +110,9 @@ def validate(data, timed, hardware, *, archived=False):
     if data["timed"] is not timed or data["hardware"] is not hardware:
         raise ValueError("wrong catalog profile")
     expected = index(data["entries"])
-    deferred = set() if hardware else (BASE_DEVICE if archived else DEVICE)
+    signature = contract(data["entries"])
+    old_device_surface = archived and signature != CUDA_REALTIME
+    deferred = set() if hardware else (BASE_DEVICE if old_device_surface else DEVICE)
     active = {}
     for case in data["cases"]:
         labels, samples = case["labels"], case["ns"]
@@ -132,8 +135,7 @@ def validate(data, timed, hardware, *, archived=False):
     if missing or extra or deferred - expected:
         raise ValueError(f"catalog coverage mismatch, missing {sorted(missing)}, "
                          f"unexpected {sorted(extra)}, unknown device entries {sorted(deferred - expected)}")
-    signature = contract(data["entries"])
-    if signature not in ({ARCHIVED, RELEASE_001, CORE_02, SCALAR_LITERALS, BEFORE_REALTIME, CPU_REALTIME} if archived else {REVIEWED}):
+    if signature not in ({CUDA_REALTIME, ARCHIVED, RELEASE_001, CORE_02, SCALAR_LITERALS, BEFORE_REALTIME, CPU_REALTIME} if archived else {REVIEWED}):
         raise ValueError(f"catalog declaration changes need fixture review, found {signature}")
     return active
 

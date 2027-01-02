@@ -1,5 +1,11 @@
 # Release criteria
 
+## Development checkout
+
+The checkout includes CPU and CUDA prepared execution, indexed stream mapping 2 and a thermal bath that rejects unresolved positive damping. These changes postdate the 0.0.5 numerical and CUDA packages and 0.0.4 physics package. The manifest numbers still describe the last published versions. Record the exact Git revision for experiments. Never restore a revision 1 indexed stream as revision 2. Keep the producing environment to continue old experiments. The snapshot schema label remains `v0.1`.
+
+Before publishing, advance package versions and exact cross-crate pins together, regenerate the guides and catalogs, verify the packaged dependencies from a fresh application, then requalify that revision. The performance records below refer to their stated versions.
+
 [Wishbone 0.0.5 and Wishbone Physics 0.0.4](../measurements/0d74ea6/README.md) passed the package checks and all 21 sustained comparisons. The [report](../measurements/0d74ea6/report/README.md) separates these results from the optimization targets across three sizes.
 
 [Wishbone 0.0.2 and Wishbone Physics 0.0.1](../measurements/a94382a/README.md) passed the sustained comparisons and package checks. The record distinguishes those comparisons from full logging and the separate PiP workloads.

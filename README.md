@@ -71,6 +71,10 @@ Start with [automatic placement](docs/readme/execution.md) and a resource budget
 
 ## Real-time mode
 
+<!-- repository-only -->
+**Checkout feature.** The CPU and CUDA prepared APIs below are available from this repository. The published `wishbone` and `wishbone-cuda` 0.0.5 packages predate `realtime`. Use the [Git installation](#smooth-a-live-signal) and preserve the resolved revision in `Cargo.lock`. When combining Wishbone and Wishbone Physics, use the same revision for both.
+<!-- end-repository-only -->
+
 When a sensor or simulation sets the pace, you can move memory allocation and planning outside the update loop. Enable the optional `realtime` feature to prepare a `map`, `stencil` or `convolution` on a fixed-shape tensor. It supports real and complex values in `F32` and `F64`.
 
 1. **Prepare once.** Choose `SAME_OBJ` or `NEW_OBJ` as usual. Call `prepare_realtime()?` before the operation. Wishbone captures the formula and reserves its working memory.
