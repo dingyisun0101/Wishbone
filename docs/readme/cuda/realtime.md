@@ -49,8 +49,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - **Selected positions**. Pass distinct one-based positions. You can write anywhere, including at positions outside the selection. Only selected values are readable between steps. Adjacent positions share a transfer. Use `observe_components([])` if you need only the success or error status.
 - **Final result**. With a selection, call `finish()?` outside the loop. It waits for any outstanding step, downloads the full field and publishes it, including subsequent input writes. Dropping the session or failing to finish leaves a borrowed tensor as it was when observation began.
 
+## Measure the time to a usable result
+
+In the [0.0.6 latency study](../../measurements/9fb2444/README.md#prepared-cuda-latency), reading selected probes reduced the median of the three p50 times from 88.60 µs to 16.84 µs without the competing workload. Under contention the same selection took 190.46 µs. Time from submission to a usable result includes waiting for other work.
+
+![Full-field and selected-probe latency. The longest step with competing GPU work was 769.7 µs.](../../figures/cuda-latency.svg)
+
+The three marks summarize different statistics from the [step measurements](../../measurements/9fb2444/latency.csv). Each mode ran three trials. The plot shows the median p50, the largest p99 and the largest single observation across those trials.
+
 ## Keep the host responsive
 
 Use `execute()` when the caller can wait. For asynchronous operation, submit one step and check once whenever the host has time. `Pending` leaves the request outstanding. `Complete` makes the result available once. A second submission returns `Busy`. If collecting a result returns `Busy`, the worker lacked CPU capacity and you may resubmit. Correct arithmetic errors before retrying. Retire a calculation after `Device`. Keep the fixed-size `StepError` in time-sensitive code and format or box it elsewhere.
+
+```mermaid
+flowchart TD
+    R["Ready"] --> S["Submit one step"]
+    S --> P["Poll try_complete"]
+    P -->|Pending| W["Continue other host work"]
+    W --> P
+    P -->|Complete| C{"Step outcome"}
+    C -->|Success| V["Read selected components"]
+    V --> R
+    C -->|Busy| R
+    C -->|Arithmetic error| F["Correct the input before retrying"]
+    F --> R
+    C -->|Device failure| X["Retire this calculation"]
+```
 
 Preparation allocates device and host buffers, loads the kernel, warms the stream and starts one worker. The worker performs CUDA calls and waits for device completion. Even a dedicated stream can wait behind other work. Measure the full interval from input to usable result under realistic contention. See the [latency benchmark](../../../benches/README.md#prepared-cuda-latency). Wishbone provides no hard deadline or automatic cancellation.

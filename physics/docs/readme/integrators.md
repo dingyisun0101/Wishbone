@@ -11,6 +11,10 @@ Start with a system whose trajectory or equilibrium distribution you can check. 
 | `VelocityVerlet` | ½ | −¾ | Evaluate position-dependent forces around a full drift. |
 | `RungeKutta4` | 13/24 | −5/6 | Evaluate four coupled trial stages. |
 
+The exact solution at time 1 is `(cos(1), −sin(1))`. Both Euler variants predict the same velocity here. Their different drift rules put them on opposite sides of the exact position.
+
+![Absolute position and velocity errors after one unit step. Runge–Kutta 4 has the smallest errors for this step.](../figures/oscillator.svg)
+
 For underdamped Langevin motion, `Baoab` inserts an Ornstein–Uhlenbeck velocity update between two half drifts, with half kicks at the ends. It requires a bath and a random stream.
 
 ## Check the step size

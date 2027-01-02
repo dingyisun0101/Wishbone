@@ -73,6 +73,19 @@ Start with [automatic placement](docs/readme/execution.md) and a resource budget
 
 ## Parallel calculations
 
+<!-- repository-only -->
+```mermaid
+flowchart TD
+    A{"What is independent?"}
+    A -->|Entries of one object| B["Use the object's map method"]
+    A -->|Two calculations| C["Use parallel::join"]
+    A -->|Jobs in a batch| D["Use parallel::map"]
+    B --> E["Schedule numerical work within the active budget"]
+    C --> E
+    D --> E
+```
+<!-- end-repository-only -->
+
 The runtime chooses how many CPU workers an operation can use. For example, a tensor's `.map(...)` builds a scalar expression once and evaluates it across the entries. You never have to split the tensor into jobs.
 
 Use `parallel::join` for two independent calculations or `parallel::map` for a batch of independent jobs, such as one calculation per initial condition. Both come through the prelude. The example gives the application four workers, then releases two before the next batch.
@@ -134,7 +147,7 @@ The particle benchmark measures a complete update. Wishbone matches the particle
 Workload size and logging matter. With full diagnostic summaries across three sizes, 27 comparisons passed, 34 failed and two were inconclusive. Separate ordered-ring and stochastic trajectory replays matched the reference values but took longer than the direct loops. See [how to measure your workload](docs/readme/performance.md).
 
 <!-- repository-only -->
-[Release evidence](docs/measurements/a94382a/README.md) · [All studies](docs/measurements/README.md) · [Reproduce the checks](benches/README.md)
+[Plot of all 21 workloads](docs/readme/performance.md#reading-the-sustained-comparison) · [Release evidence](docs/measurements/a94382a/README.md) · [All studies](docs/measurements/README.md) · [Reproduce the checks](benches/README.md)
 <!-- end-repository-only -->
 
 ## Wishbone and Wishbone Physics
@@ -254,6 +267,10 @@ fn main() -> wishbone::Result<()> {
 The second output is 1 because the filter retained the first output of 2. If `execute()` returns `Busy`, the new reading is still in position 1 and position 2 still holds the previous output. The application can retry that reading or replace it with the next one.
 
 ## Documentation
+
+<!-- repository-only -->
+The [visual guide](docs/README.md) links the flowcharts, measured performance plots and worked examples for both crates.
+<!-- end-repository-only -->
 
 | I want to… | Start here |
 | --- | --- |

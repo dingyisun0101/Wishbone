@@ -61,6 +61,22 @@ All five addresses agree in the original table. In the reordered view, mode −1
 
 In the [particle demonstration](../../README.md#matching-particles-across-two-fields), both instruments observe the same particles. Create `IndexSet::new(["A", "B"])` once and derive both axes from it. Keep the indices beside their values as you sort each field. `Pairing::ALIGNED` can then match A with A.
 
+```mermaid
+flowchart LR
+    subgraph X["Position field"]
+        A["First · A · z = 3"]
+        B["Second · B · z = 6"]
+    end
+    subgraph V["Velocity field"]
+        VB["First · B · vz = 4"]
+        VA["Second · A · vz = −2"]
+    end
+    A --> ZA["A · 3 + 0.5 × (−2) = 2"]
+    VA --> ZA
+    B --> ZB["B · 6 + 0.5 × 4 = 8"]
+    VB --> ZB
+```
+
 If two instruments use different catalogues, reconcile their identifiers at the input boundary. Check for duplicates, missing observations and mismatched populations. Wishbone can check the identities you give it. It cannot deduce that two different instrument codes refer to the same sample.
 
 ## Reuse a coordinate mapping

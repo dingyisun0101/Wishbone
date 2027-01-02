@@ -4,6 +4,20 @@
 
 Suppose you are advancing a particle simulation. You might want to **try** a step while keeping the current positions for comparison, or **take** the step and update those positions. The arithmetic is identical. With `result_in`, you choose whether the result belongs to a new mathematical object or the same one.
 
+```mermaid
+flowchart TD
+    Q{"Keep the original for comparison?"}
+    Q -->|Yes| N["Borrow and select NEW_OBJ"]
+    Q -->|No| I{"Can the operation retain identity?"}
+    I -->|No| N
+    I -->|Yes| D{"Does the Rust type change?"}
+    D -->|No| S["Borrow exclusively and select SAME_OBJ"]
+    D -->|Dtype conversion| O["Move the owner and select SAME_OBJ"]
+    N --> A["Finish to obtain the independent result"]
+    O --> B["Rebind the converted owner"]
+    S --> C["Finish to release the borrow"]
+```
+
 The examples below illustrate the [current Wishbone API](../contracts/api/README.md). Use `wishbone::prelude::*` as described in the [import guide](README.md#choosing-imports). Assume the application has [set up the runtime](../contracts/api/runtime.md#runtime-access) and the two tensors have matching domains, dtypes and particle indices.
 
 **Try the step.** Keep the current positions and calculate a separate candidate.

@@ -4,6 +4,10 @@
 
 For a free particle, a bath with relaxation rate γ damps the velocity by exp(−γ Δt). Each independent component receives Gaussian noise with variance **(k_B T/m) [1 − exp(−2γ Δt)]**. Let a be the damping multiplier rounded to the chosen dtype. `Bath::velocity_step` uses (1 − a)(1 + a) for the variance factor, so the stationary variance matches the multiplier actually applied. Positive friction that rounds to a = 1 returns an error. Choose a finer dtype or a longer physically appropriate interval. Zero friction gives a = 1 with no noise.
 
+For a free particle at positive temperature, divide the added velocity variance by the equilibrium variance `k_B T / m`. The result is `1 − exp(−2γ Δt)`. At `γ Δt = 1` about 37% of the starting velocity remains in the conditional mean, while the noise supplies about 86% of the equilibrium variance.
+
+![The retained velocity multiplier decays to zero as the relative noise variance approaches one.](../figures/thermal.svg)
+
 ## Repeat the next event
 
 This one-dimensional experiment checks the first step *after* a checkpoint. The acceleration callback returns zero. The bath supplies the random change.

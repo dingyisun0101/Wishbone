@@ -1,6 +1,6 @@
 # Wishbone user memos
 
-[Wishbone](../../README.md) · [API catalog](../catalog/README.md) · [Contracts](../contracts/api/README.md)
+[Wishbone](../../README.md) · [API catalog](../catalog/README.md) · [Contracts](../contracts/api/README.md) · [Visual guide](../README.md)
 
 Start with the [two-particle example](../../README.md#quick-start). These memos follow the same data from the first calculation through a restart. Each memo can also answer a single design question.
 
@@ -37,6 +37,6 @@ Use the [CUDA guide](cuda/README.md) for both Wishbone and Wishbone Physics. Sta
 
 Begin with `use wishbone::prelude::*;`. Start the runtime once for managed work. Scalar inputs and index definitions can come first. Libraries can use the existing runtime. Write `wishbone::Result<T>` if another `Result` is already in scope.
 
-Add a subject where it is used, for example `use wishbone::graph::*;` for graph operations. Name specialist options explicitly, such as `use wishbone::graph::projection::{LoopCount, Projection};`. An import makes names available. The Cargo feature determines which backends are built, and runtime policy determines which can execute a call.
+The prelude includes `parallel` and `random` as modules. For a graph calculation, add `use wishbone::graph;` and qualify subject names when different disciplines share a term. Name specialist options explicitly, such as `use wishbone::graph::projection::{LoopCount, Projection};`. An import makes names available. The Cargo feature determines which backends are built, and runtime policy determines which can execute a call.
 
 [Import rules](../contracts/api/imports.md) · [Name index](../catalog/names.md) · [Instructions for AI assistants](../../README.md#using-wishbone-with-an-ai-assistant)

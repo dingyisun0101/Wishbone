@@ -4,6 +4,17 @@
 
 Choose an accepted step as the checkpoint boundary. For a coupled experiment, give all records the same experiment ID and step number. A valid checksum on two files cannot tell you that they describe different steps.
 
+```mermaid
+flowchart TD
+    A["Select records from one accepted step"] --> B{"Same experiment and step?"}
+    B -->|No| X["Reject the mixed records"]
+    B -->|Yes| C["Verify each snapshot and restore the model"]
+    C --> D["Resume with the saved event number and random stream"]
+    D --> E{"Does the next accepted step match the reference?"}
+    E -->|No| F["Check model settings, units, precision and stream mapping"]
+    E -->|Yes| G["Continue the trajectory"]
+```
+
 | Record | What it preserves |
 | --- | --- |
 | `Motion` with its stream | Positions, velocities, masses, statuses, time and next event |

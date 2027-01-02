@@ -30,6 +30,17 @@ fn main() -> Result<()> {
 
 Wishbone converts between Rust objects and an immutable snapshot. `parts()` exposes the manifest, digest and payload regions for the caller's storage or transport. Preserve all referenced regions. When receiving parts, use `Snapshot::from_parts` and verify the required roots. Check the expected digest against a trusted record if provenance matters.
 
+```mermaid
+flowchart TD
+    A["One accepted state with shared indices"] --> B["Serialize the dataset"]
+    B --> C["Manifest, digest and referenced regions"]
+    C --> D["Application stores or transports all parts"]
+    D --> E["Reconstruct the snapshot from its parts"]
+    E --> F{"Required roots verify?"}
+    F -->|No| G["Reject the checkpoint"]
+    F -->|Yes| H["Restore and compare the next step with an uninterrupted run"]
+```
+
 Never edit serialized data manually. Restore a working object, make the correction through its API and capture a new revision. Test the next accepted step against an uninterrupted run before relying on a restart path.
 
 [Serialization API](../contracts/api/datasets.md) · [Verification boundary](../contracts/integrity.md#verification-boundary) · [Randomness](randomness.md)

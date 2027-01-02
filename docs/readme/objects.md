@@ -4,6 +4,19 @@
 
 An ensemble of *n* three-dimensional positions has 3*n* components. The best representation depends on what the next operation means.
 
+```mermaid
+flowchart TD
+    A{"What does the data describe?"}
+    A -->|One value| S["Scalar"]
+    A -->|Relations| G["Graph"]
+    A -->|Indexed components| B{"Can membership change?"}
+    B -->|Yes| F["Family of fixed-shape members"]
+    B -->|No| C{"What do the axes mean?"}
+    C -->|One component axis| V["Vector"]
+    C -->|Rows and columns| M["Matrix"]
+    C -->|General fixed axes| T["Tensor"]
+```
+
 | Operation you intend | Object | What remains fixed |
 | --- | --- | --- |
 | Choose Δt | `Scalar<Real, F64>` | One real value at the selected precision |

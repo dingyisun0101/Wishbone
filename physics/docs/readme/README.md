@@ -1,6 +1,6 @@
 # Wishbone Physics user memos
 
-[First experiment](../../README.md#one-step-of-a-harmonic-oscillator) · [Physics catalog](../catalog.md) · [Numerical library](../../../README.md) · [GPU execution in Wishbone](../../../docs/readme/cuda/README.md)
+[First experiment](../../README.md#one-step-of-a-harmonic-oscillator) · [Physics catalog](../catalog.md) · [Numerical library](../../../README.md) · [Visual guide](../../../docs/README.md) · [GPU execution in Wishbone](../../../docs/readme/cuda/README.md)
 
 ## Design an experiment
 

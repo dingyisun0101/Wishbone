@@ -14,6 +14,21 @@ When migrating a function, separate the mathematical operation from the model th
 
 A call site supplies a typed implementation family to `accelerator::enter`. A host-only operation rejects required GPU placement even if its display name matches a CUDA operation. Display names only identify observations and errors. Admitting a family permits a device request. The CUDA adapter and the launch checks both use `Precision::supports` for the concrete operation. A device must still meet domain, shape, layout, policy and resource constraints.
 
+```mermaid
+flowchart TD
+    R["Typed operation and destination"] --> V["Check domain, dtype, axes and invariants"]
+    V --> P["Find eligible layouts and kernels"]
+    P --> C{"Placement and policy satisfied?"}
+    C -->|No| E["Report an error before publication"]
+    C -->|Yes| B["Reserve workspace and worker capacity"]
+    B -->|Unavailable| E
+    B -->|Admitted| K["Execute the chosen implementation"]
+    K -->|Failure| E
+    K -->|Success| O["Commit this step to its destination"]
+    O --> T["Record eligible observations"]
+    E --> T
+```
+
 The [planning module](../../src/runtime/planning.rs) compares setup cost amortized over a reuse estimate plus the cost per step. Sparse row selection estimates bytes moved and accelerator placement estimates elapsed time. Each comparison uses one unit throughout. Device residency can remove an upload cost. Expected reuse never establishes residency. Capacity checks include live inputs, scratch and output sizes with checked addition. A projection cannot authorize an allocation. The owning budget or device must still admit it.
 
 ## Ownership

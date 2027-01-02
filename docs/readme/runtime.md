@@ -10,11 +10,37 @@ Start the runtime before allocating tensor storage, sampling, serializing or usi
 
 The application receives the sole `RuntimeOwner` at startup. A library gets a read-only view with `Runtime::current()?`. Inspect `.resources().ceiling` and `.resources().limit` even if logging is off.
 
+```mermaid
+flowchart TD
+    A{"Who starts the work?"}
+    A -->|Application| O["start returns the runtime owner"]
+    A -->|Task scheduler| H["start_managed returns the host owner"]
+    H --> G["Reserve a grant for each task"]
+    G --> R["Enter the task with run"]
+    O --> W["Calculate under the process budget"]
+    R --> T["Calculate under the task budget"]
+    T --> V["Runtime::current reads the active limits"]
+    W --> V
+```
+
 Use an ordinary tensor `.map(...)` for one expression over entries. Use [`parallel::map`](../../README.md#parallel-calculations) when each input starts an independent job. Use `parallel::join` for a pair. Extra jobs wait or run in sequence. Each task may borrow its own mutable state. If a job fails, inspect `error.branches` for all failures in input order. Other successful jobs keep their changes.
 
 An application can lower its limit with `owner.resources().resize(CPU, threads(2))?.wait()?`. A scheduler uses `host.allocation(&task)` in place of `owner.resources()`. The owner can raise the limit again up to the original ceiling if sufficient capacity remains. A smaller budget applies to new work immediately. Wait for existing work to drain before giving those workers to another task.
 
 Use `.collect(TRACE).log_from(IMPORTANT)` to inspect changes with `statistics().allocation_events()`. Successful changes use `IMPORTANT`, refusals use `CRITICAL`, and ordinary participation uses `NORMAL`. `statistics().allocations()` counts changes and refusals separately from mathematical operations. The default threshold records refusals.
+
+```mermaid
+sequenceDiagram
+    participant Owner
+    participant Runtime
+    participant Work as Existing jobs
+    Owner->>Runtime: Reduce the limit from eight to four workers
+    Runtime-->>Owner: Return an adjustment handle
+    Note over Runtime,Work: Six workers remain active. New admissions wait.
+    Work-->>Runtime: Two workers finish
+    Runtime->>Runtime: Record completion if logging permits
+    Runtime-->>Owner: wait returns and four slots can be reassigned
+```
 
 ## Measure a task inside a long-lived worker
 

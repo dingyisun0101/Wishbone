@@ -30,4 +30,17 @@ Use `Categorical` for a population of named categories with exact counts. A prop
 
 Choose `(&mut state).result_in(SAME_OBJ).sweep(propose)?.finish()` for an in-place sweep. Return `Some(discrete::Change::Assign { site, label })` or `Some(discrete::Change::Copy { source, destination })` inside `Ok`. Sites use one-based flat positions. Copy reads the current source category. Each effective replacement updates two counts. If a proposal fails, Wishbone reverses prior replacements and leaves the sweep clock unchanged. External effects such as consuming a random stream remain the caller's responsibility. With `(&state).result_in(NEW_OBJ)` the original population stays available.
 
+```mermaid
+flowchart TD
+    A["Start an in-place sweep"] --> B["Read the current labels and counts"]
+    B --> C{"Next proposal"}
+    C -->|Assign or copy| D{"Valid sites and category?"}
+    D -->|Yes| E["Journal any change and update both bins"]
+    E --> B
+    D -->|No| F["Undo changes in reverse order"]
+    C -->|Error| F
+    F --> G["Keep the previous clock"]
+    C -->|None| H["Commit the counts and advance the clock"]
+```
+
 [Threshold](../catalog.md#threshold) · [Categorical](../catalog.md#categorical) · [Reference scenarios](../../tests/scenarios/mod.rs)

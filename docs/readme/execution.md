@@ -15,6 +15,22 @@ An explicit requirement that cannot be satisfied returns an error. Automatic pla
 
 In [real-time mode](runtime.md#when-the-application-supplies-the-clock), `AUTOMATIC` and `CPU` both select the calling CPU thread for every prepared step. With both `cuda` and `realtime`, request `GPU` or `Execution::device(handle)` before preparation to [keep a field on the device](cuda/realtime.md). Placement stays fixed for the lifetime of the calculation.
 
+```mermaid
+flowchart TD
+    S{"Prepared real-time step?"}
+    S -->|Yes| P{"Explicit device request?"}
+    P -->|No| H["Run on the calling CPU thread"]
+    P -->|Yes| G{"Eligible kernel and admitted device?"}
+    S -->|No| C{"Placement for this operation"}
+    C -->|CPU| W["Use the CPU budget"]
+    C -->|GPU or a device| G
+    C -->|Automatic| A["Compare eligible paths including transfer cost"]
+    A --> W
+    A --> D["Run on the device"]
+    G -->|Yes| D
+    G -->|No| E["Return a placement error"]
+```
+
 For NVIDIA devices, [enable the `cuda` feature and verify placement](cuda/setup.md). Check [operation coverage](cuda/operations.md) for the required domain, dtype and shape. A device requirement stays in effect until the chain changes placement or ends.
 
 ## Follow the data across a boundary

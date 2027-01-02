@@ -30,6 +30,17 @@ Use Wishbone operations for all mathematical work. If a formula has no single me
 | Choose execution or inspect runtime costs | [`Runtime`](runtime.md#runtime), [`RuntimeConfig`](runtime-configuration.md#runtimeconfig), [`execute_on`](types.md#calculation), [`Statistics`](runtime-statistics.md#statistics) |
 | Capture, verify or restore data in memory | [`Dataset`](serialization.md#dataset), [`Snapshot`](serialization.md#snapshot), [`Restored`](serialization.md#restored), [immutable regions](serialization-region.md) |
 
+```mermaid
+flowchart TD
+    A["Describe the mathematical operation"] --> B["Search path and description across all usage groups"]
+    B --> C{"Direct operation available?"}
+    C -->|Yes| D["Match receiver bounds, dtype, inputs and output"]
+    D --> E["Check the destination and verify the declaration"]
+    C -->|No| F{"Can existing operations express it?"}
+    F -->|Yes| D
+    F -->|No| G["Report the missing primitive"]
+```
+
 ## Choose the receiver and destination
 
 Start with `use wishbone::prelude::*;`. The application starts the runtime once. For an ordinary calculation, select the [destination](../readme/result-in.md) with [`result_in`](prelude.md#resultin), chain operations, propagate failures with `?` and call [`finish`](types.md#calculation). Match the domain and dtype of the operands. Use an explicit conversion when a different dtype is needed.

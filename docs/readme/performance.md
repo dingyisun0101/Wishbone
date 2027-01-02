@@ -15,6 +15,16 @@ How long does it take to advance the ensemble by one accepted step? Decide first
 
 If initialization costs an extra 40 ms and saves 2 µs per step, the savings equal the extra cost after 20,000 steps. Count a layout change on every step as a recurring cost. If a plan saves no recurring time, more repetitions cannot pay back extra setup.
 
+![An extra 40 ms at setup breaks even after 20,000 steps if each saves 2 µs.](../figures/setup-cost.svg)
+
+## Reading the sustained comparison
+
+Divide Wishbone's recurring time by the time of the fastest eligible independent reference for the same workload. The vertical line at 1 marks equal time. In the [0.0.2 study](../measurements/a94382a/report/README.md#sustained-performance), even the upper endpoint of each measured interval had to stay at or below 1.10. The field update took about 79% of its reference time. Three matrix workloads took slightly longer than their references and still met the criterion.
+
+![Twenty-one large workloads sorted by relative time. All interval upper endpoints fall below the 1.10 limit.](../figures/sustained.svg)
+
+The [source table](../measurements/a94382a/report/critical.csv) records the ratio and its interval for each size. The plot uses the large workloads and critical-only logging. Small inputs, different references and diagnostic logging can give quite different results.
+
 ## Verify mixed execution
 
 Use a fresh [task grant](runtime.md#measure-a-task-inside-a-long-lived-worker) for each independent calculation. A visible GPU, an assigned device and a completed GPU operation answer different questions.

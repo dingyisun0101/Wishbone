@@ -18,6 +18,19 @@ Wishbone Physics is a Rust library for simulating particles, fields, evolving ne
 
 `wishbone_physics::prelude::*` brings in the Wishbone prelude and the common types `Quantity`, `Mass`, `TimeStep`, `Motion`, `Particle`, `Population`, `Status` and `Integrator`. Add the module for your model. For example, import `wishbone_physics::{fields, mechanics}` and use `fields::SpringChain` with `mechanics::Stiffness`. Pair laws live in `interactions`, baths in `thermal`, bonds in `network` and discrete states in `discrete`. Import numerical subjects through `wishbone_physics::wishbone`.
 
+<!-- repository-only -->
+```mermaid
+flowchart TD
+    A{"What evolves?"}
+    A -->|Particles| P["Motion and mechanical quantities"]
+    P -->|Pair forces| I["interactions"]
+    P -->|Persistent bonds| N["network"]
+    P -->|Thermal fluctuations| T["thermal"]
+    A -->|Whole spring chain| F["fields"]
+    A -->|Thresholds or categories| D["discrete"]
+```
+<!-- end-repository-only -->
+
 Use `parallel::map` across independent trajectories. Inside a trajectory, ordinary operations such as a tensor's `.map(...)` choose their own execution strategy. Keep dependent time steps and proposals within a categorical sweep in order. If one trajectory fails, `error.branches` identifies all failed inputs. Successful updates to separate trajectories remain in effect.
 
 ## Why the API distinguishes physical quantities
@@ -74,6 +87,8 @@ The [model benchmark](benches/models.rs) ran each [scenario](tests/scenarios/mod
 These measurements give a baseline for checking changes to the models. They cover small, fixed inputs on the CPU. For a large simulation, measure your actual system size, integration method and observation schedule.
 
 <!-- repository-only -->
+![Median and range of 11 runs per model. Chain fields took the longest and varied most.](docs/figures/scenarios.svg)
+
 [Recorded timings](../docs/measurements/a94382a/physics.csv) · [Benchmark procedure](../benches/README.md#physics-models)
 <!-- end-repository-only -->
 
