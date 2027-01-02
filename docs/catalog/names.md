@@ -305,7 +305,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `FamilyContents` | [`wishbone::types::FamilyContents`](types.md#familycontents) |
 | `Fidelity` | [`wishbone::graph::Fidelity`](graph.md#fidelity) |
 | `Fill` | [`Initial`](storage.md#initial) · [`wishbone::prelude::Fill`](prelude.md) · [`wishbone::storage::Fill`](storage.md#fill) |
-| `fill` | [`Storage`](storage.md#storage) |
+| `fill` | [`IndexedWords`](random.md#indexedwords) · [`Storage`](storage.md#storage) |
 | `fill_pairs` | [`PairSequence`](random.md#pairsequence) |
 | `finish` | [`Calculation`](types.md#calculation) · [`Observed`](realtime.md#observed) · [`Prepared`](realtime.md#prepared) |
 | `Fit` | [`wishbone::analysis::Fit`](analysis.md#fit) |
@@ -398,9 +398,11 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Increments` | [`wishbone::random::Increments`](random.md#increments) |
 | `Index` | [`Category`](root.md#category) · [`ObjectForm`](serialization.md#objectform) · [`wishbone::prelude::Index`](prelude.md#index) |
 | `index` | [`Edge`](graph.md#edge) · [`Incidence`](graph.md#incidence) · [`IndexSet`](prelude.md#indexset) |
+| `indexed` | [`RandomStream`](random.md#randomstream) |
 | `Indexed` | [`Search`](spatial.md#search) |
 | `indexed_pairs` | [`Random`](random.md#random) |
 | `INDEXED_SPLITMIX64` | [`Generator`](random-generator.md#generator) |
+| `IndexedWords` | [`wishbone::random::IndexedWords`](random.md#indexedwords) |
 | `Indexer` | [`ObjectForm`](serialization.md#objectform) · [`wishbone::indexing::mapping::Indexer`](indexing-mapping.md#indexer) |
 | `indexer` | [`TensorSource`](prelude.md#tensorsource) · [`Tensor`](prelude.md#tensor) |
 | `IndexerInfo` | [`wishbone::types::IndexerInfo`](types.md#indexerinfo) |
@@ -521,6 +523,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `NAME` | [`DType`](types.md#dtype) |
 | `Named` | [`Namespace`](random.md#namespace) · [`Roots`](serialization.md#roots) |
 | `Namespace` | [`wishbone::random::Namespace`](random.md#namespace) |
+| `native` | [`Scalar`](prelude.md#scalar) |
 | `Native` | [`wishbone::random::generator::Native`](random-generator.md#native) |
 | `NativeInfo` | [`wishbone::random::NativeInfo`](random.md#nativeinfo) |
 | `NativeStream` | [`ObjectForm`](serialization.md#objectform) · [`wishbone::random::NativeStream`](random.md#nativestream) |
@@ -904,6 +907,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `width` | [`Cells`](spatial.md#cells) |
 | `within_tolerance` | [`Scalar`](prelude.md#scalar) |
 | `WithoutReplacement` | [`wishbone::random::WithoutReplacement`](random.md#withoutreplacement) |
+| `word` | [`IndexedWords`](random.md#indexedwords) |
 | `Word` | [`wishbone::random::Word`](random.md#word) |
 | `workers` | [`Event`](runtime-diagnostics.md#event) |
 | `WORKING` | [`Restore`](serialization.md#restore) |

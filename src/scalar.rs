@@ -330,6 +330,17 @@ impl<D: Domain, T: DType> Scalar<D, T> {
 }
 /// Native literals are compiled at the requested dtype. Other encodings require a bit pattern.
 pub trait NativeLiteral: DType {}
+impl<T: NativeLiteral> Scalar<Real, T> {
+    /// Copy the exact Rust value of a real scalar for external I/O.
+    ///
+    /// This reverses native `scalar!` construction without conversion,
+    /// rounding, allocation, or access to a runtime. Packed encodings
+    /// without a matching native Rust type do not provide this method.
+    #[inline]
+    pub fn native(self) -> T::Word {
+        self.parts[0]
+    }
+}
 macro_rules! native {($($t:ident),*)=>{$(impl NativeLiteral for crate::$t{})*}}
 native!(
     I8, I16, I32, I64, I128, Isize, U8, U16, U32, U64, U128, Usize, F32, F64

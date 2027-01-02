@@ -179,6 +179,22 @@ fn splitmix(mut z: u64) -> u64 {
     z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
     z ^ (z >> 31)
 }
+/// First three coordinates shared by raw word access and typed distributions.
+pub(super) struct SplitPrefix(u64);
+impl SplitPrefix {
+    #[inline]
+    pub(super) fn new(seed: u64, step: u64, domain: u64) -> Self {
+        Self(mix(mix(splitmix(seed ^ 0x6a09e667f3bcc909), step), domain))
+    }
+    #[inline]
+    fn state(&self, item: u64, component: u64) -> u64 {
+        mix(mix(self.0, item), component)
+    }
+    #[inline]
+    pub(super) fn word(&self, Component(item, component, word): Component) -> u64 {
+        mix(self.state(item, component), word)
+    }
+}
 impl Words {
     pub(super) fn split(
         &mut self,
@@ -187,10 +203,8 @@ impl Words {
         domain: u64,
         Component(item, component, word): Component,
     ) {
-        let state = [step, domain, item, component]
-            .into_iter()
-            .fold(splitmix(seed ^ 0x6a09e667f3bcc909), mix);
-        self.split = Some((state, word));
+        let prefix = SplitPrefix::new(seed, step, domain);
+        self.split = Some((prefix.state(item, component), word));
     }
     pub(super) fn fork(&self, domain: u64) -> Self {
         let mut state = Self {

@@ -7,6 +7,8 @@ pub use pairs::{LatticePair, Origin, PairSequence, Quantization, StepLaw};
 mod distributions;
 pub use conditional::{ConditionalRows, Increments, Joint};
 mod engine;
+mod indexed;
+pub use indexed::IndexedWords;
 mod experiment;
 pub use experiment::{Experiment, Replicate};
 mod finite;
@@ -316,8 +318,7 @@ impl RandomStream {
                 ));
             }
             match shape {
-                Coordinates::Items(Items(first, k))
-                    if k > 0 && first.checked_add(n.saturating_sub(1) as u64 / k).is_some() => {}
+                Coordinates::Items(ref items) => items.validate(n)?,
                 Coordinates::Component(_) if N == 0 && law.raw() => {}
                 _ => return Err(invalid("invalid direct coordinates")),
             }

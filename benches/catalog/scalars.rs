@@ -89,6 +89,11 @@ pub fn check() {
             );
         }
     );
+    case!("Scalar.native", {
+        let bits = 0x7ff8_1234_0000_0001u64;
+        assert_eq!(scalar!(Real, F64, bits bits).native().to_bits(), bits);
+        assert_eq!(scalar!(Real, I32, -7).native(), -7);
+    });
     case!(
         "Scalar.new Scalar.components Scalar.is_finite scalar! Scalar.has_odd_reflection_count",
         {

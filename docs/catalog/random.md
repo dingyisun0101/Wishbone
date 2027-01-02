@@ -296,6 +296,21 @@ Integer displacements, their finite distribution and an explicit boundary map. P
 pub struct Increments<V, W, B>(pub V, pub W, pub B);
 ```
 
+## IndexedWords
+
+Reusable explicit SplitMix64 coordinates on a root stream. Read words in any order, including repeated or rejected samples.
+
+```text
+pub struct IndexedWords<'a> { /* private fields */ }
+```
+
+```text
+impl IndexedWords<'_>
+```
+
+- `pub fn word(&self, address: Component) -> Result<u64>` — Return one raw word at a zero-based item, component and local word index.
+- `pub fn fill(&self, items: Items, output: &mut [u64]) -> Result<()>` — Fill a caller’s buffer in item-major order from local word zero. No tensor is allocated. A partial final item is permitted.
+
 ## IntegerWeights
 
 An independent integer measure with logarithmic updates and order statistics.
@@ -691,6 +706,7 @@ pub struct RandomStream { /* private fields */ }
 impl RandomStream
 ```
 
+- `pub fn indexed(&self, step: u64, domain: impl Into<Namespace>) -> Result<IndexedWords<'_>>` — Prepare the seed, step and namespace once for raw word access. This leaves the stream’s ordinary sampling axes and cursor unchanged.
 - `pub fn new(seed: impl Into<Seeded>) -> Result<Self>` — Begin a stream without issuing a draw.
 - `pub fn branch(&self, name: &str) -> Result<Self>` — Derive a new purpose without advancing this stream.
 - `pub fn describe(&self) -> StreamInfo` — Inspect the resolved seed, generator, purpose and cursor.

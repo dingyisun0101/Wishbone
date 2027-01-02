@@ -31,6 +31,7 @@ Use `Scalar::new([re, im])` to combine two already wrapped real values. A zero i
 | Scalar | `new` | Array of one or two wrapped real values | `Scalar` with the corresponding domain and unchanged dtype |
 | Scalar | `new` | `Random` request | `Result` containing a sampled scalar or a sampling or runtime error |
 | Scalar | `components` | — | Ordered single-component `Scalar` values preserving every component bit |
+| Real scalar with a native encoding | `native` | — | Copy the exact Rust component for output or interchange. Works before setup and preserves signed zero and NaN payloads. |
 | Scalar | `convert` | Target component dtype | Either destination. Preserve the domain and component roles. A `SAME_OBJ` dtype change takes ownership. |
 | Scalar | `additive_inverse`, `complex_conjugate` | — | Either destination. Reverse every component sign or just the imaginary sign. |
 | Scalar | `scalar_addition`, `scalar_subtraction`, `scalar_multiplication`, `scalar_division` | Other `Scalar` | Either destination. Both operands must match in domain and dtype and support the operation. |

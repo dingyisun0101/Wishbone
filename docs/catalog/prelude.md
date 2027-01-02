@@ -1004,6 +1004,12 @@ impl<D: Domain, T: DType> Scalar<D, T>
 - `pub fn multiplicative_identity() -> Self` — Multiplicative identity in the declared domain and dtype.
 - `pub fn is_finite(&self) -> bool` — True when every component is finite, independent of storage.
 
+```text
+impl<T: NativeLiteral> Scalar<Real, T>
+```
+
+- `pub fn native(self) -> T::Word` — Copy the exact Rust value of a real scalar for external I/O.
+
 Direct trait implementations
 
 ```text

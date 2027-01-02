@@ -70,6 +70,21 @@ In indexed sampling, a draw identifies **one request**, regardless of the number
 
 For a numeric five-coordinate stream, select `Generator::INDEXED_SPLITMIX64`. Use `Draw::at(t).coordinates(domain, Items(first_item, components))` with a numeric domain or an exact domain name on the root stream. Here `t` is the iteration, `first_item` is a zero-based item offset and `components` is a positive count per item. For zero-based offset $j$ in canonical order the address uses item $\mathrm{first\_item}+\lfloor j/\mathrm{components}\rfloor$ and component $j\bmod\mathrm{components}$. The sampler supplies the local word number, starting at zero. `Word` as a law returns a wrapped unsigned 64-bit word. For a direct address, use `Draw::at(t).coordinates(domain, Component(item, component, word))` with `Word` and a scalar result. These explicit coordinates apply only to positional outputs. Reject combinations with a branch, label or partition origin.
 
+For simulations that alternate between blocks and individual retries, use
+`stream.indexed(step, domain)?` on the same root. The borrowed handle resolves
+the namespace once. Both operations use the existing explicit coordinates,
+require an active CPU-capable scope, and leave tensor axis bindings and the
+sequential cursor unchanged. These operations expose raw native words only.
+Use a typed distribution for transformed samples.
+
+| Operation | Native Rust reference | Wishbone |
+| --- | --- | --- |
+| First draw for item 4, component 1 | `block[1]` from a saved two-component block beginning at item 4 | `indexed.word(Component(4, 1, 0))?` |
+| Fill a caller-owned block | `out.copy_from_slice(&block)` | `indexed.fill(Items(4, 2), &mut out)?` |
+
+An empty destination consumes nothing. Zero component counts and overflowing
+item ranges are rejected before writing. The final item may be partial.
+
 ### Stateful generation
 
 For a native sequential generator, use `NativeStream::new(Generator::PCG64, seed)?` with `Draw::NEXT`. The [native stream contract](../randomness.md#native-sequential-streams) preserves ordered access to six stateful generators. Explicit indexed requests on a native stream fail. No application has to manage worker-local streams.
