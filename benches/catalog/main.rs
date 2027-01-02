@@ -78,6 +78,8 @@ mod arithmetic;
 mod assignments;
 mod graphs;
 mod objects;
+#[cfg(feature = "realtime")]
+mod realtime;
 mod runtime_checks;
 mod sampling;
 mod scalars;
@@ -127,6 +129,8 @@ fn main() {
         );
         return;
     }
+    #[cfg(feature = "realtime")]
+    realtime::check();
     run(
         "Scalar.additive_identity Scalar.multiplicative_identity Scalar.numeric_order Scalar.within_tolerance Estimate.CorrelationTime Estimate.Variance Integral.CrossingPeriod Vector.new.estimate Vector.new.least_squares_fit Vector.new.trajectory_integral",
         analysis::statistics,

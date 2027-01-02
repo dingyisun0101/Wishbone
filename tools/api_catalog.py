@@ -1,6 +1,6 @@
 """Render the public Wishbone rustdoc surface as searchable Markdown.
 
-Run after cargo doc. Follow the module tables so old files in target/doc
+Run after cargo doc --features realtime. Follow the module tables so old files in target/doc
 and items in private modules cannot leak into the catalog. No network access.
 """
 import argparse

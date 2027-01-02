@@ -26,7 +26,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Alternative` | [`wishbone::runtime::Alternative`](runtime.md#alternative) |
 | `and` | [`Change`](types.md#change) |
 | `ARCHIVE` | [`Purpose`](serialization.md#purpose) |
-| `Arithmetic` | [`Category`](root.md#category) |
+| `Arithmetic` | [`Category`](root.md#category) · [`StepError`](realtime.md#steperror) |
 | `Arity` | [`wishbone::graph::Arity`](graph.md#arity) |
 | `array` | [`Domain`](types.md#domain) |
 | `as_tensor` | [`Family`](prelude.md#family) · [`Matrix`](prelude.md#matrix) · [`Vector`](prelude.md#vector) |
@@ -73,6 +73,9 @@ Search by public name. A calculation link starts from the named receiver after `
 | `bounds` | [`Cells`](spatial.md#cells) |
 | `branch` | [`RandomStream`](random.md#randomstream) |
 | `broadcast` | [`Tensor calculation`](calculate-tensor.md#broadcast) · [`TensorSource`](prelude.md#tensorsource) · [`View calculation`](calculate-view.md#broadcast) · [`ViewMut calculation`](calculate-viewmut.md#broadcast) |
+| `Builder` | [`PrepareRealtime`](realtime.md#preparerealtime) |
+| `Busy` | [`StepError`](realtime.md#steperror) |
+| `busy` | [`StepStatistics`](realtime.md#stepstatistics) |
 | `ByAxis` | [`wishbone::prelude::ByAxis`](prelude.md#byaxis) |
 | `ByIndex` | [`wishbone::prelude::ByIndex`](prelude.md#byindex) |
 | `ByPosition` | [`VertexIds`](graph.md#vertexids) |
@@ -118,6 +121,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `collection` | [`RuntimeConfig`](runtime.md#runtimeconfig) |
 | `Column` | [`wishbone::prelude::Column`](prelude.md#column) |
 | `COLUMN` | [`Role`](prelude.md#role) |
+| `completed` | [`StepStatistics`](realtime.md#stepstatistics) |
 | `COMPLETION` | [`ReportOrder`](runtime.md#reportorder) |
 | `Complex` | [`wishbone::prelude::Complex`](prelude.md#complex) |
 | `complex_conjugate` | [`Expression`](discrete.md#expression) · [`Family calculation`](calculate-family.md#complex_conjugate) · [`Matrix calculation`](calculate-matrix.md#complex_conjugate) · [`Scalar calculation`](calculate-scalar.md#complex_conjugate) · [`Tensor calculation`](calculate-tensor.md#complex_conjugate) · [`Vector calculation`](calculate-vector.md#complex_conjugate) · [`View calculation`](calculate-view.md#complex_conjugate) · [`ViewMut calculation`](calculate-viewmut.md#complex_conjugate) |
@@ -148,7 +152,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Convergence` | [`wishbone::analysis::Convergence`](analysis.md#convergence) |
 | `Conversion` | [`Category`](root.md#category) |
 | `convert` | [`CountedAssignment calculation`](calculate-countedassignment.md#convert) · [`Family calculation`](calculate-family.md#convert) · [`Matrix calculation`](calculate-matrix.md#convert) · [`Scalar calculation`](calculate-scalar.md#convert) · [`Tensor calculation`](calculate-tensor.md#convert) · [`Vector calculation`](calculate-vector.md#convert) · [`View calculation`](calculate-view.md#convert) · [`ViewMut calculation`](calculate-viewmut.md#convert) |
-| `convolution` | [`Family calculation`](calculate-family.md#convolution) · [`Matrix calculation`](calculate-matrix.md#convolution) · [`Tensor calculation`](calculate-tensor.md#convolution) · [`Vector calculation`](calculate-vector.md#convolution) · [`View calculation`](calculate-view.md#convolution) · [`ViewMut calculation`](calculate-viewmut.md#convolution) |
+| `convolution` | [`Family calculation`](calculate-family.md#convolution) · [`Matrix calculation`](calculate-matrix.md#convolution) · [`Preparation`](realtime.md#preparation) · [`Tensor calculation`](calculate-tensor.md#convolution) · [`Vector calculation`](calculate-vector.md#convolution) · [`View calculation`](calculate-view.md#convolution) · [`ViewMut calculation`](calculate-viewmut.md#convolution) |
 | `coordinate` | [`Error`](root.md#error) |
 | `Coordinate` | [`wishbone::indexing::Coordinate`](indexing.md#coordinate) |
 | `coordinates` | [`Draw`](random.md#draw) · [`Grid`](analysis.md#grid) |
@@ -265,6 +269,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Exclude` | [`Origin`](random.md#origin) |
 | `Excluded` | [`Bound`](random.md#bound) · [`wishbone::random::Bound::Excluded`](random.md#bound) · [`wishbone::random::Excluded`](random.md) |
 | `excluding` | [`IntegerWeights`](random.md#integerweights) |
+| `execute` | [`Prepared`](realtime.md#prepared) |
 | `execute_on` | [`Calculation`](types.md#calculation) · [`RuntimeConfig`](runtime.md#runtimeconfig) |
 | `Execution` | [`wishbone::runtime::Execution`](runtime.md#execution) |
 | `execution` | [`RuntimeConfig`](runtime.md#runtimeconfig) |
@@ -288,6 +293,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Factor` | [`wishbone::random::Factor`](random.md#factor) |
 | `faer` | [`Event`](runtime-diagnostics.md#event) · [`Record`](runtime.md#record) |
 | `Failed` | [`ReportFilter`](runtime.md#reportfilter) · [`wishbone::Failed`](root.md#failed) |
+| `failed` | [`StepStatistics`](realtime.md#stepstatistics) |
 | `failure` | [`Event`](runtime-diagnostics.md#event) |
 | `FAILURES` | [`Count`](random.md#count) |
 | `failures` | [`Record`](runtime.md#record) |
@@ -299,7 +305,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Fill` | [`Initial`](storage.md#initial) · [`wishbone::prelude::Fill`](prelude.md) · [`wishbone::storage::Fill`](storage.md#fill) |
 | `fill` | [`Storage`](storage.md#storage) |
 | `fill_pairs` | [`PairSequence`](random.md#pairsequence) |
-| `finish` | [`Calculation`](types.md#calculation) |
+| `finish` | [`Calculation`](types.md#calculation) · [`Prepared`](realtime.md#prepared) |
 | `Fit` | [`wishbone::analysis::Fit`](analysis.md#fit) |
 | `fix` | [`AxisSelection`](prelude.md#axisselection) |
 | `fixed` | [`Seed`](random.md#seed) |
@@ -465,7 +471,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `magnitude` | [`Expression`](discrete.md#expression) · [`Scalar calculation`](calculate-scalar.md#magnitude) |
 | `manifest` | [`Parts`](serialization-region.md#parts) |
 | `ManifestDigest` | [`wishbone::serialization::integrity::ManifestDigest`](serialization-integrity.md#manifestdigest) |
-| `map` | [`Family calculation`](calculate-family.md#map) · [`Matrix calculation`](calculate-matrix.md#map) · [`Tensor calculation`](calculate-tensor.md#map) · [`Vector calculation`](calculate-vector.md#map) · [`View calculation`](calculate-view.md#map) · [`ViewMut calculation`](calculate-viewmut.md#map) |
+| `map` | [`Family calculation`](calculate-family.md#map) · [`Matrix calculation`](calculate-matrix.md#map) · [`Preparation`](realtime.md#preparation) · [`Tensor calculation`](calculate-tensor.md#map) · [`Vector calculation`](calculate-vector.md#map) · [`View calculation`](calculate-view.md#map) · [`ViewMut calculation`](calculate-viewmut.md#map) |
 | `map_edges` | [`Graph calculation`](calculate-graph.md#map_edges) |
 | `Mapped` | [`wishbone::indexing::mapping::Mapped`](indexing-mapping.md#mapped) |
 | `Mapping` | [`wishbone::indexing::mapping::Mapping`](indexing-mapping.md#mapping) |
@@ -604,7 +610,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `Poisson` | [`wishbone::random::Poisson`](random.md#poisson) |
 | `Population` | [`Variance`](analysis.md#variance) |
 | `position` | [`Incidence`](graph.md#incidence) |
-| `Position` | [`AxisRef`](indexing.md#axisref) · [`Coordinate`](indexing.md#coordinate) · [`Member`](prelude.md#member) · [`wishbone::indexing::Coordinate::Position`](indexing.md#coordinate) · [`wishbone::prelude::Position`](prelude.md) |
+| `Position` | [`AxisRef`](indexing.md#axisref) · [`Coordinate`](indexing.md#coordinate) · [`Member`](prelude.md#member) · [`StepError`](realtime.md#steperror) · [`wishbone::indexing::Coordinate::Position`](indexing.md#coordinate) · [`wishbone::prelude::Position`](prelude.md) |
 | `POSITION` | [`Outcome`](random.md#outcome) |
 | `Power` | [`Regression`](analysis.md#regression) |
 | `power` | [`Expression`](discrete.md#expression) · [`Scalar calculation`](calculate-scalar.md#power) |
@@ -612,6 +618,10 @@ Search by public name. A calculation link starts from the named receiver after `
 | `PowerRadius` | [`StepLaw`](random.md#steplaw) |
 | `Precision` | [`wishbone::analysis::Precision`](analysis.md#precision) |
 | `Predicate` | [`wishbone::types::Predicate`](types.md#predicate) |
+| `Preparation` | [`wishbone::realtime::Preparation`](realtime.md#preparation) |
+| `prepare_realtime` | [`PrepareRealtime`](realtime.md#preparerealtime) |
+| `Prepared` | [`wishbone::realtime::Prepared`](realtime.md#prepared) |
+| `PrepareRealtime` | [`wishbone::realtime::PrepareRealtime`](realtime.md#preparerealtime) |
 | `PRESENCE` | [`Adjacency`](graph-projection.md#adjacency) |
 | `PRESERVE` | [`Boundary`](discrete.md#boundary) |
 | `previous` | [`Replacement`](statistics.md#replacement) |
@@ -638,7 +648,7 @@ Search by public name. A calculation link starts from the named receiver after `
 | `RationalOperation` | [`wishbone::analysis::RationalOperation`](analysis.md#rationaloperation) |
 | `raw` | [`LatticePair`](random.md#latticepair) |
 | `READ` | [`Restore`](serialization.md#restore) |
-| `read_component` | [`EntryMut`](types.md#entrymut) · [`Family`](prelude.md#family) · [`Histogram`](statistics.md#histogram) · [`Matrix`](prelude.md#matrix) · [`Tensor`](prelude.md#tensor) · [`Vector`](prelude.md#vector) · [`ViewMut`](prelude.md#viewmut) · [`View`](prelude.md#view) |
+| `read_component` | [`EntryMut`](types.md#entrymut) · [`Family`](prelude.md#family) · [`Histogram`](statistics.md#histogram) · [`Matrix`](prelude.md#matrix) · [`Prepared`](realtime.md#prepared) · [`Tensor`](prelude.md#tensor) · [`Vector`](prelude.md#vector) · [`ViewMut`](prelude.md#viewmut) · [`View`](prelude.md#view) |
 | `read_entry` | [`Storage`](storage.md#storage) |
 | `Real` | [`wishbone::prelude::Real`](prelude.md#real) |
 | `real_fourier_transform` | [`Vector calculation`](calculate-vector.md#real_fourier_transform) |
@@ -763,11 +773,13 @@ Search by public name. A calculation link starts from the named receiver after `
 | `start_managed` | [`RuntimeConfig`](runtime.md#runtimeconfig) |
 | `State` | [`wishbone::types::State`](types.md#state) |
 | `Statistics` | [`Category`](root.md#category) · [`wishbone::runtime::Statistics`](runtime.md#statistics) |
-| `statistics` | [`ExecutionScope`](runtime.md#executionscope) · [`Runtime`](runtime.md#runtime) |
-| `stencil` | [`Family calculation`](calculate-family.md#stencil) · [`Matrix calculation`](calculate-matrix.md#stencil) · [`Tensor calculation`](calculate-tensor.md#stencil) · [`Vector calculation`](calculate-vector.md#stencil) · [`View calculation`](calculate-view.md#stencil) · [`ViewMut calculation`](calculate-viewmut.md#stencil) |
+| `statistics` | [`ExecutionScope`](runtime.md#executionscope) · [`Prepared`](realtime.md#prepared) · [`Runtime`](runtime.md#runtime) |
+| `stencil` | [`Family calculation`](calculate-family.md#stencil) · [`Matrix calculation`](calculate-matrix.md#stencil) · [`Preparation`](realtime.md#preparation) · [`Tensor calculation`](calculate-tensor.md#stencil) · [`Vector calculation`](calculate-vector.md#stencil) · [`View calculation`](calculate-view.md#stencil) · [`ViewMut calculation`](calculate-viewmut.md#stencil) |
 | `step` | [`Cost`](runtime.md#cost) |
+| `StepError` | [`wishbone::realtime::StepError`](realtime.md#steperror) |
 | `StepLaw` | [`wishbone::random::StepLaw`](random.md#steplaw) |
 | `steps` | [`Calibration`](runtime.md#calibration) |
+| `StepStatistics` | [`wishbone::realtime::StepStatistics`](realtime.md#stepstatistics) |
 | `Storage` | [`Initial`](storage.md#initial) · [`ObjectForm`](serialization.md#objectform) · [`wishbone::storage::Storage`](storage.md#storage) |
 | `storage` | [`TensorInfo`](types.md#tensorinfo) |
 | `StorageInfo` | [`wishbone::storage::StorageInfo`](storage.md#storageinfo) |
@@ -886,8 +898,9 @@ Search by public name. A calculation link starts from the named receiver after `
 | `workers` | [`Event`](runtime-diagnostics.md#event) |
 | `WORKING` | [`Restore`](serialization.md#restore) |
 | `WORKSPACE` | [`Report`](runtime.md#report) |
-| `write_component` | [`EntryMut`](types.md#entrymut) · [`Family`](prelude.md#family) · [`Matrix`](prelude.md#matrix) · [`Tensor`](prelude.md#tensor) · [`Vector`](prelude.md#vector) · [`ViewMut`](prelude.md#viewmut) |
+| `write_component` | [`EntryMut`](types.md#entrymut) · [`Family`](prelude.md#family) · [`Matrix`](prelude.md#matrix) · [`Prepared`](realtime.md#prepared) · [`Tensor`](prelude.md#tensor) · [`Vector`](prelude.md#vector) · [`ViewMut`](prelude.md#viewmut) |
 | `write_entry` | [`Storage`](storage.md#storage) |
 | `write_slice` | [`Family`](prelude.md#family) · [`Matrix`](prelude.md#matrix) · [`Tensor`](prelude.md#tensor) · [`Vector`](prelude.md#vector) · [`ViewMut`](prelude.md#viewmut) |
+| `WrongScope` | [`StepError`](realtime.md#steperror) |
 | `ZERO` | [`Boundary`](discrete.md#boundary) |
 | `ZERO_DIAGONAL` | [`Property`](prelude.md#property) |

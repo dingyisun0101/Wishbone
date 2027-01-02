@@ -46,6 +46,11 @@ def verify():
     suites["memos"] = suite_counts(memo_log.read_text())
     p.run("clippy.log", ["cargo", "clippy", *p.flags, "--all-targets", "--", "-D", "warnings"])
     tests("cpu", ["--no-fail-fast"])
+    rt = ["--features", "realtime", *p.features]
+    p.run("clippy-realtime.log", ["cargo", "clippy", *p.flags, *rt, "--all-targets", "--", "-D", "warnings"])
+    tests("realtime", [*rt, "--lib", "--test", "realtime", "--test", "realtime_managed"],
+          env={"CUDA_VISIBLE_DEVICES": ""})
+    tests("realtime-doc", [*rt, "--doc", "realtime"])
     tests("physics", ["-p", "wishbone-physics", "--no-fail-fast"])
     if args.cuda:
         workspace = ["--workspace", *p.features]

@@ -68,6 +68,8 @@ Wishbone manages uniform, sparse and dense storage. A write can trigger a change
 
 Start with [automatic placement](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/execution.md) and a resource budget. Use [runtime diagnostics](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/runtime.md) to see transfers, allocations and layout changes. The [mixed example](https://docs.rs/crate/wishbone/0.0.5/source/examples/mixed.rs) shows how to require different processors for successive operations. The [CUDA guide](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/cuda/README.md) explains how to check which steps ran on the GPU and what moved between processors. The [storage guide](https://docs.rs/crate/wishbone/0.0.5/source/docs/readme/layout.md) distinguishes the current layout choices from longer-term plans for optimization based on access history.
 
+If your application supplies the clock, enable the [`realtime` feature](https://docs.rs/crate/wishbone/0.0.5/source/docs/contracts/api/realtime.md) to prepare a fixed tensor formula once. Each call runs one CPU step on the caller’s thread using reserved memory. The host decides what to do if the CPU is busy or a result arrives late.
+
 ## Scientific reliability
 
 For a stochastic ensemble, give each random variable a named stream and each event a stable address. Checkpoint the fields and stream together. Preserve the units, model parameters and build information alongside them. Test the next step after restoring.

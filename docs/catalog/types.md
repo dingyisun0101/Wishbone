@@ -71,6 +71,8 @@ impl<T: State, S: Slot<T>> Calculation<T, S>
 Direct trait implementations
 
 ```text
+impl<'a, D: Domain, T: DType, const N: usize> PrepareRealtime for Calculation<Tensor<D, T, N>, &'a mut Tensor<D, T, N>>
+impl<D: Domain, T: DType, const N: usize> PrepareRealtime for Calculation<Tensor<D, T, N>, &Tensor<D, T, N>>
 impl<T: Debug, S: Debug> Debug for Calculation<T, S>
 ```
 

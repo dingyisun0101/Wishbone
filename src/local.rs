@@ -1,5 +1,6 @@
 //! A formula is built once. Every sample sees the same immutable input.
 mod cpu;
+mod evaluation;
 mod expression;
 pub(crate) mod projection;
 use crate::{

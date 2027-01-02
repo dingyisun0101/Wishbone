@@ -156,17 +156,7 @@ pub(super) fn evaluate<D: Domain, T: DType, const N: usize>(
             _ => {}
         }
     }
-    let (mut depth, mut peak) = (0usize, 0);
-    for step in &p.code {
-        match step {
-            Step::Sample(_) | Step::Constant(_) => depth += 1,
-            Step::Binary(_) => depth -= 1,
-            Step::Function(f) => depth -= f.arity() - 1,
-            _ => {}
-        }
-        peak = peak.max(depth);
-    }
-    debug_assert_eq!(depth, 1);
+    let peak = p.stack_depth();
     let axes = &v.plan.axes;
     let vector = if !checked && peak <= 8 && D::COUNT == 1 && matches!(T::NAME, "F64" | "F32") {
         v.dense()
@@ -197,55 +187,20 @@ pub(super) fn evaluate<D: Domain, T: DType, const N: usize>(
             }
             let dest = &mut chunk[j];
             j += 1;
-            if (0..N).any(|d| {
-                p.boundary[d] == Boundary::PRESERVE
-                    && (c[d] <= p.before[d] || axes[d].len - c[d] < p.after[d])
-            }) {
-                *dest = v.get(i);
-                continue;
-            }
             let locate = |mut e: crate::Error| {
                 e.owner_coordinate = v.plan.owner_coordinate(v.plan.resolve(i));
                 e.at(c.to_vec())
             };
-            let mut top = 0;
-            for &step in &p.code {
-                match step {
-                    Step::Sample(delta) => {
-                        let mut j = 0;
-                        let mut valid = true;
-                        for d in 0..N {
-                            let n = axes[d].len;
-                            let a = (c[d] - 1) as i128 + delta[d] as i128;
-                            let Some(k) = p.boundary[d].position(a, n) else {
-                                valid = false;
-                                break;
-                            };
-                            j = j * n + k;
-                        }
-                        stack[top] = if valid { v.get(j) } else { Scalar::zero() };
-                        top += 1;
-                    }
-                    Step::Constant(k) => {
-                        stack[top] = k;
-                        top += 1;
-                    }
-                    Step::Binary(op) => {
-                        top -= 1;
-                        stack[top - 1] = stack[top - 1].binary(op, stack[top]).map_err(locate)?;
-                    }
-                    Step::Function(f) => {
-                        let start = top - f.arity();
-                        stack[start] = f.evaluate(&stack[start..top]).map_err(locate)?;
-                        top = start + 1;
-                    }
-                    Step::Negate => stack[top - 1] = stack[top - 1].negated().map_err(locate)?,
-                    Step::Conjugate => {
-                        stack[top - 1] = stack[top - 1].conjugate().map_err(locate)?
-                    }
-                }
-            }
-            *dest = stack[0];
+            *dest = p
+                .evaluate_component(
+                    axes,
+                    (i, c),
+                    &mut stack,
+                    |j| v.get(j),
+                    Scalar::binary,
+                    std::convert::identity,
+                )
+                .map_err(locate)?;
         }
         Ok(())
     })

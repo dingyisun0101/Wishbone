@@ -265,15 +265,20 @@ impl<D: Domain, T: DType> Scalar<D, T> {
     }
     /// Fast preflight shared with kernels that subsequently write without rollback.
     #[inline]
-    pub(crate) fn check_binary(&self, op: Op, rhs: &Self) -> Result<()> {
-        let (reason, detail) = match op {
+    pub(crate) fn binary_issue(&self, op: Op, rhs: &Self) -> Option<(Reason, &'static str)> {
+        Some(match op {
             Op::Divide if rhs.is_zero_value() => {
                 (Reason::DivisionByZero, "divisor must be nonzero")
             }
             Op::Multiply if self.invalid_product(rhs) => {
                 (Reason::UndefinedProduct, "zero times infinity")
             }
-            _ => return Ok(()),
+            _ => return None,
+        })
+    }
+    pub(crate) fn check_binary(&self, op: Op, rhs: &Self) -> Result<()> {
+        let Some((reason, detail)) = self.binary_issue(op, rhs) else {
+            return Ok(());
         };
         Err(Error::new(
             op.name(),
@@ -285,6 +290,10 @@ impl<D: Domain, T: DType> Scalar<D, T> {
     /// Scalar kernel with no runtime lookup. The calling bulk operation supplies coordinates.
     pub(crate) fn binary(self, op: Op, rhs: Self) -> Result<Self> {
         self.check_binary(op, &rhs)?;
+        self.binary_validated(op, rhs)
+    }
+    /// Caller has checked the shared mathematical preconditions with `binary_issue`.
+    pub(crate) fn binary_validated(self, op: Op, rhs: Self) -> Result<Self> {
         let (x, y) = (self.parts.as_ref(), rhs.parts.as_ref());
         let mut value = Self::zero();
         let out = value.parts.as_mut();

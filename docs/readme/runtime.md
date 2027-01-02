@@ -6,6 +6,12 @@ Start the runtime once in the application when you need managed work. You can pr
 
 Start the runtime before allocating tensor storage, sampling, serializing or using `execute_on`. When a scheduler owns resource grants, run calculations inside its execution scope. A missing grant is an error, even with logging disabled. See the [setup rules](../contracts/api/runtime.md#when-setup-is-required).
 
+## When the application supplies the clock
+
+For a repeated `map`, `stencil` or `convolution` on a fixed tensor, enable `realtime` and import `wishbone::realtime::PrepareRealtime`. Pick the destination as usual. Call `prepare_realtime()?` before the formula, then call `execute()` once per update. The formula captures its constants during preparation. Use `write_component` for a changing input and `read_component` for an output.
+
+A successful call advances the tensor by one step. On `StepError::Busy` the state is unchanged, so the host can keep the last output or skip this update. A late success has already advanced the state. Measure elapsed time in the host. The calculation keeps its own counters and skips normal tracing. See the [execution contract and working example](../contracts/api/realtime.md) before choosing a time budget.
+
 ## Observe one interval
 
 Default logging collects critical events only. For a short investigation, enable `NORMAL` before taking the first statistics snapshot. This example updates the third component of a vector and inspects the interval containing the update.

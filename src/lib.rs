@@ -46,6 +46,8 @@ mod norm;
 mod objects;
 mod policy;
 pub mod random;
+#[cfg(feature = "realtime")]
+pub mod realtime;
 pub mod runtime;
 mod scalar;
 mod selection;

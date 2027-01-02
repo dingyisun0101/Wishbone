@@ -55,6 +55,11 @@ impl Drop for Permit<'_> {
         }
     }
 }
+#[cfg(feature = "realtime")]
+// The optional admission policy needs access to the private worker counters.
+#[path = "realtime/admission.rs"]
+mod realtime;
+
 impl Workers {
     pub(crate) fn new(quota: Quota) -> Result<Self> {
         Self::with_binding(quota, None)

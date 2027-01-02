@@ -27,6 +27,7 @@ For the signatures available in this checkout, use the [generated API catalog](.
 | [Borrow a family member or a subset](objects.md#indexed-families) | `borrow_member`, `borrow_members` |
 | [Construct, inspect and transform tensors](tensors.md#tensors) | `Tensor`, `View`, `ViewMut`, `Selection` |
 | [Calculate with tensors](tensors.md#arithmetic) | Explicit arithmetic methods, axis pairs, reductions and result destinations |
+| [Repeat a formula on the host’s clock](realtime.md) | `PrepareRealtime`, `prepare_realtime`, `Prepared`, `execute`, `StepError` |
 | [Evaluate a local formula](tensors.md#local-arithmetic) | `map`, `stencil`, `convolution`, `Boundary` |
 | [Construct vectors and matrices](objects.md#construction-and-access) | `Vector.new`, `Matrix.new`, `Vector.from_tensor`, `Matrix.from_tensor`, `Vector.borrow`, `Matrix.borrow` |
 | [Construct an indexed family](objects.md#constructing-a-family) | `Family.new`, `Family.from_members`, `Family.from_tensor`, `Family.borrow` |

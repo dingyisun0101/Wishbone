@@ -16,7 +16,11 @@ readme = "docs/readme/crates.md"
 publish = ["crates-io"]
 exclude = ["/docs/measurements/"]
 
+[package.metadata.docs.rs]
+features = ["realtime"]
+
 [features]
+realtime = []
 cuda = ["dep:wishbone-cuda"]
 
 [dependencies]

@@ -57,6 +57,7 @@ use wishbone::{prelude::*, graph::*, random::*};
 | `wishbone::discrete::*` | [Discrete boundaries](boundaries.md#discrete-boundaries), stencil and convolution conventions |
 | `wishbone::statistics::*` | [Histograms and counted assignments](histograms.md) and other mathematical statistics |
 | `wishbone::serialization::*` | [Datasets, snapshots, capture and reconstruction](datasets.md) |
+| `wishbone::realtime::*` | [Prepared CPU steps](realtime.md), available only with the `realtime` feature |
 | `wishbone::runtime::*` | [Execution policy](runtime.md), resources, reproducibility and monitoring |
 
 The runtime subject configures and measures execution. Mathematical statistics describe the data. Observing runtime costs requires no import from `statistics`. Application startup happens once, even when different modules use different subjects.
@@ -88,5 +89,5 @@ Keep specialist names out of the prelude and subject wildcard exports. Explicit 
 1. Give each symbol one documented home. Re-export selected names deliberately. Keep implementation modules private and avoid forwarding the entire crate root. A new public item never enters the prelude automatically.
 2. Use the prelude for the shared vocabulary above. Place other widely useful operations in their subject. Put specialist controls under the subject that owns their meaning. Record the import beside the operation. Adding a namespace does not add a second spelling of an operation.
 3. Keep choices on their types, such as `Pairing::ALIGNED`, `Reduction::SUM` and `Property::SYMMETRIC`. Preserve the [destination constants](README.md#argument-names) and the [runtime setup vocabulary](runtime.md#configuration) in their respective scopes.
-4. Keep imports independent of build features and runtime policy. For example, importing `runtime::*` neither compiles the CUDA backend nor selects a device. No import changes dtype, rounding, result identity, layout or execution.
+4. Enable optional capabilities in Cargo. Imports only bring the enabled names and traits into scope. For example, importing `runtime::*` neither compiles the CUDA backend nor selects a device. No import changes dtype, rounding, result identity, layout or execution.
 5. Check external callers with the prelude alone, each subject with the prelude, and all available subjects together. Exercise actual names and methods so ambiguous wildcard imports are diagnosed. Check that application error aliases coexist, that specialist names need their own import and that private internals remain unreachable. Repeat with each supported feature set.

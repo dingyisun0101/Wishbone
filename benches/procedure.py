@@ -195,9 +195,11 @@ class Procedure:
             raise ValueError(f"{name} failed ({result.returncode}), see {path}")
         return path
 
-    def executable(self, name, profile, env=None):
+    def executable(self, name, profile, env=None, *, features=None):
+        if features is None:
+            features = self.features
         log = "build.log" if name == "compare" else name + "-build.log"
-        path = self.run(log, ["cargo", profile, *self.flags, *self.features,
+        path = self.run(log, ["cargo", profile, *self.flags, *features,
                               "--bench", name, "--no-run", "--message-format=json"], env)
         programs = []
         for line in path.read_text().splitlines():
