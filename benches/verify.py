@@ -17,6 +17,12 @@ def suite_counts(log):
     return dict(zip(("passed", "failed", "ignored"), totals, strict=True))
 
 
+def check_sources(p):
+    p.run("python.log", [sys.executable, "-m", "unittest", "discover", "-s", "benches", "-v"])
+    p.run("fmt.log", ["cargo", "fmt", "--all", "--check"])
+    p.run("user-docs.log", [sys.executable, "tools/user_docs.py", "--check"])
+
+
 def verify():
     parser = argparse.ArgumentParser(description=__doc__)
     common(parser)
@@ -38,9 +44,7 @@ def verify():
         suites[name] = suite_counts(log.read_text())
         print(name, suites[name], flush=True)
 
-    p.run("python.log", [sys.executable, "-m", "unittest", "discover", "-s", "benches", "-v"])
-    p.run("fmt.log", ["cargo", "fmt", "--all", "--check"])
-    p.run("user-docs.log", [sys.executable, "tools/user_docs.py", "--check"])
+    check_sources(p)
     memo_args = (["--offline"] if args.offline else []) + (["--hardware"] if args.hardware else [])
     memo_log = p.run("memos.log", [sys.executable, "tools/test_memos.py", *memo_args])
     suites["memos"] = suite_counts(memo_log.read_text())

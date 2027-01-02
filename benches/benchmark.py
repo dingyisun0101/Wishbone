@@ -18,6 +18,17 @@ def compress(raw):
     return target
 
 
+def physics(proc):
+    log = proc.run("physics-bench.log", ["cargo", "bench", *proc.flags, *proc.features,
+                   "-p", "wishbone-physics", "--bench", "models"],
+                   {"WISHBONE_MEASURE": "", "WISHBONE_MEMORY_AUDIT": ""})
+    header = "scenario,repeats,median_ns,min_ns,max_ns"
+    output = log.read_text().splitlines()
+    start = output.index(header)
+    (proc.out / "physics.csv").write_text("\n".join(output[start:start + 7]) + "\n")
+    proc.info["physics"] = True
+
+
 def benchmark():
     parser = argparse.ArgumentParser(description=__doc__)
     common(parser)
@@ -58,14 +69,7 @@ def benchmark():
         write_json(out / "diagnostics.manifest.json", extra)
     print(f"Scheduled {len(manifest)} matched and {len(extra)} diagnostic processes", flush=True)
     catalog.run(proc, timed=True, hardware=args.cuda)
-    log = proc.run("physics-bench.log", ["cargo", "bench", *proc.flags, *proc.features,
-                   "-p", "wishbone-physics", "--bench", "models"],
-                   {"WISHBONE_MEASURE": "", "WISHBONE_MEMORY_AUDIT": ""})
-    header = "scenario,repeats,median_ns,min_ns,max_ns"
-    output = log.read_text().splitlines()
-    start = output.index(header)
-    (out / "physics.csv").write_text("\n".join(output[start:start + 7]) + "\n")
-    proc.info["physics"] = True
+    physics(proc)
     if "checkpoint" in cases:
         proc.run("interop.log", ["cargo", "test", *proc.flags, *proc.features,
                                  "--test", "checkpoint_reference", "--", "--test-threads=1"])

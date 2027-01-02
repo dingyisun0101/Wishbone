@@ -2,6 +2,29 @@
 
 Run the commands below from the repository root. Each command creates a new directory under `target` and prints its location. Supply `--output PATH` for a stable name. Use a fresh path for every run. Existing directories are never overwritten.
 
+## Choose a profile
+
+| Purpose | Command |
+| --- | --- |
+| Intermediate development, CPU | `python3 benches/fast.py` |
+| Intermediate development, including physical CUDA | `python3 benches/fast.py --cuda` |
+| Full verification and benchmarking, CPU | `python3 benches/verify.py && python3 benches/benchmark.py --suite all --diagnostics` |
+| Full verification and benchmarking, including physical CUDA | `python3 benches/verify.py --hardware && python3 benches/benchmark.py --suite all --cuda --diagnostics` |
+
+### Five-minute development profile
+
+Use **one** fast command per change. The 300-second budget includes compilation, tests, measurements and reporting. Reuse the Cargo cache between edits. A cold build, downloads or a busy build directory can consume the budget. Add `--offline` when the dependencies are cached.
+
+With cached dependencies on a 12-worker Linux allocation, the CPU run took 145 seconds and the physical CUDA run on an RTX 4090 took 166 seconds. Both rebuilt Wishbone and the comparison driver. These figures measure development turnaround on that host.
+
+The fast command checks Python, formatting and package guides, then runs the Wishbone and Wishbone Physics library and integration tests in one build with real-time support. With `--cuda` it first hides the device for host tests, then runs the hardware tests on the visible device. Both modes check the [API catalogs](#cover-the-public-api), time every available numerical fixture and all six physics scenarios, and run the comparison driver's correctness checks. CPU runs list the pending device entries.
+
+Each of the 21 large workloads runs once in automatic mode with critical logging and once with the Rust reference. The order alternates between workloads. Each process takes three samples of eleven repeated steps. The field references use the requested worker count. Other Rust references use one worker.
+
+Read `status.json` in the printed directory under `target/fast` first. A timeout stops the process tree, records `incomplete` and returns exit code 124. A failed check returns a nonzero code. Only a passed run has usable development results. Inspect `summary.json` for coverage and `timings.csv` for medians in microseconds. Setup and first use are separate from recurring time per step. A ratio above one means that automatic execution took longer per step than that Rust reference. Logs, raw samples, catalog details and hardware settings stay in `run/`.
+
+Use these short samples to spot changes worth investigating. The [full procedure](#check-a-checkout) also checks the feature combinations, Clippy, memo examples, doctests and backend probes, then measures multiple sizes, implementations and repeated blocks. Only the [full release procedure](../docs/contracts/release.md#evidence-for-a-release) can establish readiness. Run the [prepared CUDA latency trials](#prepared-cuda-latency) separately for real-time evaluation.
+
 ## Prerequisites
 
 - Use a recent stable Rust toolchain with Rust 2024 support, rustfmt and Clippy. The build uses `Cargo.lock`. The native dependencies of `rug` need a C toolchain, GNU Make and the usual GMP build tools. For cached builds add `--offline`. Otherwise allow Cargo to fetch the locked dependencies.
