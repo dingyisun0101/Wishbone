@@ -1,6 +1,6 @@
 //! CUDA-allocated page-locked host storage. A raw block has no readable
 //! contents. Typed access starts only after a successful transfer or a
-//! synchronized device write to a mapped scalar.
+//! synchronized device write to mapped host memory.
 use super::super::{Context, Engine};
 use super::{Destination, Failure, Result, check, dr, sealed::Write};
 use std::{
@@ -16,6 +16,7 @@ pub struct HostBlock {
     context: Arc<Context>,
     data: NonNull<u8>,
     mapped: Option<dr::CUdeviceptr>,
+    mapping_checked: bool,
     bytes: usize,
 }
 
@@ -34,16 +35,7 @@ impl Engine {
         }
         let mut block = self.pinned(bytes)?;
         let _bound = self.context.bind()?;
-        let mut address = 0;
-        // SAFETY: the block is live and owned by the bound CUDA context.
-        let status = unsafe {
-            dr::cuMemHostGetDevicePointer_v2(&mut address, block.data.as_ptr().cast(), 0)
-        };
-        match status {
-            dr::CUresult::CUDA_SUCCESS => block.mapped = Some(address),
-            dr::CUresult::CUDA_ERROR_INVALID_VALUE | dr::CUresult::CUDA_ERROR_NOT_SUPPORTED => {}
-            other => check(other)?,
-        }
+        block.try_mapping()?;
         Ok(block)
     }
 
@@ -62,6 +54,7 @@ impl Engine {
             context: self.context.clone(),
             data: NonNull::new(p.cast()).ok_or(Failure::Invalid)?,
             mapped: None,
+            mapping_checked: false,
             bytes,
         })
     }
@@ -79,6 +72,36 @@ impl Drop for HostBlock {
 }
 
 impl HostBlock {
+    /// Try once per allocation, while its allocating context is bound.
+    /// Lack of mapping support still permits an ordinary page-locked copy.
+    fn try_mapping(&mut self) -> Result<()> {
+        if self.mapping_checked {
+            return Ok(());
+        }
+        let mut address = 0;
+        // SAFETY: the block is live and owned by the bound CUDA context.
+        let status =
+            unsafe { dr::cuMemHostGetDevicePointer_v2(&mut address, self.data.as_ptr().cast(), 0) };
+        match status {
+            dr::CUresult::CUDA_SUCCESS => self.mapped = Some(address),
+            dr::CUresult::CUDA_ERROR_INVALID_VALUE | dr::CUresult::CUDA_ERROR_NOT_SUPPORTED => {}
+            other => check(other)?,
+        }
+        self.mapping_checked = true;
+        Ok(())
+    }
+
+    pub(in crate::context) fn vector_address(
+        &mut self,
+        engine: &Engine,
+    ) -> Result<Option<dr::CUdeviceptr>> {
+        if !Arc::ptr_eq(&self.context, &engine.context) {
+            return Ok(None);
+        }
+        self.try_mapping()?;
+        Ok(self.mapped)
+    }
+
     /// Only the allocating engine may use this address for a device write.
     pub(in crate::context) fn address(&self, engine: &Engine) -> Option<dr::CUdeviceptr> {
         self.mapped

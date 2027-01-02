@@ -18,6 +18,30 @@ __device__ Value multiply_add(Value a, Value b, Value c) {
     return c;
 }
 
+// Keep the same separate multiply and add operations as the generic
+// matrix-vector path. Compilation disables contraction. The host limits
+// k to 16..64 and validates n*k before launch.
+// Store each row once on the device and, when available, on a
+// mapped host page. Both copies are complete at stream synchronization.
+extern "C" __global__ void ordered_vectors(const Value* a, const Value* b,
+    Value* out, Value* host, U n, U, U rows, U k) {
+    const U i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= n) return;
+    a += i * k;
+    b += (i / rows) * k;
+    Value sum = scalar(0);
+    U j = 0;
+    for (; j + 8 <= k; j += 8) {
+        #pragma unroll
+        for (U t = 0; t < 8; ++t)
+            sum = add(sum, mul(a[j+t], b[j+t]));
+    }
+    for (; j < k; ++j)
+        sum = add(sum, mul(a[j], b[j]));
+    out[i] = sum;
+    if (host) host[i] = sum;
+}
+
 // Eight warps share two input tiles. Partial tiles still take both
 // barriers. Do not evaluate extra multiply-adds for padding.
 extern "C" __global__ void ordered_tiles(const Value* a, const Value* b, Value* out,

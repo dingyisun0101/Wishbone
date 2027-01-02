@@ -1006,6 +1006,16 @@ fn ordered_product(
         if n == 1 {
             // With a separate vector for each member, short rows are
             // cheaper in one ordered kernel than a series of small GEMMs.
+            // For moderate real F64 rows, a single ordered pass can
+            // populate the device and mapped host outputs together.
+            // Smaller results do not qualify for pooled pinned storage.
+            if component == Precision::F64
+                && !complex
+                && (16..=64).contains(&k)
+                && m.saturating_mul(batches) >= 8192
+            {
+                return true;
+            }
             let short = component == Precision::F32 && !complex;
             return k <= if short { 24 } else { 12 };
         }

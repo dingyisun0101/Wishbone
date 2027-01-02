@@ -464,8 +464,82 @@ fn check_scalar_download(engine: &mut Engine) {
     }
 }
 
+// Non-integral terms detect changes to rounding or reduction order.
+// Change the operands while reusing the same output page. Then use the
+// retained result on the device without uploading its host copy.
+fn check_vector_pages(engine: &mut Engine) {
+    let (rows, batches) = (37, 227);
+    let n = rows * batches;
+    let mut page = engine.pinned(n * 8).unwrap();
+    for k in [16, 17, 47, 48, 49, 63, 64] {
+        let plan = Plan {
+            format: Format {
+                component: Precision::F64,
+                complex: false,
+            },
+            op: Op::Product,
+            rows,
+            inner: k,
+            cols: 1,
+            batches,
+            library: false,
+        };
+        let x: Vec<_> = (0..n * k).map(|i| ((i % 31) as f64 - 13.) / 11.).collect();
+        let y: Vec<_> = (0..batches * k)
+            .map(|i| ((i % 17) as f64 - 9.) / 7.)
+            .collect();
+        let expected: Vec<_> = x
+            .chunks_exact(k)
+            .enumerate()
+            .map(|(i, row)| {
+                let start = i / rows * k;
+                row.iter()
+                    .zip(&y[start..start + k])
+                    .fold(0f64, |s, (a, b)| s + a * b)
+            })
+            .collect();
+        let mut out = page.typed::<f64>().unwrap();
+        let (blas, _, generation) = engine
+            .run_aligned(
+                plan,
+                x.as_bytes(),
+                y.as_bytes(),
+                Target::Locked(&mut out),
+                [None, None],
+                None,
+            )
+            .unwrap();
+        assert!(!blas);
+        assert_eq!(out.as_bytes(), expected.as_bytes());
+        let mut copy = vec![0f64; n];
+        let (_, uploaded) = engine
+            .run_cached(
+                Plan {
+                    op: Op::Multiply,
+                    inner: batches,
+                    batches: 1,
+                    ..plan
+                },
+                out.as_bytes(),
+                [1f64].as_bytes(),
+                copy.as_mut_bytes(),
+                [Some(generation), None],
+            )
+            .unwrap();
+        assert_eq!(uploaded, 8);
+        assert_eq!(copy.as_bytes(), expected.as_bytes());
+        page = out.recycle();
+        copy.fill(f64::NAN);
+        engine
+            .run(plan, x.as_bytes(), y.as_bytes(), copy.as_mut_bytes())
+            .unwrap();
+        assert_eq!(copy.as_bytes(), expected.as_bytes());
+    }
+}
+
 fn check_host_result(units: usize) {
     let mut engine = Engine::new(0, units, 8 << 20).unwrap();
+    check_vector_pages(&mut engine);
     assert!(matches!(engine.pinned(0), Err(Failure::Invalid)));
     assert!(matches!(
         engine.pinned(9).unwrap().typed::<f64>(),

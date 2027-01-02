@@ -17,6 +17,8 @@ The first upload costs time. If the input changes every step, include each new u
 
 For a matrix or vector result in pinned host memory, Wishbone can queue the transfer immediately after the cuBLAS operation. The call waits for both to finish. A later read sees the complete result. This saves a separate host wait while the same number of bytes still has to cross the bus.
 
+When each real F64 matrix in a family acts on its own vector, Wishbone can assign a GPU thread to each row. The thread evaluates the terms in column order. On devices that support mapped host memory, it can write the result to a host page and retain the same value on the GPU for the next operation. Otherwise Wishbone copies the completed result. Both paths wait for the stream before exposing the answer.
+
 A dot product returns one scalar. On supported devices, cuBLAS can write directly into mapped host memory. If no mapping is available, the runtime uses a synchronous readback. Measure this path separately from a full matrix transfer.
 
 ## Time the actual workload

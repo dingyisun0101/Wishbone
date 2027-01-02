@@ -762,8 +762,15 @@ mod tests {
         for f in [REAL32, REAL64, COMPLEX32, COMPLEX64] {
             assert!(ordered_product(f, [3, 3, 3, 32771], 64));
             assert!(ordered_product(f, [3, 3, 1, 32771], 64));
-            assert!(!ordered_product(f, [48, 49, 1, 513], 64));
+            assert_eq!(ordered_product(f, [48, 49, 1, 513], 64), f == REAL64);
             assert!(!ordered_product(f, [384, 385, 387, 3], 64));
+        }
+        for width in [15, 16, 31, 64, 65] {
+            assert_eq!(
+                ordered_product(REAL64, [32, width, 1, 256], 64),
+                (16..=64).contains(&width)
+            );
+            assert!(!ordered_product(REAL64, [32, width, 1, 255], 64));
         }
         assert!(ordered_product(REAL32, [32, 151, 48, 41], 64));
         assert!(!ordered_product(COMPLEX32, [32, 151, 48, 41], 64));

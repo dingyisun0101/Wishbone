@@ -817,6 +817,14 @@ impl Engine {
             && plan.rows <= 4
             && plan.inner <= 4;
         let single_norm = plan.op == Op::Norm && plan.rows == 1 && plan.batches == 1;
+        let vectors = plan.op == Op::Product
+            && plan.batches > 1
+            && plan.cols == 1
+            && plan.rows >= 2
+            && !plan.library
+            && !plan.format.complex
+            && plan.format.component == Precision::F64
+            && (16..=64).contains(&plan.inner);
         let use_blas = !short_transform
             && (matches!(plan.op, Op::Product | Op::SharedMatrix) || dot || single_norm)
             && plan.library
@@ -937,13 +945,13 @@ impl Engine {
             return Err(Failure::Invalid);
         }
         let [a, b, indices, z, err] = layout.offsets().map(|off| self.workspace + off as u64);
-        // A dot product writes one scalar. Supply its page-locked host
-        // mapping directly to cuBLAS in device pointer mode. A request
-        // retaining a device result must still populate its workspace.
-        let mapped = if use_blas && dot && result.is_none() {
-            output.pinned_block().and_then(|block| block.address(self))
-        } else {
-            None
+        // A dot can bypass the device result only if the caller releases
+        // it. The ordered vector kernel always writes the device result
+        // and can also write a complete, exclusive host allocation.
+        let host_output = match output.pinned_block() {
+            Some(block) if vectors => block.vector_address(self)?,
+            Some(block) if use_blas && dot && result.is_none() => block.address(self),
+            _ => None,
         };
         self.sparse.operators = [None, None];
         self.dense.begin(&layout);
@@ -1045,7 +1053,7 @@ impl Engine {
                                 1,
                                 y as *const _,
                                 1,
-                                mapped.unwrap_or(z) as *mut _,
+                                host_output.unwrap_or(z) as *mut _,
                             )
                         };
                     }
@@ -1243,6 +1251,7 @@ impl Engine {
                 let transposed = transposed
                     && matches!(plan.op, Op::Transpose | Op::Adjoint)
                     && matches!(plan.format.component, Precision::F32 | Precision::F64);
+                let vector_host = host_output.unwrap_or(0);
                 let mapped = axes.is_some()
                     && matches!(plan.format.component, Precision::F32 | Precision::F64);
                 // Keep the generic kernel for long F64 sums and inner
@@ -1253,16 +1262,26 @@ impl Engine {
                 #[cfg(test)]
                 let shuffle = self.force_scalar_tree.unwrap_or(shuffle);
                 let scalar = shuffle && tree && !extrema && shape.n == 1 && !mapped;
-                if local || plan.op == Op::Sample || tiled || transposed || mapped || scalar {
+                if local
+                    || plan.op == Op::Sample
+                    || tiled
+                    || transposed
+                    || mapped
+                    || scalar
+                    || vectors
+                {
                     let module = self
                         .modules
                         .get(&Some(plan.format))
                         .ok_or(Failure::Invalid)?
                         .0;
-                    // The specialized kernels take a prefix of calculate's
-                    // arguments. A flat scalar reduction needs no axis map.
-                    // Plan::check validates all sizes and batch offsets.
-                    let entry = if plan.op == Op::Sample {
+                    // The vector kernel uses the status slot for an optional
+                    // second output. All other specialized kernels take a
+                    // prefix of calculate's arguments. Plan::check validates
+                    // the complete output size and all batch offsets.
+                    let entry = if vectors {
+                        c"ordered_vectors"
+                    } else if plan.op == Op::Sample {
                         c"sample_indexed"
                     } else if local {
                         c"local_formula"
@@ -1307,7 +1326,11 @@ impl Engine {
                     arg!(a),
                     arg!(b),
                     arg!(destination),
-                    arg!(err),
+                    if vectors {
+                        arg!(vector_host)
+                    } else {
+                        arg!(err)
+                    },
                     arg!(shape.n),
                     arg!(shape.y),
                     arg!(shape.rows),
@@ -1327,7 +1350,10 @@ impl Engine {
                 };
                 check(dr::cuLaunchKernel(
                     function,
-                    if tiled {
+                    if vectors {
+                        // Two warps per block spread short rows across SMs.
+                        count.div_ceil(64)
+                    } else if tiled {
                         // One block per output tile. The number of tiles
                         // cannot exceed the validated number of entries.
                         shape.rows.div_ceil(32) * shape.cols.div_ceil(64) * plan.batches as u32
@@ -1340,7 +1366,7 @@ impl Engine {
                     },
                     1,
                     1,
-                    256,
+                    if vectors { 64 } else { 256 },
                     1,
                     1,
                     0,
@@ -1384,13 +1410,13 @@ impl Engine {
                     ))?;
                 }
             }
-            // A successful BLAS operation needs no separate arithmetic
-            // status check. Queue its pinned readback before the one host
-            // wait. Keep scalar readback on the mapped or synchronous
-            // path, since a separate copy submission costs more for a
-            // single value. Pending drains the stream on every early exit.
-            let mut pinned = mapped.is_some();
-            if use_blas
+            // No arithmetic status word is needed for these products.
+            // A mapped destination was already supplied to the kernel.
+            // Otherwise queue pinned array readback before the one host
+            // wait. Pending drains the stream on every early exit.
+            let mut pinned = host_output.is_some();
+            if (use_blas || vectors)
+                && !pinned
                 && !dot
                 && !single_norm
                 && let Some(block) = output.pinned_block()
